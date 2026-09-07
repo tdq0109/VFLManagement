@@ -2,6 +2,8 @@
   "app.name": "VFL Alpha Management",
   "app.tagline": "Hệ thống vận hành chuỗi câu lạc bộ",
   "nav.tongQuan": "Tổng quan",
+  "nav.lead": "Khách tiềm năng",
+  "trang.leadMoTa": "Quản lý phễu khách hàng tiềm năng, chia bài và theo dõi chuyển đổi hợp đồng.",
   "nav.hoiVien": "Hội viên",
   "nav.nhanVien": "Nhân viên",
   "nav.sanPham": "Sản phẩm",

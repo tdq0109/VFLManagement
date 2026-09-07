@@ -14,6 +14,7 @@ export interface NavItem {
 
 export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.tongQuan', href: '/tong-quan' },
+  { labelKey: 'nav.lead', href: '/lead' },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
   { labelKey: 'nav.nhanVien', href: '/nhan-vien', minRole: 'leader' },
   { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },

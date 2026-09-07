@@ -2,6 +2,8 @@
   "app.name": "VFL Alpha Management",
   "app.tagline": "Club chain operations system",
   "nav.tongQuan": "Overview",
+  "nav.lead": "Leads",
+  "trang.leadMoTa": "Manage sales pipeline, distribute leads, and track contract conversions.",
   "nav.hoiVien": "Members",
   "nav.nhanVien": "Staff",
   "nav.sanPham": "Products",
