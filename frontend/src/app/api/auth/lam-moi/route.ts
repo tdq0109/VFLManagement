@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { dotnet } from '@/lib/server/dotnet';
+import { backend } from '@/lib/server/backend';
 import { clearSession, getRefreshToken, setSession } from '@/lib/auth/session';
 import type { DotnetAuthResponse } from '@/lib/auth/types';
 import { internalPath } from '@/lib/auth/paths';
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   let data: DotnetAuthResponse;
   try {
-    const res = await dotnet('/auth/refresh', {
+    const res = await backend('/auth/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),

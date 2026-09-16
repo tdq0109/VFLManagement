@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
-import { dotnet } from '@/lib/server/dotnet';
+import { backend } from '@/lib/server/backend';
 import { clearSession, getRefreshToken } from '@/lib/auth/session';
 
-/* Báo .NET thu hồi refresh token rồi xoá cookie. Lỗi mạng khi gọi .NET không
-   được chặn việc đăng xuất phía client. */
+/* Bao backend thu hoi refresh token roi xoa cookie. */
 export async function POST(): Promise<NextResponse> {
   const refreshToken = await getRefreshToken();
   if (refreshToken) {
-    await dotnet('/auth/logout', {
+    await backend('/auth/logout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),

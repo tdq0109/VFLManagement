@@ -11,8 +11,8 @@ import type {
 
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Sản phẩm. */
 
-const BASE = '/san-pham';
-const KM = '/khuyen-mai';
+const BASE = '/v1/catalog/products';
+const KM = '/v1/catalog/promotions';
 
 export const sanPhamApi = {
   list(params: SanPhamListParams): Promise<Paged<SanPham>> {
@@ -21,8 +21,8 @@ export const sanPhamApi = {
         page: params.page,
         pageSize: params.pageSize,
         search: params.search,
-        loai: params.loai,
-        trangThai: params.trangThai,
+        type: params.loai,
+        status: params.trangThai,
         locationId: params.locationId,
       },
     });
@@ -42,11 +42,11 @@ export const sanPhamApi = {
 
   /** Endpoint riêng: chỉ Giám đốc trở lên, backend kiểm tra lại. */
   datGiaSan(id: string, giaSan: Vnd): Promise<SanPham> {
-    return api.patch<SanPham>(`${BASE}/${id}/gia-san`, { giaSan });
+    return api.patch<SanPham>(`${BASE}/${id}/floor-price`, { floorPrice: giaSan });
   },
 
   doiTrangThai(id: string, trangThai: SanPhamStatus): Promise<SanPham> {
-    return api.patch<SanPham>(`${BASE}/${id}/trang-thai`, { trangThai });
+    return api.patch<SanPham>(`${BASE}/${id}/status`, { status: trangThai });
   },
 
   // Khuyến mãi
@@ -64,6 +64,6 @@ export const sanPhamApi = {
   },
 
   doiKichHoatKhuyenMai(id: string, kichHoat: boolean): Promise<KhuyenMai> {
-    return api.patch<KhuyenMai>(`${KM}/${id}/kich-hoat`, { kichHoat });
+    return api.patch<KhuyenMai>(`${KM}/${id}/activate`, { active: kichHoat });
   },
 };

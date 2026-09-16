@@ -5,7 +5,7 @@ import type { HoiVien, HoiVienInput, HoiVienListParams, HoiVienStatus } from './
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Hội viên. Đổi API thì sửa ở
    đây, không nơi nào khác. */
 
-const BASE = '/hoi-vien';
+const BASE = '/v1/memberships';
 
 export const hoiVienApi = {
   list(params: HoiVienListParams): Promise<Paged<HoiVien>> {
@@ -14,7 +14,7 @@ export const hoiVienApi = {
         page: params.page,
         pageSize: params.pageSize,
         search: params.search,
-        trangThai: params.trangThai,
+        status: params.trangThai,
         locationId: params.locationId,
       },
     });
@@ -33,6 +33,6 @@ export const hoiVienApi = {
   },
 
   doiTrangThai(id: string, trangThai: HoiVienStatus): Promise<HoiVien> {
-    return api.patch<HoiVien>(`${BASE}/${id}/trang-thai`, { trangThai });
+    return api.patch<HoiVien>(`${BASE}/${id}/status`, { status: trangThai });
   },
 };

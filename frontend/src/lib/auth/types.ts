@@ -1,32 +1,54 @@
 import type { Location } from '@/lib/api/types';
 
-/* Hồ sơ người dùng và hình dạng phản hồi đăng nhập từ .NET.
-
-   Đây là giả định hợp đồng API, đội backend .NET chưa chốt. Khi có hợp đồng
-   thật, sửa ở đây, ở 4 route handler trong `app/api/auth/`, và ở
-   `lib/auth/server.ts`. */
+/* H? so ngu?i d�ng � d?ng b? v?i Spring Boot TokenResponse.UserInfo.
+   Backend tr? c? tenants/roles/permissions. FE map sang format cu. */
 
 export type { Location };
 
 export interface UserProfile {
-  id: string;
-  fullName: string;
-  email: string;
-  /** Mã vai trò: ctv | staff | coach | leader | accountant | manager | director | ceo */
+  id: number;
+  login: string;
+  fullName?: string;
+  email?: string;
+  /** M� vai tr�: ctv | staff | coach | leader | accountant | manager | director | ceo */
   role: string;
-  /** Các CLB người này được phép thao tác. */
+  /** C�c CLB ngu?i n�y du?c ph�p thao t�c. */
   locations: Location[];
-  /** Cờ "toàn hệ thống" — chỉ Giám đốc / CEO. */
+  /** C? "to�n h? th?ng" d? ch? Gi�m d?c / CEO. */
   allLocations: boolean;
+  /** Tenant hi?n t?i */
+  activeTenantId?: number;
+  activeTenantCode?: string;
+  tenants?: TenantSummary[];
+  roles?: string[];
+  permissions?: string[];
 }
 
-/** Thân phản hồi của `POST {DOTNET}/auth/login` và `/auth/refresh`. */
+export interface TenantSummary {
+  id: number;
+  code: string;
+  name: string;
+}
+
+/** Th�n ph?n h?i c?a `POST {BACKEND}/auth/login` v� `/auth/refresh`. */
 export interface DotnetAuthResponse {
   accessToken: string;
   refreshToken: string;
-  /** Hạn access token, tính bằng giây. */
+  tokenType?: string;
+  /** H?n access token, t�nh b?ng gi�y. */
   expiresIn: number;
-  /** Hạn refresh token, tính bằng giây. Thiếu thì dùng mặc định 30 ngày. */
+  /** H?n refresh token, t�nh b?ng gi�y. Thi?u th� d�ng m?c d?nh 30 ng�y. */
   refreshExpiresIn?: number;
-  user: UserProfile;
+  user: BackendUserInfo;
+}
+
+/** Raw user info from Spring Boot backend */
+export interface BackendUserInfo {
+  id: number;
+  login: string;
+  activeTenantId?: number;
+  activeTenantCode?: string;
+  tenants?: TenantSummary[];
+  roles?: string[];
+  permissions?: string[];
 }

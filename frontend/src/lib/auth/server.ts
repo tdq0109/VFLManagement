@@ -1,19 +1,32 @@
 import 'server-only';
-import { dotnet } from '@/lib/server/dotnet';
+import { backend } from '@/lib/server/backend';
 import { getAccessToken } from './session';
-import type { UserProfile } from './types';
+import type { UserProfile, BackendUserInfo } from './types';
 
-/* Đọc hồ sơ người dùng ở server component (layout của khu (app)) để dựng khung
-   không bị chớp trạng thái "đang tải". Trả null nếu chưa/hết đăng nhập —
-   layout sẽ redirect. */
+/* Doc ho so nguoi dung o server component (layout cua khu (app)). */
 export async function getSessionUser(): Promise<UserProfile | null> {
   const token = await getAccessToken();
   if (!token) return null;
   try {
-    const res = await dotnet('/auth/me', {
-      headers: { Authorization: `Bearer ${token}` },
+    const res = await backend('/auth/me', {
+      headers: { Authorization: 'Bearer ' + token },
     });
-    return res.ok ? ((await res.json()) as UserProfile) : null;
+    if (!res.ok) return null;
+    const raw = (await res.json()) as BackendUserInfo;
+    return {
+      id: raw.id,
+      login: raw.login,
+      fullName: raw.login,
+      email: raw.login,
+      role: raw.roles?.[0] ?? 'staff',
+      locations: [],
+      allLocations: raw.roles?.includes('ADMIN') ?? false,
+      activeTenantId: raw.activeTenantId,
+      activeTenantCode: raw.activeTenantCode,
+      tenants: raw.tenants,
+      roles: raw.roles,
+      permissions: raw.permissions,
+    };
   } catch {
     return null;
   }

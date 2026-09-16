@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { dotnet } from '@/lib/server/dotnet';
+import { backend } from '@/lib/server/backend';
 import { getAccessToken } from '@/lib/auth/session';
 
 /* Proxy chung: mọi /api/<x> không phải /api/auth/* đi tới {DOTNET}/<x>, gắn
@@ -34,7 +34,7 @@ async function forward(
   if (token) headers.set('authorization', `Bearer ${token}`);
 
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
-  const upstream = await dotnet(target, {
+  const upstream = await backend(target, {
     method: req.method,
     headers,
     body: hasBody ? await req.arrayBuffer() : undefined,

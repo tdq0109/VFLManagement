@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dotnet } from '@/lib/server/dotnet';
+import { backend } from '@/lib/server/backend';
 
 /* Web này có gọi được backend .NET không — kiểm nhanh cho ngày chuyển đổi,
    không cần đăng nhập.
@@ -30,7 +30,7 @@ export async function GET(): Promise<NextResponse<SucKhoe>> {
 
   const batDau = Date.now();
   try {
-    const res = await dotnet('/auth/me', { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await backend('/auth/me', { signal: AbortSignal.timeout(TIMEOUT_MS) });
     return NextResponse.json({
       app: 'ok',
       backend: 'ok',

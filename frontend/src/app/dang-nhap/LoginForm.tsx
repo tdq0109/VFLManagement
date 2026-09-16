@@ -42,7 +42,7 @@ export function LoginForm() {
 
     const data = new FormData(e.currentTarget);
     const body = {
-      email: String(data.get('email') ?? '').trim(),
+      login: String(data.get('login') ?? '').trim(),
       password: String(data.get('password') ?? ''),
     };
 
@@ -77,11 +77,11 @@ export function LoginForm() {
       ) : null}
 
       <div className="space-y-1">
-        <label htmlFor="email" className="text-sm font-medium text-ink">
+        <label htmlFor="login" className="text-sm font-medium text-ink">
           {t('chung.email')}
         </label>
-        <input id="email" name="email" type="email" autoComplete="username" required className="field" />
-        {fieldErrors.email ? <p className="text-xs text-bad">{fieldErrors.email}</p> : null}
+        <input id="login" name="login" type="text" autoComplete="username" required className="field" />
+        {fieldErrors.login ? <p className="text-xs text-bad">{fieldErrors.login}</p> : null}
       </div>
 
       <div className="space-y-1">

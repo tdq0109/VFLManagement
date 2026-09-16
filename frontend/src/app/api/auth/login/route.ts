@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
-import { dotnet } from '@/lib/server/dotnet';
+import { backend } from '@/lib/server/backend';
 import { relay } from '@/lib/server/http';
 import { setSession } from '@/lib/auth/session';
 import type { DotnetAuthResponse } from '@/lib/auth/types';
 
-/* .NET xác thực → Next đặt cookie httpOnly → chỉ trả hồ sơ user về trình duyệt.
-   Token không bao giờ rời khỏi tầng server. */
+/* Spring Boot x�c th?c -> Next d?t cookie httpOnly -> ch? tr? h? so user v? tr�nh duy?t.
+   Token kh�ng bao gi? r?i kh?i t?ng server. */
 export async function POST(req: Request): Promise<NextResponse> {
-  const res = await dotnet('/auth/login', {
+  const res = await backend('/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: await req.text(),
@@ -23,5 +23,21 @@ export async function POST(req: Request): Promise<NextResponse> {
     refreshTtl: data.refreshExpiresIn,
   });
 
-  return NextResponse.json(data.user);
+  // Map backend UserInfo -> FE UserProfile format
+  const user = {
+    id: data.user.id,
+    login: data.user.login,
+    fullName: data.user.login,
+    email: data.user.login,
+    role: data.user.roles?.[0] ?? 'staff',
+    locations: [],
+    allLocations: data.user.roles?.includes('ADMIN') ?? false,
+    activeTenantId: data.user.activeTenantId,
+    activeTenantCode: data.user.activeTenantCode,
+    tenants: data.user.tenants,
+    roles: data.user.roles,
+    permissions: data.user.permissions,
+  };
+
+  return NextResponse.json(user);
 }

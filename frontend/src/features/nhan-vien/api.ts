@@ -10,7 +10,7 @@ import type {
 
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Nhân viên. */
 
-const BASE = '/nhan-vien';
+const BASE = '/v1/employees';
 
 export const nhanVienApi = {
   list(params: NhanVienListParams): Promise<Paged<NhanVien>> {
@@ -44,6 +44,6 @@ export const nhanVienApi = {
   },
 
   doiTrangThai(id: string, trangThai: NhanVienStatus): Promise<NhanVien> {
-    return api.patch<NhanVien>(`${BASE}/${id}/trang-thai`, { trangThai });
+    return api.patch<NhanVien>(`${BASE}/${id}/status`, { status: trangThai });
   },
 };

@@ -12,7 +12,7 @@ import type {
    sửa hay huỷ phiếu thu đã ghi, huỷ hoá đơn đã phát hành hay trả góp — những
    việc đó phải làm bằng bút toán đảo. */
 
-const BASE = '/hop-dong';
+const BASE = '/v1/orders';
 
 export const hopDongApi = {
   list(params: HopDongListParams): Promise<Paged<HopDong>> {
@@ -44,7 +44,7 @@ export const hopDongApi = {
       chuyển tiếp, cấp bậc, tách nhiệm và điều kiện thu đủ — frontend chỉ chặn
       sớm. Trùng trạng thái / sai điều kiện: trả 409 kèm ProblemDetails. */
   chuyenTrangThai(id: string, input: ChuyenTrangThaiInput): Promise<HopDong> {
-    return api.post<HopDong>(`${BASE}/${id}/chuyen-trang-thai`, input);
+    return api.post<HopDong>(`${BASE}/${id}/transition`, input);
   },
 
   /** Ghi một phiếu thu. Trả về hợp đồng đã cập nhật để màn tính lại còn phải thu. */
