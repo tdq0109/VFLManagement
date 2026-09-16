@@ -1,0 +1,389 @@
+package vn.vfl.crm.service.auth;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.auth.*;
+import vn.vfl.crm.entity.platform.*;
+import vn.vfl.crm.entity.tenant.Tenant;
+import vn.vfl.crm.entity.tenant.TenantUserRole;
+import vn.vfl.crm.exception.TenantNotFoundException;
+import vn.vfl.crm.exception.TokenRefreshException;
+import vn.vfl.crm.repository.*;
+import vn.vfl.crm.security.*;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.OffsetDateTime;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+@Service
+@Slf4j
+public class AuthService {
+
+    private static final String REFRESH_KEY_PREFIX = "refresh:";
+    private static final String FAMILY_KEY_PREFIX = "refresh_family:";
+
+    private final UserRepository userRepository;
+    private final TenantRepository tenantRepository;
+    private final TenantUserRoleRepository tenantUserRoleRepository;
+    private final UserBranchRoleRepository userBranchRoleRepository;
+    private final AppRolePermissionRepository appRolePermissionRepository;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final PasswordEncoder passwordEncoder;
+    private final StringRedisTemplate redisTemplate;
+    private final ObjectMapper objectMapper;
+
+    public AuthService(UserRepository userRepository,
+                       TenantRepository tenantRepository,
+                       TenantUserRoleRepository tenantUserRoleRepository,
+                       UserBranchRoleRepository userBranchRoleRepository,
+                       AppRolePermissionRepository appRolePermissionRepository,
+                       JwtTokenProvider jwtTokenProvider,
+                       PasswordEncoder passwordEncoder,
+                       StringRedisTemplate redisTemplate,
+                       ObjectMapper objectMapper) {
+        this.userRepository = userRepository;
+        this.tenantRepository = tenantRepository;
+        this.tenantUserRoleRepository = tenantUserRoleRepository;
+        this.userBranchRoleRepository = userBranchRoleRepository;
+        this.appRolePermissionRepository = appRolePermissionRepository;
+        this.jwtTokenProvider = jwtTokenProvider;
+        this.passwordEncoder = passwordEncoder;
+        this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper;
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // LOGIN
+    // ═══════════════════════════════════════════════════════════════
+
+    @Transactional
+    public TokenResponse login(LoginRequest request, String ipAddress, String userAgent) {
+        // 1. Find all users with this login across all tenants
+        List<User> users = userRepository.findAllByLoginWithTenant(request.getLogin());
+        if (users.isEmpty()) {
+            throw new BadCredentialsException("Invalid login or password");
+        }
+
+        // 2. Verify password — try against each user (same person may exist in multiple tenants)
+        List<User> validUsers = users.stream()
+                .filter(u -> passwordEncoder.matches(request.getPassword(), u.getPasswordHash()))
+                .toList();
+
+        if (validUsers.isEmpty()) {
+            throw new BadCredentialsException("Invalid login or password");
+        }
+
+        // 3. Select active tenant
+        User activeUser;
+        if (request.getTenantId() != null) {
+            // User specified a tenant
+            activeUser = validUsers.stream()
+                    .filter(u -> u.getTenant().getId().equals(request.getTenantId()))
+                    .findFirst()
+                    .orElseThrow(() -> new TenantNotFoundException("User does not belong to this tenant"));
+        } else {
+            // Default to first tenant
+            activeUser = validUsers.getFirst();
+        }
+
+        // 4. Check if user and tenant are active
+        if (!activeUser.getIsActive()) {
+            throw new DisabledException("Account is disabled");
+        }
+        if (!"active".equals(activeUser.getTenant().getStatus())) {
+            throw new TenantNotFoundException("Tenant is not active");
+        }
+
+        // 5. Build principal with roles & permissions
+        TenantUserPrincipal principal = buildPrincipal(activeUser, validUsers);
+
+        // 6. Generate tokens
+        String accessToken = jwtTokenProvider.generateAccessToken(principal);
+        String refreshToken = jwtTokenProvider.generateRefreshToken();
+
+        // 7. Store refresh token in Redis
+        String familyId = UUID.randomUUID().toString();
+        storeRefreshToken(refreshToken, activeUser.getId(), activeUser.getTenant().getId(),
+                familyId, ipAddress, userAgent);
+
+        // 8. Update last login
+        activeUser.setLastLoginAt(OffsetDateTime.now());
+        userRepository.save(activeUser);
+
+        // 9. Build response
+        return buildTokenResponse(accessToken, refreshToken, principal);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // REFRESH
+    // ═══════════════════════════════════════════════════════════════
+
+    @Transactional
+    public TokenResponse refresh(String refreshToken, String ipAddress, String userAgent) {
+        String tokenHash = sha256(refreshToken);
+        String redisKey = REFRESH_KEY_PREFIX + tokenHash;
+
+        // 1. Lookup in Redis
+        String json = redisTemplate.opsForValue().get(redisKey);
+        if (json == null) {
+            throw new TokenRefreshException("Refresh token is invalid or expired");
+        }
+
+        RefreshTokenData data = deserialize(json);
+
+        // 2. Check if family has been revoked (theft detection)
+        String familyKey = FAMILY_KEY_PREFIX + data.getFamilyId();
+        String familyStatus = redisTemplate.opsForValue().get(familyKey);
+        if ("revoked".equals(familyStatus)) {
+            // Family was revoked — token theft detected
+            redisTemplate.delete(redisKey);
+            throw new TokenRefreshException("Token reuse detected. Please login again.");
+        }
+
+        // 3. Revoke old refresh token
+        redisTemplate.delete(redisKey);
+
+        // 4. Load user and build new tokens
+        User user = userRepository.findByTenantIdAndId(data.getTenantId(), data.getUserId())
+                .orElseThrow(() -> new TokenRefreshException("User not found"));
+
+        if (!user.getIsActive()) {
+            throw new DisabledException("Account is disabled");
+        }
+
+        // Load all tenant users for this login
+        List<User> allUsers = userRepository.findAllByLoginWithTenant(user.getLogin());
+        TenantUserPrincipal principal = buildPrincipal(user, allUsers);
+
+        // 5. Generate new token pair (same family)
+        String newAccessToken = jwtTokenProvider.generateAccessToken(principal);
+        String newRefreshToken = jwtTokenProvider.generateRefreshToken();
+        storeRefreshToken(newRefreshToken, data.getUserId(), data.getTenantId(),
+                data.getFamilyId(), ipAddress, userAgent);
+
+        return buildTokenResponse(newAccessToken, newRefreshToken, principal);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // LOGOUT
+    // ═══════════════════════════════════════════════════════════════
+
+    public void logout(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) return;
+
+        String tokenHash = sha256(refreshToken);
+        String redisKey = REFRESH_KEY_PREFIX + tokenHash;
+
+        // Read family before deleting
+        String json = redisTemplate.opsForValue().get(redisKey);
+        if (json != null) {
+            RefreshTokenData data = deserialize(json);
+            // Mark family as revoked (prevents any remaining tokens in this family)
+            String familyKey = FAMILY_KEY_PREFIX + data.getFamilyId();
+            redisTemplate.opsForValue().set(familyKey, "revoked",
+                    jwtTokenProvider.getRefreshTokenExpiryMs(), TimeUnit.MILLISECONDS);
+        }
+
+        redisTemplate.delete(redisKey);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // REGISTER (Admin only)
+    // ═══════════════════════════════════════════════════════════════
+
+    @Transactional
+    public TokenResponse.UserInfo register(RegisterRequest request) {
+        Tenant tenant = tenantRepository.findById(request.getTenantId())
+                .orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
+
+        // Check for duplicate login within tenant
+        if (userRepository.findByTenantIdAndLogin(tenant.getId(), request.getLogin()).isPresent()) {
+            throw new IllegalArgumentException("Login already exists in this tenant");
+        }
+
+        // Create user
+        User user = User.builder()
+                .tenant(tenant)
+                .login(request.getLogin())
+                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .isActive(true)
+                .build();
+
+        // Link employee if provided
+        if (request.getEmployeeId() != null) {
+            Employee employee = new Employee();
+            employee.setId(request.getEmployeeId());
+            user.setEmployee(employee);
+        }
+
+        user = userRepository.save(user);
+
+        // Assign tenant-level roles
+        if (request.getRoleIds() != null && !request.getRoleIds().isEmpty()) {
+            for (Long roleId : request.getRoleIds()) {
+                TenantUserRole tur = new TenantUserRole();
+                tur.setTenant(tenant);
+                tur.setUser(user);
+                AppRole role = new AppRole();
+                role.setId(roleId);
+                tur.setRole(role);
+                tenantUserRoleRepository.save(tur);
+            }
+        }
+
+        return TokenResponse.UserInfo.builder()
+                .id(user.getId())
+                .login(user.getLogin())
+                .activeTenantId(tenant.getId())
+                .activeTenantCode(tenant.getCode())
+                .tenants(List.of(TokenResponse.TenantSummary.builder()
+                        .id(tenant.getId())
+                        .code(tenant.getCode())
+                        .name(tenant.getName())
+                        .build()))
+                .build();
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // INTERNAL HELPERS
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * Build TenantUserPrincipal with roles, permissions, and tenant list.
+     */
+    private TenantUserPrincipal buildPrincipal(User activeUser, List<User> allTenantUsers) {
+        Long tenantId = activeUser.getTenant().getId();
+
+        // Tenant-level roles
+        List<TenantUserRole> tenantRoles =
+                tenantUserRoleRepository.findByTenantIdAndUserIdWithRole(tenantId, activeUser.getId());
+        Set<String> roleCodes = tenantRoles.stream()
+                .map(tur -> tur.getRole().getCode())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        // Branch-level roles
+        List<UserBranchRole> branchRoles =
+                userBranchRoleRepository.findByTenantIdAndUserIdWithRoleAndBranch(tenantId, activeUser.getId());
+        Map<Long, Set<String>> branchRoleMap = new LinkedHashMap<>();
+        Set<Long> allRoleIds = new LinkedHashSet<>();
+
+        for (TenantUserRole tr : tenantRoles) {
+            allRoleIds.add(tr.getRole().getId());
+        }
+        for (UserBranchRole br : branchRoles) {
+            branchRoleMap.computeIfAbsent(br.getBranch().getId(), k -> new LinkedHashSet<>())
+                    .add(br.getRole().getCode());
+            allRoleIds.add(br.getRole().getId());
+            roleCodes.add(br.getRole().getCode()); // merge branch roles into total roles
+        }
+
+        // Resolve permissions from all roles
+        Set<String> permissionCodes = new LinkedHashSet<>();
+        if (!allRoleIds.isEmpty()) {
+            List<AppRolePermission> rolePerms = appRolePermissionRepository
+                    .findByTenantIdAndRoleIdInWithPermission(tenantId, List.copyOf(allRoleIds));
+            rolePerms.forEach(rp -> permissionCodes.add(rp.getPermission().getCode()));
+        }
+
+        // Build tenant list
+        List<TenantUserPrincipal.TenantInfo> tenantList = allTenantUsers.stream()
+                .map(u -> new TenantUserPrincipal.TenantInfo(
+                        u.getTenant().getId(),
+                        u.getTenant().getCode(),
+                        u.getTenant().getName()))
+                .toList();
+
+        return new TenantUserPrincipal(
+                activeUser.getId(),
+                activeUser.getLogin(),
+                activeUser.getPasswordHash(),
+                activeUser.getIsActive(),
+                tenantList,
+                tenantId,
+                activeUser.getTenant().getCode(),
+                roleCodes,
+                permissionCodes,
+                branchRoleMap
+        );
+    }
+
+    private void storeRefreshToken(String rawToken, Long userId, Long tenantId,
+                                    String familyId, String ipAddress, String userAgent) {
+        String hash = sha256(rawToken);
+        RefreshTokenData data = RefreshTokenData.builder()
+                .userId(userId)
+                .tenantId(tenantId)
+                .familyId(familyId)
+                .ipAddress(ipAddress)
+                .userAgent(userAgent)
+                .createdAtEpochMs(System.currentTimeMillis())
+                .build();
+
+        String key = REFRESH_KEY_PREFIX + hash;
+        redisTemplate.opsForValue().set(key, serialize(data),
+                jwtTokenProvider.getRefreshTokenExpiryMs(), TimeUnit.MILLISECONDS);
+    }
+
+    private TokenResponse buildTokenResponse(String accessToken, String refreshToken,
+                                              TenantUserPrincipal principal) {
+        return TokenResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtTokenProvider.getAccessTokenExpiryMs() / 1000)
+                .refreshExpiresIn(jwtTokenProvider.getRefreshTokenExpiryMs() / 1000)
+                .user(TokenResponse.UserInfo.builder()
+                        .id(principal.getUserId())
+                        .login(principal.getLogin())
+                        .activeTenantId(principal.getActiveTenantId())
+                        .activeTenantCode(principal.getActiveTenantCode())
+                        .tenants(principal.getTenants().stream()
+                                .map(t -> TokenResponse.TenantSummary.builder()
+                                        .id(t.id())
+                                        .code(t.code())
+                                        .name(t.name())
+                                        .build())
+                                .toList())
+                        .roles(List.copyOf(principal.getRoles()))
+                        .permissions(List.copyOf(principal.getPermissions()))
+                        .build())
+                .build();
+    }
+
+    private String sha256(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException("SHA-256 not available", e);
+        }
+    }
+
+    private String serialize(RefreshTokenData data) {
+        try {
+            return objectMapper.writeValueAsString(data);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to serialize refresh token data", e);
+        }
+    }
+
+    private RefreshTokenData deserialize(String json) {
+        try {
+            return objectMapper.readValue(json, RefreshTokenData.class);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to deserialize refresh token data", e);
+        }
+    }
+}

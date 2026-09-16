@@ -1,0 +1,114 @@
+package vn.vfl.crm.entity.membership;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import vn.vfl.crm.entity.customer.Customer;
+import vn.vfl.crm.entity.platform.User;
+import vn.vfl.crm.entity.sales.OrderItem;
+import vn.vfl.crm.entity.tenant.Tenant;
+
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "membership_change_requests",
+    uniqueConstraints = {
+        @UniqueConstraint(columnNames = {"tenant_id", "id"}),
+        @UniqueConstraint(columnNames = {"tenant_id", "applied_change_id"}),
+        @UniqueConstraint(columnNames = {"tenant_id", "idempotency_key"})
+    })
+@Getter @Setter
+@NoArgsConstructor @AllArgsConstructor
+@Builder
+public class MembershipChangeRequest {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tenant_id", nullable = false)
+    private Tenant tenant;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "membership_id", nullable = false)
+    private Membership membership;
+
+    @Column(name = "request_type", nullable = false, length = 30)
+    private String requestType;
+
+    @Column(name = "status", nullable = false, length = 20)
+    private String status;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "requested_by", nullable = false)
+    private User requestedBy;
+
+    @Column(name = "requested_at", nullable = false)
+    private OffsetDateTime requestedAt;
+
+    @Column(name = "effective_at", nullable = false)
+    private OffsetDateTime effectiveAt;
+
+    @Column(name = "expected_membership_updated_at", nullable = false)
+    private OffsetDateTime expectedMembershipUpdatedAt;
+
+    @Column(name = "reason", nullable = false, columnDefinition = "text")
+    private String reason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "new_customer_id")
+    private Customer newCustomer;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "replacement_membership_id")
+    private Membership replacementMembership;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "related_order_item_id")
+    private OrderItem relatedOrderItem;
+
+    @Column(name = "proposed_valid_until")
+    private OffsetDateTime proposedValidUntil;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "proposal", nullable = false, columnDefinition = "jsonb")
+    private String proposal;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "decided_by")
+    private User decidedBy;
+
+    @Column(name = "decided_at")
+    private OffsetDateTime decidedAt;
+
+    @Column(name = "decision_reason", columnDefinition = "text")
+    private String decisionReason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "applied_change_id")
+    private MembershipChange appliedChange;
+
+    @Column(name = "applied_at")
+    private OffsetDateTime appliedAt;
+
+    @Column(name = "idempotency_key", nullable = false, length = 150)
+    private String idempotencyKey;
+
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (requestedAt == null) requestedAt = OffsetDateTime.now();
+        updatedAt = OffsetDateTime.now();
+        if (status == null) status = "requested";
+        if (proposal == null) proposal = "{}";
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = OffsetDateTime.now();
+    }
+}

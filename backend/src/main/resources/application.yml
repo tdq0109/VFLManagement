@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: crm
+
+  datasource:
+    url: jdbc:postgresql://db.qiqmbijuyrsxcxotfvmi.supabase.co:5432/postgres
+    username: postgres
+    password: uOA2mltUh3j7zAz8
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+    show-sql: false
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+      timeout: 5000ms
+
+app:
+  jwt:
+    secret: Y291cnNlLXZmbC1jcm0tc2VjcmV0LWtleS0yNTYtYml0LWxvbmctZW5vdWdo
+    access-token-expiry-minutes: 15
+    refresh-token-expiry-days: 7
+  cors:
+    allowed-origins: http://localhost:3000,http://localhost:5173
+
+server:
+  port: 8080
+
+logging:
+  level:
+    vn.vfl.crm: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.springframework.web: DEBUG
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs

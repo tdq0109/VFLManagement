@@ -1,0 +1,217 @@
+package vn.vfl.crm.service.crm;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.crm.*;
+import vn.vfl.crm.entity.customer.*;
+import vn.vfl.crm.entity.platform.Branch;
+import vn.vfl.crm.entity.platform.Employee;
+import vn.vfl.crm.entity.platform.ServiceType;
+import vn.vfl.crm.entity.platform.User;
+import vn.vfl.crm.entity.tenant.Tenant;
+import vn.vfl.crm.repository.*;
+import vn.vfl.crm.service.AuditService;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class LeadService {
+
+    private final LeadRepository leadRepository;
+    private final LeadStageHistoryRepository stageHistoryRepository;
+    private final LeadOwnerHistoryRepository ownerHistoryRepository;
+    private final AuditService auditService;
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CRM_WRITE')")
+    public LeadResponse createLead(CreateLeadRequest req) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        Tenant tenant = new Tenant();
+        tenant.setId(tenantId);
+
+        Customer customer = new Customer();
+        customer.setId(req.getCustomerId());
+        Branch branch = new Branch();
+        branch.setId(req.getBranchId());
+
+        Lead lead = Lead.builder()
+                .tenant(tenant).customer(customer).branch(branch)
+                .stage("new")
+                .opportunityType(req.getOpportunityType())
+                .build();
+
+        if (req.getSourceId() != null) {
+            LeadSource ls = new LeadSource();
+            ls.setId(req.getSourceId());
+            lead.setSource(ls);
+        }
+        if (req.getSourceDetailId() != null) {
+            SourceDetail sd = new SourceDetail();
+            sd.setId(req.getSourceDetailId());
+            lead.setSourceDetail(sd);
+        }
+        if (req.getAssignedSaleId() != null) {
+            Employee sale = new Employee();
+            sale.setId(req.getAssignedSaleId());
+            lead.setAssignedSale(sale);
+        }
+        if (req.getInterestedServiceId() != null) {
+            ServiceType st = new ServiceType();
+            st.setId(req.getInterestedServiceId());
+            lead.setInterestedService(st);
+        }
+
+        lead = leadRepository.save(lead);
+
+        // Record initial stage history
+        recordStageHistory(lead, null, "new", "Lead created", tenantId);
+
+        auditService.log("Lead", lead.getId(), "CREATE", null, req, req.getBranchId());
+        return toResponse(lead);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CRM_WRITE')")
+    public LeadResponse changeStage(Long leadId, StageChangeRequest req) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        Lead lead = leadRepository.findByTenantIdAndId(tenantId, leadId)
+                .orElseThrow(() -> new IllegalArgumentException("Lead not found"));
+
+        String fromStage = lead.getStage();
+        String toStage = req.getNewStage();
+
+        // won stage can only be set by system (payment confirmation)
+        if ("won".equals(toStage)) {
+            throw new IllegalArgumentException("Won stage is set automatically on payment confirmation");
+        }
+
+        if ("lost".equals(toStage) && (req.getReason() == null || req.getReason().isBlank())) {
+            throw new IllegalArgumentException("Reason required for lost stage");
+        }
+
+        lead.setStage(toStage);
+        if ("lost".equals(toStage)) {
+            lead.setLostReason(req.getReason());
+            lead.setClosedAt(OffsetDateTime.now());
+        }
+
+        lead = leadRepository.save(lead);
+        recordStageHistory(lead, fromStage, toStage,
+                req.getReason() != null ? req.getReason() : "Stage changed", tenantId);
+
+        auditService.log("Lead", lead.getId(), "STAGE_CHANGE", fromStage, toStage);
+        return toResponse(lead);
+    }
+
+    /**
+     * Called by PaymentService when first confirmed receipt > 0 (CRM07 won trigger).
+     */
+    @Transactional
+    public void markWon(Lead lead, Long orderId, Long paymentId) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        String fromStage = lead.getStage();
+        lead.setStage("won");
+        lead.setWonAt(OffsetDateTime.now());
+
+        if (orderId != null) {
+            vn.vfl.crm.entity.sales.Order order = new vn.vfl.crm.entity.sales.Order();
+            order.setId(orderId);
+            lead.setWonOrder(order);
+        }
+        if (paymentId != null) {
+            vn.vfl.crm.entity.sales.Payment payment = new vn.vfl.crm.entity.sales.Payment();
+            payment.setId(paymentId);
+            lead.setWonPayment(payment);
+        }
+        lead.setClosedAt(OffsetDateTime.now());
+
+        leadRepository.save(lead);
+        recordStageHistory(lead, fromStage, "won",
+                "Payment confirmed — auto won", tenantId);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CRM_WRITE')")
+    public LeadResponse assignOwner(Long leadId, Long employeeId) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        Lead lead = leadRepository.findByTenantIdAndId(tenantId, leadId)
+                .orElseThrow(() -> new IllegalArgumentException("Lead not found"));
+
+        Employee sale = new Employee();
+        sale.setId(employeeId);
+        lead.setAssignedSale(sale);
+        lead = leadRepository.save(lead);
+
+        // Record owner history
+        Tenant tenant = new Tenant();
+        tenant.setId(tenantId);
+        User changedBy = new User();
+        changedBy.setId(TenantContext.getCurrentUserId());
+
+        LeadOwnerHistory history = LeadOwnerHistory.builder()
+                .tenant(tenant).lead(lead).employee(sale)
+                .assignedBy(changedBy)
+                .validFrom(OffsetDateTime.now())
+                .reason("Owner assigned")
+                .build();
+        ownerHistoryRepository.save(history);
+
+        auditService.log("Lead", leadId, "ASSIGN_OWNER", null, employeeId);
+        return toResponse(lead);
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CRM_READ')")
+    public Page<LeadResponse> list(String stage, Pageable pageable) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        if (stage != null && !stage.isBlank()) {
+            return leadRepository.findByTenantIdAndStage(tenantId, stage, pageable).map(this::toResponse);
+        }
+        return leadRepository.findByTenantId(tenantId, pageable).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CRM_READ')")
+    public LeadResponse getById(Long id) {
+        return leadRepository.findByTenantIdAndId(TenantContext.getCurrentTenantId(), id)
+                .map(this::toResponse)
+                .orElseThrow(() -> new IllegalArgumentException("Lead not found"));
+    }
+
+    private void recordStageHistory(Lead lead, String from, String to, String reason, Long tenantId) {
+        Tenant tenant = new Tenant();
+        tenant.setId(tenantId);
+        User user = new User();
+        user.setId(TenantContext.getCurrentUserId());
+
+        LeadStageHistory h = LeadStageHistory.builder()
+                .tenant(tenant).lead(lead)
+                .fromStage(from).toStage(to)
+                .changedBy(user).reason(reason)
+                .idempotencyKey(UUID.randomUUID().toString())
+                .build();
+        stageHistoryRepository.save(h);
+    }
+
+    private LeadResponse toResponse(Lead l) {
+        return LeadResponse.builder()
+                .id(l.getId())
+                .customerId(l.getCustomer().getId())
+                .branchId(l.getBranch().getId())
+                .stage(l.getStage())
+                .opportunityType(l.getOpportunityType())
+                .assignedSaleId(l.getAssignedSale() != null ? l.getAssignedSale().getId() : null)
+                .lostReason(l.getLostReason())
+                .wonAt(l.getWonAt()).closedAt(l.getClosedAt())
+                .nextFollowUpAt(l.getNextFollowUpAt())
+                .createdAt(l.getCreatedAt())
+                .build();
+    }
+}
