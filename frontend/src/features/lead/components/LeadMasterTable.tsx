@@ -1,136 +1,101 @@
 'use client';
 
-import { cn } from '@/lib/utils';
-import type { Lead } from '../types';
+import { UserPlus, X } from 'lucide-react';
+import { Button, Pagination, QueryState } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
+import type { CheDoXem, LeadTomTat } from '../types';
+import { KanbanBoard } from './KanbanBoard';
+import { LeadTable } from './LeadTable';
+
+/* Khung danh sách: thanh thao tác hàng loạt + Bảng hoặc Kanban + phân trang. */
 
 interface Props {
-  leads: Lead[];
+  cheDoXem: CheDoXem;
+  leads: LeadTomTat[];
+  total: number;
+  page: number;
+  pageCount: number;
+  onPage: (p: number) => void;
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+  onRetry: () => void;
+  dangLoc: boolean;
+  now: Date;
+  hienClb: boolean;
+  activeId: string | null;
   selectedIds: string[];
-  activeLeadId: string | null;
-  onToggleSelect: (id: string) => void;
-  onSelectAll: (checked: boolean) => void;
-  onSelectLead: (lead: Lead) => void;
+  onSelectedIds: (ids: string[]) => void;
+  onOpen: (id: string) => void;
+  onGiaoSale: () => void;
 }
 
-export function LeadMasterTable({
-  leads,
-  selectedIds,
-  activeLeadId,
-  onToggleSelect,
-  onSelectAll,
-  onSelectLead,
-}: Props) {
-  const isAllSelected = leads.length > 0 && selectedIds.length === leads.length;
+export function LeadMasterTable(p: Props) {
+  const t = useT();
+  const soChon = p.selectedIds.length;
+
+  function toggle(id: string) {
+    p.onSelectedIds(p.selectedIds.includes(id) ? p.selectedIds.filter((x) => x !== id) : [...p.selectedIds, id]);
+  }
+
+  function toggleAll(checked: boolean) {
+    const trenTrang = p.leads.map((l) => l.id);
+    p.onSelectedIds(
+      checked
+        ? Array.from(new Set([...p.selectedIds, ...trenTrang]))
+        : p.selectedIds.filter((x) => !trenTrang.includes(x)),
+    );
+  }
 
   return (
-    <div className="rounded-card border border-line bg-surface shadow-xs overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-xs text-ink">
-          <thead>
-            <tr className="border-b border-line bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              <th className="w-10 px-3 py-2.5">
-                <input
-                  type="checkbox"
-                  aria-label="Chọn tất cả"
-                  checked={isAllSelected}
-                  onChange={(e) => onSelectAll(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-line text-amber-500 focus:ring-amber-400"
-                />
-              </th>
-              <th className="px-3 py-2.5">KHÁCH HÀNG</th>
-              <th className="px-3 py-2.5">SĐT</th>
-              <th className="px-3 py-2.5">GIAI ĐOẠN</th>
-              <th className="px-3 py-2.5">NGUỒN</th>
-              <th className="px-3 py-2.5">VIỆC KẾ</th>
-              <th className="px-3 py-2.5 text-center">ĐIỂM</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line/60">
-            {leads.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-muted">
-                  Không có dữ liệu
-                </td>
-              </tr>
-            ) : (
-              leads.map((lead) => {
-                const isSelected = selectedIds.includes(lead.id);
-                const isActive = activeLeadId === lead.id;
-
-                return (
-                  <tr
-                    key={lead.id}
-                    onClick={() => onSelectLead(lead)}
-                    className={cn(
-                      'cursor-pointer transition-colors',
-                      isActive
-                        ? 'bg-amber-50/70 border-l-4 border-l-amber-500 font-medium'
-                        : 'hover:bg-slate-50/80',
-                    )}
-                  >
-                    <td className="w-10 px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Chọn ${lead.hoTen}`}
-                        checked={isSelected}
-                        onChange={() => onToggleSelect(lead.id)}
-                        className="h-3.5 w-3.5 rounded border-line text-amber-500 focus:ring-amber-400"
-                      />
-                    </td>
-
-                    <td className="px-3 py-3">
-                      <div className="font-bold text-ink">{lead.hoTen}</div>
-                      {lead.email ? (
-                        <div className="text-[11px] text-muted">{lead.email}</div>
-                      ) : null}
-                    </td>
-
-                    <td className="px-3 py-3 text-muted tabular-nums">
-                      {lead.sdt ? lead.sdt : '—'}
-                    </td>
-
-                    <td className="px-3 py-3 text-muted">
-                      {lead.giaiDoanText ? lead.giaiDoanText : '—'}
-                    </td>
-
-                    <td className="px-3 py-3 text-ink font-medium">
-                      {lead.nguonText ?? 'Khách vãng lai tại club'}
-                    </td>
-
-                    <td className="px-3 py-3 text-muted">
-                      {lead.viecKe ?? '—'}
-                    </td>
-
-                    <td className="px-3 py-3 text-center text-muted">
-                      {lead.diem ?? '—'}
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Table Footer / Pagination */}
-      <div className="flex items-center justify-end gap-3 border-t border-line/70 px-4 py-2 text-xs text-muted">
-        <span>{leads.length} lead · trang 1/1</span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled
-            className="px-2 py-0.5 text-muted/60 disabled:cursor-not-allowed hover:text-ink"
-          >
-            ‹ Trước
-          </button>
-          <button
-            type="button"
-            disabled
-            className="px-2 py-0.5 text-muted/60 disabled:cursor-not-allowed hover:text-ink"
-          >
-            Sau ›
-          </button>
+    <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      {p.cheDoXem === 'bang' && soChon > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2 text-sm">
+          <span className="font-semibold text-brand-ink">{t('lead.bang.daChon', { so: soChon })}</span>
+          <Button size="sm" onClick={p.onGiaoSale}>
+            <UserPlus className="h-3.5 w-3.5" aria-hidden />
+            {t('lead.chiaBai.nut')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => p.onSelectedIds([])}>
+            <X className="h-3.5 w-3.5" aria-hidden />
+            {t('lead.bang.boChon')}
+          </Button>
         </div>
+      ) : null}
+
+      <QueryState
+        isLoading={p.isLoading}
+        isError={p.isError}
+        error={p.error}
+        onRetry={p.onRetry}
+        isEmpty={p.leads.length === 0}
+        emptyText={p.dangLoc ? t('lead.bang.khongKhop') : t('lead.bang.trong')}
+      >
+        {p.cheDoXem === 'bang' ? (
+          <LeadTable
+            leads={p.leads}
+            now={p.now}
+            selectedIds={p.selectedIds}
+            activeId={p.activeId}
+            hienClb={p.hienClb}
+            onToggle={toggle}
+            onToggleAll={toggleAll}
+            onOpen={p.onOpen}
+          />
+        ) : (
+          <KanbanBoard leads={p.leads} now={p.now} activeId={p.activeId} hienClb={p.hienClb} onOpen={p.onOpen} />
+        )}
+      </QueryState>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-muted">
+        <span>
+          {p.cheDoXem === 'kanban' && p.total > p.leads.length
+            ? t('lead.kanban.hienMotPhan', { so: p.leads.length, tong: p.total })
+            : t('lead.bang.tong', { so: p.total })}
+        </span>
+        {p.cheDoXem === 'bang' ? (
+          <Pagination page={p.page} pageCount={p.pageCount} onPageChange={p.onPage} className="text-xs" />
+        ) : null}
       </div>
     </div>
   );

@@ -37,6 +37,8 @@ const config: Config = {
         ok: "#15803D",
         warn: "#B45309",
         bad: "#B91C1C",
+        info: "#0284C7",
+        alt: "#7C3AED",
 
         /* Nền nhãn trạng thái (pill) */
         pill: {
@@ -44,6 +46,10 @@ const config: Config = {
           "ok-bg": "#DCFCE7", "ok-fg": "#166534",
           "warn-bg": "#FEF3C7", "warn-fg": "#92400E",
           "bad-bg": "#FEE2E2", "bad-fg": "#991B1B",
+          /* Hai tông phụ cho các bước của Lead Flow: bước chưa ai nhận
+             (muted) và bước tập thử (alt). */
+          "muted-bg": "#EEF2F5", "muted-fg": "#475569",
+          "alt-bg": "#EDE9FE", "alt-fg": "#5B21B6",
         },
       },
 

@@ -1,243 +1,348 @@
 'use client';
 
-import { useState } from 'react';
-import { Button, Drawer } from '@/components/ui';
-import type { Lead, MucDoUuTien, NguonLead } from '../types';
-import { MOCK_SALES_STAFF } from '../mockData';
+import { useMemo, useState, type FormEvent } from 'react';
+import { AlertCircle, Database, MapPin, MessagesSquare, UserRound } from 'lucide-react';
+import { Button, Drawer, FormField } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
+import type { Location } from '@/lib/api/types';
+import { ApiError } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
+import { cn } from '@/lib/utils';
+import { chuanHoaSdt, loiLienHe, loiSdt } from '../flow';
+import { useTimKhach } from '../hooks/useLead';
+import { useTaoLead } from '../hooks/useLeadMutations';
+import type { DanhMucLead, TaoLeadInput } from '../types';
+import { StagePill } from './NhanLead';
 
-let nextLeadSeq = 100;
-function taoIdLead(): string {
-  nextLeadSeq += 1;
-  return `lead-${nextLeadSeq}`;
-}
+/* Tiếp nhận lead — bước 1 của flow.
 
-function taoIdNk(): string {
-  nextLeadSeq += 1;
-  return `nk-${nextLeadSeq}`;
-}
+   Thứ tự ô theo đúng thông tin flow yêu cầu: Nguồn (Page / Báo cáo Data) →
+   Tên → Facebook → SĐT → Nhu cầu. Chỉ cần SĐT hoặc Facebook
+   (ck_customers_has_contact); trạng thái "Có số / Chưa có số" tự tính.
 
-function taoMocThoiGian(): string {
-  return new Date().toISOString();
-}
+   Trước khi tạo, dò khách cũ theo SĐT / PSID: trùng khách đang có lead mở thì
+   chặn (ux_leads_one_open_per_customer) và mời mở lead đó; trùng khách không
+   có lead mở thì tạo cơ hội mới trên khách cũ, không sinh customers mới. */
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onThem: (lead: Lead) => void;
+  danhMuc?: DanhMucLead;
+  locations: Location[];
+  locationMacDinh?: string;
+  onDaTao: (id: string) => void;
+  onMoLead: (id: string) => void;
 }
 
-export function ThemLeadDrawer({ open, onClose, onThem }: Props) {
+export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacDinh, onDaTao, onMoLead }: Props) {
+  const t = useT();
+  const tao = useTaoLead();
+
+  const nguonFlow = danhMuc?.nguon.filter((n) => n.ma === 'PAGE' || n.ma === 'DATA_REPORT') ?? [];
+  const nguonKhac = danhMuc?.nguon.filter((n) => n.ma !== 'PAGE' && n.ma !== 'DATA_REPORT') ?? [];
+
+  const [nguonId, setNguonId] = useState('');
+  const [nguonChiTietId, setNguonChiTietId] = useState('');
   const [hoTen, setHoTen] = useState('');
-  const [sdt, setSdt] = useState('');
-  const [email, setEmail] = useState('');
-  const [gioiTinh, setGioiTinh] = useState<'nam' | 'nu' | 'khac'>('nam');
-  const [nguon, setNguon] = useState<NguonLead>('walk-in');
-  const [uuTien, setUuTien] = useState<MucDoUuTien>('nong');
+  const [facebookUrl, setFacebookUrl] = useState('');
+  const [facebookPsid, setFacebookPsid] = useState('');
+  const [soDienThoai, setSoDienThoai] = useState('');
   const [nhuCau, setNhuCau] = useState('');
-  const [nganSach, setNganSach] = useState('');
-  const [gioTap, setGioTap] = useState('');
-  const [nhanVienId, setNhanVienId] = useState('');
+  const [dichVuId, setDichVuId] = useState('');
+  const [locationId, setLocationId] = useState(locationMacDinh ?? locations[0]?.id ?? '');
+  const [saleId, setSaleId] = useState('');
+  const [walkIn, setWalkIn] = useState(false);
+  const [daGui, setDaGui] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  const nguonChon = danhMuc?.nguon.find((n) => n.id === nguonId);
+  const laPage = nguonChon?.ma === 'PAGE';
+  const chiTietCuaNguon = danhMuc?.nguonChiTiet.filter((c) => c.nguonId === nguonId) ?? [];
+  const saleCuaClb = danhMuc?.sale.filter((s) => !locationId || s.locationId === locationId) ?? [];
+
+  /* Dò khách cũ */
+  const sdtChuan = chuanHoaSdt(soDienThoai);
+  const sdtDo = useDebouncedValue(sdtChuan, 350);
+  const psidDo = useDebouncedValue(laPage ? facebookPsid.trim() : '', 350);
+  const tim = useTimKhach({ soDienThoai: sdtDo || undefined, facebookPsid: psidDo || undefined });
+  const khachCu = tim.data ?? null;
+  const biChan = Boolean(khachCu?.leadDangMo);
+
+  /* Kiểm tra phía màn (DB kiểm lại lần nữa) */
+  const loiMay = tao.error instanceof ApiError ? tao.error : null;
+  const loi = useMemo(() => {
+    const e: Record<string, string | undefined> = {};
+    if (!nguonId) e.nguonId = t('lead.loi.chonNguon');
+    if (!hoTen.trim()) e.hoTen = t('lead.loi.nhapTen');
+    const sdt = loiSdt(soDienThoai);
+    if (sdt) e.soDienThoai = t(sdt);
+    const lh = loiLienHe(soDienThoai, facebookUrl, facebookPsid);
+    if (lh) e.lienHe = t(lh);
+    if (!locationId) e.locationId = t('lead.loi.chonClb');
+    return e;
+  }, [nguonId, hoTen, soDienThoai, facebookUrl, facebookPsid, locationId, t]);
+  const hopLe = Object.values(loi).every((v) => !v);
+  const hien = (k: string) => (daGui ? loi[k] : undefined) ?? loiMay?.fieldError(k);
+
+  function gui(e: FormEvent) {
     e.preventDefault();
-    if (!hoTen.trim() || !sdt.trim()) return;
-
-    const nv = MOCK_SALES_STAFF.find((s) => s.id === nhanVienId);
-    const now = taoMocThoiGian();
-    const newId = taoIdLead();
-
-    const newLead: Lead = {
-      id: newId,
+    setDaGui(true);
+    if (!hopLe || biChan) return;
+    const input: TaoLeadInput = {
       hoTen: hoTen.trim(),
-      sdt: sdt.trim(),
-      email: email.trim() || undefined,
-      gioiTinh,
-      nguon,
-      giaiDoan: 'moi',
-      uuTien,
-      nhuCau: nhuCau.trim() || 'Tìm hiểu thông tin gói tập tổng quát',
-      nganSachUocTinh: nganSach ? Number(nganSach) : undefined,
-      gioTapMongMuon: gioTap.trim() || undefined,
-      locationId: 'loc-01',
-      nhanVienPhuTrachId: nv ? nv.id : undefined,
-      nhanVienPhuTrachTen: nv ? nv.ten : undefined,
-      taoLuc: now,
-      capNhatLuc: now,
-      nhatKy: [
-        {
-          id: taoIdNk(),
-          leadId: newId,
-          thoiDiem: now,
-          nhanVienTen: 'Lễ tân / Tiếp nhận',
-          hinhThuc: 'ghi-chu',
-          noiDung: `Tiếp nhận Lead mới qua nguồn: ${nguon}. Mục tiêu: ${nhuCau.trim() || 'Tư vấn chung'}`,
-        },
-      ],
+      soDienThoai: sdtChuan || undefined,
+      facebookUrl: facebookUrl.trim() || undefined,
+      facebookPsid: laPage ? facebookPsid.trim() || undefined : undefined,
+      nguonId,
+      nguonChiTietId: nguonChiTietId || undefined,
+      nhuCau: nhuCau.trim() || undefined,
+      dichVuQuanTamId: dichVuId || undefined,
+      locationId,
+      saleId: saleId || undefined,
+      walkIn,
+      khachHangId: khachCu && !khachCu.leadDangMo ? khachCu.khachHang.id : undefined,
     };
-
-    onThem(newLead);
-    onClose();
-    // Reset
-    setHoTen('');
-    setSdt('');
-    setEmail('');
-    setNhuCau('');
-    setNganSach('');
-    setGioTap('');
-    setNhanVienId('');
+    tao.mutate(input, {
+      onSuccess: (lead) => {
+        onDaTao(lead.id);
+        onClose();
+      },
+    });
   }
+
+  const stageDuKien = walkIn ? 'visited' : saleId ? 'caring' : 'new';
 
   return (
     <Drawer
       open={open}
-      onOpenChange={(mo) => {
-        if (!mo) onClose();
+      onOpenChange={(o) => {
+        if (!o) onClose();
       }}
-      title="Tiếp nhận Lead mới"
-      description="Nhập thông tin khách hàng tiềm năng đến quầy hoặc đăng ký tư vấn"
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1">
-          <label className="text-xs font-semibold text-ink">
-            Họ và tên khách hàng <span className="text-bad">*</span>
-          </label>
-          <input
-            type="text"
-            required
-            placeholder="VD: Nguyễn Thị Lan"
-            value={hoTen}
-            onChange={(e) => setHoTen(e.target.value)}
-            className="field text-sm"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-ink">
-              Số điện thoại <span className="text-bad">*</span>
-            </label>
-            <input
-              type="tel"
-              required
-              placeholder="VD: 0912345678"
-              value={sdt}
-              onChange={(e) => setSdt(e.target.value)}
-              className="field text-sm"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-ink">Email (nếu có)</label>
-            <input
-              type="email"
-              placeholder="lan.nguyen@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="field text-sm"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-ink">Giới tính</label>
-            <select
-              value={gioiTinh}
-              onChange={(e) => setGioiTinh(e.target.value as 'nam' | 'nu' | 'khac')}
-              className="field text-xs"
-            >
-              <option value="nu">Nữ</option>
-              <option value="nam">Nam</option>
-              <option value="khac">Khác</option>
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-ink">Nguồn Lead</label>
-            <select
-              value={nguon}
-              onChange={(e) => setNguon(e.target.value as NguonLead)}
-              className="field text-xs"
-            >
-              <option value="walk-in">Vãng lai (Quầy)</option>
-              <option value="hotline">Hotline / Zalo</option>
-              <option value="facebook">Facebook Ads</option>
-              <option value="tiktok">TikTok</option>
-              <option value="gioi-thieu">Bạn bè giới thiệu</option>
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-ink">Mức độ ưu tiên</label>
-            <select
-              value={uuTien}
-              onChange={(e) => setUuTien(e.target.value as MucDoUuTien)}
-              className="field text-xs"
-            >
-              <option value="nong">🔥 Nóng (Muốn tập ngay)</option>
-              <option value="am">⚡ Ấm (Đang cân nhắc)</option>
-              <option value="lanh">❄️ Lạnh (Hỏi tham khảo)</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-xs font-semibold text-ink">Nhu cầu / Mục tiêu thể hình</label>
-          <textarea
-            rows={2}
-            placeholder="VD: Muốn giảm 5kg mỡ bụng, cải thiện đau lưng, muốn tập thử với PT nữ..."
-            value={nhuCau}
-            onChange={(e) => setNhuCau(e.target.value)}
-            className="field text-sm resize-none"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-ink">Ngân sách ước tính (VNĐ)</label>
-            <input
-              type="number"
-              placeholder="VD: 15000000"
-              value={nganSach}
-              onChange={(e) => setNganSach(e.target.value)}
-              className="field text-sm"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-ink">Khung giờ tập ưu tiên</label>
-            <input
-              type="text"
-              placeholder="VD: 18:00 - 19:30 các ngày chẵn"
-              value={gioTap}
-              onChange={(e) => setGioTap(e.target.value)}
-              className="field text-sm"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-xs font-semibold text-ink">Gán nhân viên phụ trách</label>
-          <select
-            value={nhanVienId}
-            onChange={(e) => setNhanVienId(e.target.value)}
-            className="field text-sm"
-          >
-            <option value="">Chưa gán (để vào danh sách Chia bài)</option>
-            {MOCK_SALES_STAFF.map((nv) => (
-              <option key={nv.id} value={nv.id}>
-                {nv.ten} ({nv.vaiTro})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-line pt-4">
-          <Button variant="ghost" type="button" onClick={onClose}>
-            Hủy
+      title={t('lead.them.tieuDe')}
+      description={t('lead.them.moTa')}
+      className="max-w-xl"
+      footer={
+        <>
+          <span className="mr-auto flex items-center gap-1.5 text-xs text-muted">
+            {t('lead.them.seVao')} <StagePill stage={stageDuKien} />
+          </span>
+          <Button variant="ghost" onClick={onClose}>
+            {t('action.huy')}
           </Button>
-          <Button type="submit">Lưu Lead & Bắt đầu chăm sóc</Button>
-        </div>
+          <Button type="submit" form="them-lead-form" disabled={tao.isPending || biChan}>
+            {tao.isPending ? t('state.dangLuu') : t('lead.them.tao')}
+          </Button>
+        </>
+      }
+    >
+      <form id="them-lead-form" onSubmit={gui} className="space-y-5" noValidate>
+        {/* Nguồn */}
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-ink">
+            {t('lead.truong.nguon')} <span className="text-bad">*</span>
+          </legend>
+          <div className="grid grid-cols-2 gap-2">
+            {nguonFlow.map((n) => {
+              const Icon = n.ma === 'PAGE' ? MessagesSquare : Database;
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  aria-pressed={nguonId === n.id}
+                  onClick={() => {
+                    setNguonId(n.id);
+                    setNguonChiTietId('');
+                  }}
+                  className={cn(
+                    'flex items-center gap-2 rounded-control border px-3 py-2.5 text-left text-sm font-semibold transition-colors',
+                    nguonId === n.id ? 'border-brand bg-brand-soft text-brand-ink ring-1 ring-brand' : 'border-line hover:border-brand/50',
+                  )}
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  {n.ma === 'PAGE' ? t('lead.nguon.page') : t('lead.nguon.data')}
+                </button>
+              );
+            })}
+          </div>
+          {nguonKhac.length ? (
+            <select
+              aria-label={t('lead.them.nguonKhac')}
+              className={cn('field text-sm', nguonKhac.some((n) => n.id === nguonId) ? 'border-brand' : '')}
+              value={nguonKhac.some((n) => n.id === nguonId) ? nguonId : ''}
+              onChange={(e) => {
+                setNguonId(e.target.value);
+                setNguonChiTietId('');
+              }}
+            >
+              <option value="">{t('lead.them.nguonKhac')}</option>
+              {nguonKhac.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.ten}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {hien('nguonId') ? <p className="text-xs text-bad">{hien('nguonId')}</p> : null}
+          {chiTietCuaNguon.length ? (
+            <select
+              aria-label={t('lead.truong.nguonChiTiet')}
+              className="field text-sm"
+              value={nguonChiTietId}
+              onChange={(e) => setNguonChiTietId(e.target.value)}
+            >
+              <option value="">{t('lead.them.chonChiTiet')}</option>
+              {chiTietCuaNguon.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.ten}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </fieldset>
+
+        {/* Thông tin khách */}
+        <fieldset className="space-y-3">
+          <legend className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <UserRound className="h-4 w-4 text-muted" aria-hidden />
+            {t('lead.them.khach')}
+          </legend>
+          <FormField label={t('lead.truong.hoTen')} htmlFor="tl-ten" required error={hien('hoTen')}>
+            <input id="tl-ten" className="field" value={hoTen} onChange={(e) => setHoTen(e.target.value)} autoComplete="off" />
+          </FormField>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField label={t('lead.truong.facebook')} htmlFor="tl-fb" error={hien('facebookUrl')}>
+              <input
+                id="tl-fb"
+                className="field"
+                value={facebookUrl}
+                onChange={(e) => setFacebookUrl(e.target.value)}
+                placeholder="facebook.com/…"
+              />
+            </FormField>
+            <FormField label={t('lead.truong.sdt')} htmlFor="tl-sdt" error={hien('soDienThoai')}>
+              <input
+                id="tl-sdt"
+                className="field tabular-nums"
+                inputMode="tel"
+                value={soDienThoai}
+                onChange={(e) => setSoDienThoai(e.target.value)}
+                placeholder="09xx xxx xxx"
+              />
+            </FormField>
+          </div>
+          {laPage ? (
+            <FormField label={t('lead.truong.psid')} htmlFor="tl-psid" hint={t('lead.them.psidGoiY')} error={hien('facebookPsid')}>
+              <input id="tl-psid" className="field font-mono text-sm" value={facebookPsid} onChange={(e) => setFacebookPsid(e.target.value)} />
+            </FormField>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted">{t('lead.them.trangThaiSo')}</span>
+            <span
+              className={cn(
+                'rounded-md px-1.5 py-0.5 font-semibold',
+                sdtChuan && !loi.soDienThoai ? 'bg-pill-ok-bg text-pill-ok-fg' : 'bg-pill-warn-bg text-pill-warn-fg',
+              )}
+            >
+              {sdtChuan && !loi.soDienThoai ? t('lead.lienHe.coSo') : t('lead.lienHe.chuaCoSo')}
+            </span>
+            {daGui && loi.lienHe ? <span className="text-bad">{loi.lienHe}</span> : null}
+          </div>
+
+          {khachCu ? (
+            <div
+              role="status"
+              className={cn(
+                'flex gap-2 rounded-control border p-3 text-sm',
+                biChan ? 'border-bad/40 bg-pill-bad-bg text-pill-bad-fg' : 'border-info/40 bg-pill-bg text-pill-fg',
+              )}
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <div className="min-w-0 space-y-1">
+                <p className="font-semibold">
+                  {t('lead.them.khachCu', { ma: khachCu.khachHang.maKhach, ten: khachCu.khachHang.hoTen })}
+                </p>
+                {khachCu.leadDangMo ? (
+                  <>
+                    <p className="flex flex-wrap items-center gap-1">
+                      {t('lead.them.dangCoLeadMo', { clb: khachCu.leadDangMo.locationTen })}
+                      <StagePill stage={khachCu.leadDangMo.stage} />
+                    </p>
+                    <Button size="sm" variant="ghost" onClick={() => onMoLead(khachCu.leadDangMo!.id)}>
+                      {t('lead.them.moLeadDo')}
+                    </Button>
+                  </>
+                ) : (
+                  <p>{t('lead.them.taoTrenKhachCu')}</p>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          <FormField label={t('lead.truong.nhuCau')} htmlFor="tl-nc">
+            <textarea
+              id="tl-nc"
+              rows={2}
+              className="field resize-none"
+              value={nhuCau}
+              onChange={(e) => setNhuCau(e.target.value)}
+              placeholder={t('lead.them.nhuCauGoiY')}
+            />
+          </FormField>
+          <FormField label={t('lead.truong.dichVu')} htmlFor="tl-dv">
+            <select id="tl-dv" className="field" value={dichVuId} onChange={(e) => setDichVuId(e.target.value)}>
+              <option value="">{t('lead.chuaChon')}</option>
+              {danhMuc?.dichVu.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.ten}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        </fieldset>
+
+        {/* Phân bổ */}
+        <fieldset className="space-y-3">
+          <legend className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <MapPin className="h-4 w-4 text-muted" aria-hidden />
+            {t('lead.them.phanBo')}
+          </legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField label={t('lead.truong.clb')} htmlFor="tl-clb" required error={hien('locationId')}>
+              <select
+                id="tl-clb"
+                className="field"
+                value={locationId}
+                onChange={(e) => {
+                  setLocationId(e.target.value);
+                  setSaleId('');
+                }}
+              >
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <FormField label={t('lead.truong.sale')} htmlFor="tl-sale" hint={saleId ? undefined : t('lead.them.saleGoiY')}>
+              <select id="tl-sale" className="field" value={saleId} onChange={(e) => setSaleId(e.target.value)}>
+                <option value="">{t('lead.chuaGiaoSale')}</option>
+                {saleCuaClb.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.hoTen}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          </div>
+          <label className="flex cursor-pointer items-start gap-2 rounded-control border border-line p-3 text-sm hover:bg-brand-tint">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand" checked={walkIn} onChange={(e) => setWalkIn(e.target.checked)} />
+            <span>
+              <span className="block font-medium text-ink">{t('lead.them.walkIn')}</span>
+              <span className="block text-xs text-muted">{t('lead.them.walkInGoiY')}</span>
+            </span>
+          </label>
+        </fieldset>
       </form>
     </Drawer>
   );

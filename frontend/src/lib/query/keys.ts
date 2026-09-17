@@ -52,6 +52,16 @@ export const keys = {
     ngayLamViec: (ngay: string, locationId: string) =>
       ['ban-hang-quay', 'ngay', ngay, locationId] as const,
   },
+  lead: {
+    all: ['lead'] as const,
+    list: (params: object) => ['lead', 'list', params] as const,
+    pheu: (params: object) => ['lead', 'pheu', params] as const,
+    detail: (id: string) => ['lead', 'detail', id] as const,
+    hopDongChoChot: (id: string) => ['lead', 'hop-dong-cho-chot', id] as const,
+    /* Danh mục (nguồn, sale, HLV…) ít đổi, không xoá khi lead đổi. */
+    danhMuc: (locationId?: string) => ['lead-danh-muc', locationId ?? 'all'] as const,
+    timKhach: (params: object) => ['lead', 'tim-khach', params] as const,
+  },
   hopDong: {
     all: ['hop-dong'] as const,
     list: (params: object) => ['hop-dong', 'list', params] as const,
@@ -81,6 +91,9 @@ export const AFFECTED_BY = {
   khuyenMaiThayDoi: [keys.khuyenMai.all, keys.tongQuan.all],
   datLichThayDoi: [keys.datLich.all, keys.tongQuan.all],
   banHopDong: [keys.hopDong.all, keys.hoiVien.all, keys.congNo.all, keys.tongQuan.all],
+  leadThayDoi: [keys.lead.all, keys.tongQuan.all],
+  /* Chốt lead gắn hợp đồng và sinh hội viên (đổ về MBS). */
+  leadChot: [keys.lead.all, keys.hoiVien.all, keys.hopDong.all, keys.tongQuan.all],
   banVeQuay: [keys.banHangQuay.all, keys.congNo.all, keys.tongQuan.all],
 } as const;
 

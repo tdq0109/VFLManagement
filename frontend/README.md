@@ -37,18 +37,14 @@ Hệ thống quản lý và vận hành chuỗi câu lạc bộ thể hình thư
 - **Biểu đồ cột & Bảng Top sản phẩm**: Doanh thu theo từng ngày và nhóm dịch vụ bán chạy (dành cho Trưởng nhóm trở lên).
 
 ### 2. 🎯 Khách hàng tiềm năng (`/lead`)
-- **Bộ lọc 2 tầng thông minh**:
-  - Tìm kiếm theo Tên / SĐT / Email, lọc theo Giai đoạn, CLB, Nhân viên, Vùng, Khoảng ngày.
-  - Dải chip **Lọc thông minh**: *Tất cả*, *Thiếu SĐT*, *Nguội >30 ngày*, *Chưa gán CLB*, *Chưa gán nhân viên*, *Trùng lặp*.
-- **Bảng danh sách Lead**: Hỗ trợ xem mật độ cao, phân trang và chọn nhiều hàng loạt.
-- **Panel Chi tiết Lead (Slide-over Overlay)**:
-  - Bấm vào bất kỳ dòng nào sẽ trượt mở bảng chi tiết đè lên phần chính màn hình.
-  - **Progressive Profile**: Đánh giá độ hoàn thiện hồ sơ (Cổng Báo giá, Cổng Dùng thử), nút *Tạo báo giá →*.
-  - **Đổi giai đoạn**: Cập nhật trạng thái phễu và tự động ghi vào dòng thời gian.
-  - **Ghi hoạt động**: Ghi nhận cuộc gọi, tin nhắn Zalo, gặp mặt quầy (chiều inbound / outbound).
-  - **Việc cần làm**: Thêm và theo dõi các đầu việc nhắc nhở.
-  - **Phụ trách (Owner)**: Phân bổ và đổi người phụ trách lead.
-  - **Chuyển thành hội viên**: Chốt thành công (Won) và chuyển sang lập hồ sơ hội viên.
+Màn dựng theo **Lead Flow 8 stage** (schema sau migration `20260916_lead_flow_alignment`):
+Page / Báo cáo Data → `new` → `caring` → `booked` → `visited` → `trial_club` / `trial_pt` → `won` (Done MBS/PT) | `lost` (Không đăng ký) → đổ về MBS.
+- **Thanh Lead Flow**: 7 bước kèm số lead ở mỗi bước và nguồn vào (Page / Báo cáo Data); bấm một bước để lọc. Bước 7 cảnh báo lead đã chốt mà chưa về MBS.
+- **Cần xử lý**: *Hẹn hôm nay*, *Quá hạn chăm sóc*, *Chưa giao sale*, *Chưa có số*, *Lệch dữ liệu* (stage không khớp lịch hẹn / lượt đến / buổi tập thử / hợp đồng, theo `v_lead_funnel`).
+- **Danh sách**: tìm theo tên, mã khách, SĐT, Facebook; lọc nguồn, sale; sắp xếp theo việc tới hạn. Hai kiểu xem **Bảng** (chọn nhiều để chia bài) và **Kanban** theo bước. Mỗi dòng có cột *Việc kế tiếp*.
+- **Chi tiết lead**: tiến trình 7 bước có mốc thời gian, **Bước tiếp theo** đổi theo stage (giao sale → đặt hẹn → xác nhận đến / dời / vắng → đặt tập thử Club hoặc PT → ghi kết quả → chốt bằng hợp đồng đã thu tiền → tự đổ về MBS; *Không đăng ký* có ở mọi bước), dữ liệu thực tế, dòng thời gian kèm ô ghi hoạt động, và hồ sơ khách.
+- **Thêm lead**: chọn nguồn Page / Báo cáo Data, chỉ cần SĐT hoặc Facebook (tự tính *Có số / Chưa có số*), dò khách cũ theo SĐT / PSID để không tạo trùng, tuỳ chọn walk-in đi thẳng tới *Đã lên CLB*.
+- **Dữ liệu**: `features/lead/api.ts` là hợp đồng API. Chưa có endpoint .NET nên mặc định chạy bộ giả lập trong trình duyệt (`mockApi.ts`, kiểm tra như DB). Đặt `NEXT_PUBLIC_LEAD_API=dotnet` để gọi backend thật. Luật chuyển bước nằm ở `features/lead/flow.ts`.
 
 ### 3. 👥 Hội viên (`/hoi-vien`)
 - Danh sách hội viên phân trang, tìm kiếm debounce.

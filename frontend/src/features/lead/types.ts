@@ -1,195 +1,357 @@
-export type GiaiDoanLead =
-  | 'moi'
-  | 'dang-cham'
-  | 'hen-trai-nghiem'
-  | 'da-den'
-  | 'bao-gia'
-  | 'thanh-cong'
-  | 'that-bai';
+import type { PageQuery, Vnd } from '@/lib/api/types';
 
-export type NguonLead =
-  | 'facebook'
-  | 'tiktok'
-  | 'walk-in'
-  | 'hotline'
-  | 'gioi-thieu'
-  | 'google'
-  | 'khac';
+/* Kiểu dữ liệu của màn Khách tiềm năng, khớp schema SAU migration
+   20260916_lead_flow_alignment (Lead Flow 8 stage).
 
-export type MucDoUuTien = 'nong' | 'am' | 'lanh';
+   Giá trị stage giữ nguyên chuỗi của DB (leads.stage, ck_leads_stage) — không
+   dịch sang tên tiếng Việt ở tầng dữ liệu, để .NET và frontend nói cùng một
+   thứ tiếng. Nhãn hiện lên màn lấy từ i18n: t(`lead.stage.${stage}`). */
 
-export type HinhThucTuVan =
-  | 'cuoc-goi'
-  | 'tin-nhan'
-  | 'gap-truc-tiep'
-  | 'inbody'
-  | 'ghi-chu';
+/** leads.stage — đúng 8 giá trị ck_leads_stage cho phép. */
+export type LeadStage =
+  | 'new'
+  | 'caring'
+  | 'booked'
+  | 'visited'
+  | 'trial_club'
+  | 'trial_pt'
+  | 'won'
+  | 'lost';
 
-export type KetQuaLienHe =
-  | 'nghe-may'
-  | 'khong-nghe'
-  | 'ban'
-  | 'sai-so'
-  | 'hen-lai';
+/** leads.opportunity_type */
+export type LoaiCoHoi = 'new_sale' | 'renewal';
 
-export type LocThongMinh =
-  | 'tat-ca'
-  | 'thieu-sdt'
-  | 'nguoi-30-ngay'
-  | 'chua-gan-clb'
-  | 'chua-gan-nv'
-  | 'trung-lap';
+/** lead_sources.code. PAGE và DATA_REPORT là hai nguồn của flow, migration tạo
+    sẵn; các mã khác do vận hành thêm nên để string. */
+export type MaNguon = 'PAGE' | 'DATA_REPORT' | (string & {});
 
-export interface NhatKyChamSoc {
+export interface NguonLead {
   id: string;
-  leadId: string;
-  thoiDiem: string;
+  ma: MaNguon;
+  ten: string;
+}
+
+/** source_details — nguồn cấp 2 (chiến dịch, file data…). */
+export interface NguonChiTiet {
+  id: string;
+  nguonId: string;
+  ma: string;
+  ten: string;
+}
+
+export interface NhanVienRutGon {
+  id: string;
+  hoTen: string;
+  /** staff | leader | coach… */
+  vaiTro: string;
+  locationId: string;
+}
+
+export interface DichVu {
+  id: string;
+  ten: string;
+}
+
+/** customers — phần màn Lead cần. */
+export interface KhachHang {
+  id: string;
+  /** customer_code, DB tự sinh (HV0004…). */
+  maKhach: string;
+  hoTen: string;
+  soDienThoai?: string;
+  facebookUrl?: string;
+  /** ID theo Facebook Page, lấy từ inbox — dùng chống trùng. */
+  facebookPsid?: string;
+  /** has_phone, cột tự tính: true = "Có số", false = "Chưa có số". */
+  coSo: boolean;
+}
+
+/* ---------- Bằng chứng thực tế cho từng stage (v_lead_funnel) ---------- */
+
+/** consultation_appointments.status */
+export type TrangThaiLichHen = 'scheduled' | 'arrived' | 'no_show' | 'cancelled';
+
+export interface LichHen {
+  id: string;
+  batDau: string;
+  ketThuc: string;
+  nhanVienId: string;
   nhanVienTen: string;
-  hinhThuc: HinhThucTuVan;
-  ketQua?: KetQuaLienHe;
-  chieu?: 'inbound' | 'outbound';
-  noiDung: string;
+  trangThai: TrangThaiLichHen;
+  ghiChu?: string;
+}
+
+/** club_visits */
+export interface LuotDen {
+  id: string;
+  denLuc: string;
+  roiLuc?: string;
+  leTanTen?: string;
+  saleTen?: string;
+  ptTen?: string;
+  ketQua?: string;
+}
+
+/** Loại buổi tập thử: sessions.session_kind = 'pt' → trial_pt, còn lại → trial_club. */
+export type LoaiTapThu = 'club' | 'pt';
+
+/** bookings.status của buổi tập thử. */
+export type TrangThaiTapThu = 'booked' | 'checked_in' | 'completed' | 'no_show' | 'cancelled';
+
+/** trial_outcomes */
+export type KetQuaTapThu = 'hai-long' | 'can-nhac' | 'khong-phu-hop';
+
+export interface BuoiTapThu {
+  id: string;
+  /** bookings.trial_code */
+  maTapThu: string;
+  loai: LoaiTapThu;
+  batDau: string;
+  hlvId?: string;
+  hlvTen?: string;
+  trangThai: TrangThaiTapThu;
+  ketQua?: KetQuaTapThu;
+}
+
+/** orders gắn lead — điều kiện ck_leads_won_has_order. */
+export interface HopDongRutGon {
+  id: string;
+  maHopDong: string;
+  tenGoi: string;
+  tongTien: Vnd;
+  daThu: Vnd;
+  locationId: string;
+  /** payments.id của phiếu thu làm lead chuyển won. */
+  phieuThuId?: string;
+  maPhieuThu?: string;
+}
+
+/* ---------- Lead ---------- */
+
+/** Một dòng của danh sách. */
+export interface LeadTomTat {
+  id: string;
+  khachHang: KhachHang;
+  locationId: string;
+  locationTen: string;
+  stage: LeadStage;
+  loaiCoHoi: LoaiCoHoi;
+  nguon?: NguonLead;
+  nguonChiTiet?: NguonChiTiet;
+  /** need_note */
+  nhuCau?: string;
+  dichVuQuanTamId?: string;
+  dichVuQuanTamTen?: string;
+  saleId?: string;
+  saleTen?: string;
+  /** next_follow_up_at */
+  henChamSocLuc?: string;
+  /** Hoạt động gần nhất, để sale biết đã làm gì mà không mở chi tiết. */
+  hoatDongGanNhat?: { loai: LoaiHoatDong; luc: string; ketQua?: KetQuaHoatDong };
+  lichHen?: LichHen;
+  luotDen?: LuotDen;
+  tapThu?: BuoiTapThu;
+  hopDong?: HopDongRutGon;
+  wonLuc?: string;
+  lyDoKhongDangKy?: string;
+  dongLuc?: string;
+  /** v_lead_funnel.is_member — đã đổ về MBS. */
+  laHoiVien: boolean;
+  maHoiVien?: string;
+  taoLuc: string;
+  capNhatLuc: string;
+}
+
+/** lead_activities.activity_type */
+export type LoaiHoatDong = 'call' | 'message' | 'meeting' | 'note';
+
+/** lead_activities.outcome */
+export type KetQuaHoatDong =
+  | 'answered'
+  | 'no_answer'
+  | 'busy'
+  | 'wrong_number'
+  | 'callback'
+  | 'interested'
+  | 'rejected';
+
+export type LoaiSuKien =
+  | 'stage'
+  | 'hoat-dong'
+  | 'phu-trach'
+  | 'lich-hen'
+  | 'den-clb'
+  | 'tap-thu'
+  | 'hop-dong'
+  | 'hoi-vien'
+  | 'ho-so';
+
+/** Một dòng trên dòng thời gian — gộp lead_stage_history, lead_activities,
+    lead_owner_history và các bảng bằng chứng. */
+export interface SuKienLead {
+  id: string;
+  loai: LoaiSuKien;
+  luc: string;
+  nguoiThucHien?: string;
+  tuStage?: LeadStage;
+  denStage?: LeadStage;
+  loaiHoatDong?: LoaiHoatDong;
+  ketQua?: KetQuaHoatDong;
+  /** Nội dung đã là chữ người dùng nhập (ghi chú, lý do) — hiện nguyên văn. */
+  noiDung?: string;
+  /** Khoá i18n + tham số cho câu mô tả do hệ thống sinh. */
+  moTaKhoa?: string;
+  moTaThamSo?: Record<string, string | number>;
+}
+
+export interface LeadChiTiet extends LeadTomTat {
+  suKien: SuKienLead[];
+}
+
+/* ---------- Truy vấn ---------- */
+
+/** Nhóm bước trên phễu. trial gộp trial_club + trial_pt; mbs = won đã là hội viên. */
+export type BuocPheu =
+  | 'new'
+  | 'caring'
+  | 'booked'
+  | 'visited'
+  | 'trial'
+  | 'won'
+  | 'lost'
+  | 'mbs';
+
+export type LocNhanh =
+  | 'chua-co-so'
+  | 'chua-giao-sale'
+  | 'qua-han'
+  | 'hen-hom-nay'
+  | 'lech-du-lieu';
+
+export interface BoLocLead {
+  search: string;
+  buoc?: BuocPheu;
+  maNguon?: string;
+  saleId?: string;
+  locNhanh?: LocNhanh;
+}
+
+export type SapXepLead = '-capNhatLuc' | 'henChamSocLuc' | '-taoLuc' | 'stage';
+
+export type CheDoXem = 'bang' | 'kanban';
+
+export interface LeadListParams extends PageQuery {
+  buoc?: BuocPheu;
+  maNguon?: string;
+  saleId?: string;
+  locNhanh?: LocNhanh;
+  locationId?: string;
+}
+
+export interface PheuLead {
+  theoStage: Record<LeadStage, number>;
+  daVeMbs: number;
+  theoNguon: { ma: string; ten: string; soLuong: number }[];
+  locNhanh: Record<LocNhanh, number>;
+}
+
+export interface DanhMucLead {
+  nguon: NguonLead[];
+  nguonChiTiet: NguonChiTiet[];
+  sale: NhanVienRutGon[];
+  hlv: NhanVienRutGon[];
+  dichVu: DichVu[];
+  lyDoKhongDangKy: string[];
+}
+
+/** Kết quả dò khách cũ trước khi tạo lead (ux_customers_tenant_phone /
+    ux_customers_tenant_facebook_psid / ux_leads_one_open_per_customer). */
+export interface KetQuaTimKhach {
+  khachHang: KhachHang;
+  leadDangMo?: { id: string; stage: LeadStage; locationTen: string };
+}
+
+/* ---------- Lệnh ghi ---------- */
+
+export interface TaoLeadInput {
+  hoTen: string;
+  soDienThoai?: string;
+  facebookUrl?: string;
+  facebookPsid?: string;
+  nguonId: string;
+  nguonChiTietId?: string;
+  nhuCau?: string;
+  dichVuQuanTamId?: string;
+  locationId: string;
+  saleId?: string;
+  /** Khách đang có mặt ở CLB: tạo thẳng ở visited (new → visited). */
+  walkIn?: boolean;
+  /** Dùng lại khách cũ tìm được thay vì tạo customers mới. */
+  khachHangId?: string;
+}
+
+export interface HoSoInput {
+  hoTen: string;
+  soDienThoai?: string;
+  facebookUrl?: string;
+  nhuCau?: string;
+  dichVuQuanTamId?: string;
+  nguonId?: string;
+  nguonChiTietId?: string;
+}
+
+export interface GiaoSaleInput {
+  leadIds: string[];
+  saleId: string;
+  lyDo: string;
+}
+
+export interface HoatDongInput {
+  loai: LoaiHoatDong;
+  ketQua?: KetQuaHoatDong;
+  ghiChu: string;
+  /** Hẹn chăm sóc lần tới → leads.next_follow_up_at. */
   henLaiLuc?: string;
 }
 
-export interface LichHenLead {
-  thoiDiem: string;
-  noiDung: string;
-  hoanThanh?: boolean;
+export interface LichHenInput {
+  batDau: string;
+  thoiLuongPhut: number;
+  nhanVienId: string;
+  ghiChu?: string;
 }
 
-export interface ViecCanLam {
-  id: string;
-  tieuDe: string;
-  hoanThanh: boolean;
-  ngayTao?: string;
+export type KetQuaLichHen = 'arrived' | 'no_show' | 'cancelled' | 'reschedule';
+
+export interface CapNhatLichHenInput {
+  ketQua: Exclude<KetQuaLichHen, 'arrived'>;
+  /** Bắt buộc khi dời lịch. */
+  batDauMoi?: string;
+  ghiChu?: string;
 }
 
-export interface ProgressiveProfile {
-  baoGiaPct: number;
-  dungThuPct: number;
-  sanSangBaoGia: boolean;
+export interface DenClbInput {
+  denLuc: string;
+  saleId?: string;
+  ptId?: string;
+  ghiChu?: string;
 }
 
-export interface Lead {
-  id: string;
-  hoTen: string;
-  sdt: string;
-  email?: string;
-  gioiTinh?: 'nam' | 'nu' | 'khac';
-  nguon: NguonLead;
-  nguonText?: string;
-  giaiDoan: GiaiDoanLead;
-  giaiDoanText?: string;
-  uuTien: MucDoUuTien;
-  nhuCau: string;
-  nganSachUocTinh?: number;
-  gioTapMongMuon?: string;
-  locationId: string;
-  clbTen?: string;
-  vung?: string;
-  nhanVienPhuTrachId?: string;
-  nhanVienPhuTrachTen?: string;
-  lichHenTiepTheo?: LichHenLead;
-  viecKe?: string;
-  diem?: number | string;
-  progressiveProfile?: ProgressiveProfile;
-  viecCanLam?: ViecCanLam[];
-  version?: string;
-  nhatKy: NhatKyChamSoc[];
-  taoLuc: string;
-  capNhatLuc: string;
-  lyDoThatBai?: string;
+export interface TapThuInput {
+  loai: LoaiTapThu;
+  batDau: string;
+  hlvId?: string;
 }
 
-export interface BoLocLead {
-  search?: string;
-  nguon?: NguonLead;
-  giaiDoan?: GiaiDoanLead;
-  locationId?: string;
-  nhanVienId?: string;
-  vung?: string;
-  tuNgay?: string;
-  denNgay?: string;
-  uuTien?: MucDoUuTien;
-  locThongMinh?: LocThongMinh;
-  cheDoXem?: 'danh-sach' | 'lo-trinh';
+export interface KetQuaTapThuInput {
+  trangThai: Extract<TrangThaiTapThu, 'completed' | 'no_show'>;
+  ketQua?: KetQuaTapThu;
 }
 
-export interface GiaiDoanInfo {
-  id: GiaiDoanLead;
-  label: string;
-  colorTone: 'brand' | 'ok' | 'warn' | 'bad' | 'neutral';
-  pillBg: string;
-  pillFg: string;
-  badgeDot: string;
+export interface ChotDangKyInput {
+  hopDongId: string;
 }
 
-export const GIAI_DOAN_LIST: readonly GiaiDoanInfo[] = [
-  {
-    id: 'moi',
-    label: 'Lead mới',
-    colorTone: 'neutral',
-    pillBg: 'bg-slate-100',
-    pillFg: 'text-slate-700',
-    badgeDot: 'bg-slate-400',
-  },
-  {
-    id: 'dang-cham',
-    label: 'Đang chăm sóc',
-    colorTone: 'brand',
-    pillBg: 'bg-brand-soft',
-    pillFg: 'text-brand-ink',
-    badgeDot: 'bg-brand',
-  },
-  {
-    id: 'hen-trai-nghiem',
-    label: 'Hẹn trải nghiệm',
-    colorTone: 'warn',
-    pillBg: 'bg-pill-warn-bg',
-    pillFg: 'text-pill-warn-fg',
-    badgeDot: 'bg-warn',
-  },
-  {
-    id: 'da-den',
-    label: 'Đã đến CLB',
-    colorTone: 'brand',
-    pillBg: 'bg-pill-bg',
-    pillFg: 'text-pill-fg',
-    badgeDot: 'bg-sky-500',
-  },
-  {
-    id: 'bao-gia',
-    label: 'Đàm phán / Báo giá',
-    colorTone: 'warn',
-    pillBg: 'bg-amber-100',
-    pillFg: 'text-amber-800',
-    badgeDot: 'bg-amber-500',
-  },
-  {
-    id: 'thanh-cong',
-    label: 'Chốt (Won)',
-    colorTone: 'ok',
-    pillBg: 'bg-pill-ok-bg',
-    pillFg: 'text-pill-ok-fg',
-    badgeDot: 'bg-ok',
-  },
-  {
-    id: 'that-bai',
-    label: 'Đóng / Thất bại',
-    colorTone: 'bad',
-    pillBg: 'bg-pill-bad-bg',
-    pillFg: 'text-pill-bad-fg',
-    badgeDot: 'bg-bad',
-  },
-];
-
-export const NGUON_LABELS: Record<NguonLead, { label: string; badgeClass: string }> = {
-  facebook: { label: 'Facebook Ads', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' },
-  tiktok: { label: 'TikTok', badgeClass: 'bg-zinc-100 text-zinc-800 border-zinc-300' },
-  'walk-in': { label: 'Khách vãng lai tại club', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  hotline: { label: 'Hotline / Zalo', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' },
-  'gioi-thieu': { label: 'Giới thiệu từ hội viên', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
-  google: { label: 'Google', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' },
-  khac: { label: 'Nguồn khác', badgeClass: 'bg-gray-50 text-gray-700 border-gray-200' },
-};
+export interface DongLeadInput {
+  lyDo: string;
+}

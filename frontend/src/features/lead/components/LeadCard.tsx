@@ -1,116 +1,84 @@
 'use client';
 
-import { Phone, User, Clock, ArrowRight } from 'lucide-react';
+import { AlertTriangle, MessageCircle, Phone, StickyNote, Users } from 'lucide-react';
+import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { initials, money } from '@/lib/format';
-import type { Lead, GiaiDoanLead } from '../types';
-import { NGUON_LABELS } from '../types';
+import { kiemTraLech } from '../flow';
+import { daQua } from '../thoiGian';
+import type { LeadTomTat, LoaiHoatDong } from '../types';
+import { LienHe, NguonBadge, SaleTen, StagePill, ViecKeTiepText } from './NhanLead';
 
-interface Props {
-  lead: Lead;
-  onClick: () => void;
-  onQuickChuyenGiaiDoan?: (leadId: string, nextGiaiDoan: GiaiDoanLead) => void;
-}
+/* Thẻ lead trên bảng Kanban. */
 
-const NEXT_STAGE_MAP: Partial<Record<GiaiDoanLead, GiaiDoanLead>> = {
-  moi: 'dang-cham',
-  'dang-cham': 'hen-trai-nghiem',
-  'hen-trai-nghiem': 'da-den',
-  'da-den': 'bao-gia',
-  'bao-gia': 'thanh-cong',
+const ICON_HD: Record<LoaiHoatDong, typeof Phone> = {
+  call: Phone,
+  message: MessageCircle,
+  meeting: Users,
+  note: StickyNote,
 };
 
-export function LeadCard({ lead, onClick, onQuickChuyenGiaiDoan }: Props) {
-  const nguonConfig = NGUON_LABELS[lead.nguon];
-  const nextStage = NEXT_STAGE_MAP[lead.giaiDoan];
+interface Props {
+  lead: LeadTomTat;
+  now: Date;
+  active: boolean;
+  hienClb: boolean;
+  hienStage: boolean;
+  onOpen: () => void;
+}
+
+export function LeadCard({ lead, now, active, hienClb, hienStage, onOpen }: Props) {
+  const t = useT();
+  const lech = kiemTraLech(lead);
+  const hd = lead.hoatDongGanNhat;
+  const HdIcon = hd ? ICON_HD[hd.loai] : null;
 
   return (
-    <div
-      onClick={onClick}
+    <button
+      type="button"
+      onClick={onOpen}
       className={cn(
-        'group relative cursor-pointer rounded-control border border-line bg-white p-3 shadow-sm transition hover:border-brand hover:shadow-md',
-        lead.uuTien === 'nong' && 'border-l-4 border-l-rose-500',
-        lead.uuTien === 'am' && 'border-l-4 border-l-amber-400',
-        lead.uuTien === 'lanh' && 'border-l-4 border-l-slate-300',
+        'w-full rounded-control border bg-surface p-2.5 text-left shadow-sm transition-colors',
+        active ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-brand/50',
+        lead.stage === 'lost' && 'opacity-75',
       )}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="font-semibold text-ink hover:text-brand-ink truncate">{lead.hoTen}</span>
-            {lead.uuTien === 'nong' && (
-              <span className="shrink-0 rounded bg-rose-100 px-1 py-0.2 text-[10px] font-bold text-rose-700">
-                Nóng
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1 text-xs text-muted">
-            <Phone className="h-3 w-3 shrink-0" />
-            <span>{lead.sdt}</span>
+          <div className="truncate text-sm font-semibold text-ink">{lead.khachHang.hoTen}</div>
+          <div className="truncate text-[11px] text-muted">
+            {lead.khachHang.maKhach}
+            {hienClb ? ` · ${lead.locationTen}` : ''}
           </div>
         </div>
-
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-medium',
-            nguonConfig.badgeClass,
-          )}
-        >
-          {nguonConfig.label}
-        </span>
-      </div>
-
-      <p className="mt-2 text-xs text-muted line-clamp-2 leading-relaxed bg-bg/50 p-1.5 rounded">
-        {lead.nhuCau}
-      </p>
-
-      {lead.nganSachUocTinh ? (
-        <div className="mt-2 text-xs text-brand-ink font-semibold tabular-nums">
-          Dự kiến: {money(lead.nganSachUocTinh)}
-        </div>
-      ) : null}
-
-      {lead.lichHenTiepTheo && !lead.lichHenTiepTheo.hoanThanh ? (
-        <div className="mt-2 flex items-center gap-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
-          <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-          <span className="truncate">{lead.lichHenTiepTheo.noiDung}</span>
-        </div>
-      ) : null}
-
-      <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-2 text-xs">
-        <div className="flex items-center gap-1.5">
-          {lead.nhanVienPhuTrachTen ? (
-            <>
-              <span className="grid h-5 w-5 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand-ink">
-                {initials(lead.nhanVienPhuTrachTen)}
-              </span>
-              <span className="text-muted text-[11px] truncate max-w-[80px]">
-                {lead.nhanVienPhuTrachTen.split(' ').slice(-1)[0]}
-              </span>
-            </>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-              <User className="h-3 w-3" />
-              Chưa gán
-            </span>
-          )}
-        </div>
-
-        {nextStage && onQuickChuyenGiaiDoan ? (
-          <button
-            type="button"
-            title="Chuyển sang giai đoạn tiếp theo"
-            onClick={(e) => {
-              e.stopPropagation();
-              onQuickChuyenGiaiDoan(lead.id, nextStage);
-            }}
-            className="flex items-center gap-0.5 rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand-ink hover:bg-brand hover:text-white transition"
-          >
-            <span>Đi tiếp</span>
-            <ArrowRight className="h-3 w-3" />
-          </button>
+        {lech.length ? (
+          <span title={lech.map((k) => t(k)).join(' · ')} className="shrink-0">
+            <AlertTriangle className="h-4 w-4 text-bad" aria-hidden />
+            <span className="sr-only">{lech.map((k) => t(k)).join(' · ')}</span>
+          </span>
         ) : null}
       </div>
-    </div>
+
+      {hienStage ? <StagePill stage={lead.stage} laHoiVien={lead.laHoiVien} className="mt-1.5" /> : null}
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <LienHe khach={lead.khachHang} gon />
+        <NguonBadge nguon={lead.nguon} />
+      </div>
+
+      {lead.nhuCau ? <p className="mt-1.5 line-clamp-2 text-xs text-muted">{lead.nhuCau}</p> : null}
+
+      <div className="mt-2 border-t border-line pt-1.5">
+        <ViecKeTiepText lead={lead} now={now} className="block text-xs" />
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
+          <SaleTen lead={lead} />
+          {hd && HdIcon ? (
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <HdIcon className="h-3 w-3" aria-hidden />
+              {t(daQua(hd.luc, now).khoa, daQua(hd.luc, now).thamSo)}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </button>
   );
 }

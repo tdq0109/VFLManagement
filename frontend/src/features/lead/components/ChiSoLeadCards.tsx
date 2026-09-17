@@ -1,86 +1,63 @@
 'use client';
 
-import { Card } from '@/components/ui';
-import { Flame, PhoneCall, CalendarCheck2, TrendingUp } from 'lucide-react';
-import type { Lead } from '../types';
+import { AlertTriangle, CalendarClock, PhoneOff, TimerOff, UserX, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { useT } from '@/components/shell/NgonNguProvider';
+import { cn } from '@/lib/utils';
+import { LOC_NHANH } from '../flow';
+import type { LocNhanh } from '../types';
+
+/* "Cần xử lý" — các thẻ lọc nhanh kèm số đếm. Đây là hàng việc của sale mỗi
+   sáng: hẹn hôm nay, gọi lại quá hạn, lead chưa ai nhận, lead chưa có số,
+   và lead mà stage không khớp dữ liệu thật (v_lead_funnel). */
+
+const CAU_HINH: Record<LocNhanh, { icon: LucideIcon; tone: string; so: string }> = {
+  'hen-hom-nay': { icon: CalendarClock, tone: 'text-info bg-pill-bg', so: 'text-info' },
+  'qua-han': { icon: TimerOff, tone: 'text-bad bg-pill-bad-bg', so: 'text-bad' },
+  'chua-giao-sale': { icon: UserX, tone: 'text-warn bg-pill-warn-bg', so: 'text-warn' },
+  'chua-co-so': { icon: PhoneOff, tone: 'text-warn bg-pill-warn-bg', so: 'text-warn' },
+  'lech-du-lieu': { icon: AlertTriangle, tone: 'text-bad bg-pill-bad-bg', so: 'text-bad' },
+};
 
 interface Props {
-  leads: Lead[];
+  soLieu?: Record<LocNhanh, number>;
+  active?: LocNhanh;
+  onChon: (loc: LocNhanh | undefined) => void;
 }
 
-export function ChiSoLeadCards({ leads }: Props) {
-  const leadMoi = leads.filter((l) => l.giaiDoan === 'moi').length;
-  const canGoi = leads.filter(
-    (l) => l.giaiDoan === 'moi' || l.giaiDoan === 'dang-cham' || l.lichHenTiepTheo && !l.lichHenTiepTheo.hoanThanh,
-  ).length;
-  const henDen = leads.filter((l) => l.giaiDoan === 'hen-trai-nghiem' || l.giaiDoan === 'da-den').length;
-  const thanhCong = leads.filter((l) => l.giaiDoan === 'thanh-cong').length;
-  const daKetThuc = leads.filter((l) => l.giaiDoan === 'thanh-cong' || l.giaiDoan === 'that-bai').length;
-  const tyLeChot = daKetThuc > 0 ? ((thanhCong / daKetThuc) * 100).toFixed(1) : '24.5';
-
+export function ChiSoLeadCards({ soLieu, active, onChon }: Props) {
+  const t = useT();
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Card className="flex items-center justify-between p-4">
-        <div className="space-y-1">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted">Lead mới hôm nay</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-ink">{leadMoi}</span>
-            <span className="text-xs text-brand-ink font-semibold bg-brand-soft px-1.5 py-0.5 rounded">
-              +4 hôm nay
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      {LOC_NHANH.map((k) => {
+        const c = CAU_HINH[k];
+        const Icon = c.icon;
+        const so = soLieu?.[k] ?? 0;
+        const dangChon = active === k;
+        return (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={dangChon}
+            onClick={() => onChon(dangChon ? undefined : k)}
+            className={cn(
+              'flex items-center gap-2.5 rounded-card border bg-surface px-3 py-2 text-left transition-colors',
+              dangChon ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-brand/40',
+              so === 0 && !dangChon && 'opacity-60',
+            )}
+          >
+            <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control', c.tone)}>
+              <Icon className="h-4 w-4" aria-hidden />
             </span>
-          </div>
-          <div className="text-xs text-muted">Chưa gán hoặc chưa liên hệ</div>
-        </div>
-        <div className="grid h-10 w-10 place-items-center rounded-control bg-rose-50 text-rose-600">
-          <Flame className="h-5 w-5" />
-        </div>
-      </Card>
-
-      <Card className="flex items-center justify-between p-4">
-        <div className="space-y-1">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted">Cần chăm sóc / Gọi lại</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-ink">{canGoi}</span>
-            <span className="text-xs text-warn font-semibold bg-pill-warn-bg px-1.5 py-0.5 rounded">
-              3 cuộc hẹn hôm nay
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-semibold text-ink">{t(`lead.loc.${k}`)}</span>
+              <span className="block truncate text-[11px] text-muted">{t(`lead.loc.${k}.goiY`)}</span>
             </span>
-          </div>
-          <div className="text-xs text-muted">Có lịch nhắc hẹn tư vấn</div>
-        </div>
-        <div className="grid h-10 w-10 place-items-center rounded-control bg-amber-50 text-amber-600">
-          <PhoneCall className="h-5 w-5" />
-        </div>
-      </Card>
-
-      <Card className="flex items-center justify-between p-4">
-        <div className="space-y-1">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted">Hẹn đến CLB trải nghiệm</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-ink">{henDen}</span>
-            <span className="text-xs text-ok font-semibold bg-pill-ok-bg px-1.5 py-0.5 rounded">
-              Đo InBody & Test
-            </span>
-          </div>
-          <div className="text-xs text-muted">Hẹn thử tập / HLV kèm</div>
-        </div>
-        <div className="grid h-10 w-10 place-items-center rounded-control bg-sky-50 text-sky-600">
-          <CalendarCheck2 className="h-5 w-5" />
-        </div>
-      </Card>
-
-      <Card className="flex items-center justify-between p-4">
-        <div className="space-y-1">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted">Tỷ lệ chuyển đổi Hợp đồng</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-ok">{tyLeChot}%</span>
-            <span className="text-xs text-muted">/ Mục tiêu 25%</span>
-          </div>
-          <div className="text-xs text-muted">{thanhCong} hợp đồng chốt thành công</div>
-        </div>
-        <div className="grid h-10 w-10 place-items-center rounded-control bg-emerald-50 text-emerald-600">
-          <TrendingUp className="h-5 w-5" />
-        </div>
-      </Card>
+            <span className={cn('text-xl font-bold tabular-nums', so > 0 ? c.so : 'text-muted')}>{so}</span>
+            {dangChon ? <X className="h-3.5 w-3.5 shrink-0 text-muted" aria-label={t('lead.boLoc.bo')} /> : null}
+          </button>
+        );
+      })}
     </div>
   );
 }
