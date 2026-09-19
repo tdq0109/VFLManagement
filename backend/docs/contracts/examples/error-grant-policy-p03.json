@@ -1,0 +1,10 @@
+{
+  "_description": "422 — a multi-person (family/shared) plan or a bearer ticket cannot be granted while policy P03 is open. Nothing is created; no placeholder member is invented.",
+  "_fixture": "error-grant-policy-p03",
+
+  "status": 422,
+  "title": "Unprocessable Entity",
+  "detail": "Gói nhiều người dùng (maxParticipants=4) chưa được mở: chính sách P03 chưa được duyệt.",
+  "code": "POLICY_NOT_CONFIGURED",
+  "traceId": "req-2026-09-18-v1w2x3"
+}

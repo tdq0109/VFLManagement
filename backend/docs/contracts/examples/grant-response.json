@@ -1,0 +1,52 @@
+{
+  "_description": "Grant of an order item with quantity = 2 — two membership instances, instance_no 1 and 2, each with its own participant, entitlements and ledger.",
+  "_fixture": "grant-response",
+
+  "_request": {
+    "orderItemId": "500",
+    "idempotencyKey": "grant:500:b2c3d4e5-f6a7-8901-bcde-f12345678901",
+    "participants": [
+      { "customerId": "900" },
+      { "customerId": "901", "relationshipLabel": "Con" }
+    ]
+  },
+  "success": true,
+  "data": {
+    "memberships": [
+      {
+        "id": "1001",
+        "membershipNo": "MEM-001042",
+        "orderItemId": "500",
+        "productName": "Gói Gym 12 Tháng - VFL Quận 7",
+        "status": "pending",
+        "activatedAt": null,
+        "validFrom": null,
+        "validUntil": null,
+        "maxParticipants": 1,
+        "activationPaymentRatio": "0.500000",
+        "instanceNo": 1,
+        "notes": null,
+        "createdAt": "2026-09-18T11:00:00+07:00"
+      },
+      {
+        "id": "1002",
+        "membershipNo": "MEM-001043",
+        "orderItemId": "500",
+        "productName": "Gói Gym 12 Tháng - VFL Quận 7",
+        "status": "pending",
+        "activatedAt": null,
+        "validFrom": null,
+        "validUntil": null,
+        "maxParticipants": 1,
+        "activationPaymentRatio": "0.500000",
+        "instanceNo": 2,
+        "notes": null,
+        "createdAt": "2026-09-18T11:00:00+07:00"
+      }
+    ],
+    "instanceCount": 2,
+    "idempotentReplay": false
+  },
+  "timestamp": "2026-09-18T11:00:00+07:00",
+  "_note": "A package is granted as 'pending'. Activation is a separate command (HV06) and needs policy P02."
+}

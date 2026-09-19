@@ -1,0 +1,53 @@
+{
+  "_description": "Paginated member profile list — flat JSON matching FE Paged<HoiVien>",
+  "_fixture": "member-profile-page",
+
+  "items": [
+    {
+      "id": "42",
+      "maHoiVien": "HV-0042",
+      "hoTen": "Nguyễn Văn An",
+      "soDienThoai": "0912345678",
+      "email": "an.nguyen@example.com",
+      "gioiTinh": "nam",
+      "ngaySinh": "1990-05-15",
+      "locationId": "3",
+      "locationName": "VFL Quận 7",
+      "trangThai": "dang-hoat-dong",
+      "ngayThamGia": "2026-01-10",
+      "ghiChu": null
+    },
+    {
+      "id": "43",
+      "maHoiVien": "HV-0043",
+      "hoTen": "Trần Thị Bình",
+      "soDienThoai": "0987654321",
+      "email": null,
+      "gioiTinh": "nu",
+      "ngaySinh": "1985-12-03",
+      "locationId": "3",
+      "locationName": "VFL Quận 7",
+      "trangThai": "dang-hoat-dong",
+      "ngayThamGia": "2026-03-20",
+      "ghiChu": null
+    },
+    {
+      "id": "58",
+      "maHoiVien": "HV-0058",
+      "hoTen": "Lê Minh Cường",
+      "soDienThoai": "0901111222",
+      "email": "cuong.le@example.com",
+      "gioiTinh": "nam",
+      "ngaySinh": null,
+      "locationId": "5",
+      "locationName": "VFL Thủ Đức",
+      "trangThai": "bi-khoa",
+      "ngayThamGia": "2025-08-01",
+      "ghiChu": "Khóa do vi phạm nội quy"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 3,
+  "totalPages": 1
+}

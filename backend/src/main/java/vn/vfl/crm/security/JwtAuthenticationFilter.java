@@ -57,6 +57,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (permissions != null) {
                 permissions.forEach(p -> authorities.add(new SimpleGrantedAuthority(p)));
             }
+            // Extract branch roles from JWT
+            @SuppressWarnings("unchecked")
+            Map<String, ?> branchRolesRaw = claims.get("branchRoles", Map.class);
+            Map<Long, Set<String>> branchRoles = new LinkedHashMap<>();
+            if (branchRolesRaw != null) {
+                branchRolesRaw.forEach((k, v) -> {
+                    Long branchId = Long.valueOf(k);
+                    @SuppressWarnings("unchecked")
+                    List<String> roleList = (List<String>) v;
+                    branchRoles.put(branchId, new LinkedHashSet<>(roleList));
+                });
+            }
 
             // Build a lightweight principal from JWT (no password needed)
             TenantUserPrincipal principal = new TenantUserPrincipal(
@@ -65,7 +77,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     tenantId, tenantCode,
                     roles != null ? new LinkedHashSet<>(roles) : Set.of(),
                     permissions != null ? new LinkedHashSet<>(permissions) : Set.of(),
-                    Map.of() // branch roles can be extracted if needed
+                    branchRoles
             );
 
             UsernamePasswordAuthenticationToken authentication =

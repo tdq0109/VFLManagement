@@ -15,4 +15,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query("SELECT MAX(CAST(SUBSTRING(o.orderNo, 5) AS int)) FROM Order o WHERE o.tenant.id = :tid")
     Integer findMaxOrderNoSequence(@Param("tid") Long tenantId);
+
+    /** The draft order already raised for a renewal opportunity, if any (BE-10D). */
+    Optional<Order> findFirstByTenantIdAndLeadIdAndStatus(Long tenantId, Long leadId, String status);
 }

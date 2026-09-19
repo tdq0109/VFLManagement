@@ -1,0 +1,37 @@
+{
+  "_description": "Eligibility check response — mixed conditions",
+  "_fixture": "eligibility-response",
+
+  "success": true,
+  "data": {
+    "eligible": false,
+    "conditions": [
+      {
+        "code": "PAYMENT_RATIO",
+        "met": true,
+        "detail": "Thu đã đạt 50% (yêu cầu 50%)"
+      },
+      {
+        "code": "CONTRACT_SIGNED",
+        "met": false,
+        "detail": "Chưa có hợp đồng được ký"
+      },
+      {
+        "code": "FREE_APPROVAL",
+        "met": true,
+        "detail": "Không yêu cầu duyệt miễn phí"
+      },
+      {
+        "code": "MEMBER_ACTIVE",
+        "met": true,
+        "detail": "Hồ sơ hội viên đang hoạt động"
+      },
+      {
+        "code": "NO_DEBT_BLOCK",
+        "met": false,
+        "detail": "Còn nợ quá hạn chưa xử lý"
+      }
+    ]
+  },
+  "timestamp": "2026-09-17T10:00:00+07:00"
+}

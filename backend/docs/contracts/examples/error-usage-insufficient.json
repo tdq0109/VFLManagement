@@ -1,0 +1,10 @@
+{
+  "_description": "422 — a negative adjustment would drive the available balance below zero. Units held by open bookings are already spoken for, so the floor is the reserved amount, not zero.",
+  "_fixture": "error-usage-insufficient",
+
+  "status": 422,
+  "title": "Unprocessable Entity",
+  "detail": "Điều chỉnh làm số lượt khả dụng âm (còn 1, trừ 2)",
+  "code": "INSUFFICIENT_UNITS",
+  "traceId": "req-2026-09-18-u1v2w3"
+}

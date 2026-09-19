@@ -1,0 +1,20 @@
+{
+  "_description": "Starting a renewal. An opportunity and a DRAFT order; no money confirmed, nothing granted, source package untouched.",
+  "_fixture": "renewal-response",
+
+  "_request": { "productVersionId": "41", "quantity": 1 },
+  "success": true,
+  "data": {
+    "sourceMembershipId": "1001",
+    "sourceMembershipNo": "MEM-001042",
+    "leadId": "600",
+    "orderId": "700",
+    "orderStatus": "draft",
+    "projectedStartAt": "2027-02-01T00:00:00+07:00",
+    "startRule": "AFTER_SOURCE_ENDS",
+    "reusedExistingDraft": false,
+    "nextStep": "Xác nhận đơn và thu tiền theo quy trình bán hàng, sau đó cấp gói qua /api/v1/membership-plans/grant với orderItemId của đơn này"
+  },
+  "timestamp": "2026-09-18T13:30:00+07:00",
+  "_note": "The new cycle links back via memberships.previous_membership_id, resolved from the renewal lead when the grant runs."
+}

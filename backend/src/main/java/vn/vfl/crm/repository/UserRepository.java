@@ -26,4 +26,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * Find user by tenant and id.
      */
     Optional<User> findByTenantIdAndId(Long tenantId, Long id);
+
+    /**
+     * The employee behind a login, or empty when the account is not tied to one.
+     *
+     * <p>Assignments are held by employees, not by users, so an assigned-only permission needs
+     * this hop. An account with no employee reaches no assigned customer at all — which is the
+     * safe direction.
+     */
+    @Query("SELECT u.employee.id FROM User u WHERE u.id = :userId AND u.employee IS NOT NULL")
+    Optional<Long> findEmployeeIdByUserId(@Param("userId") Long userId);
 }

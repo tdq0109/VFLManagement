@@ -1,0 +1,10 @@
+{
+  "_description": "401 — written by JwtAuthenticationEntryPoint inside the security filter chain, before @RestControllerAdvice. Same ProblemDetails shape as every other error.",
+  "_fixture": "error-unauthenticated",
+
+  "status": 401,
+  "title": "Unauthorized",
+  "detail": "Authentication is required to access this resource",
+  "code": "UNAUTHENTICATED",
+  "traceId": "req-2026-09-18-a1b2c3"
+}

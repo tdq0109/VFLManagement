@@ -17,6 +17,7 @@ import vn.vfl.crm.exception.TenantNotFoundException;
 import vn.vfl.crm.exception.TokenRefreshException;
 import vn.vfl.crm.repository.*;
 import vn.vfl.crm.security.*;
+import vn.vfl.crm.security.authorization.PermissionEvaluator;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -42,6 +43,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final PermissionEvaluator permissionEvaluator;
 
     public AuthService(UserRepository userRepository,
                        TenantRepository tenantRepository,
@@ -51,7 +53,8 @@ public class AuthService {
                        JwtTokenProvider jwtTokenProvider,
                        PasswordEncoder passwordEncoder,
                        StringRedisTemplate redisTemplate,
-                       ObjectMapper objectMapper) {
+                       ObjectMapper objectMapper,
+                       PermissionEvaluator permissionEvaluator) {
         this.userRepository = userRepository;
         this.tenantRepository = tenantRepository;
         this.tenantUserRoleRepository = tenantUserRoleRepository;
@@ -61,6 +64,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.permissionEvaluator = permissionEvaluator;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -357,6 +361,7 @@ public class AuthService {
                                 .toList())
                         .roles(List.copyOf(principal.getRoles()))
                         .permissions(List.copyOf(principal.getPermissions()))
+                        .branchPermissions(permissionEvaluator.resolveBranchPermissions(principal))
                         .build())
                 .build();
     }

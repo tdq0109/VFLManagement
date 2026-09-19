@@ -1,42 +1,90 @@
 package vn.vfl.crm.service.customer;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.customer.*;
 import vn.vfl.crm.entity.customer.Customer;
 import vn.vfl.crm.entity.customer.CustomerBranch;
+import vn.vfl.crm.entity.customer.CustomerCareAssignment;
 import vn.vfl.crm.entity.customer.LeadSource;
 import vn.vfl.crm.entity.customer.SourceDetail;
 import vn.vfl.crm.entity.platform.Branch;
+import vn.vfl.crm.entity.platform.Employee;
+import vn.vfl.crm.entity.platform.User;
 import vn.vfl.crm.entity.tenant.Tenant;
+import vn.vfl.crm.exception.FieldValidationException;
+import vn.vfl.crm.exception.ResourceNotFoundException;
 import vn.vfl.crm.repository.CustomerBranchRepository;
+import vn.vfl.crm.repository.CustomerCareAssignmentRepository;
 import vn.vfl.crm.repository.CustomerRepository;
+import vn.vfl.crm.repository.UserRepository;
+import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.AuditService;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Customer directory, scoped by action and by reach.
+ *
+ * <p><b>Changed: authorization no longer runs through {@code @PreAuthorize}.</b> The previous
+ * rules were {@code hasRole('ADMIN') or hasAuthority('CUSTOMER_READ')}, which had two problems:
+ * it granted a blanket ADMIN bypass, and it checked only that the permission was held
+ * <em>somewhere</em> — so a grant at one club opened every club's customers. Reach is now
+ * resolved per call by {@link CustomerScopeResolver} and applied inside the query, so a filter
+ * can never widen access.
+ *
+ * <p>Out-of-reach single records answer 404, not 403: whether a customer id exists is itself
+ * scoped information.
+ */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CustomerService {
 
     private final CustomerRepository customerRepository;
     private final CustomerBranchRepository customerBranchRepository;
+    private final CustomerCareAssignmentRepository assignmentRepository;
+    private final UserRepository userRepository;
+    private final CustomerScopeResolver scope;
     private final AuditService auditService;
 
+    // ═══════════════════════════════════════════════════════════════
+    // Write
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * Take on a new customer at a branch.
+     *
+     * <p><b>{@code branchId} is now required.</b> A customer with no branch relation belongs to
+     * nobody's scope: only a tenant-wide reader could ever see it again, and the person who
+     * created it could not. Requiring the receiving branch is what makes the record reachable
+     * and what gives the permission check something to check against.
+     *
+     * <p>The creating employee is assigned to the new customer straight away, so a staff member
+     * whose read reach is assignment-based still sees what they just created.
+     */
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CUSTOMER_WRITE')")
     public CustomerResponse create(CreateCustomerRequest req) {
-        Long tenantId = TenantContext.getCurrentTenantId();
+        TenantUserPrincipal principal = requirePrincipal();
+        Long tenantId = principal.getActiveTenantId();
+
+        if (req.getBranchId() == null) {
+            throw new FieldValidationException("branchId",
+                    "Chi nhánh tiếp nhận là bắt buộc: khách hàng không gắn CLB nào sẽ nằm ngoài phạm vi của mọi người dùng");
+        }
+        // Permission at the RECEIVING branch, not merely somewhere.
+        scope.requireCreateAtBranch(principal, req.getBranchId());
+
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);
 
-        // Generate customer code (CUS-NNNN)
         Integer maxSeq = customerRepository.findMaxCustomerCodeSequence(tenantId);
         int nextSeq = (maxSeq != null ? maxSeq : 0) + 1;
         String customerCode = String.format("CUS-%04d", nextSeq);
@@ -71,48 +119,62 @@ public class CustomerService {
 
         customer = customerRepository.save(customer);
 
-        // Auto-create customer_branch link if branchId provided
-        if (req.getBranchId() != null) {
-            Branch branch = new Branch();
-            branch.setId(req.getBranchId());
-            CustomerBranch cb = CustomerBranch.builder()
-                    .tenant(tenant).customer(customer).branch(branch).build();
-            customerBranchRepository.save(cb);
-        }
+        Branch branch = new Branch();
+        branch.setId(req.getBranchId());
+        CustomerBranch relation = customerBranchRepository.save(CustomerBranch.builder()
+                .tenant(tenant)
+                .customer(customer)
+                .branch(branch)
+                .status("active")
+                .build());
 
-        auditService.log("Customer", customer.getId(), "CREATE", null, req);
+        assignCreator(principal, tenant, relation);
 
-        // Check for duplicate phone
-        List<CustomerResponse.DuplicateWarning> warnings = new ArrayList<>();
-        if (req.getPhone() != null && !req.getPhone().isBlank()) {
-            List<Customer> samePhone = customerRepository.findByTenantIdAndPhone(tenantId, req.getPhone());
-            for (Customer dup : samePhone) {
-                if (!dup.getId().equals(customer.getId())) {
-                    warnings.add(CustomerResponse.DuplicateWarning.builder()
-                            .customerId(dup.getId())
-                            .customerCode(dup.getCustomerCode())
-                            .fullName(dup.getFullName())
-                            .phone(dup.getPhone())
-                            .matchField("phone")
-                            .build());
-                }
-            }
-        }
+        auditService.log("Customer", customer.getId(), "CREATE", null, req, req.getBranchId());
 
         CustomerResponse response = toResponse(customer);
-        response.setDuplicateWarnings(warnings.isEmpty() ? null : warnings);
+        response.setDuplicateWarnings(duplicateWarnings(principal, customer.getPhone(), customer.getId()));
         return response;
     }
 
+    /**
+     * Assign the creating employee to the customer they just took on.
+     *
+     * <p>Without this, a staff member whose reach is assignment-based would create a record and
+     * immediately lose sight of it. Accounts with no employee record (an integration user, say)
+     * simply get no assignment.
+     */
+    private void assignCreator(TenantUserPrincipal principal, Tenant tenant, CustomerBranch relation) {
+        userRepository.findEmployeeIdByUserId(principal.getUserId()).ifPresent(employeeId -> {
+            Employee employee = new Employee();
+            employee.setId(employeeId);
+            User assignedBy = new User();
+            assignedBy.setId(principal.getUserId());
+
+            assignmentRepository.save(CustomerCareAssignment.builder()
+                    .tenant(tenant)
+                    .customerBranch(relation)
+                    .employee(employee)
+                    .validFrom(OffsetDateTime.now())
+                    .assignedBy(assignedBy)
+                    .reason("Tự động: người tạo hồ sơ khách hàng")
+                    .build());
+        });
+    }
+
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CUSTOMER_WRITE')")
     public CustomerResponse update(Long id, UpdateCustomerRequest req) {
-        Long tenantId = TenantContext.getCurrentTenantId();
+        TenantUserPrincipal principal = requirePrincipal();
+        Long tenantId = principal.getActiveTenantId();
+
+        CustomerReach reach = scope.requireWriteReach(principal);
         Customer customer = customerRepository.findByTenantIdAndId(tenantId, id)
-                .orElseThrow(() -> new IllegalArgumentException("Customer not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Customer", id));
+        scope.requireCustomerInReach(principal, id, reach, CustomerScopeResolver.PERM_WRITE);
 
         CustomerResponse before = toResponse(customer);
 
+        // Whitelist — nothing outside these fields is writable through this endpoint.
         if (req.getFullName() != null) customer.setFullName(req.getFullName());
         if (req.getPhone() != null) customer.setPhone(req.getPhone());
         if (req.getEmail() != null) customer.setEmail(req.getEmail());
@@ -126,37 +188,140 @@ public class CustomerService {
         return toResponse(customer);
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // Read
+    // ═══════════════════════════════════════════════════════════════
+
     @Transactional(readOnly = true)
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CUSTOMER_READ')")
     public CustomerResponse getById(Long id) {
-        Long tenantId = TenantContext.getCurrentTenantId();
-        return customerRepository.findByTenantIdAndId(tenantId, id)
-                .map(this::toResponse)
-                .orElseThrow(() -> new IllegalArgumentException("Customer not found"));
+        TenantUserPrincipal principal = requirePrincipal();
+        CustomerReach reach = scope.requireReadReach(principal);
+
+        Customer customer = customerRepository
+                .findByTenantIdAndId(principal.getActiveTenantId(), id)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer", id));
+        scope.requireCustomerInReach(principal, id, reach, CustomerScopeResolver.PERM_READ);
+
+        return toResponse(customer);
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CUSTOMER_READ')")
     public Page<CustomerResponse> list(Pageable pageable) {
-        return customerRepository.findByTenantIdAndArchivedAtIsNull(
-                TenantContext.getCurrentTenantId(), pageable)
+        return search(null, pageable);
+    }
+
+    /** One scoped query serves both list and search; a blank term simply means no filter. */
+    @Transactional(readOnly = true)
+    public Page<CustomerResponse> search(String query, Pageable pageable) {
+        TenantUserPrincipal principal = requirePrincipal();
+        CustomerReach reach = scope.requireReadReach(principal);
+
+        return customerRepository.searchInReach(
+                        principal.getActiveTenantId(),
+                        reach.tenantWide(),
+                        reach.branchIdsForQuery(),
+                        reach.assignedIdsForQuery(),
+                        (query != null && !query.isBlank()) ? query.trim() : null,
+                        pageable)
                 .map(this::toResponse);
     }
 
-    @Transactional(readOnly = true)
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CUSTOMER_READ')")
-    public Page<CustomerResponse> search(String query, Pageable pageable) {
-        return customerRepository.search(TenantContext.getCurrentTenantId(), query, pageable)
-                .map(this::toResponse);
+    // ═══════════════════════════════════════════════════════════════
+    // Duplicate prevention
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * Warn about people who may already be in the system under another record.
+     *
+     * <p>Two tiers on purpose:
+     * <ul>
+     *   <li>Matches <b>inside</b> the caller's read reach come back in full — they could open
+     *       those records anyway, so naming them costs nothing and helps them merge.</li>
+     *   <li>Matches <b>outside</b> it are reported only as a count, and only to callers holding
+     *       {@code CUSTOMER_LOOKUP}. Knowing that a match exists is what prevents a duplicate;
+     *       reading whose it is requires {@code CUSTOMER_READ} at a branch in reach.</li>
+     * </ul>
+     *
+     * <p>Phone is a hint, never a key: two people may legitimately share one (a parent and a
+     * child), which is why {@code customers.phone} carries no unique index. This warns; it
+     * never blocks.
+     */
+    private List<CustomerResponse.DuplicateWarning> duplicateWarnings(
+            TenantUserPrincipal principal, String phone, Long excludeId) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        Long tenantId = principal.getActiveTenantId();
+        CustomerReach reach = scope.reachForRead(principal);
+
+        List<CustomerResponse.DuplicateWarning> warnings = new ArrayList<>();
+        for (Customer dup : customerRepository.findByTenantIdAndPhone(tenantId, phone)) {
+            if (dup.getId().equals(excludeId)) {
+                continue;
+            }
+            if (inReach(principal, dup.getId(), reach)) {
+                warnings.add(CustomerResponse.DuplicateWarning.builder()
+                        .customerId(dup.getId())
+                        .customerCode(dup.getCustomerCode())
+                        .fullName(dup.getFullName())
+                        .phone(dup.getPhone())
+                        .matchField("phone")
+                        .build());
+            }
+        }
+
+        if (scope.canLookupAcrossBranches(principal)) {
+            long total = customerRepository.countSamePhoneInTenant(tenantId, phone, excludeId);
+            long hidden = total - warnings.size();
+            if (hidden > 0) {
+                // Deliberately nameless: existence is all this permission buys.
+                warnings.add(CustomerResponse.DuplicateWarning.builder()
+                        .matchField("phone_out_of_scope")
+                        .fullName(null)
+                        .customerCode(null)
+                        .phone(null)
+                        .customerId(null)
+                        .build());
+                log.debug("{} duplicate(s) outside reach reported as existence only", hidden);
+            }
+        }
+        return warnings.isEmpty() ? null : warnings;
+    }
+
+    private boolean inReach(TenantUserPrincipal principal, Long customerId, CustomerReach reach) {
+        try {
+            scope.requireCustomerInReach(principal, customerId, reach, CustomerScopeResolver.PERM_READ);
+            return true;
+        } catch (ResourceNotFoundException e) {
+            return false;
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+
+    private static TenantUserPrincipal requirePrincipal() {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        if (principal == null) {
+            throw new IllegalStateException("No authenticated principal in context");
+        }
+        return principal;
     }
 
     private CustomerResponse toResponse(Customer c) {
         return CustomerResponse.builder()
-                .id(c.getId()).customerCode(c.getCustomerCode())
-                .fullName(c.getFullName()).phone(c.getPhone()).email(c.getEmail())
-                .dateOfBirth(c.getDateOfBirth()).gender(c.getGender())
-                .address(c.getAddress()).notes(c.getNotes())
-                .createdAt(c.getCreatedAt()).updatedAt(c.getUpdatedAt())
+                .id(c.getId())
+                .customerCode(c.getCustomerCode())
+                .fullName(c.getFullName())
+                .phone(c.getPhone())
+                .email(c.getEmail())
+                .dateOfBirth(c.getDateOfBirth())
+                .gender(c.getGender())
+                .address(c.getAddress())
+                .notes(c.getNotes())
+                .sourceName(c.getSource() != null ? c.getSource().getName() : null)
+                .sourceDetailName(c.getSourceDetail() != null ? c.getSourceDetail().getName() : null)
+                .createdAt(c.getCreatedAt())
+                .updatedAt(c.getUpdatedAt())
                 .build();
     }
 }

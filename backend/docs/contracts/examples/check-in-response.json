@@ -1,0 +1,16 @@
+{
+  "_description": "Check-in denied — POST /api/v1/access/check-in. A denied entry is a business outcome (HTTP 200, allowed=false), not an HTTP error.",
+  "_fixture": "check-in-response",
+
+  "success": true,
+  "data": {
+    "allowed": false,
+    "reason": "Token revoked",
+    "visitId": null,
+    "participantId": null,
+    "membershipNo": null,
+    "customerName": null,
+    "checkedInAt": null
+  },
+  "timestamp": "2026-09-18T08:20:00+07:00"
+}

@@ -1,0 +1,10 @@
+{
+  "_description": "409 — the record is in the wrong state for the command. Distinct from STALE_VERSION (optimistic concurrency) and IDEMPOTENCY_CONFLICT (same key, different payload).",
+  "_fixture": "error-state-conflict",
+
+  "status": 409,
+  "title": "Conflict",
+  "detail": "Only requested changes can be approved. Current status: rejected",
+  "code": "CHANGE_REQUEST_NOT_PENDING",
+  "traceId": "req-2026-09-18-g7h8i9"
+}

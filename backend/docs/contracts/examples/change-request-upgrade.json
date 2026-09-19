@@ -1,0 +1,12 @@
+{
+  "_description": "Change request submission — typed upgrade request",
+  "_fixture": "change-request-upgrade",
+
+  "requestType": "upgrade",
+  "membershipId": "1001",
+  "reason": "Nâng cấp lên gói VIP",
+  "expectedVersion": "2026-09-17T09:30:00+07:00",
+  "idempotencyKey": "upgrade:1001:d4e5f6a7-b8c9-0123-defa-234567890123",
+  "targetProductVersionId": "78",
+  "effectiveAt": "2026-10-01T00:00:00+07:00"
+}

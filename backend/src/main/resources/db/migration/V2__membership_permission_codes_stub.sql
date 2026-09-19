@@ -1,0 +1,14 @@
+-- V2: Membership permission codes stub.
+-- BE-01 infrastructure: placeholder for membership permission codes.
+--
+-- The 28 new permission codes from membership-permissions.md are NOT inserted here
+-- because Policy P06 (who gets what permissions) is still OPEN per the BE-00 contract.
+--
+-- When P06 is resolved, this migration will be replaced by a new Vn migration
+-- that INSERTs the approved permission codes into the permissions table
+-- and maps them to roles via app_role_permissions.
+--
+-- See: docs/contracts/membership-permissions.md for the full catalog.
+-- See: docs/handoffs/BE-00.md § 4 for policy register.
+--
+-- DO NOT insert permission rows here until P06 is approved.

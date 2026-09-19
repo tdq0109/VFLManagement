@@ -1,0 +1,10 @@
+{
+  "_description": "422 — approval is refused while policy P04 is unconfigured. Submitting still works (P04's default is 'submission accepted'); only the decision is blocked.",
+  "_fixture": "error-freeze-policy-blocked",
+
+  "status": 422,
+  "title": "Unprocessable Entity",
+  "detail": "Chưa duyệt được: chính sách bảo lưu P04 chưa được duyệt/cấu hình (số ngày tối đa, cách tính ngày, có cộng bù hạn hay không).",
+  "code": "POLICY_NOT_CONFIGURED",
+  "traceId": "req-2026-09-18-f1g2h3"
+}

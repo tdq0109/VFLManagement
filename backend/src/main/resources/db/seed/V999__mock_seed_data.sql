@@ -212,6 +212,20 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 SELECT setval(pg_get_serial_sequence('payments', 'id'), 2, true);
 
+-- ==================== MEMBERS ====================
+INSERT INTO members (id, tenant_id, customer_id, member_code, home_branch_id, joined_at, status, notes, created_at, updated_at)
+VALUES
+  (1, 1, 1, 'HV-0001', 1, '2025-03-04T00:00:00+07', 'active',    'Hội viên VIP',                          NOW(), NOW()),
+  (2, 1, 2, 'HV-0002', 1, '2026-01-20T00:00:00+07', 'active',    NULL,                                     NOW(), NOW()),
+  (3, 1, 3, 'HV-0003', 2, '2024-11-02T00:00:00+07', 'frozen',    'Bảo lưu do đi công tác 2 tháng',         NOW(), NOW())
+ON CONFLICT (id) DO NOTHING;
+SELECT setval(pg_get_serial_sequence('members', 'id'), 3, true);
+
+-- Update customers with gender and date_of_birth for better test data
+UPDATE customers SET gender = 'nam',  date_of_birth = '1990-05-15' WHERE id = 1 AND gender IS NULL;
+UPDATE customers SET gender = 'nu',   date_of_birth = '1995-08-22' WHERE id = 2 AND gender IS NULL;
+UPDATE customers SET gender = 'nam',  date_of_birth = '1988-12-01' WHERE id = 3 AND gender IS NULL;
+
 -- ==================== DONE ====================
 -- Mock accounts (password: 123456):
 --   sale     → STAFF       @ Q1
@@ -219,3 +233,4 @@ SELECT setval(pg_get_serial_sequence('payments', 'id'), 2, true);
 --   gd       → DIRECTOR    @ all
 --   hlv      → COACH       @ Q1
 --   leader   → LEADER      @ Q7
+

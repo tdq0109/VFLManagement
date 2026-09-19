@@ -23,10 +23,32 @@ spring:
           time_zone: UTC
     show-sql: false
 
+  flyway:
+    # [BE-13] OFF for the default profile ON PURPOSE.
+    #
+    # This file points at the production database. With the Flyway autoconfiguration now on
+    # the classpath, leaving this true would migrate production on the next application start.
+    # Migrating production must be a deliberate act: enable it explicitly, against a URL you
+    # have checked, after rehearsing on a copy. The test profile
+    # (src/test/resources/application-test.yml) enables it against the local test database.
+    enabled: false
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    # Existing databases baseline at 0, so V0/V0.1 (the fresh-install schema) are skipped and
+    # only V1+ apply. A fresh database runs everything from V0.
+    baseline-version: "0"
+    validate-on-migrate: true
+    out-of-order: false
+    table: flyway_schema_history
+
   data:
     redis:
-      host: localhost
-      port: 6379
+      # 127.0.0.1, not localhost. On Windows `localhost` resolves to ::1 first, and a Redis
+      # bound only to IPv4 loopback (the default, and what WSL provides) refuses that — the
+      # client then loops on `Cannot reconnect to [localhost/<unresolved>:6379]`. Pinning the
+      # IPv4 address removes the dependency on resolution order.
+      host: ${CRM_REDIS_HOST:127.0.0.1}
+      port: ${CRM_REDIS_PORT:6379}
       password:
       timeout: 5000ms
 

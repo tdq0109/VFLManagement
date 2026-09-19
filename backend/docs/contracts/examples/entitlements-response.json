@@ -1,0 +1,42 @@
+{
+  "_description": "Entitlements with the balance model. available = balance - reserved. An unlimited benefit reports no counts at all.",
+  "_fixture": "entitlements-response",
+
+  "success": true,
+  "data": [
+    {
+      "id": "3001",
+      "participantId": "2001",
+      "serviceTypeName": "PT 1-1",
+      "usageKind": "pt",
+      "isUnlimited": false,
+      "initialUnits": 12,
+      "usedUnits": 3,
+      "balanceUnits": 9,
+      "reservedUnits": 2,
+      "availableUnits": 7,
+      "unitsPerUse": 1,
+      "dailyLimit": null,
+      "allowedWeekdays": null,
+      "allowedStartTime": null,
+      "allowedEndTime": null
+    },
+    {
+      "id": "3002",
+      "participantId": null,
+      "serviceTypeName": "Phòng tập",
+      "usageKind": "access",
+      "isUnlimited": true,
+      "initialUnits": null,
+      "usedUnits": null,
+      "balanceUnits": null,
+      "reservedUnits": null,
+      "availableUnits": null,
+      "unitsPerUse": 1,
+      "allowedWeekdays": "1,2,3,4,5",
+      "allowedStartTime": "06:00",
+      "allowedEndTime": "22:00"
+    }
+  ],
+  "timestamp": "2026-09-18T12:00:00+07:00"
+}

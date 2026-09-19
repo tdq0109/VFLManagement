@@ -1,0 +1,12 @@
+{
+  "_description": "Change request submission — typed extension request",
+  "_fixture": "change-request-extension",
+
+  "requestType": "extension",
+  "membershipId": "1001",
+  "reason": "Khách hàng yêu cầu gia hạn thêm 3 tháng",
+  "expectedVersion": "2026-09-17T09:30:00+07:00",
+  "idempotencyKey": "ext:1001:b2c3d4e5-f6a7-8901-bcde-f12345678901",
+  "proposedValidUntil": "2027-05-01T00:00:00+07:00",
+  "effectiveAt": "2027-02-01T00:00:00+07:00"
+}

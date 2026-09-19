@@ -2,17 +2,25 @@ package vn.vfl.crm.controller.access;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import vn.vfl.crm.dto.access.*;
 import vn.vfl.crm.dto.common.ApiResponse;
-import vn.vfl.crm.entity.access.AccessToken;
-import vn.vfl.crm.entity.access.AccessVisit;
+import vn.vfl.crm.dto.common.PageResponse;
 import vn.vfl.crm.service.access.AccessTokenService;
 import vn.vfl.crm.service.access.CheckInService;
 
-import java.util.List;
-
+/**
+ * Access: issuing credentials and operating the gate (BE-11).
+ *
+ * <p>A refused scan is a business outcome, not an HTTP error: {@code /check-in} returns 200
+ * with {@code allowed = false} and a {@code reasonCode} the reception screen branches on.
+ *
+ * <p>No hardware is integrated. These endpoints take an already-scanned token value; wiring a
+ * reader or a turnstile is out of scope for this ticket.
+ */
 @RestController
 @RequestMapping("/api/v1/access")
 @RequiredArgsConstructor
@@ -22,7 +30,8 @@ public class AccessController {
     private final CheckInService checkInService;
 
     @PostMapping("/tokens")
-    public ResponseEntity<ApiResponse<AccessToken>> issueToken(@Valid @RequestBody TokenRequest req) {
+    public ResponseEntity<ApiResponse<AccessTokenResponse>> issueToken(
+            @Valid @RequestBody TokenRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(tokenService.issueToken(req)));
     }
 
@@ -33,18 +42,31 @@ public class AccessController {
     }
 
     @PostMapping("/check-in")
-    public ResponseEntity<ApiResponse<CheckInResponse>> checkIn(@Valid @RequestBody CheckInRequest req) {
+    public ResponseEntity<ApiResponse<CheckInResponse>> checkIn(
+            @Valid @RequestBody CheckInRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(checkInService.checkIn(req)));
     }
 
+    /** Idempotent: repeating it keeps the first checkout time and deducts nothing more. */
     @PostMapping("/check-out/{visitId}")
-    public ResponseEntity<ApiResponse<Void>> checkOut(@PathVariable Long visitId) {
-        checkInService.checkOut(visitId);
-        return ResponseEntity.ok(ApiResponse.ok(null, "Checked out"));
+    public ResponseEntity<ApiResponse<AccessVisitResponse>> checkOut(@PathVariable Long visitId) {
+        return ResponseEntity.ok(ApiResponse.ok(checkInService.checkOut(visitId)));
     }
 
     @GetMapping("/active-visits")
-    public ResponseEntity<ApiResponse<List<AccessVisit>>> activeVisits(@RequestParam Long branchId) {
-        return ResponseEntity.ok(ApiResponse.ok(checkInService.activeVisits(branchId)));
+    public ResponseEntity<ApiResponse<PageResponse<AccessVisitResponse>>> activeVisits(
+            @RequestParam Long branchId,
+            @PageableDefault(size = 50) Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                PageResponse.of(checkInService.activeVisits(branchId, pageable))));
+    }
+
+    /** Visit history for one member, newest first and paginated. */
+    @GetMapping("/visits")
+    public ResponseEntity<ApiResponse<PageResponse<AccessVisitResponse>>> history(
+            @RequestParam Long memberId,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                PageResponse.of(checkInService.historyForMember(memberId, pageable))));
     }
 }

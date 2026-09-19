@@ -1,0 +1,10 @@
+{
+  "_description": "422 — manual member creation is closed while policy P01 is open. Nothing is created; no customer is minted.",
+  "_fixture": "error-member-create-blocked",
+
+  "status": 422,
+  "title": "Unprocessable Entity",
+  "detail": "Tạo hồ sơ hội viên thủ công chưa được mở: chính sách P01 chưa được duyệt. Hội viên được tạo khi cấp gói cho một khách hàng đã có.",
+  "code": "POLICY_NOT_CONFIGURED",
+  "traceId": "req-2026-09-18-p4q5r6"
+}

@@ -1,0 +1,20 @@
+{
+  "_description": "Approved freeze under a configured P04 that compensates validity. The extra days come from a membership_changes row of type freeze_extension — never added from the freeze alone.",
+  "_fixture": "freeze-approved",
+
+  "success": true,
+  "data": {
+    "id": "5001",
+    "membershipId": "1001",
+    "startsAt": "2026-06-01T00:00:00+07:00",
+    "endsAt": "2026-07-01T00:00:00+07:00",
+    "status": "approved",
+    "reason": "Chấn thương, nghỉ tập 1 tháng",
+    "requestedByName": "Nguyễn Thị Hồng (Sale)",
+    "approvedByName": "Trần Văn Minh (QL CLB)",
+    "approvedAt": "2026-05-20T10:00:00+07:00",
+    "createdAt": "2026-05-19T09:00:00+07:00"
+  },
+  "timestamp": "2026-05-20T10:00:00+07:00",
+  "_note": "Approving a window that starts in the future does NOT freeze the package today. Whether a freeze is in force is derived from startsAt/endsAt, so a late status job cannot make the answer wrong."
+}

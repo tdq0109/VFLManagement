@@ -1,0 +1,538 @@
+package vn.vfl.crm.service.membership;
+
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import vn.vfl.crm.dto.membership.ActivateRequest;
+import vn.vfl.crm.dto.membership.EligibilityResponse;
+import vn.vfl.crm.entity.customer.Customer;
+import vn.vfl.crm.entity.customer.Member;
+import vn.vfl.crm.entity.membership.Membership;
+import vn.vfl.crm.entity.platform.Branch;
+import vn.vfl.crm.entity.product.ProductVersion;
+import vn.vfl.crm.entity.sales.Order;
+import vn.vfl.crm.entity.sales.OrderItem;
+import vn.vfl.crm.entity.sales.Payment;
+import vn.vfl.crm.entity.sales.PaymentAllocation;
+import vn.vfl.crm.entity.tenant.Tenant;
+import vn.vfl.crm.exception.*;
+import vn.vfl.crm.repository.*;
+import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.security.authorization.PermissionEvaluator;
+import vn.vfl.crm.service.AuditService;
+import vn.vfl.crm.service.membership.eligibility.ActivationPolicy;
+import vn.vfl.crm.service.membership.eligibility.ActivationPolicyProvider;
+import vn.vfl.crm.service.membership.eligibility.ConditionCode;
+import vn.vfl.crm.service.membership.eligibility.MembershipEligibilityService;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.*;
+
+/**
+ * BE-06: activation and the shared eligibility evaluator.
+ *
+ * <p>Policy P02 is open, so the production default is "refuse". These tests exercise both:
+ * the refusal when the tenant has not configured P02, and the full activation path once a
+ * tenant has — which is what makes the logic real rather than a stub.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class MembershipActivationServiceTest {
+
+    private static final Long TENANT = 1L;
+    private static final Long BRANCH = 7L;
+    private static final Long MEMBERSHIP = 1001L;
+    private static final OffsetDateTime VERSION =
+            OffsetDateTime.of(2026, 9, 18, 10, 0, 0, 0, ZoneOffset.ofHours(7));
+
+    @Mock private MembershipRepository membershipRepository;
+    @Mock private PaymentAllocationRepository paymentAllocationRepository;
+    @Mock private ContractRepository contractRepository;
+    @Mock private MemberRepository memberRepository;
+    @Mock private MembershipParticipantRepository participantRepository;
+    @Mock private MembershipBranchAccessRepository branchAccessRepository;
+    @Mock private MembershipFreezeRepository freezeRepository;
+    @Mock private MembershipEntitlementRepository entitlementRepository;
+    @Mock private UsageLedgerRepository usageLedgerRepository;
+    @Mock private ActivationPolicyProvider activationPolicyProvider;
+    @Mock private PermissionEvaluator permissionEvaluator;
+    @Mock private AuditService auditService;
+
+    private MembershipEligibilityService eligibilityService;
+    private MembershipActivationService service;
+
+    @BeforeEach
+    void setUp() {
+        eligibilityService = new MembershipEligibilityService(
+                paymentAllocationRepository, contractRepository, memberRepository,
+                participantRepository, branchAccessRepository, freezeRepository,
+                entitlementRepository, usageLedgerRepository, activationPolicyProvider,
+                permissionEvaluator);
+        service = new MembershipActivationService(membershipRepository, eligibilityService,
+                activationPolicyProvider, permissionEvaluator, new MembershipDtoMapper(), auditService);
+
+        TenantUserPrincipal principal = new TenantUserPrincipal(
+                99L, "leader@vfl.vn", "x", true,
+                List.of(new TenantUserPrincipal.TenantInfo(TENANT, "VFL", "VFL")),
+                TENANT, "VFL", Set.of("LEADER"), Set.of(),
+                Map.of(BRANCH, Set.of("LEADER")));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+
+        given(permissionEvaluator.hasPermission(any(), eq("MEMBER_MANAGE"), any())).willReturn(true);
+        given(membershipRepository.save(any(Membership.class))).willAnswer(i -> i.getArgument(0));
+        given(memberRepository.findByTenantIdAndCustomerId(anyLong(), anyLong()))
+                .willReturn(Optional.of(Member.builder().id(50L).status("active").build()));
+        given(activationPolicyProvider.forTenant(TENANT)).willReturn(Optional.empty()); // P02 open
+    }
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // ── fixtures ────────────────────────────────────────────────────────
+
+    private Tenant tenant() {
+        Tenant t = new Tenant();
+        t.setId(TENANT);
+        return t;
+    }
+
+    private Membership membership(String status, BigDecimal netAmount, int durationMonths) {
+        Branch branch = new Branch();
+        branch.setId(BRANCH);
+        branch.setTenant(tenant());
+
+        Order order = Order.builder().id(300L).tenant(tenant()).branch(branch)
+                .customer(Customer.builder().id(900L).fullName("Khach").build())
+                .status("confirmed").build();
+
+        ProductVersion pv = ProductVersion.builder().id(40L).tenant(tenant())
+                .durationMonths(durationMonths).durationDays(0).maxParticipants(1)
+                .activationPaymentRatio(new BigDecimal("0.500000")).build();
+
+        OrderItem item = OrderItem.builder().id(500L).tenant(tenant()).order(order)
+                .productVersion(pv).descriptionSnapshot("Goi Gym")
+                .quantity(1).grossAmount(new BigDecimal("10000000"))
+                .netAmount(netAmount).isGift(false)
+                .bonusMonths(0).bonusDays(0).bonusSessions(0).build();
+
+        return Membership.builder().id(MEMBERSHIP).tenant(tenant()).orderItem(item)
+                .membershipNo("MEM-001042").instanceNo(1).status(status)
+                .maxParticipantsSnapshot(1)
+                .activationPaymentRatioSnapshot(new BigDecimal("0.500000"))
+                .updatedAt(VERSION).build();
+    }
+
+    private void collected(String amount) {
+        Payment payment = Payment.builder().id(1L).direction("receipt").status("confirmed").build();
+        given(paymentAllocationRepository.findConfirmedReceiptAllocations(TENANT, 500L))
+                .willReturn(List.of(PaymentAllocation.builder().id(1L).payment(payment)
+                        .grossAmount(new BigDecimal(amount)).build()));
+    }
+
+    private void p02Configured(boolean contractRequired, boolean debtBlocks,
+                               ActivationPolicy.StartDateRule rule) {
+        given(activationPolicyProvider.forTenant(TENANT)).willReturn(Optional.of(
+                new ActivationPolicy(null, contractRequired, debtBlocks, rule)));
+    }
+
+    private void ready() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        collected("5000000");
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+    }
+
+    private static EligibilityResponse.Condition find(EligibilityResponse response, String code) {
+        return response.getConditions().stream()
+                .filter(c -> c.getCode().equals(code)).findFirst().orElseThrow();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Eligibility is read-only
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("GET eligibility has no side effects")
+    void eligibilityIsReadOnly() {
+        ready();
+
+        service.checkEligibility(MEMBERSHIP);
+
+        verify(membershipRepository, never()).save(any());
+        verify(auditService, never()).log(anyString(), anyLong(), anyString(), any(), any());
+        verify(auditService, never()).log(anyString(), anyLong(), anyString(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("unconfigured P02 reports policyBlocked, not a plain 'not met'")
+    void unconfiguredPolicyIsDistinguishable() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        collected("5000000");
+        // P02 left unconfigured by setUp.
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+
+        assertThat(response.isEligible()).isFalse();
+        assertThat(find(response, ConditionCode.CONTRACT_SIGNED).getPolicyBlocked()).isTrue();
+        assertThat(find(response, ConditionCode.NO_DEBT_BLOCK).getPolicyBlocked()).isTrue();
+        assertThat(find(response, ConditionCode.START_DATE).getPolicyBlocked()).isTrue();
+        // The ratio is computable from the sold snapshot, so it is NOT policy-blocked.
+        assertThat(find(response, ConditionCode.PAYMENT_RATIO).getPolicyBlocked()).isNull();
+        assertThat(find(response, ConditionCode.PAYMENT_RATIO).isMet()).isTrue();
+    }
+
+    @Test
+    @DisplayName("allowedActions reflects permission and state, with a reason on every denial")
+    void allowedActionsCarryReasons() {
+        ready();
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+
+        assertThat(response.getAllowedActions().get("activate").isAllowed()).isTrue();
+        var freeze = response.getAllowedActions().get("freeze");
+        assertThat(freeze.isAllowed()).isFalse();
+        assertThat(freeze.getReason()).isEqualTo("NOT_ACTIVE");
+        var adjust = response.getAllowedActions().get("adjustUsage");
+        assertThat(adjust.isAllowed()).isFalse();
+        assertThat(adjust.getReason()).isEqualTo("NO_PERMISSION");
+        response.getAllowedActions().values()
+                .forEach(a -> assertThat(a.isAllowed() || a.getReason() != null).isTrue());
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Money masking
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("without finance permission the ratio detail carries no amounts")
+    void amountsHiddenWithoutFinanceRead() {
+        ready();
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+
+        String detail = find(response, ConditionCode.PAYMENT_RATIO).getDetail();
+        assertThat(detail).doesNotContain("5000000").doesNotContain("10000000").doesNotContain("%");
+        assertThat(detail).isEqualTo("Đã đạt ngưỡng thanh toán để kích hoạt");
+    }
+
+    @Test
+    @DisplayName("with finance permission the amounts are shown")
+    void amountsShownWithFinanceRead() {
+        ready();
+        given(permissionEvaluator.hasPermission(any(),
+                eq(MembershipEligibilityService.PERM_FINANCE_READ), eq(BRANCH))).willReturn(true);
+
+        String detail = find(service.checkEligibility(MEMBERSHIP), ConditionCode.PAYMENT_RATIO).getDetail();
+
+        assertThat(detail).contains("5000000").contains("10000000");
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Activation conditions
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("only confirmed receipts count toward the threshold")
+    void pendingPaymentsDoNotCount() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+        // The repository query filters to confirmed receipts, so an unconfirmed one is absent.
+        given(paymentAllocationRepository.findConfirmedReceiptAllocations(TENANT, 500L))
+                .willReturn(List.of());
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+
+        assertThat(find(response, ConditionCode.PAYMENT_RATIO).isMet()).isFalse();
+        assertThat(response.isEligible()).isFalse();
+    }
+
+    @Test
+    @DisplayName("underpaid package is not eligible and activate refuses with NOT_READY")
+    void underpaidIsRefused() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        collected("1000000"); // 10%, needs 50%
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class)
+                .extracting(e -> ((PolicyViolationException) e).getCode())
+                .isEqualTo("NOT_READY");
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("an unsigned contract blocks activation when policy requires one")
+    void unsignedContractBlocks() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        collected("5000000");
+        p02Configured(true, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+        given(contractRepository.existsByTenantIdAndOrderIdAndStatus(TENANT, 300L, "signed"))
+                .willReturn(false);
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+
+        assertThat(find(response, ConditionCode.CONTRACT_SIGNED).isMet()).isFalse();
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("overdue debt blocks activation when policy says so")
+    void overdueDebtBlocks() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        collected("5000000");
+        p02Configured(false, true, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+        given(paymentAllocationRepository.countOverdueInstallments(eq(TENANT), eq(300L), any()))
+                .willReturn(2L);
+
+        assertThat(find(service.checkEligibility(MEMBERSHIP), ConditionCode.NO_DEBT_BLOCK).isMet())
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("a blocked member profile blocks activation — active package is not the only question")
+    void blockedMemberBlocks() {
+        ready();
+        given(memberRepository.findByTenantIdAndCustomerId(anyLong(), anyLong()))
+                .willReturn(Optional.of(Member.builder().id(50L).status("blocked").build()));
+
+        assertThat(find(service.checkEligibility(MEMBERSHIP), ConditionCode.MEMBER_ACTIVE).isMet())
+                .isFalse();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Free packages
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("a free package cannot be activated directly — it must go through the approved path")
+    void freePackageHasNoActivateBypass() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", BigDecimal.ZERO, 12)));
+        collected("0");
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+        assertThat(find(response, ConditionCode.FREE_APPROVAL).isMet()).isFalse();
+        assertThat(find(response, ConditionCode.FREE_APPROVAL).getDetail())
+                .contains("free_activation");
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a gift line is treated as free even when it carries a price")
+    void giftLineIsFree() {
+        Membership gift = membership("pending", new BigDecimal("10000000"), 12);
+        gift.getOrderItem().setIsGift(true);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(gift));
+        collected("10000000");
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        assertThat(find(service.checkEligibility(MEMBERSHIP), ConditionCode.FREE_APPROVAL).isMet())
+                .isFalse();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Duration, dates, boundaries
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("a plan with no duration is refused, not given a zero-length window")
+    void nullDurationIsRefused() {
+        Membership zero = membership("pending", new BigDecimal("10000000"), 0);
+        zero.getOrderItem().getProductVersion().setDurationMonths(null);
+        zero.getOrderItem().getProductVersion().setDurationDays(null);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(zero));
+        collected("5000000");
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        assertThat(find(service.checkEligibility(MEMBERSHIP), ConditionCode.DURATION_DEFINED).isMet())
+                .isFalse();
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("activation sets a half-open window and adds bonus months/days")
+    void windowIsHalfOpenAndIncludesBonus() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        m.getOrderItem().setBonusMonths(1);
+        m.getOrderItem().setBonusDays(5);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("5000000");
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        service.activate(MEMBERSHIP, null);
+
+        assertThat(m.getStatus()).isEqualTo("active");
+        assertThat(m.getValidUntil())
+                .isEqualTo(m.getValidFrom().plusMonths(12).plusMonths(1).plusDays(5));
+        // Half-open: usable AT validFrom, expired AT validUntil.
+        assertThat(m.getValidFrom()).isBefore(m.getValidUntil());
+    }
+
+    @Test
+    @DisplayName("a requested start date is a field error unless policy allows one")
+    void requestedStartRejectedUnlessPolicyAllows() {
+        ready();
+
+        ActivateRequest req = ActivateRequest.builder()
+                .requestedStartAt(OffsetDateTime.now().plusDays(30)).build();
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, req))
+                .isInstanceOf(FieldValidationException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a future start is honoured when policy allows a requested date")
+    void futureStartAllowedByPolicy() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("5000000");
+        p02Configured(false, false, ActivationPolicy.StartDateRule.REQUESTED_DATE);
+
+        OffsetDateTime future = OffsetDateTime.now().plusDays(30);
+        service.activate(MEMBERSHIP, ActivateRequest.builder().requestedStartAt(future).build());
+
+        assertThat(m.getValidFrom()).isEqualTo(future);
+        assertThat(m.getValidUntil()).isEqualTo(future.plusMonths(12));
+        // Activated now, but not yet valid — the two are different instants.
+        assertThat(m.getActivatedAt()).isBefore(m.getValidFrom());
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Sold snapshot vs current policy
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("a price/ratio change after the sale does not move the bar for a sold package")
+    void soldSnapshotWinsOverCurrentProduct() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        // Sold at 50%; the product has since been re-priced to demand 90%.
+        m.getOrderItem().getProductVersion().setActivationPaymentRatio(new BigDecimal("0.900000"));
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("5000000"); // 50%
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+
+        assertThat(find(response, ConditionCode.PAYMENT_RATIO).isMet())
+                .as("the snapshot taken at grant governs, not the current product version")
+                .isTrue();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Version, idempotency, permission
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("repeated activation returns the same result and does NOT extend validity again")
+    void repeatedActivationDoesNotExtendAgain() {
+        Membership active = membership("active", new BigDecimal("10000000"), 12);
+        OffsetDateTime originalFrom = VERSION;
+        OffsetDateTime originalUntil = VERSION.plusMonths(12);
+        active.setValidFrom(originalFrom);
+        active.setValidUntil(originalUntil);
+        active.setActivatedAt(originalFrom);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(active));
+
+        service.activate(MEMBERSHIP, null);
+        service.activate(MEMBERSHIP, null);
+
+        assertThat(active.getValidUntil()).isEqualTo(originalUntil);
+        assertThat(active.getValidFrom()).isEqualTo(originalFrom);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a stale expectedVersion is 409 and nothing is activated")
+    void staleVersionIsRejected() {
+        ready();
+
+        ActivateRequest req = ActivateRequest.builder()
+                .expectedVersion(VERSION.minusHours(1)).build();
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, req))
+                .isInstanceOf(StaleVersionException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("activation is refused without permission at the selling branch")
+    void deniedWithoutPermission() {
+        ready();
+        given(permissionEvaluator.hasPermission(any(), eq("MEMBER_MANAGE"), any())).willReturn(false);
+        org.mockito.BDDMockito.willThrow(new InsufficientScopeException("MEMBER_MANAGE", BRANCH))
+                .given(permissionEvaluator).requirePermission(any(), eq("MEMBER_MANAGE"), any());
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(InsufficientScopeException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("activate rechecks eligibility inside the transaction, not trusting an earlier GET")
+    void activateRechecksEligibility() {
+        ready();
+
+        service.activate(MEMBERSHIP, null);
+
+        // The evaluator's inputs are read again during the command, so a change between the
+        // read-only GET and the write is caught.
+        verify(paymentAllocationRepository, atLeastOnce())
+                .findConfirmedReceiptAllocations(TENANT, 500L);
+        verify(membershipRepository).save(any(Membership.class));
+    }
+
+    @Test
+    @DisplayName("a package from another tenant is not found")
+    void otherTenantIsNotFound() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("with P02 unconfigured, activate refuses with POLICY_NOT_CONFIGURED")
+    void unconfiguredPolicyRefusesActivation() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        collected("10000000");
+        // P02 left unconfigured.
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class)
+                .extracting(e -> ((PolicyViolationException) e).getCode())
+                .isEqualTo("POLICY_NOT_CONFIGURED");
+        verify(membershipRepository, never()).save(any());
+    }
+}

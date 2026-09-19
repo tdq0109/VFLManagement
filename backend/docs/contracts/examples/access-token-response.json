@@ -1,0 +1,14 @@
+{
+  "_description": "Access token issued — POST /api/v1/access/tokens (BE-02 DTO; tokenHash is never serialized)",
+  "_fixture": "access-token-response",
+
+  "success": true,
+  "data": {
+    "id": "9007199254740993",
+    "participantId": "42",
+    "tokenType": "qr",
+    "issuedAt": "2026-09-18T08:15:00+07:00",
+    "expiresAt": "2026-10-18T08:15:00+07:00"
+  },
+  "timestamp": "2026-09-18T08:15:00+07:00"
+}

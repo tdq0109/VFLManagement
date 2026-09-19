@@ -1,0 +1,24 @@
+{
+  "_description": "Block a member — PATCH /api/v1/memberships/{id}/status. Reason is required for bi-khoa and luu-tru; expectedUpdatedAt is the value last read, never now().",
+  "_fixture": "member-status-command",
+
+  "_request": {
+    "status": "bi-khoa",
+    "reason": "Nợ phí 3 tháng, tạm khóa theo quyết định CLB",
+    "expectedUpdatedAt": "2026-09-18T10:00:00+07:00"
+  },
+  "_response": {
+    "id": "41",
+    "maHoiVien": "HV-0041",
+    "hoTen": "Nguyễn Văn A",
+    "soDienThoai": "0912***678",
+    "email": "n***@example.com",
+    "locationId": "7",
+    "locationName": "VFL Quận 7",
+    "trangThai": "bi-khoa",
+    "ngayThamGia": "2026-01-10",
+    "updatedAt": "2026-09-18T11:02:00+07:00",
+    "contactMasked": true
+  },
+  "_note": "Blocking the member changes nothing about their packages; membership history is preserved."
+}

@@ -1,0 +1,14 @@
+{
+  "_description": "Grant membership request — planned form with participant selection",
+  "_fixture": "grant-request-planned",
+
+  "orderItemId": "500",
+  "idempotencyKey": "grant:500:a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "participants": [
+    {
+      "customerId": "100",
+      "isBearer": false,
+      "relationshipLabel": null
+    }
+  ]
+}

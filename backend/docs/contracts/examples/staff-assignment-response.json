@@ -1,0 +1,30 @@
+{
+  "_description": "Staff assignment history on a package (BE-12). A handover closes the outgoing row rather than deleting it.",
+  "_fixture": "staff-assignment-response",
+
+  "success": true,
+  "data": [
+    {
+      "id": "6000",
+      "membershipId": "1001",
+      "employeeId": "801",
+      "employeeName": "Lê Văn Cường (PT)",
+      "assignmentRole": "trainer",
+      "validFrom": "2026-03-01T00:00:00+07:00",
+      "validUntil": "2026-09-18T12:00:00+07:00",
+      "current": false
+    },
+    {
+      "id": "6001",
+      "membershipId": "1001",
+      "employeeId": "800",
+      "employeeName": "Phạm Thị Dung (PT)",
+      "assignmentRole": "trainer",
+      "validFrom": "2026-09-18T12:00:00+07:00",
+      "validUntil": null,
+      "current": true
+    }
+  ],
+  "timestamp": "2026-09-18T12:00:00+07:00",
+  "_note": "Đổi người phụ trách gói KHÔNG đổi chủ sở hữu khách hàng, chủ lead, sales attribution, hay giáo viên của buổi đã dạy."
+}

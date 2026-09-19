@@ -1,0 +1,11 @@
+{
+  "_description": "Change request submission — typed cancellation request",
+  "_fixture": "change-request-cancellation",
+
+  "requestType": "cancellation",
+  "membershipId": "1001",
+  "reason": "Khách hàng yêu cầu hủy gói do chuyển nơi ở",
+  "expectedVersion": "2026-09-17T09:30:00+07:00",
+  "idempotencyKey": "cancel:1001:e5f6a7b8-c9d0-1234-efab-345678901234",
+  "effectiveAt": "2026-10-15T00:00:00+07:00"
+}

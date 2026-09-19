@@ -1,0 +1,10 @@
+{
+  "_description": "409 — a package is only granted from a confirmed order.",
+  "_fixture": "error-grant-order-not-confirmed",
+
+  "status": 409,
+  "title": "Conflict",
+  "detail": "Chỉ cấp gói từ đơn đã xác nhận. Trạng thái hiện tại: draft",
+  "code": "ORDER_NOT_CONFIRMED",
+  "traceId": "req-2026-09-18-y4z5a6"
+}

@@ -7,6 +7,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.exception.FieldValidationException;
 import vn.vfl.crm.dto.sales.*;
 import vn.vfl.crm.entity.customer.Customer;
 import vn.vfl.crm.entity.customer.Lead;
@@ -82,12 +83,43 @@ public class OrderService {
             BigDecimal discAmt = itemReq.getDiscountAmount() != null ? itemReq.getDiscountAmount() : BigDecimal.ZERO;
             BigDecimal taxRate = pv.getTaxRate();
 
-            BigDecimal grossBeforeDisc = unitPrice.multiply(BigDecimal.valueOf(qty));
-            BigDecimal rateDisc = grossBeforeDisc.multiply(discRate).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal totalDisc = rateDisc.add(discAmt);
-            BigDecimal grossAfterDisc = grossBeforeDisc.subtract(totalDisc);
-            BigDecimal taxAmount = grossAfterDisc.multiply(taxRate).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal netAmount = grossAfterDisc.add(taxAmount);
+            // Money, as the schema defines it. Two invariants are enforced by CHECK
+            // constraints on order_items, and the previous arithmetic broke both:
+            //
+            //   ck_order_items_7  gross = round(qty * unit_price_gross * (1 - discount_rate), 2)
+            //                             - discount_amount
+            //   ck_order_items_6  gross = net + tax
+            //
+            // GROSS IS TAX-INCLUSIVE. The column is list_price_gross and ck_6 says gross is
+            // the whole of it, so tax is EXTRACTED from gross, not added on top. The old code
+            // computed tax = gross * rate and then net = gross + tax, which inverted the model:
+            // it inflated the line total by the tax and reported a net larger than the gross.
+            // Nothing caught it because no order item had ever been inserted into a database
+            // that carries these constraints.
+            //
+            // discount_amount holds ONLY the absolute discount. Folding the percentage discount
+            // into it as well (what the old code stored) double-counts under ck_7, which
+            // applies discount_rate and discount_amount separately.
+            BigDecimal rateFactor = BigDecimal.ONE.subtract(discRate);
+            BigDecimal grossAfterRate = unitPrice
+                    .multiply(BigDecimal.valueOf(qty))
+                    .multiply(rateFactor)
+                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal grossAfterDisc = grossAfterRate.subtract(discAmt);
+
+            if (grossAfterDisc.signum() < 0) {
+                // ck_order_items_5 forbids a negative line; refuse rather than write one.
+                throw new FieldValidationException("items[" + (lineNo - 1) + "].discountAmount",
+                        "Giảm giá vượt quá giá trị dòng hàng");
+            }
+
+            // tax = gross * rate / (1 + rate) — the tax contained in a tax-inclusive amount.
+            BigDecimal taxAmount = taxRate.signum() == 0
+                    ? BigDecimal.ZERO.setScale(2)
+                    : grossAfterDisc.multiply(taxRate)
+                            .divide(BigDecimal.ONE.add(taxRate), 2, RoundingMode.HALF_UP);
+            // Derived by subtraction so gross = net + tax holds exactly, with no rounding drift.
+            BigDecimal netAmount = grossAfterDisc.subtract(taxAmount);
 
             OrderItem item = OrderItem.builder()
                     .tenant(tenant).order(order).lineNo(lineNo)
@@ -96,7 +128,7 @@ public class OrderService {
                     .quantity(qty)
                     .unitPriceGross(unitPrice)
                     .discountRate(discRate)
-                    .discountAmount(totalDisc)
+                    .discountAmount(discAmt)
                     .discountReason(itemReq.getDiscountReason())
                     .taxRate(taxRate)
                     .grossAmount(grossAfterDisc)

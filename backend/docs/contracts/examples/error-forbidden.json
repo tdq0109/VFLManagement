@@ -1,0 +1,10 @@
+{
+  "_description": "Forbidden — insufficient permission for action",
+  "_fixture": "error-forbidden",
+
+  "status": 403,
+  "title": "Forbidden",
+  "detail": "You do not have permission to activate packages at this branch",
+  "code": "INSUFFICIENT_PERMISSION",
+  "traceId": "req-2026-09-17-def456"
+}
