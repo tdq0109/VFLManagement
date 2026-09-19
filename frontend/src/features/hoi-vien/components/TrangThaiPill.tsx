@@ -4,9 +4,9 @@ import { HOI_VIEN_STATUS_KHOA, type HoiVienStatus } from '../types';
 
 const TONE: Record<HoiVienStatus, 'ok' | 'warn' | 'bad' | 'default'> = {
   'dang-hoat-dong': 'ok',
-  'tam-dung': 'warn',
-  'het-han': 'bad',
-  huy: 'default',
+  'bi-khoa': 'bad',
+  'luu-tru': 'default',
+  'khong-xac-dinh': 'warn',
 };
 
 export function TrangThaiPill({ status }: { status: HoiVienStatus }) {

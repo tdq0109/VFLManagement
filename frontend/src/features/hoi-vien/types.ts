@@ -7,20 +7,20 @@ import type { IsoDate } from '@/lib/api/types';
    một trạng thái mà quên khai nhãn là lỗi biên dịch chứ không phải một ô trống
    trên màn. */
 
-export type HoiVienStatus = 'dang-hoat-dong' | 'tam-dung' | 'het-han' | 'huy';
+export type HoiVienProfileStatus = 'dang-hoat-dong' | 'bi-khoa' | 'luu-tru';
+export type HoiVienStatus = HoiVienProfileStatus | 'khong-xac-dinh';
 
 export const HOI_VIEN_STATUS_KHOA: Record<HoiVienStatus, string> = {
   'dang-hoat-dong': 'hoiVien.trangThai.dang-hoat-dong',
-  'tam-dung': 'hoiVien.trangThai.tam-dung',
-  'het-han': 'hoiVien.trangThai.het-han',
-  huy: 'hoiVien.trangThai.huy',
+  'bi-khoa': 'hoiVien.trangThai.bi-khoa',
+  'luu-tru': 'hoiVien.trangThai.luu-tru',
+  'khong-xac-dinh': 'hoiVien.trangThai.khong-xac-dinh',
 };
 
-export const HOI_VIEN_STATUS_ORDER: HoiVienStatus[] = [
+export const HOI_VIEN_STATUS_ORDER: HoiVienProfileStatus[] = [
   'dang-hoat-dong',
-  'tam-dung',
-  'het-han',
-  'huy',
+  'bi-khoa',
+  'luu-tru',
 ];
 
 export type GioiTinh = 'nam' | 'nu' | 'khac';
@@ -48,6 +48,10 @@ export interface HoiVien {
   trangThai: HoiVienStatus;
   ngayThamGia: IsoDate;
   ghiChu?: string;
+  updatedAt?: string;
+  contactMasked?: boolean;
+  /** Trạng thái gói dẫn xuất từ BE; không phải trạng thái hồ sơ. */
+  chuaCoGoi: boolean;
 }
 
 /** Tham số truy vấn danh sách. `page` đếm từ 1. */
@@ -55,7 +59,7 @@ export interface HoiVienListParams {
   page: number;
   pageSize: number;
   search?: string;
-  trangThai?: HoiVienStatus;
+  trangThai?: HoiVienProfileStatus;
   locationId?: string;
 }
 
@@ -68,4 +72,364 @@ export interface HoiVienInput {
   ngaySinh?: string;
   locationId: string;
   ghiChu?: string;
+}
+
+/** Tạo thủ công có thể dùng customer hiện hữu hoặc tạo customer mới cùng lúc. */
+export interface HoiVienCreateInput {
+  customerId?: string;
+  hoTen?: string;
+  soDienThoai?: string;
+  email?: string;
+  gioiTinh?: GioiTinh;
+  ngaySinh?: string;
+  locationId: string;
+  ghiChu?: string;
+}
+
+export interface HoiVienStatusCommand {
+  status: HoiVienProfileStatus;
+  reason?: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface EffectiveGrantEntry {
+  permission: string;
+  scope: 'TENANT' | 'BRANCH' | 'ASSIGNED' | string;
+  branchId?: string | null;
+  role?: string | null;
+}
+
+export interface EffectiveGrantsResponse {
+  grants: EffectiveGrantEntry[];
+  branchPermissions: Record<string, string[]>;
+}
+
+export interface HoiVienPermissionState {
+  canRead: boolean;
+  canUpdate: (locationId?: string) => boolean;
+  canChangeStatus: (locationId?: string) => boolean;
+  canReadContact: (locationId?: string) => boolean;
+  canManagePackage: (locationId?: string) => boolean;
+  canReadUsage: (locationId?: string) => boolean;
+  canAdjustUsage: (locationId?: string) => boolean;
+  canReadFinance: (locationId?: string) => boolean;
+  canApproveChange: (locationId?: string) => boolean;
+  canApplyChange: (locationId?: string) => boolean;
+  canReadCustomers: (locationId?: string) => boolean;
+  canWriteCustomers: (locationId?: string) => boolean;
+  canManageCatalog: (locationId?: string) => boolean;
+  canReadCatalog: (locationId?: string) => boolean;
+  cacheScope: string;
+  source: 'grants' | 'session' | 'none';
+}
+
+export type MembershipStatus =
+  | 'pending'
+  | 'active'
+  | 'expired'
+  | 'frozen'
+  | 'cancelled'
+  | 'unknown';
+
+export interface MembershipPackage {
+  id: string;
+  membershipNo: string;
+  orderItemId?: string;
+  productName: string;
+  status: MembershipStatus;
+  activatedAt?: string;
+  validFrom?: string;
+  validUntil?: string;
+  maxParticipants?: number;
+  activationPaymentRatio?: string;
+  instanceNo?: number;
+  notes?: string;
+  createdAt: string;
+  /** Required by stale-safe commands, but BE-07 currently omits it. */
+  updatedAt?: string;
+}
+
+export interface MembershipParticipant {
+  id: string;
+  customerId?: string;
+  customerName: string;
+  isBearer: boolean;
+  validFrom?: string;
+  validUntil?: string;
+  relationshipLabel?: string;
+  contactMasked: boolean;
+}
+
+export interface MembershipEntitlement {
+  id: string;
+  participantId?: string;
+  serviceTypeName: string;
+  usageKind: string;
+  isUnlimited: boolean;
+  initialUnits?: number;
+  usedUnits?: number;
+  balanceUnits?: number;
+  reservedUnits?: number;
+  availableUnits?: number;
+  unitsPerUse?: number;
+  dailyLimit?: number;
+  allowedWeekdays?: string;
+  allowedStartTime?: string;
+  allowedEndTime?: string;
+}
+
+export interface UsageLedgerEntry {
+  id: string;
+  entitlementId: string;
+  entryType: string;
+  deltaUnits: number;
+  occurredAt: string;
+  reason?: string;
+  createdByName?: string;
+  idempotencyKey: string;
+  reversesEntryId?: string;
+}
+
+export interface ActionAvailability {
+  allowed: boolean;
+  reason?: string;
+}
+
+export interface MembershipEligibilityCondition {
+  code: string;
+  met: boolean;
+  detail: string;
+  policyBlocked: boolean;
+}
+
+export interface MembershipEligibility {
+  eligible: boolean;
+  conditions: MembershipEligibilityCondition[];
+  allowedActions: Record<string, ActionAvailability>;
+}
+
+export interface MembershipFreeze {
+  id: string;
+  membershipId: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'requested' | 'approved' | 'rejected' | 'cancelled' | 'unknown';
+  reason: string;
+  requestedByName?: string;
+  approvedByName?: string;
+  approvedAt?: string;
+  createdAt: string;
+  /** BE-08 response does not expose this yet. */
+  updatedAt?: string;
+}
+
+export type MembershipChangeType =
+  | 'extension'
+  | 'transfer'
+  | 'upgrade'
+  | 'cancellation'
+  | 'free_activation';
+
+export type MembershipChangeStatus =
+  | 'requested'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled'
+  | 'applied'
+  | 'unknown';
+
+export interface MembershipChangePreview {
+  currentValidUntil?: string;
+  proposedValidUntil?: string;
+  currentParticipantName?: string;
+  proposedParticipantName?: string;
+  currentProductName?: string;
+  proposedProductName?: string;
+  priceDifference?: string;
+  financeMasked: boolean;
+  impactPolicyBlocked: boolean;
+}
+
+export interface MembershipChangeRequest {
+  id: string;
+  membershipId: string;
+  requestType: MembershipChangeType;
+  status: MembershipChangeStatus;
+  reason: string;
+  requestedByName?: string;
+  requestedAt: string;
+  effectiveAt?: string;
+  proposedValidUntil?: string;
+  newCustomerId?: string;
+  oldParticipantId?: string;
+  targetProductVersionId?: string;
+  decidedByName?: string;
+  decidedAt?: string;
+  decisionReason?: string;
+  appliedAt?: string;
+  updatedAt?: string;
+  idempotencyKey: string;
+  allowedActions: Record<string, ActionAvailability>;
+  preview?: MembershipChangePreview;
+}
+
+export interface StaffAssignment {
+  id: string;
+  membershipId: string;
+  employeeId: string;
+  employeeName: string;
+  assignmentRole: 'care_sale' | 'trainer' | string;
+  validFrom: string;
+  validUntil?: string;
+  current: boolean;
+}
+
+export interface EmployeeOption {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  displayName?: string;
+  homeBranchId?: string;
+  homeBranchName?: string;
+  employmentStatus: string;
+}
+
+export interface CustomerOption {
+  id: string;
+  customerCode: string;
+  fullName: string;
+  phone?: string;
+}
+
+export interface OrderItemOption {
+  id: string;
+  description: string;
+  quantity: number;
+  productVersionId: string;
+}
+
+export interface ConfirmedOrderOption {
+  id: string;
+  orderNo: string;
+  branchId: string;
+  branchName?: string;
+  customerId: string;
+  customerName: string;
+  items: OrderItemOption[];
+}
+
+export interface ProductVersionOption {
+  id: string;
+  productId: string;
+  productName: string;
+  versionLabel: string;
+  status: string;
+}
+
+export interface UsageAdjustmentCommand {
+  entitlementId: string;
+  deltaUnits: number;
+  reason: string;
+  idempotencyKey: string;
+  source?: string;
+  expectedVersion?: string;
+  reversesEntryId?: string;
+}
+
+export interface FreezeSubmitCommand {
+  freezeFrom: string;
+  freezeTo: string;
+  reason: string;
+  idempotencyKey: string;
+}
+
+export interface ChangeRequestSubmitCommand {
+  requestType: MembershipChangeType;
+  membershipId: string;
+  reason: string;
+  expectedVersion: string;
+  idempotencyKey: string;
+  effectiveAt?: string;
+  proposedValidUntil?: string;
+  newCustomerId?: string;
+  oldParticipantId?: string;
+  targetProductVersionId?: string;
+}
+
+export interface ChangeDecisionCommand {
+  reason?: string;
+  expectedVersion?: string;
+}
+
+export interface StaffAssignmentCommand {
+  employeeId: string;
+  assignmentRole: 'care_sale' | 'trainer';
+  validFrom: string;
+  validUntil?: string;
+  reason: string;
+}
+
+export interface MembershipGrantCommand {
+  orderItemId: string;
+  idempotencyKey: string;
+  participants?: Array<{
+    customerId?: string;
+    isBearer?: boolean;
+    relationshipLabel?: string;
+  }>;
+}
+
+export interface GrantResult {
+  memberships: MembershipPackage[];
+  instanceCount: number;
+  idempotentReplay: boolean;
+}
+
+export interface RenewalResult {
+  sourceMembershipId: string;
+  sourceMembershipNo: string;
+  leadId: string;
+  orderId: string;
+  orderStatus: string;
+  projectedStartAt?: string;
+  startRule: string;
+  reusedExistingDraft: boolean;
+  nextStep: string;
+}
+
+export interface CatalogProduct {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  productType: string;
+  serviceTypeId?: string;
+  serviceTypeName?: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface CatalogProductVersion {
+  id: string;
+  productId: string;
+  productName: string;
+  versionLabel: string;
+  price: string;
+  taxRate: string;
+  durationDays?: number;
+  maxParticipants?: number;
+  bearerPolicy?: string;
+  status: string;
+  effectiveFrom?: string;
+  createdAt: string;
+}
+
+export interface CatalogVersionInput {
+  versionLabel: string;
+  price: string;
+  taxRate?: string;
+  durationDays?: number;
+  maxParticipants?: number;
+  bearerPolicy?: string;
+  pricingPolicy?: string;
 }

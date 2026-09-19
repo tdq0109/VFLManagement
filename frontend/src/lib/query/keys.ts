@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
    khi invalidate.
 
    keys là cây khoá phân cấp: keys.hoiVien.all khớp mọi truy vấn hội viên,
-   keys.hoiVien.list(params) là một trang cụ thể.
+   keys.hoiVien.list(params, scope) là một trang cụ thể theo phiên/phạm vi.
 
    AFFECTED_BY gom những nhánh mà một sự kiện nghiệp vụ ảnh hưởng tới. Bán một
    hợp đồng đụng tới hội viên, công nợ và tổng quan cùng lúc, khai ở đây thì sửa
@@ -13,10 +13,52 @@ import type { QueryClient } from '@tanstack/react-query';
 export const keys = {
   session: ['session'] as const,
 
+  khachHang: {
+    all: ['khach-hang'] as const,
+    list: (params: object, scope: object) => ['khach-hang', 'list', scope, params] as const,
+    detail: (id: string, scope: object) => ['khach-hang', 'detail', scope, id] as const,
+    packages: (id: string, scope: object) => ['khach-hang', 'packages', scope, id] as const,
+  },
+
   hoiVien: {
     all: ['hoi-vien'] as const,
-    list: (params: object) => ['hoi-vien', 'list', params] as const,
-    detail: (id: string) => ['hoi-vien', 'detail', id] as const,
+    grants: (scope: object) => ['hoi-vien', 'grants', scope] as const,
+    list: (params: object, scope: object) => ['hoi-vien', 'list', scope, params] as const,
+    detail: (id: string, scope: object) => ['hoi-vien', 'detail', scope, id] as const,
+    packages: (memberId: string, params: object, scope: object) =>
+      ['hoi-vien', 'packages', scope, memberId, params] as const,
+    packageDetail: (id: string, scope: object) =>
+      ['hoi-vien', 'package', scope, id] as const,
+    participants: (id: string, scope: object) =>
+      ['hoi-vien', 'package', scope, id, 'participants'] as const,
+    entitlements: (id: string, scope: object) =>
+      ['hoi-vien', 'package', scope, id, 'entitlements'] as const,
+    branchAccess: (id: string, scope: object) =>
+      ['hoi-vien', 'package', scope, id, 'branch-access'] as const,
+    eligibility: (id: string, scope: object) =>
+      ['hoi-vien', 'package', scope, id, 'eligibility'] as const,
+    usage: (id: string, params: object, scope: object) =>
+      ['hoi-vien', 'package', scope, id, 'usage', params] as const,
+    freezes: (id: string, scope: object) =>
+      ['hoi-vien', 'package', scope, id, 'freezes'] as const,
+    changes: (params: object, scope: object) =>
+      ['hoi-vien', 'changes', scope, params] as const,
+    changeDetail: (id: string, scope: object) =>
+      ['hoi-vien', 'change', scope, id] as const,
+    assignments: (id: string, scope: object) =>
+      ['hoi-vien', 'package', scope, id, 'assignments'] as const,
+    management: (kind: string, params: object, scope: object) =>
+      ['hoi-vien', 'management', scope, kind, params] as const,
+    orders: (scope: object) => ['hoi-vien', 'options', scope, 'confirmed-orders'] as const,
+    employees: (scope: object) => ['hoi-vien', 'options', scope, 'employees'] as const,
+    customers: (search: string, scope: object) =>
+      ['hoi-vien', 'options', scope, 'customers', search] as const,
+    catalogProducts: (params: object, scope: object) =>
+      ['hoi-vien', 'catalog-products', scope, params] as const,
+    catalogProduct: (id: string, scope: object) =>
+      ['hoi-vien', 'catalog-product', scope, id] as const,
+    catalogVersions: (id: string, params: object, scope: object) =>
+      ['hoi-vien', 'catalog-product', scope, id, 'versions', params] as const,
   },
   nhanVien: {
     all: ['nhan-vien'] as const,
@@ -74,7 +116,9 @@ export const keys = {
 /** Nhánh khoá cần invalidate khi mỗi sự kiện nghiệp vụ xảy ra. Mở rộng khi dựng
     từng màn. */
 export const AFFECTED_BY = {
-  hoiVienThayDoi: [keys.hoiVien.all, keys.tongQuan.all],
+  // Sửa khách hàng đụng tới hội viên: hồ sơ hội viên hiển thị tên/SĐT của khách.
+  khachHangThayDoi: [keys.khachHang.all, keys.hoiVien.all, keys.tongQuan.all],
+  hoiVienThayDoi: [keys.hoiVien.all, keys.khachHang.all, keys.tongQuan.all],
   nhanVienThayDoi: [keys.nhanVien.all, keys.tongQuan.all],
   // Đổi giá đụng tới cả khuyến mãi: cảnh báo "phá giá sàn" tính từ giá sản phẩm
   sanPhamThayDoi: [keys.sanPham.all, keys.khuyenMai.all, keys.tongQuan.all],

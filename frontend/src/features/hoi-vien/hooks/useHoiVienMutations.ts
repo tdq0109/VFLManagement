@@ -5,7 +5,7 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { hoiVienApi } from '../api';
-import type { HoiVien, HoiVienInput, HoiVienStatus } from '../types';
+import type { HoiVien, HoiVienCreateInput, HoiVienInput, HoiVienStatusCommand } from '../types';
 
 /* Toàn bộ logic ghi của nhóm Hội viên. Component chỉ gọi hook, không tự gọi API.
 
@@ -19,7 +19,7 @@ export function useCreateHoiVien() {
   const baoLoi = useBaoLoiGhi();
   return useMotLuot(
     useMutation({
-      mutationFn: (input: HoiVienInput) => hoiVienApi.create(input),
+      mutationFn: (input: HoiVienCreateInput) => hoiVienApi.create(input),
       onSuccess: async () => {
         await invalidateAffected(qc, 'hoiVienThayDoi');
         toast.ok(t('hoiVien.daThem'));
@@ -29,7 +29,7 @@ export function useCreateHoiVien() {
   );
 }
 
-export function useUpdateHoiVien() {
+export function useUpdateHoiVien(scope: object) {
   const qc = useQueryClient();
   const t = useT();
   const baoLoi = useBaoLoiGhi();
@@ -38,7 +38,7 @@ export function useUpdateHoiVien() {
       mutationFn: (vars: { id: string; input: HoiVienInput }) =>
         hoiVienApi.update(vars.id, vars.input),
       onSuccess: async (updated: HoiVien) => {
-        qc.setQueryData(keys.hoiVien.detail(updated.id), updated);
+        qc.setQueryData(keys.hoiVien.detail(updated.id, scope), updated);
         await invalidateAffected(qc, 'hoiVienThayDoi');
         toast.ok(t('hoiVien.daLuu'));
       },
@@ -47,16 +47,16 @@ export function useUpdateHoiVien() {
   );
 }
 
-export function useDoiTrangThaiHoiVien() {
+export function useDoiTrangThaiHoiVien(scope: object) {
   const qc = useQueryClient();
   const t = useT();
   const baoLoi = useBaoLoiGhi();
   return useMotLuot(
     useMutation({
-      mutationFn: (vars: { id: string; trangThai: HoiVienStatus }) =>
-        hoiVienApi.doiTrangThai(vars.id, vars.trangThai),
+      mutationFn: (vars: { id: string; command: HoiVienStatusCommand }) =>
+        hoiVienApi.doiTrangThai(vars.id, vars.command),
       onSuccess: async (updated: HoiVien) => {
-        qc.setQueryData(keys.hoiVien.detail(updated.id), updated);
+        qc.setQueryData(keys.hoiVien.detail(updated.id, scope), updated);
         await invalidateAffected(qc, 'hoiVienThayDoi');
         toast.ok(t('chung.daDoiTrangThai'));
       },

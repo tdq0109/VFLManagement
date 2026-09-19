@@ -1,0 +1,104 @@
+'use client';
+
+import { Button, Card, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
+import type { GoiCuaKhachHang, KhachHang } from '../types';
+
+interface Props {
+  khachHang: KhachHang;
+  goi: GoiCuaKhachHang[] | undefined;
+  goiLoading: boolean;
+  goiError: boolean;
+  onEdit: () => void;
+  onTaoHoiVien: () => void;
+  canEdit?: boolean;
+}
+
+function dong(nhan: string, gia: string | null | undefined) {
+  return (
+    <div className="flex justify-between gap-4 py-1.5 text-sm">
+      <span className="text-muted">{nhan}</span>
+      <span className="text-right text-ink">{gia || '—'}</span>
+    </div>
+  );
+}
+
+export function KhachHangDetail({
+  khachHang: kh,
+  goi,
+  goiLoading,
+  goiError,
+  onEdit,
+  onTaoHoiVien,
+  canEdit = true,
+}: Props) {
+  const t = useT();
+  const chuaCoGoi = !goiLoading && !goiError && (goi?.length ?? 0) === 0;
+
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        {dong(t('khachHang.ma'), kh.maKhachHang)}
+        {dong(t('chung.hoTen'), kh.hoTen)}
+        {dong(t('chung.dienThoai'), kh.soDienThoai)}
+        {dong(t('chung.email'), kh.email)}
+        {dong(t('chung.gioiTinh'), kh.gioiTinh)}
+        {dong(t('chung.ngaySinh'), kh.ngaySinh)}
+        {dong(t('chung.diaChi'), kh.diaChi)}
+        {dong(t('khachHang.nguon'), kh.nguon)}
+        {dong(t('chung.ghiChu'), kh.ghiChu)}
+        {canEdit ? <div className="pt-3">
+          <Button variant="ghost" size="sm" onClick={onEdit}>
+            {t('action.sua')}
+          </Button>
+        </div> : null}
+      </Card>
+
+      <Card className="p-4">
+        <h3 className="mb-3 text-sm font-semibold text-ink">{t('khachHang.goiDangCo')}</h3>
+        <QueryState
+          isLoading={goiLoading}
+          isError={goiError}
+          isEmpty={chuaCoGoi}
+          emptyText={t('khachHang.chuaCoGoi')}
+        >
+          <Table>
+            <thead>
+              <tr>
+                <Th>{t('khachHang.maGoi')}</Th>
+                <Th>{t('khachHang.tenGoi')}</Th>
+                <Th>{t('chung.trangThai')}</Th>
+                <Th>{t('khachHang.hieuLuc')}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {(goi ?? []).map((g) => (
+                <tr key={g.id}>
+                  <Td className="font-medium text-ink">{g.maGoi ?? '—'}</Td>
+                  <Td>{g.tenGoi ?? '—'}</Td>
+                  <Td>
+                    <Pill>{g.trangThai ?? '—'}</Pill>
+                  </Td>
+                  <Td>
+                    {g.hieuLucTu ? g.hieuLucTu.slice(0, 10) : '—'}
+                    {' → '}
+                    {g.hieuLucDen ? g.hieuLucDen.slice(0, 10) : '—'}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </QueryState>
+
+        {chuaCoGoi && (
+          <div className="pt-3">
+            {/* Tạo hồ sơ từ khách đã có; cấp gói vẫn là command riêng từ đơn xác nhận. */}
+            <Button size="sm" onClick={onTaoHoiVien}>
+              {t('khachHang.taoHoiVienTuKhach')}
+            </Button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

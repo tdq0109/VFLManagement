@@ -1,6 +1,6 @@
 import type { Location } from '@/lib/api/types';
 
-/* H? so ngu?i d˘ng ó d?ng b? v?i Spring Boot TokenResponse.UserInfo.
+/* H? so ngu?i d√πng ‚Äî d?ng b? v?i Spring Boot TokenResponse.UserInfo.
    Backend tr? c? tenants/roles/permissions. FE map sang format cu. */
 
 export type { Location };
@@ -10,11 +10,11 @@ export interface UserProfile {
   login: string;
   fullName?: string;
   email?: string;
-  /** M„ vai trÚ: ctv | staff | coach | leader | accountant | manager | director | ceo */
+  /** M√£ vai tr√≤: ctv | staff | coach | leader | accountant | manager | director | ceo */
   role: string;
-  /** C·c CLB ngu?i n‡y du?c phÈp thao t·c. */
+  /** C√°c CLB ngu?i n√†y du?c ph√©p thao t√°c. */
   locations: Location[];
-  /** C? "to‡n h? th?ng" d? ch? Gi·m d?c / CEO. */
+  /** C? "to√†n h? th?ng" d? ch? Gi√°m d?c / CEO. */
   allLocations: boolean;
   /** Tenant hi?n t?i */
   activeTenantId?: number;
@@ -22,6 +22,7 @@ export interface UserProfile {
   tenants?: TenantSummary[];
   roles?: string[];
   permissions?: string[];
+  branchPermissions?: Record<string, string[]>;
 }
 
 export interface TenantSummary {
@@ -30,14 +31,14 @@ export interface TenantSummary {
   name: string;
 }
 
-/** Th‚n ph?n h?i c?a `POST {BACKEND}/auth/login` v‡ `/auth/refresh`. */
+/** Th√¢n ph?n h?i c?a `POST {BACKEND}/auth/login` v√† `/auth/refresh`. */
 export interface DotnetAuthResponse {
   accessToken: string;
   refreshToken: string;
   tokenType?: string;
-  /** H?n access token, tÌnh b?ng gi‚y. */
+  /** H?n access token, t√≠nh b?ng gi√¢y. */
   expiresIn: number;
-  /** H?n refresh token, tÌnh b?ng gi‚y. Thi?u thÏ d˘ng m?c d?nh 30 ng‡y. */
+  /** H?n refresh token, t√≠nh b?ng gi√¢y. Thi?u th√¨ d√πng m?c d?nh 30 ng√†y. */
   refreshExpiresIn?: number;
   user: BackendUserInfo;
 }
@@ -51,4 +52,6 @@ export interface BackendUserInfo {
   tenants?: TenantSummary[];
   roles?: string[];
   permissions?: string[];
+  branchPermissions?: Record<string, string[]>;
+  locations?: { id: string; name: string; shortName?: string }[];
 }

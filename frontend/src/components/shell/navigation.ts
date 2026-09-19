@@ -10,12 +10,26 @@ export interface NavItem {
   labelKey: string;
   href: string;
   minRole?: Role;
+  /** Hiện mục khi có ít nhất một quyền thực ở tenant hoặc một CLB. */
+  permissionAny?: readonly string[];
 }
 
 export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.tongQuan', href: '/tong-quan' },
   { labelKey: 'nav.lead', href: '/lead' },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
+  {
+    labelKey: 'nav.khachHang',
+    href: '/khach-hang',
+    // MEMBER_MANAGE vẫn thấy lối vào để nhận trạng thái thiếu CUSTOMER_* rõ ràng;
+    // màn đích không fetch dữ liệu nếu chưa có quyền khách hàng.
+    permissionAny: ['CUSTOMER_READ', 'CUSTOMER_WRITE', 'MEMBER_MANAGE'],
+  },
+  {
+    labelKey: 'nav.goiSanPham',
+    href: '/goi-san-pham',
+    permissionAny: ['PRODUCT_VIEW', 'CATALOG_VIEW', 'CATALOG_MANAGE', 'MEMBER_MANAGE'],
+  },
   { labelKey: 'nav.nhanVien', href: '/nhan-vien', minRole: 'leader' },
   { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },
   { labelKey: 'nav.datLich', href: '/dat-lich' },
@@ -27,6 +41,16 @@ export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.hopDong', href: '/ban-hang/hop-dong', minRole: 'staff' },
 ];
 
-export function visibleNav(user: Pick<UserProfile, 'role'>): NavItem[] {
-  return NAV.filter((item) => item.minRole === undefined || hasMinRole(user, item.minRole));
+export function visibleNav(
+  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>,
+): NavItem[] {
+  const permissions = new Set([
+    ...(user.permissions ?? []),
+    ...Object.values(user.branchPermissions ?? {}).flat(),
+  ]);
+  return NAV.filter(
+    (item) =>
+      (item.minRole === undefined || hasMinRole(user, item.minRole)) &&
+      (item.permissionAny === undefined || item.permissionAny.some((code) => permissions.has(code))),
+  );
 }

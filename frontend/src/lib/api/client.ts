@@ -49,6 +49,10 @@ function buildUrl(path: string, query?: QueryParams): string {
   return qs ? `${url}?${qs}` : url;
 }
 
+function requestId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `req-${Date.now()}-${Math.random()}`;
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -62,7 +66,7 @@ async function request<T>(
     method,
     credentials: 'same-origin',
     signal: options.signal,
-    headers: { ...options.headers },
+    headers: { 'X-Request-Id': requestId(), ...options.headers },
   };
 
   if (body !== undefined) {

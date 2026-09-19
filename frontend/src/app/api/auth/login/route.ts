@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { backend } from '@/lib/server/backend';
 import { relay } from '@/lib/server/http';
 import { setSession } from '@/lib/auth/session';
+import { mapBackendUserInfo } from '@/lib/auth/mapUser';
 import type { DotnetAuthResponse } from '@/lib/auth/types';
 
 /* Spring Boot x�c th?c -> Next d?t cookie httpOnly -> ch? tr? h? so user v? tr�nh duy?t.
@@ -23,21 +24,5 @@ export async function POST(req: Request): Promise<NextResponse> {
     refreshTtl: data.refreshExpiresIn,
   });
 
-  // Map backend UserInfo -> FE UserProfile format
-  const user = {
-    id: data.user.id,
-    login: data.user.login,
-    fullName: data.user.login,
-    email: data.user.login,
-    role: data.user.roles?.[0] ?? 'staff',
-    locations: [],
-    allLocations: data.user.roles?.includes('ADMIN') ?? false,
-    activeTenantId: data.user.activeTenantId,
-    activeTenantCode: data.user.activeTenantCode,
-    tenants: data.user.tenants,
-    roles: data.user.roles,
-    permissions: data.user.permissions,
-  };
-
-  return NextResponse.json(user);
+  return NextResponse.json(mapBackendUserInfo(data.user));
 }

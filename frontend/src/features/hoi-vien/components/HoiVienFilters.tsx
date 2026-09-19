@@ -1,12 +1,16 @@
 import { Search } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { HOI_VIEN_STATUS_KHOA, HOI_VIEN_STATUS_ORDER, type HoiVienStatus } from '../types';
+import {
+  HOI_VIEN_STATUS_KHOA,
+  HOI_VIEN_STATUS_ORDER,
+  type HoiVienProfileStatus,
+} from '../types';
 
 /* Thuần trình bày: nhận giá trị lọc và hàm đổi, không tự gọi API. */
 
 export interface HoiVienFilterValue {
   search: string;
-  trangThai?: HoiVienStatus;
+  trangThai?: HoiVienProfileStatus;
 }
 
 interface Props {
@@ -35,7 +39,7 @@ export function HoiVienFilters({ value, onChange }: Props) {
         onChange={(e) =>
           onChange({
             ...value,
-            trangThai: e.target.value ? (e.target.value as HoiVienStatus) : undefined,
+            trangThai: e.target.value ? (e.target.value as HoiVienProfileStatus) : undefined,
           })
         }
         className="field w-44"

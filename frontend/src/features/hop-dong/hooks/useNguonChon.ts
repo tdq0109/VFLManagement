@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { hoiVienApi } from '@/features/hoi-vien';
 import { sanPhamApi, trangThaiKhuyenMai } from '@/features/san-pham';
+import { useSession } from '@/components/auth/SessionProvider';
 import { keys } from '@/lib/query/keys';
 
 /* Nguồn dữ liệu để CHỌN khi lập hợp đồng: hội viên, sản phẩm đang bán, khuyến
@@ -15,6 +16,7 @@ const SP_PAGE_SIZE = 100;
 
 /** Tìm hội viên để gắn vào hợp đồng. Chuỗi tìm đã được debounce ở màn. */
 export function useHoiVienChon(search: string, locationId: string | undefined, enabled: boolean) {
+  const user = useSession();
   const params = {
     page: 1,
     pageSize: HV_PAGE_SIZE,
@@ -22,8 +24,14 @@ export function useHoiVienChon(search: string, locationId: string | undefined, e
     trangThai: undefined,
     locationId,
   };
+  const scope = {
+    tenantId: user.activeTenantId ?? 'none',
+    userId: user.id,
+    locationScope: locationId ?? 'all',
+    permissionScope: 'hop-dong-source',
+  };
   return useQuery({
-    queryKey: keys.hoiVien.list(params),
+    queryKey: keys.hoiVien.list(params, scope),
     queryFn: () => hoiVienApi.list(params),
     enabled,
   });
