@@ -8,6 +8,9 @@ import { leadApi } from '../api';
 import type {
   CapNhatLichHenInput,
   ChotDangKyInput,
+  KetQuaLapHopDong,
+  LapHopDongInput,
+  ThuTienInput,
   DenClbInput,
   DongLeadInput,
   GiaoSaleInput,
@@ -118,6 +121,41 @@ export function useKetQuaTapThu() {
     (v: { id: string; tapThuId: string; input: KetQuaTapThuInput }) =>
       leadApi.ketQuaTapThu(v.id, v.tapThuId, v.input),
     'lead.tb.daLuuKetQua',
+  );
+}
+
+/* Lập hợp đồng và thu tiền trả về { hopDong, lead } chứ không phải LeadChiTiet
+   trần, nên không dùng được useLenhLead — màn cần id hợp đồng vừa lập để tự
+   chọn sẵn, còn cache chi tiết vẫn phải cập nhật như mọi lệnh ghi khác. */
+function useLenhHopDong<V>(goi: (vars: V) => Promise<KetQuaLapHopDong>, khoaThanhCong: string) {
+  const qc = useQueryClient();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: goi,
+      onSuccess: async (kq: KetQuaLapHopDong) => {
+        await sauKhiGhi(qc, kq.lead);
+        await qc.invalidateQueries({ queryKey: keys.lead.hopDongChoChot(kq.lead.id) });
+        toast.ok(t(khoaThanhCong, { ma: kq.hopDong.maHopDong }));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
+export function useLapHopDong() {
+  return useLenhHopDong(
+    (v: { id: string; input: LapHopDongInput }) => leadApi.lapHopDong(v.id, v.input),
+    'lead.tb.daLapHopDong',
+  );
+}
+
+export function useThuTienHopDong() {
+  return useLenhHopDong(
+    (v: { id: string; hopDongId: string; input: ThuTienInput }) =>
+      leadApi.thuTienHopDong(v.id, v.hopDongId, v.input),
+    'lead.tb.daThuTien',
   );
 }
 

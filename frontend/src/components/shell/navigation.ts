@@ -1,6 +1,7 @@
 import type { Role } from '@/lib/auth/permissions';
 import { hasMinRole } from '@/lib/auth/permissions';
 import type { UserProfile } from '@/lib/auth/types';
+import { manMacDinh } from '@/lib/manHinh';
 
 /* Menu là dữ liệu, không phải JSX: thêm màn là thêm một dòng, quyền tự lọc.
    minRole là mức tối thiểu để thấy mục menu. */
@@ -27,6 +28,14 @@ export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.hopDong', href: '/ban-hang/hop-dong', minRole: 'staff' },
 ];
 
+/** href của mọi màn trong menu. */
+export const NAV_HREFS: readonly string[] = NAV.map((item) => item.href);
+
+/** Màn mở khi vào `/` — màn đã nối API thật, xem lib/manHinh.ts. */
+export const TRANG_MAC_DINH = manMacDinh(NAV_HREFS);
+
+/* Mọi màn đều hiện, kể cả màn chưa nối API ở backend: màn đó chạy bằng dữ liệu
+   mẫu và có dải nhắc riêng (DaiDuLieuMau). Lọc ở đây chỉ còn theo vai trò. */
 export function visibleNav(user: Pick<UserProfile, 'role'>): NavItem[] {
   return NAV.filter((item) => item.minRole === undefined || hasMinRole(user, item.minRole));
 }

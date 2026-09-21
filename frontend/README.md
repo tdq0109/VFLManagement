@@ -44,7 +44,7 @@ Page / Báo cáo Data → `new` → `caring` → `booked` → `visited` → `tri
 - **Danh sách**: tìm theo tên, mã khách, SĐT, Facebook; lọc nguồn, sale; sắp xếp theo việc tới hạn. Hai kiểu xem **Bảng** (chọn nhiều để chia bài) và **Kanban** theo bước. Mỗi dòng có cột *Việc kế tiếp*.
 - **Chi tiết lead**: tiến trình 7 bước có mốc thời gian, **Bước tiếp theo** đổi theo stage (giao sale → đặt hẹn → xác nhận đến / dời / vắng → đặt tập thử Club hoặc PT → ghi kết quả → chốt bằng hợp đồng đã thu tiền → tự đổ về MBS; *Không đăng ký* có ở mọi bước), dữ liệu thực tế, dòng thời gian kèm ô ghi hoạt động, và hồ sơ khách.
 - **Thêm lead**: chọn nguồn Page / Báo cáo Data, chỉ cần SĐT hoặc Facebook (tự tính *Có số / Chưa có số*), dò khách cũ theo SĐT / PSID để không tạo trùng, tuỳ chọn walk-in đi thẳng tới *Đã lên CLB*.
-- **Dữ liệu**: `features/lead/api.ts` là hợp đồng API. Chưa có endpoint .NET nên mặc định chạy bộ giả lập trong trình duyệt (`mockApi.ts`, kiểm tra như DB). Đặt `NEXT_PUBLIC_LEAD_API=dotnet` để gọi backend thật. Luật chuyển bước nằm ở `features/lead/flow.ts`.
+- **Dữ liệu**: `features/lead/api.ts` là hợp đồng API, gọi backend Spring thật (`/api/v1/lead`) qua proxy `/api/*`. `mockApi.ts` / `mockData.ts` không còn được dùng. Luật chuyển bước nằm ở `features/lead/flow.ts`.
 
 ### 3. 👥 Hội viên (`/hoi-vien`)
 - Danh sách hội viên phân trang, tìm kiếm debounce.
@@ -56,9 +56,31 @@ Page / Báo cáo Data → `new` → `caring` → `booked` → `visited` → `tri
 - **Ma trận phân quyền (RBAC Matrix)**: Bảng hiển thị trực quan các đặc quyền tương ứng với từng cấp bậc nhân sự.
 
 ### 5. 🏷️ Sản phẩm & Khuyến mãi (`/san-pham`)
-- Quản lý danh mục gói tập (Gói hội viên, PT kèm riêng, Lớp Yoga/Pilates, Đồ uống/phụ kiện quầy).
-- **Cơ chế Giá sàn (Price Floor)**: Thiết lập giá tối thiểu bắt buộc, chống nhân viên tự ý giảm giá phá giá sàn.
-- **Khuyến mãi**: Cấu hình giảm giá theo % hoặc tiền mặt, tự động cảnh báo nếu vi phạm giá sàn.
+Màn gồm ba tab: **Danh mục**, **Bảng giá** và **Khuyến mãi**, dựng theo đúng **Bảng giá chuẩn** đang dùng ở CLB (62 mã).
+
+**Mô hình sản phẩm** — ba trục phân loại:
+- **Loại thẻ**: `MBS` (thẻ hội viên), `PT` (gói huấn luyện viên riêng), `Bán lẻ` (vé ngày, combo, trị liệu) — đúng cột *LOẠI THẺ* của sổ doanh số.
+- **Loại hình tập** (chỉ MBS): `Gym & Class`, `Class`, `Gym` — cùng kỳ hạn nhưng ba mức giá, nên bảng giá tách thành ba mã (MBS03 / MBSC03 / MBSG03).
+- **Nhóm PT**: 1 kèm 1, 1 kèm 2, Smart (30 phút), ưu đãi đặc biệt (PT Start, giới hạn một lần mỗi khách).
+
+**Bốn khái niệm giá**, đừng lẫn:
+
+| | |
+|---|---|
+| **Giá niêm yết** | Giá bảng, **chưa VAT**. Mọi phép tính nội bộ chạy trên số này. |
+| **VAT 8%** | Giá khách trả = niêm yết × 1.08, **tính chứ không lưu** để hai con số không bao giờ lệch. |
+| **Giá sàn** | Mức bán thấp nhất — ranh giới **tài chính**, chỉ Giám đốc trở lên đặt. |
+| **Ưu đãi tối đa** | Trần giảm 10/20/30/35% theo kỳ hạn — ranh giới **thương mại**. Sale chạm cái nào trước thì dừng ở đó. |
+
+- **Thanh nhóm**: ba loại thẻ kèm số món và số đang bán; **tích chọn được nhiều nhóm** cùng lúc.
+- **Cần xử lý**: *Chưa đặt giá sàn*, *Khuyến mãi phá sàn*, *Biên mỏng* (dưới 15%), *Ngừng bán* — cả bốn đều đọc từ danh mục và bảng giá, không cần doanh số. Đếm và lọc trên **toàn danh mục** qua `GET /san-pham/tong-quan`.
+- **Công cụ**: tìm bỏ dấu; ba ô **tích chọn** (trạng thái, loại hình tập, CLB) chọn được nhiều giá trị và tự đẩy mục đã chọn lên đầu mỗi lần mở; sắp xếp theo nhóm / tên / giá / mới thêm; hai kiểu xem **Bảng** và **Thẻ**; xuất Excel theo đúng bộ lọc đang chọn.
+- **Bảng danh mục**: mỗi dòng có giá khách trả (kèm giá chưa VAT), ưu đãi tối đa, giá sàn, biên, giá tốt nhất sau khuyến mãi, phạm vi CLB. Gói PT hiện thêm **đơn giá/buổi**, gói gia đình hiện **giá/người**.
+- **Chi tiết sản phẩm**: khối giá (khách trả / chưa VAT / biên, rồi giá sàn / ưu đãi tối đa / *thấp nhất được bán*), khối khuyến mãi đang áp (giá ra của từng chương trình, đánh dấu chương trình phá sàn hoặc vượt trần ưu đãi), quy cách và phạm vi CLB.
+- **Một sản phẩm bán ở nhiều CLB**: `locationIds` là danh sách và ô chọn CLB trong form là **tích chọn** — thẻ `PP.*` dùng chung ba CLB nên đắt hơn thẻ thường.
+- **Tab Bảng giá**: mỗi chương trình đang chạy là một cột giá, cột cuối là *Giá tốt nhất* — mức thấp nhất **không** phá sàn; xuất `.xlsx` bằng gói `xlsx-writer`.
+- **Tab Khuyến mãi**: giảm theo % hoặc số tiền, phạm vi sản phẩm chọn bằng ô tích chọn có lọc (mở ra là thấy ngay các sản phẩm đã chọn ở đầu danh sách), số ngày còn lại, cảnh báo số sản phẩm bị kéo xuống dưới giá sàn. Dòng xếp theo trạng thái: đang chạy → sắp tới → tạm dừng → hết hạn.
+- **Không có doanh số trên màn này**: đã bán bao nhiêu, doanh thu bao nhiêu là việc của màn Báo cáo & thống kê. Endpoint `GET /san-pham/thong-ke` (gộp hợp đồng đã thu tiền và giao dịch quầy) vẫn sẵn cho màn đó dùng. Hàng bán tại quầy lấy thẳng từ danh mục (nhóm Bán lẻ đang bán) nên giá quầy và bảng giá là một.
 
 ### 6. 📅 Đặt lịch & Lịch tập (`/dat-lich`)
 - Lịch biểu theo tuần trực quan. Lọc theo lớp nhóm, PT 1-1, kiểm tra thể lực InBody.
@@ -142,12 +164,31 @@ vfl-web/
 npm install
 ```
 
-### 2. Chạy máy chủ Backend giả lập (Mock .NET Server)
-Hệ thống đi kèm một backend mock đầy đủ endpoint phục vụ quá trình phát triển Frontend:
+### 2. Chạy Backend
+**Backend thật (Spring — VLF_CRM_Backend)**: cần Redis đang chạy, rồi trong thư mục backend:
+```bash
+mvnw spring-boot:run
+# API tại http://localhost:8080/api/v1 — .env.local: DOTNET_API_URL=http://localhost:8080/api/v1
+```
+Hiện backend mới có API cho màn **Khách tiềm năng**. Đăng nhập bằng email nhân viên và mật khẩu của tài khoản trong DB.
+
+**Backend giả lập (Mock server)** — cấp dữ liệu mẫu cho các màn backend chưa làm API:
 ```bash
 npm run mock
-# Server chạy tại http://localhost:5000 (hoặc cổng cấu hình trong .env.local)
+# Server chạy tại http://localhost:5099 — đổi chỗ khác bằng MOCK_API_URL trong .env.local
 ```
+`npm run dev` tự bật mock này nếu cổng 5099 còn trống, nên bình thường không phải chạy tay.
+
+**Màn nào lấy dữ liệu ở đâu** — khai báo tại `src/lib/manHinh.ts`:
+
+| | |
+|---|---|
+| Màn trong `MAN_CO_API` (hiện có `/lead`) | proxy `/api/*` → backend Spring thật |
+| Các màn còn lại | proxy `/api/*` → mock, có dải nhắc **Dữ liệu mẫu** ở đầu màn |
+
+Mọi màn đều vào được. Phiên đăng nhập luôn là phiên thật: proxy gửi kèm hồ sơ người dùng sang mock (header `x-mock-user`), mock chuyển dữ liệu mẫu sang đúng CLB của người đó nên bộ lọc CLB và phân quyền vẫn diễn đúng. Backend làm xong API cho nhóm nào thì thêm `href` của màn đó vào `MAN_CO_API` — định tuyến, dải nhắc và trang mặc định tự đổi theo, không sửa chỗ nào khác.
+
+Tắt hẳn mock bằng `NO_MOCK=1 npm run dev` hoặc `npm run dev:next`; khi đó màn chưa nối API báo 503 kèm lời nhắc thay vì hiện dữ liệu.
 
 ### 3. Chạy Frontend Next.js ở môi trường Development
 ```bash
@@ -172,7 +213,7 @@ npm run i18n-con-lai
 
 ## 🔒 Tài khoản Trải nghiệm Mặc định (Mock Accounts)
 
-Khi chạy ở chế độ `npm run mock`, bạn có thể đăng nhập bằng các tài khoản mẫu:
+Khi chạy mock THAY CHO backend thật (`DOTNET_API_URL=http://localhost:5099`), đăng nhập được bằng các tài khoản mẫu dưới đây. Ở chế độ thường — backend thật cho `/lead`, mock cho phần còn lại — hãy đăng nhập bằng tài khoản thật; mock nhận diện người dùng qua hồ sơ do proxy gửi kèm.
 
 | Email | Vai trò | Quyền hạn chính |
 |---|---|---|

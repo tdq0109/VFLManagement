@@ -38,6 +38,9 @@ export function proxy(req: NextRequest): NextResponse {
     return NextResponse.next();
   }
 
+  /* Không chặn màn chưa nối API nữa: màn đó vẫn vào được và chạy bằng dữ liệu
+     mẫu — xem lib/manHinh.ts. */
+
   if (hasAccess) return NextResponse.next();
 
   if (hasRefresh) {

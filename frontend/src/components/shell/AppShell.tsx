@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from '@/components/auth/SessionProvider';
 import { cn } from '@/lib/utils';
+import { DaiDuLieuMau } from './DaiDuLieuMau';
 import { useT } from './NgonNguProvider';
 import { Topbar } from './Topbar';
 import { visibleNav } from './navigation';
@@ -59,6 +60,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
+
+        <DaiDuLieuMau />
 
         <main className="min-h-0 flex-1 overflow-auto">{children}</main>
       </div>

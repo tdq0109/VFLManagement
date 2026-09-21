@@ -64,6 +64,9 @@ export interface KhachHang {
   facebookPsid?: string;
   /** has_phone, cột tự tính: true = "Có số", false = "Chưa có số". */
   coSo: boolean;
+  /** customers.notes — ghi chú theo khách (dùng chung mọi màn), khác nhuCau
+      của riêng cơ hội này. */
+  ghiChu?: string;
 }
 
 /* ---------- Bằng chứng thực tế cho từng stage (v_lead_funnel) ---------- */
@@ -132,8 +135,9 @@ export interface HopDongRutGon {
 export interface LeadTomTat {
   id: string;
   khachHang: KhachHang;
-  locationId: string;
-  locationTen: string;
+  /** null = chưa gắn CLB (kho chung). Lead gắn CLB khi chốt hợp đồng. */
+  locationId?: string | null;
+  locationTen?: string | null;
   stage: LeadStage;
   loaiCoHoi: LoaiCoHoi;
   nguon?: NguonLead;
@@ -268,7 +272,7 @@ export interface DanhMucLead {
     ux_customers_tenant_facebook_psid / ux_leads_one_open_per_customer). */
 export interface KetQuaTimKhach {
   khachHang: KhachHang;
-  leadDangMo?: { id: string; stage: LeadStage; locationTen: string };
+  leadDangMo?: { id: string; stage: LeadStage; locationTen?: string | null };
 }
 
 /* ---------- Lệnh ghi ---------- */
@@ -282,7 +286,8 @@ export interface TaoLeadInput {
   nguonChiTietId?: string;
   nhuCau?: string;
   dichVuQuanTamId?: string;
-  locationId: string;
+  /** Bỏ trống = kho chung. Bắt buộc khi walk-in. */
+  locationId?: string;
   saleId?: string;
   /** Khách đang có mặt ở CLB: tạo thẳng ở visited (new → visited). */
   walkIn?: boolean;
@@ -298,6 +303,9 @@ export interface HoSoInput {
   dichVuQuanTamId?: string;
   nguonId?: string;
   nguonChiTietId?: string;
+  /** customers.notes. Bỏ trống/không gửi = giữ nguyên ghi chú cũ — khác
+      nhuCau (ghi đè toàn phần). */
+  ghiChuKhach?: string;
 }
 
 export interface GiaoSaleInput {
@@ -319,6 +327,8 @@ export interface LichHenInput {
   thoiLuongPhut: number;
   nhanVienId: string;
   ghiChu?: string;
+  /** CLB hẹn khách tới. */
+  locationId?: string;
 }
 
 export type KetQuaLichHen = 'arrived' | 'no_show' | 'cancelled' | 'reschedule';
@@ -335,17 +345,68 @@ export interface DenClbInput {
   saleId?: string;
   ptId?: string;
   ghiChu?: string;
+  locationId?: string;
 }
 
 export interface TapThuInput {
   loai: LoaiTapThu;
   batDau: string;
   hlvId?: string;
+  locationId?: string;
 }
 
 export interface KetQuaTapThuInput {
   trangThai: Extract<TrangThaiTapThu, 'completed' | 'no_show'>;
   ketQua?: KetQuaTapThu;
+}
+
+/** Sản phẩm bán được ở bước chốt (GET /lead/san-pham-ban-duoc). Giá CHƯA VAT. */
+export interface SanPhamBan {
+  id: string;
+  phienBanId: string;
+  ma: string;
+  ten: string;
+  loai: 'mbs' | 'pt' | 'ban-le';
+  giaNiemYet: Vnd;
+  /** Bỏ trống = chưa đặt giá sàn, bán giá nào cũng được. */
+  giaSan?: Vnd;
+  /** 0.08 = 8%. Chỉ dùng để hiện giá gồm VAT, không đổi số tiền lưu. */
+  thueSuat: number;
+  thoiHanThang: number;
+  thoiHanNgay: number;
+}
+
+export type PhuongThucThu = 'tien-mat' | 'chuyen-khoan' | 'the';
+
+export interface DongHopDongInput {
+  sanPhamId: string;
+  soLuong: number;
+  /** Giá bán một đơn vị, CHƯA VAT. Dưới giá sàn thì phải có duyetPhaSan. */
+  donGia: Vnd;
+}
+
+export interface ThuTienInput {
+  soTien: Vnd;
+  phuongThuc: PhuongThucThu;
+  ghiChu?: string;
+}
+
+/** Lập hợp đồng ngay trong màn Lead — khách chưa là hội viên nên màn Hợp đồng
+    (chọn người mua từ danh sách hội viên) không lập cho họ được. */
+export interface LapHopDongInput {
+  /** Bỏ trống = CLB của lead, rồi tới CLB của lượt gần nhất. */
+  locationId?: string;
+  dong: DongHopDongInput[];
+  ghiChu?: string;
+  /** Chỉ Giám đốc trở lên bật được; backend kiểm lại. */
+  duyetPhaSan?: boolean;
+  thuTien?: ThuTienInput;
+}
+
+/** Trả về của lệnh lập hợp đồng / thu tiền: hợp đồng vừa ghi + lead đã cập nhật. */
+export interface KetQuaLapHopDong {
+  hopDong: HopDongRutGon;
+  lead: LeadChiTiet;
 }
 
 export interface ChotDangKyInput {

@@ -1,13 +1,16 @@
-/* `npm run dev` — chạy Next, và tự bật mock .NET khi cần, để không phải mở hai
-   terminal.
+/* `npm run dev` — chạy Next kèm bộ dữ liệu mẫu, để không phải mở hai terminal.
+
+   Mock không còn chỉ để thay backend khi chưa có gì: các màn backend Spring
+   chưa làm API vẫn mở và lấy dữ liệu mẫu từ đây (xem src/lib/manHinh.ts), nên
+   mock chạy KÈM backend thật chứ không thay nó. Vì vậy quy tắc bật cũng đổi:
+   cứ bật, trừ khi cổng của mock đã có người nghe.
 
    Quy tắc bật mock:
-     · DOTNET_API_URL (lấy từ biến môi trường, rồi tới .env.local) trỏ về máy
-       này (localhost / 127.0.0.1 / ::1), VÀ
-     · cổng đó chưa có ai nghe (không có backend thật hay mock nào đang chạy).
-   Ngược lại chỉ chạy Next — trỏ sang backend thật thì mock không bao giờ bật.
+     · MOCK_API_URL (mặc định http://localhost:5099) trỏ về máy này, VÀ
+     · cổng đó chưa có ai nghe.
 
-   Muốn tắt hẳn mock: đặt NO_MOCK=1, hoặc dùng `npm run dev:next`.
+   Muốn tắt hẳn mock: đặt NO_MOCK=1, hoặc dùng `npm run dev:next` — khi đó các
+   màn chưa nối API báo lỗi 503 kèm lời nhắc, còn màn Khách tiềm năng vẫn chạy.
    Tham số thêm được chuyển thẳng cho `next dev`, ví dụ `npm run dev -- -p 3001`.
    Ctrl+C tắt cả hai. */
 
@@ -20,12 +23,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MOCK_FILE = path.join(ROOT, 'tools', 'mock-dotnet.mjs');
-const MOCK_PORT = 5099;
+const MOCK_MAC_DINH = 'http://localhost:5099';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
-/** Đọc DOTNET_API_URL giống thứ tự ưu tiên của Next: biến môi trường trước, rồi .env.local, .env. */
-function docDotnetUrl() {
-  if (process.env.DOTNET_API_URL) return process.env.DOTNET_API_URL;
+/** Đọc một biến giống thứ tự ưu tiên của Next: biến môi trường trước, rồi .env.local, .env. */
+function docBien(tenBien) {
+  if (process.env[tenBien]) return process.env[tenBien];
   for (const ten of ['.env.development.local', '.env.local', '.env.development', '.env']) {
     let noiDung;
     try {
@@ -36,7 +39,7 @@ function docDotnetUrl() {
     const dong = noiDung
       .replace(/^﻿/, '')
       .split(/\r?\n/)
-      .find((d) => /^\s*DOTNET_API_URL\s*=/.test(d));
+      .find((d) => new RegExp(`^\\s*${tenBien}\\s*=`).test(d));
     if (dong) {
       return dong
         .slice(dong.indexOf('=') + 1)
@@ -63,8 +66,12 @@ function dangMo(host, port) {
 }
 
 /** Chạy tiến trình con, in đầu ra kèm tiền tố để phân biệt với log của Next. */
-function chayCoTienTo(args, tienTo) {
-  const con = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+function chayCoTienTo(args, tienTo, env) {
+  const con = spawn(process.execPath, args, {
+    cwd: ROOT,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ...env },
+  });
   const inRa = (luong) => (chunk) => {
     for (const dong of chunk.toString().split(/\r?\n/)) {
       if (dong) luong.write(`${tienTo} ${dong}\n`);
@@ -77,39 +84,36 @@ function chayCoTienTo(args, tienTo) {
 
 async function main() {
   const tienTo = '\x1b[36m[mock]\x1b[0m';
-  const url = docDotnetUrl();
+  const url = docBien('DOTNET_API_URL');
+  const mockUrl = docBien('MOCK_API_URL') ?? MOCK_MAC_DINH;
   let mock;
   let dangTat = false;
 
+  if (!url) {
+    console.warn(`${tienTo} Chưa có DOTNET_API_URL — chép .env.example thành .env.local.`);
+  }
+
   if (process.env.NO_MOCK) {
-    console.log(`${tienTo} NO_MOCK được đặt — bỏ qua mock.`);
-  } else if (!url) {
-    console.warn(`${tienTo} Chưa có DOTNET_API_URL — chép .env.example thành .env.local. Bỏ qua mock.`);
+    console.log(`${tienTo} NO_MOCK được đặt — bỏ qua mock. Màn chưa nối API sẽ báo 503.`);
   } else {
     let dich;
     try {
-      dich = new URL(url);
+      dich = new URL(mockUrl);
     } catch {
-      console.warn(`${tienTo} DOTNET_API_URL không hợp lệ (${url}). Bỏ qua mock.`);
+      console.warn(`${tienTo} MOCK_API_URL không hợp lệ (${mockUrl}). Bỏ qua mock.`);
     }
     if (dich) {
       const port = Number(dich.port || (dich.protocol === 'https:' ? 443 : 80));
-      const laMayNay = LOCAL_HOSTS.has(dich.hostname);
 
-      if (!laMayNay) {
-        console.log(`${tienTo} DOTNET_API_URL trỏ ra ngoài (${dich.host}) — dùng backend thật, không bật mock.`);
+      if (!LOCAL_HOSTS.has(dich.hostname)) {
+        console.log(`${tienTo} MOCK_API_URL trỏ ra ngoài (${dich.host}) — dùng mock ở đó, không bật thêm.`);
       } else if (await dangMo(dich.hostname.replace(/^\[|\]$/g, ''), port)) {
-        console.log(`${tienTo} Đã có backend nghe ở ${dich.host} — dùng luôn, không bật mock.`);
-      } else if (port !== MOCK_PORT) {
-        console.warn(
-          `${tienTo} DOTNET_API_URL dùng cổng ${port} nhưng mock chỉ chạy ở ${MOCK_PORT}. ` +
-            `Sửa .env.local thành http://localhost:${MOCK_PORT} hoặc bật backend thật. Bỏ qua mock.`,
-        );
+        console.log(`${tienTo} Đã có ai nghe ở ${dich.host} — dùng luôn, không bật thêm.`);
       } else {
-        mock = chayCoTienTo([MOCK_FILE], tienTo);
+        mock = chayCoTienTo([MOCK_FILE], tienTo, { MOCK_PORT: String(port) });
         mock.on('exit', (code, signal) => {
           if (!dangTat) {
-            console.warn(`${tienTo} mock đã dừng (code=${code ?? signal}). Đăng nhập sẽ lỗi cho tới khi bật lại.`);
+            console.warn(`${tienTo} mock đã dừng (code=${code ?? signal}). Màn chưa nối API sẽ báo 503 cho tới khi bật lại.`);
           }
         });
       }

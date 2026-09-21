@@ -318,7 +318,7 @@ export const leadMockApi: LeadApi = {
         id: id('l'),
         khachHang: { ...khach },
         locationId: input.locationId,
-        locationTen: LOCATION_TEN[input.locationId] ?? input.locationId,
+        locationTen: input.locationId ? (LOCATION_TEN[input.locationId] ?? input.locationId) : null,
         stage: 'new',
         loaiCoHoi: input.khachHangId ? 'renewal' : 'new_sale',
         nguon,

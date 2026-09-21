@@ -9,8 +9,14 @@ import { chuanHoaSdt, loiLienHe, loiSdt } from '../../flow';
 import { useCapNhatHoSo } from '../../hooks/useLeadMutations';
 import type { DanhMucLead, LeadChiTiet } from '../../types';
 
-/* Hồ sơ khách + thông tin lead: Tên, Facebook, SĐT, Nhu cầu, nguồn. Bổ sung
-   SĐT cho khách "Chưa có số" làm has_phone tự bật. */
+/* Hồ sơ khách + thông tin lead: Tên, Facebook, SĐT, Ghi chú khách, Nhu cầu,
+   nguồn. Bổ sung SĐT cho khách "Chưa có số" làm has_phone tự bật.
+
+   Hai ô ghi chú khác nhau: "Ghi chú khách" là customers.notes — theo khách,
+   còn lại sau khi lead đóng; "Nhu cầu" là leads.need_note — theo từng cơ hội.
+
+   Xoá trắng ô "Ghi chú khách" rồi lưu thì backend giữ nguyên ghi chú cũ (nguồn
+   khác cũng ghi vào cột này), nên ô tự điền lại giá trị cũ khi gửi. */
 
 interface Props {
   lead: LeadChiTiet;
@@ -25,6 +31,7 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
   const [hoTen, setHoTen] = useState(k.hoTen);
   const [soDienThoai, setSoDienThoai] = useState(k.soDienThoai ?? '');
   const [facebookUrl, setFacebookUrl] = useState(k.facebookUrl ?? '');
+  const [ghiChuKhach, setGhiChuKhach] = useState(k.ghiChu ?? '');
   const [nhuCau, setNhuCau] = useState(lead.nhuCau ?? '');
   const [dichVuId, setDichVuId] = useState(lead.dichVuQuanTamId ?? '');
   const [nguonId, setNguonId] = useState(lead.nguon?.id ?? '');
@@ -39,6 +46,7 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
     hoTen !== k.hoTen ||
     soDienThoai !== (k.soDienThoai ?? '') ||
     facebookUrl !== (k.facebookUrl ?? '') ||
+    (ghiChuKhach.trim() !== '' && ghiChuKhach !== (k.ghiChu ?? '')) ||
     nhuCau !== (lead.nhuCau ?? '') ||
     dichVuId !== (lead.dichVuQuanTamId ?? '') ||
     nguonId !== (lead.nguon?.id ?? '') ||
@@ -54,12 +62,15 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
     if (lh) moi.soDienThoai = t(lh);
     setLoi(moi);
     if (Object.keys(moi).length) return;
+    // Bỏ trống = giữ nguyên: trả ô về giá trị cũ để người dùng thấy ngay.
+    if (!ghiChuKhach.trim()) setGhiChuKhach(k.ghiChu ?? '');
     luu.mutate({
       id: lead.id,
       input: {
         hoTen: hoTen.trim(),
         soDienThoai: chuanHoaSdt(soDienThoai) || undefined,
         facebookUrl: facebookUrl.trim() || undefined,
+        ghiChuKhach: ghiChuKhach.trim() || undefined,
         nhuCau: nhuCau.trim() || undefined,
         dichVuQuanTamId: dichVuId || undefined,
         nguonId: nguonId || undefined,
@@ -77,7 +88,7 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
         </div>
         <div>
           <dt className="text-muted">{t('lead.truong.clb')}</dt>
-          <dd className="font-semibold text-ink">{lead.locationTen}</dd>
+          <dd className={lead.locationTen ? 'font-semibold text-ink' : 'text-muted'}>{lead.locationTen ?? t('lead.chuaGanClb')}</dd>
         </div>
         <div>
           <dt className="text-muted">{t('lead.truong.loaiCoHoi')}</dt>
@@ -117,6 +128,19 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
           <input id="hs-fb" className="field" value={facebookUrl} onChange={(e) => setFacebookUrl(e.target.value)} />
         </FormField>
       </div>
+      <FormField
+        label={t('lead.truong.ghiChuKhach')}
+        htmlFor="hs-gck"
+        hint={t('lead.hoSo.ghiChuKhachGoiY')}
+      >
+        <textarea
+          id="hs-gck"
+          rows={2}
+          className="field resize-none"
+          value={ghiChuKhach}
+          onChange={(e) => setGhiChuKhach(e.target.value)}
+        />
+      </FormField>
       <FormField label={t('lead.truong.nhuCau')} htmlFor="hs-nc">
         <textarea id="hs-nc" rows={3} className="field resize-none" value={nhuCau} onChange={(e) => setNhuCau(e.target.value)} />
       </FormField>

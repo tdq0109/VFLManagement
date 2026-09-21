@@ -1,6 +1,5 @@
 import { api } from '@/lib/api';
 import type { Paged } from '@/lib/api/types';
-import { leadMockApi } from './mockApi';
 import type {
   CapNhatLichHenInput,
   ChotDangKyInput,
@@ -11,23 +10,25 @@ import type {
   HoSoInput,
   HoatDongInput,
   HopDongRutGon,
+  KetQuaLapHopDong,
   KetQuaTapThuInput,
   KetQuaTimKhach,
   LeadChiTiet,
   LeadListParams,
+  LapHopDongInput,
   LeadTomTat,
   LichHenInput,
   PheuLead,
   TaoLeadInput,
   TapThuInput,
+  ThuTienInput,
+  SanPhamBan,
 } from './types';
 
 /* Nơi duy nhất biết endpoint của nhóm Khách tiềm năng.
 
-   Backend .NET chưa có endpoint lead nên mặc định chạy bộ giả lập trong trình
-   duyệt (mockApi.ts) — cùng hợp đồng, có độ trễ và có kiểm tra như DB. Khi
-   .NET xong, đặt NEXT_PUBLIC_LEAD_API=dotnet trong .env.local là màn gọi thật,
-   không sửa component nào.
+   Gọi backend thật qua proxy /api/* → {DOTNET_API_URL}/lead/... (backend
+   Spring: /api/v1/lead). Bộ giả lập mockApi.ts không còn được dùng.
 
    Mỗi lệnh chuyển bước là một endpoint riêng chứ không phải PATCH stage: đổi
    stage luôn đi kèm bằng chứng (lịch hẹn, lượt đến, buổi tập thử, hợp đồng) và
@@ -40,6 +41,7 @@ export interface LeadApi {
   timKhach(q: { soDienThoai?: string; facebookPsid?: string }): Promise<KetQuaTimKhach | null>;
   detail(id: string): Promise<LeadChiTiet>;
   hopDongChoChot(id: string): Promise<HopDongRutGon[]>;
+  sanPhamBanDuoc(): Promise<SanPhamBan[]>;
 
   create(input: TaoLeadInput): Promise<LeadChiTiet>;
   capNhatHoSo(id: string, input: HoSoInput): Promise<LeadChiTiet>;
@@ -50,6 +52,8 @@ export interface LeadApi {
   ghiNhanDen(id: string, input: DenClbInput): Promise<LeadChiTiet>;
   datTapThu(id: string, input: TapThuInput): Promise<LeadChiTiet>;
   ketQuaTapThu(id: string, tapThuId: string, input: KetQuaTapThuInput): Promise<LeadChiTiet>;
+  lapHopDong(id: string, input: LapHopDongInput): Promise<KetQuaLapHopDong>;
+  thuTienHopDong(id: string, hopDongId: string, input: ThuTienInput): Promise<KetQuaLapHopDong>;
   chotDangKy(id: string, input: ChotDangKyInput): Promise<LeadChiTiet>;
   dongLead(id: string, input: DongLeadInput): Promise<LeadChiTiet>;
   doVeMbs(id: string): Promise<LeadChiTiet>;
@@ -81,6 +85,7 @@ const leadDotnetApi: LeadApi = {
   timKhach: (q) => api.get(`${BASE}/tim-khach`, { query: q }),
   detail: (id) => api.get(`${BASE}/${id}`),
   hopDongChoChot: (id) => api.get(`${BASE}/${id}/hop-dong-cho-chot`),
+  sanPhamBanDuoc: () => api.get(`${BASE}/san-pham-ban-duoc`),
 
   create: (input) => api.post(BASE, input),
   capNhatHoSo: (id, input) => api.put(`${BASE}/${id}/ho-so`, input),
@@ -93,11 +98,13 @@ const leadDotnetApi: LeadApi = {
   datTapThu: (id, input) => api.post(`${BASE}/${id}/tap-thu`, input),
   ketQuaTapThu: (id, tapThuId, input) =>
     api.post(`${BASE}/${id}/tap-thu/${tapThuId}/ket-qua`, input),
+  lapHopDong: (id, input) => api.post(`${BASE}/${id}/hop-dong`, input),
+  thuTienHopDong: (id, hopDongId, input) =>
+    api.post(`${BASE}/${id}/hop-dong/${hopDongId}/thu-tien`, input),
   chotDangKy: (id, input) => api.post(`${BASE}/${id}/chot`, input),
   dongLead: (id, input) => api.post(`${BASE}/${id}/dong`, input),
   doVeMbs: (id) => api.post(`${BASE}/${id}/do-mbs`),
   moCoHoiMoi: (id) => api.post(`${BASE}/${id}/co-hoi-moi`),
 };
 
-export const leadApi: LeadApi =
-  process.env.NEXT_PUBLIC_LEAD_API === 'dotnet' ? leadDotnetApi : leadMockApi;
+export const leadApi: LeadApi = leadDotnetApi;

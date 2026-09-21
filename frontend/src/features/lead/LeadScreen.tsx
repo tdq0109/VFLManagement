@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useSession } from '@/components/auth/SessionProvider';
+import { useMemo, useState } from 'react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
@@ -14,7 +13,6 @@ import { LeadSubNav } from './components/LeadSubNav';
 import { useBayGio } from './components/NhanLead';
 import { ThemLeadDrawer } from './components/ThemLeadDrawer';
 import { useDanhMucLead, useLeadList, usePheuLead } from './hooks/useLead';
-import { ganNguoiDungMock } from './mockApi';
 import type { BoLocLead, CheDoXem, LeadListParams, SapXepLead } from './types';
 
 /* Màn Khách tiềm năng, dựng theo Lead Flow:
@@ -31,7 +29,6 @@ const PAGE_SIZE = 20;
 const KANBAN_SIZE = 300;
 
 export function LeadScreen() {
-  const user = useSession();
   const now = useBayGio();
   const { current: scope, options: locations } = useLocationScope();
   const locationId = scope === ALL_LOCATIONS ? undefined : scope;
@@ -44,10 +41,6 @@ export function LeadScreen() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [moThem, setMoThem] = useState(0);
   const [chiaBai, setChiaBai] = useState<{ ids: string[]; saleHienTai?: string; khoa: number } | null>(null);
-
-  useEffect(() => {
-    ganNguoiDungMock(user.fullName);
-  }, [user.fullName]);
 
   const search = useDebouncedValue(boLoc.search.trim(), 300);
 

@@ -55,7 +55,7 @@ export function LeadDetailDrawer({ leadId, onClose, danhMuc, onGiaoSale, onMoLea
               </span>
               <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal text-muted">
                 <span>{lead.khachHang.maKhach}</span>
-                <span>{lead.locationTen}</span>
+                <span>{lead.locationTen ?? t('lead.chuaGanClb')}</span>
                 {lead.khachHang.soDienThoai ? (
                   <a href={`tel:${lead.khachHang.soDienThoai}`} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
                     <Phone className="h-3 w-3" aria-hidden />

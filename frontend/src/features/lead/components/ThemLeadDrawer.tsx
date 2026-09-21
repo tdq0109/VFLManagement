@@ -29,12 +29,13 @@ interface Props {
   onClose: () => void;
   danhMuc?: DanhMucLead;
   locations: Location[];
+  /** Không dùng nữa: lead mới mặc định vào kho chung. */
   locationMacDinh?: string;
   onDaTao: (id: string) => void;
   onMoLead: (id: string) => void;
 }
 
-export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacDinh, onDaTao, onMoLead }: Props) {
+export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onMoLead }: Props) {
   const t = useT();
   const tao = useTaoLead();
 
@@ -49,7 +50,8 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacD
   const [soDienThoai, setSoDienThoai] = useState('');
   const [nhuCau, setNhuCau] = useState('');
   const [dichVuId, setDichVuId] = useState('');
-  const [locationId, setLocationId] = useState(locationMacDinh ?? locations[0]?.id ?? '');
+  /* Mặc định kho chung: lead gắn CLB khi chốt hợp đồng. */
+  const [locationId, setLocationId] = useState('');
   const [saleId, setSaleId] = useState('');
   const [walkIn, setWalkIn] = useState(false);
   const [daGui, setDaGui] = useState(false);
@@ -77,9 +79,9 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacD
     if (sdt) e.soDienThoai = t(sdt);
     const lh = loiLienHe(soDienThoai, facebookUrl, facebookPsid);
     if (lh) e.lienHe = t(lh);
-    if (!locationId) e.locationId = t('lead.loi.chonClb');
+    if (walkIn && !locationId) e.locationId = t('lead.loi.walkInCanClb');
     return e;
-  }, [nguonId, hoTen, soDienThoai, facebookUrl, facebookPsid, locationId, t]);
+  }, [nguonId, hoTen, soDienThoai, facebookUrl, facebookPsid, locationId, walkIn, t]);
   const hopLe = Object.values(loi).every((v) => !v);
   const hien = (k: string) => (daGui ? loi[k] : undefined) ?? loiMay?.fieldError(k);
 
@@ -96,7 +98,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacD
       nguonChiTietId: nguonChiTietId || undefined,
       nhuCau: nhuCau.trim() || undefined,
       dichVuQuanTamId: dichVuId || undefined,
-      locationId,
+      locationId: locationId || undefined,
       saleId: saleId || undefined,
       walkIn,
       khachHangId: khachCu && !khachCu.leadDangMo ? khachCu.khachHang.id : undefined,
@@ -264,7 +266,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacD
                 {khachCu.leadDangMo ? (
                   <>
                     <p className="flex flex-wrap items-center gap-1">
-                      {t('lead.them.dangCoLeadMo', { clb: khachCu.leadDangMo.locationTen })}
+                      {t('lead.them.dangCoLeadMo', { clb: khachCu.leadDangMo.locationTen ?? t('lead.chuaGanClb') })}
                       <StagePill stage={khachCu.leadDangMo.stage} />
                     </p>
                     <Button size="sm" variant="ghost" onClick={() => onMoLead(khachCu.leadDangMo!.id)}>
@@ -307,7 +309,13 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacD
             {t('lead.them.phanBo')}
           </legend>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label={t('lead.truong.clb')} htmlFor="tl-clb" required error={hien('locationId')}>
+            <FormField
+              label={t('lead.truong.clb')}
+              htmlFor="tl-clb"
+              required={walkIn}
+              error={hien('locationId')}
+              hint={locationId ? undefined : t('lead.them.clbGoiY')}
+            >
               <select
                 id="tl-clb"
                 className="field"
@@ -317,6 +325,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, locationMacD
                   setSaleId('');
                 }}
               >
+                <option value="">{t('lead.chuaGanClb')}</option>
                 {locations.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name}

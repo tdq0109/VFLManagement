@@ -3,13 +3,19 @@ import { keys } from '@/lib/query/keys';
 import { leadApi } from '../api';
 import type { LeadListParams } from '../types';
 
-/* Các truy vấn đọc của màn Khách tiềm năng. Component không gọi leadApi trực tiếp. */
+/* Các truy vấn đọc của màn Khách tiềm năng. Component không gọi leadApi trực tiếp.
+
+   Danh sách và phễu tự tải lại mỗi 30 giây khi tab đang mở: khách mới do công cụ
+   khác đổ vào customers được DB tự tạo lead, màn cần thấy mà không phải F5. */
+
+const TU_LAM_MOI_MS = 30_000;
 
 export function useLeadList(params: LeadListParams) {
   return useQuery({
     queryKey: keys.lead.list(params),
     queryFn: () => leadApi.list(params),
     placeholderData: keepPreviousData,
+    refetchInterval: TU_LAM_MOI_MS,
   });
 }
 
@@ -20,6 +26,7 @@ export function usePheuLead(params: Omit<LeadListParams, 'page' | 'pageSize' | '
     queryKey: keys.lead.pheu(params),
     queryFn: () => leadApi.pheu(params),
     placeholderData: keepPreviousData,
+    refetchInterval: TU_LAM_MOI_MS,
   });
 }
 
@@ -37,6 +44,16 @@ export function useLeadDetail(id: string | null) {
     queryKey: keys.lead.detail(id ?? ''),
     queryFn: () => leadApi.detail(id as string),
     enabled: id !== null,
+  });
+}
+
+/** Bảng giá để lập hợp đồng. Chỉ tải khi form soạn hợp đồng đang mở. */
+export function useSanPhamBanDuoc(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.lead.sanPhamBan(),
+    queryFn: () => leadApi.sanPhamBanDuoc(),
+    enabled,
+    staleTime: 10 * 60_000,
   });
 }
 

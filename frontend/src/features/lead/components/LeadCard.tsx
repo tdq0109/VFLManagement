@@ -47,7 +47,7 @@ export function LeadCard({ lead, now, active, hienClb, hienStage, onOpen }: Prop
           <div className="truncate text-sm font-semibold text-ink">{lead.khachHang.hoTen}</div>
           <div className="truncate text-[11px] text-muted">
             {lead.khachHang.maKhach}
-            {hienClb ? ` · ${lead.locationTen}` : ''}
+            {hienClb || !lead.locationId ? ` · ${lead.locationTen ?? t('lead.chuaGanClb')}` : ''}
           </div>
         </div>
         {lech.length ? (
