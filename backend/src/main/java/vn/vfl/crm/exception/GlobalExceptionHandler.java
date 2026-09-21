@@ -67,6 +67,7 @@ public class GlobalExceptionHandler {
         body.put("status", status.value());
         body.put("error", status.getReasonPhrase());
         body.put("message", message);
+        body.put("title", message); // ProblemDetails-style key read by frontend vfl-web
         return ResponseEntity.status(status).body(body);
     }
 }

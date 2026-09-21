@@ -63,6 +63,10 @@ public class Booking {
     @Column(name = "trial_customer_type", length = 30)
     private String trialCustomerType;
 
+    /** Buổi trial thứ mấy (1 hoặc 2); chỉ có giá trị khi is_trial = true. */
+    @Column(name = "trial_session_no")
+    private Short trialSessionNo;
+
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 

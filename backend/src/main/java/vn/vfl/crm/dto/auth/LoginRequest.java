@@ -1,5 +1,6 @@
 package vn.vfl.crm.dto.auth;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
@@ -7,6 +8,8 @@ import lombok.*;
 @NoArgsConstructor @AllArgsConstructor
 public class LoginRequest {
 
+    /** Tên đăng nhập hoặc email nhân viên (frontend vfl-web gửi key "email"). */
+    @JsonAlias("email")
     @NotBlank(message = "Login is required")
     private String login;
 

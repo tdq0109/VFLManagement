@@ -30,6 +30,28 @@ public class TokenResponse {
         private List<TenantSummary> tenants;
         private List<String> roles;
         private List<String> permissions;
+
+        /* ----- Hồ sơ theo hợp đồng frontend vfl-web (lib/auth/types.ts) ----- */
+        /** Họ tên nhân viên gắn với tài khoản (hoặc login nếu chưa gắn). */
+        private String fullName;
+        private String email;
+        /** Mã vai trò FE: ctv | staff | coach | leader | accountant | manager | director | ceo */
+        private String role;
+        /** Các CLB người này được thao tác. */
+        private List<LocationInfo> locations;
+        /** true = toàn hệ thống (Admin/Giám đốc). */
+        private Boolean allLocations;
+    }
+
+    @Getter @Setter
+    @NoArgsConstructor @AllArgsConstructor
+    @Builder
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class LocationInfo {
+        /** id chi nhánh dạng chuỗi — FE so sánh id như string. */
+        private String id;
+        private String name;
+        private String shortName;
     }
 
     @Getter @Setter

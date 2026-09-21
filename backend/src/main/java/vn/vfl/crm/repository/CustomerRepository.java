@@ -26,7 +26,4 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
            "OR c.customerCode LIKE CONCAT('%',:q,'%')) " +
            "AND c.archivedAt IS NULL")
     Page<Customer> search(@Param("tid") Long tenantId, @Param("q") String query, Pageable pageable);
-
-    @Query("SELECT MAX(CAST(SUBSTRING(c.customerCode, 5) AS int)) FROM Customer c WHERE c.tenant.id = :tid")
-    Integer findMaxCustomerCodeSequence(@Param("tid") Long tenantId);
 }

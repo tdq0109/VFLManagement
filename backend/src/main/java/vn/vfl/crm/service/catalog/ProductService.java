@@ -8,11 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.catalog.*;
-import vn.vfl.crm.entity.platform.ServiceType;
 import vn.vfl.crm.entity.product.Product;
 import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.repository.ProductRepository;
-import vn.vfl.crm.repository.ServiceTypeRepository;
 import vn.vfl.crm.service.AuditService;
 
 @Service
@@ -20,7 +18,6 @@ import vn.vfl.crm.service.AuditService;
 public class ProductService {
 
     private final ProductRepository productRepository;
-    private final ServiceTypeRepository serviceTypeRepository;
     private final AuditService auditService;
 
     @Transactional
@@ -30,20 +27,18 @@ public class ProductService {
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);
 
-        ServiceType st = serviceTypeRepository.findById(req.getServiceTypeId())
-                .orElseThrow(() -> new IllegalArgumentException("Service type not found"));
-
         Product product = Product.builder()
                 .tenant(tenant)
                 .code(req.getCode())
                 .name(req.getName())
                 .productType(req.getProductType())
-                .revenueCategory(req.getProductType()) // default same as type
-                .isActive(true)
+                .revenueCategory(req.getRevenueCategory() != null
+                        ? req.getRevenueCategory() : defaultRevenueCategory(req.getProductType()))
+                .isActive(req.getIsActive() != null ? req.getIsActive() : true)
                 .build();
         product = productRepository.save(product);
         auditService.log("Product", product.getId(), "CREATE", null, req);
-        return toResponse(product, st.getName());
+        return toResponse(product);
     }
 
     @Transactional
@@ -55,29 +50,40 @@ public class ProductService {
         if (status != null) product.setIsActive("active".equals(status));
         product = productRepository.save(product);
         auditService.log("Product", product.getId(), "UPDATE", null, null);
-        return toResponse(product, null);
+        return toResponse(product);
     }
 
     @Transactional(readOnly = true)
     public Page<ProductResponse> list(Pageable pageable) {
         return productRepository.findByTenantId(TenantContext.getCurrentTenantId(), pageable)
-                .map(p -> toResponse(p, null));
+                .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public ProductResponse getById(Long id) {
         return productRepository.findById(id)
-                .map(p -> toResponse(p, null))
+                .map(this::toResponse)
                 .orElseThrow(() -> new IllegalArgumentException("Product not found"));
     }
 
-    private ProductResponse toResponse(Product p, String serviceTypeName) {
+    /** revenue_category varchar(20): membership_plan -> membership, pt_package -> pt, còn lại giữ nguyên. */
+    private String defaultRevenueCategory(String productType) {
+        return switch (productType) {
+            case "membership_plan", "membership" -> "membership";
+            case "pt_package" -> "pt";
+            default -> productType.length() <= 20 ? productType : productType.substring(0, 20);
+        };
+    }
+
+    private ProductResponse toResponse(Product p) {
         return ProductResponse.builder()
                 .id(p.getId()).code(p.getCode()).name(p.getName())
                 .productType(p.getProductType())
-                .status(p.getIsActive() ? "active" : "discontinued")
+                .revenueCategory(p.getRevenueCategory())
+                .isActive(p.getIsActive())
+                .status(Boolean.TRUE.equals(p.getIsActive()) ? "active" : "discontinued")
                 .createdAt(p.getCreatedAt())
-                .serviceTypeName(serviceTypeName)
+                .updatedAt(p.getUpdatedAt())
                 .build();
     }
 }

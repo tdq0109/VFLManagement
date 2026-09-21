@@ -9,18 +9,21 @@ import org.springframework.web.bind.annotation.*;
 import vn.vfl.crm.dto.auth.*;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.auth.AuthService;
+import vn.vfl.crm.service.auth.UserProfileService;
 
 import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping({"/api/auth", "/api/v1/auth"})
 public class AuthController {
 
     private final AuthService authService;
+    private final UserProfileService userProfileService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, UserProfileService userProfileService) {
         this.authService = authService;
+        this.userProfileService = userProfileService;
     }
 
     /**
@@ -77,6 +80,10 @@ public class AuthController {
      */
     @GetMapping("/me")
     public ResponseEntity<TokenResponse.UserInfo> me(@AuthenticationPrincipal TenantUserPrincipal principal) {
+        if (principal == null) {
+            // /auth/** là permitAll nên không có token vẫn vào tới đây
+            return ResponseEntity.status(401).build();
+        }
         TokenResponse.UserInfo userInfo = TokenResponse.UserInfo.builder()
                 .id(principal.getUserId())
                 .login(principal.getLogin())
@@ -92,7 +99,7 @@ public class AuthController {
                 .roles(List.copyOf(principal.getRoles()))
                 .permissions(List.copyOf(principal.getPermissions()))
                 .build();
-        return ResponseEntity.ok(userInfo);
+        return ResponseEntity.ok(userProfileService.enrich(userInfo, principal));
     }
 
     private String getClientIp(HttpServletRequest request) {

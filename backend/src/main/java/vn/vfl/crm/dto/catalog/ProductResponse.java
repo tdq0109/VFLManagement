@@ -8,10 +8,11 @@ public class ProductResponse {
     private Long id;
     private String code;
     private String name;
-    private String description;
     private String productType;
-    private Long serviceTypeId;
-    private String serviceTypeName;
+    private String revenueCategory;
+    private Boolean isActive;
+    /** Suy ra từ isActive: active | discontinued */
     private String status;
     private OffsetDateTime createdAt;
+    private OffsetDateTime updatedAt;
 }

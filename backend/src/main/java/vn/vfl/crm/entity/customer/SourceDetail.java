@@ -26,7 +26,7 @@ public class SourceDetail {
     private Tenant tenant;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "source_id", nullable = false)
+    @JoinColumn(name = "source_id")
     private LeadSource source;
 
     @Column(name = "code", nullable = false, length = 40)

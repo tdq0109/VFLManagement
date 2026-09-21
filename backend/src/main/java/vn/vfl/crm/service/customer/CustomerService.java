@@ -36,17 +36,14 @@ public class CustomerService {
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);
 
-        // Generate customer code (CUS-NNNN)
-        Integer maxSeq = customerRepository.findMaxCustomerCodeSequence(tenantId);
-        int nextSeq = (maxSeq != null ? maxSeq : 0) + 1;
-        String customerCode = String.format("CUS-%04d", nextSeq);
-
+        // customer_code do DB sinh (DEFAULT 'CUS' || lpad(nextval('customer_code_seq'), 4, '0'))
         Customer customer = Customer.builder()
                 .tenant(tenant)
-                .customerCode(customerCode)
                 .fullName(req.getFullName())
                 .phone(req.getPhone())
                 .email(req.getEmail())
+                .facebookUrl(req.getFacebookUrl())
+                .facebookPsid(req.getFacebookPsid())
                 .dateOfBirth(req.getDateOfBirth())
                 .gender(req.getGender())
                 .address(req.getAddress())
@@ -119,6 +116,8 @@ public class CustomerService {
         if (req.getDateOfBirth() != null) customer.setDateOfBirth(req.getDateOfBirth());
         if (req.getGender() != null) customer.setGender(req.getGender());
         if (req.getAddress() != null) customer.setAddress(req.getAddress());
+        if (req.getFacebookUrl() != null) customer.setFacebookUrl(req.getFacebookUrl());
+        if (req.getFacebookPsid() != null) customer.setFacebookPsid(req.getFacebookPsid());
         if (req.getNotes() != null) customer.setNotes(req.getNotes());
 
         customer = customerRepository.save(customer);
@@ -153,9 +152,16 @@ public class CustomerService {
     private CustomerResponse toResponse(Customer c) {
         return CustomerResponse.builder()
                 .id(c.getId()).customerCode(c.getCustomerCode())
-                .fullName(c.getFullName()).phone(c.getPhone()).email(c.getEmail())
+                .fullName(c.getFullName()).phone(c.getPhone()).hasPhone(c.getHasPhone())
+                .email(c.getEmail())
+                .facebookUrl(c.getFacebookUrl()).facebookPsid(c.getFacebookPsid())
                 .dateOfBirth(c.getDateOfBirth()).gender(c.getGender())
                 .address(c.getAddress()).notes(c.getNotes())
+                .sourceId(c.getSource() != null ? c.getSource().getId() : null)
+                .sourceName(c.getSource() != null ? c.getSource().getName() : null)
+                .sourceDetailId(c.getSourceDetail() != null ? c.getSourceDetail().getId() : null)
+                .sourceDetailName(c.getSourceDetail() != null ? c.getSourceDetail().getName() : null)
+                .referredByCustomerId(c.getReferredByCustomer() != null ? c.getReferredByCustomer().getId() : null)
                 .createdAt(c.getCreatedAt()).updatedAt(c.getUpdatedAt())
                 .build();
     }

@@ -91,7 +91,7 @@ public class Payment {
     protected void onCreate() {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
-        if (direction == null) direction = "receipt";
+        if (direction == null) direction = "inbound"; // CHECK: inbound | outbound
         if (status == null) status = "pending";
         if (posFee == null) posFee = BigDecimal.ZERO;
     }

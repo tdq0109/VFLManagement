@@ -1,0 +1,80 @@
+package vn.vfl.crm.dto.sanpham;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Dữ liệu trả về cho màn Sản phẩm — khớp từng field với
+ * {@code CRM-VFL/src/features/san-pham/types.ts}.
+
+ * Quy ước: id là chuỗi, tiền là số nguyên VND (chưa VAT), tỷ lệ là số thực 0–1.
+ * Field null không được ghi ra (tương đương {@code undefined} phía TS).
+
+ * Một {@link SanPham} là một sản phẩm GỘP với version đang hiệu lực của nó:
+ * frontend làm việc trên bảng giá phẳng, còn DB giữ lịch sử giá theo
+ * {@code product_versions}. Đổi giá là sinh version mới, không sửa version cũ.
+ */
+public final class SanPhamViews {
+
+    private SanPhamViews() {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SanPham(
+            String id,
+            String maSanPham,
+            String ten,
+            /* mbs | pt | ban-le */
+            String loai,
+            String moTa,
+            /* products.list_price_gross — giá treo bảng, chưa VAT. */
+            long giaNiemYet,
+            /* product_versions.floor_price_gross; 0 = chưa đặt. */
+            long giaSan,
+            Double thueSuat,
+            Double uuDaiToiDa,
+            /* gym-class | class | gym — chỉ thẻ hội viên. */
+            String loaiHinh,
+            /* pt-1-1 | pt-1-2 | pt-smart | pt-uu-dai — chỉ gói PT. */
+            String nhomPt,
+            Integer soThang,
+            Integer thoiHanNgay,
+            Integer soBuoi,
+            Integer soNguoi,
+            Integer gioiHanMoiNguoi,
+            /* Rỗng = bán ở mọi CLB. */
+            List<String> locationIds,
+            List<String> locationNames,
+            /* dang-ban | ngung-ban */
+            String trangThai,
+            /* yyyy-MM-dd */
+            String ngayTao) {}
+
+    public record TongQuanLoai(long tong, long dangBan) {}
+
+    /** Đếm trên TOÀN danh mục, không phải trang đang xem. */
+    public record TongQuanSanPham(
+            long tong,
+            long dangBan,
+            Map<String, TongQuanLoai> theoLoai,
+            Map<String, Long> canhBao,
+            long soKhuyenMaiDangChay) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record KhuyenMai(
+            String id,
+            String ma,
+            String ten,
+            /* phan-tram | so-tien */
+            String loaiGiam,
+            double giaTri,
+            /* yyyy-MM-dd */
+            String tuNgay,
+            String denNgay,
+            /* Rỗng/bỏ trống = áp mọi sản phẩm. */
+            List<String> sanPhamIds,
+            boolean kichHoat) {}
+
+    public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
+}

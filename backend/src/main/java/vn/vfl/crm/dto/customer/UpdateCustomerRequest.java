@@ -1,15 +1,19 @@
 package vn.vfl.crm.dto.customer;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Size;
 import lombok.*;
 import java.time.LocalDate;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor
 public class UpdateCustomerRequest {
-    private String fullName;
-    private String phone;
-    private String email;
+    @Size(max = 150) private String fullName;
+    @Size(max = 30) private String phone;
+    @Email @Size(max = 254) private String email;
     private LocalDate dateOfBirth;
-    private String gender;
+    @Size(max = 30) private String gender;
     private String address;
+    @Size(max = 500) private String facebookUrl;
+    @Size(max = 100) private String facebookPsid;
     private String notes;
 }

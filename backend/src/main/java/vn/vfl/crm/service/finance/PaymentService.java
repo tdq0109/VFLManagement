@@ -63,7 +63,7 @@ public class PaymentService {
 
         Payment payment = Payment.builder()
                 .tenant(tenant).receiptNo(receiptNo).order(order)
-                .direction("receipt").method(req.getMethod())
+                .direction("inbound").method(req.getMethod())
                 .status("pending").amount(req.getAmount())
                 .paidAt(req.getPaidAt() != null ? req.getPaidAt() : OffsetDateTime.now())
                 .receivedBy(receivedBy)
@@ -129,7 +129,7 @@ public class PaymentService {
 
         Payment refund = Payment.builder()
                 .tenant(tenant).receiptNo(receiptNo).order(original.getOrder())
-                .direction("refund").originalPayment(original)
+                .direction("outbound").originalPayment(original)
                 .method(original.getMethod())
                 .status("confirmed").amount(amount)
                 .paidAt(OffsetDateTime.now())
@@ -158,7 +158,7 @@ public class PaymentService {
             if (!"won".equals(lead.getStage())) {
                 // Check if this is the first confirmed receipt > 0
                 List<Payment> confirmed = paymentRepository.findByOrderId(order.getId()).stream()
-                        .filter(p -> "confirmed".equals(p.getStatus()) && "receipt".equals(p.getDirection())
+                        .filter(p -> "confirmed".equals(p.getStatus()) && "inbound".equals(p.getDirection())
                                 && p.getAmount().compareTo(BigDecimal.ZERO) > 0)
                         .toList();
                 if (confirmed.size() == 1) { // only the current one

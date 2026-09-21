@@ -2,6 +2,8 @@ package vn.vfl.crm.entity.customer;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 import vn.vfl.crm.entity.tenant.Tenant;
 
 import java.time.LocalDate;
@@ -27,7 +29,9 @@ public class Customer {
     @JoinColumn(name = "tenant_id", nullable = false)
     private Tenant tenant;
 
-    @Column(name = "customer_code", nullable = false, length = 30)
+    /** Sinh bởi DB: 'CUS' || lpad(nextval('customer_code_seq'), 4, '0'). */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "customer_code", nullable = false, length = 30, insertable = false, updatable = false)
     private String customerCode;
 
     @Column(name = "full_name", nullable = false, length = 150)
@@ -35,6 +39,19 @@ public class Customer {
 
     @Column(name = "phone", length = 30)
     private String phone;
+
+    /** Cột generated: phone IS NOT NULL AND btrim(phone) <> ''. Chỉ đọc. */
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "has_phone", insertable = false, updatable = false)
+    private Boolean hasPhone;
+
+    /** Link Facebook cá nhân. */
+    @Column(name = "facebook_url", length = 500)
+    private String facebookUrl;
+
+    /** Page-scoped ID trên Facebook Page. */
+    @Column(name = "facebook_psid", length = 100)
+    private String facebookPsid;
 
     @Column(name = "email", length = 254)
     private String email;

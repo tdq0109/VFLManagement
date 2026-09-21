@@ -61,11 +61,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // Build a lightweight principal from JWT (no password needed)
             TenantUserPrincipal principal = new TenantUserPrincipal(
                     userId, login, null, true,
-                    List.of(), // tenants not needed in filter
+                    readTenants(claims.get("tenants")),
                     tenantId, tenantCode,
                     roles != null ? new LinkedHashSet<>(roles) : Set.of(),
                     permissions != null ? new LinkedHashSet<>(permissions) : Set.of(),
-                    Map.of() // branch roles can be extracted if needed
+                    readBranchRoles(claims.get("branchRoles"))
             );
 
             UsernamePasswordAuthenticationToken authentication =
@@ -83,5 +83,48 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return header.substring(7);
         }
         return null;
+    }
+
+    /**
+     * Claim "branchRoles" = {"<branchId>": ["ROLE", ...]} (khoá JSON là chuỗi).
+     * Cần cho phạm vi CLB (màn Lead, /auth/me).
+     */
+    static Map<Long, Set<String>> readBranchRoles(Object claim) {
+        Map<Long, Set<String>> out = new LinkedHashMap<>();
+        if (claim instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> e : map.entrySet()) {
+                try {
+                    Long branchId = Long.valueOf(String.valueOf(e.getKey()));
+                    Set<String> codes = new LinkedHashSet<>();
+                    if (e.getValue() instanceof Collection<?> values) {
+                        values.forEach(v -> codes.add(String.valueOf(v)));
+                    }
+                    out.put(branchId, codes);
+                } catch (NumberFormatException ignored) {
+                    // khoá không phải id chi nhánh → bỏ qua
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Claim "tenants" = [{"id":1,"code":"VFL","name":"..."}]. */
+    static List<TenantUserPrincipal.TenantInfo> readTenants(Object claim) {
+        List<TenantUserPrincipal.TenantInfo> out = new ArrayList<>();
+        if (claim instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> t && t.get("id") != null) {
+                    try {
+                        out.add(new TenantUserPrincipal.TenantInfo(
+                                Long.valueOf(String.valueOf(t.get("id"))),
+                                t.get("code") == null ? null : String.valueOf(t.get("code")),
+                                t.get("name") == null ? null : String.valueOf(t.get("name"))));
+                    } catch (NumberFormatException ignored) {
+                        // bỏ qua phần tử sai định dạng
+                    }
+                }
+            }
+        }
+        return out;
     }
 }
