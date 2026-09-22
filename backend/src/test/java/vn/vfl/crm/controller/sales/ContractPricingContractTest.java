@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Hợp đồng dây của {@code POST /api/v1/contracts/pricing/preview}.
+ * Hợp đồng dây của {@code POST /api/v1/contracts/preview}.
  *
  * <p>Kiểm đúng thứ FE phụ thuộc vào: ID là chuỗi, tiền là chuỗi thập phân có hai chữ số, và
  * việc vượt trần 30% ra về bằng 409 chứ không phải 200 kèm một con số đã bị cắt gọt.
@@ -89,11 +89,11 @@ class ContractPricingContractTest {
     }
 
     @Test
-    @DisplayName("tiền là chuỗi thập phân, ID là chuỗi, có fingerprint để chống preview cũ")
+    @DisplayName("tiền là chuỗi thập phân, ID là chuỗi, có quoteDigest để chống preview cũ")
     void hinhDangPhanHoi() throws Exception {
         given(pricingService.preview(any())).willReturn(mauKetQua());
 
-        mockMvc.perform(post("/api/v1/contracts/pricing/preview")
+        mockMvc.perform(post("/api/v1/contracts/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY_HOP_LE))
                 .andExpect(status().isOk())
@@ -106,7 +106,7 @@ class ContractPricingContractTest {
                 .andExpect(jsonPath("$.data.discountAmount").value("6000000.00"))
                 .andExpect(jsonPath("$.data.remainingDiscountRoom").value("0.00"))
                 .andExpect(jsonPath("$.data.capRate").value("0.30"))
-                .andExpect(jsonPath("$.data.pricingFingerprint").value("fp-abc123"));
+                .andExpect(jsonPath("$.data.quoteDigest").value("fp-abc123"));
     }
 
     @Test
@@ -114,7 +114,7 @@ class ContractPricingContractTest {
     void tongDongKhopTongHopDong() throws Exception {
         given(pricingService.preview(any())).willReturn(mauKetQua());
 
-        mockMvc.perform(post("/api/v1/contracts/pricing/preview")
+        mockMvc.perform(post("/api/v1/contracts/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY_HOP_LE))
                 .andExpect(status().isOk())
@@ -130,7 +130,7 @@ class ContractPricingContractTest {
                         + "(20000000.00), tối đa 6000000.00."))
                 .given(pricingService).preview(any());
 
-        mockMvc.perform(post("/api/v1/contracts/pricing/preview")
+        mockMvc.perform(post("/api/v1/contracts/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY_HOP_LE))
                 .andExpect(status().isConflict());
@@ -143,7 +143,7 @@ class ContractPricingContractTest {
                 "Nhập trực tiếp số tiền giảm cần quyền CONTRACT_DISCOUNT_MANUAL."))
                 .given(pricingService).preview(any());
 
-        mockMvc.perform(post("/api/v1/contracts/pricing/preview")
+        mockMvc.perform(post("/api/v1/contracts/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY_HOP_LE))
                 .andExpect(status().isForbidden());
@@ -156,7 +156,7 @@ class ContractPricingContractTest {
                 {"branchId": "7", "contractType": "new", "lines": [], "discountSource": "none"}
                 """;
 
-        mockMvc.perform(post("/api/v1/contracts/pricing/preview")
+        mockMvc.perform(post("/api/v1/contracts/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().is4xxClientError());
@@ -173,7 +173,7 @@ class ContractPricingContractTest {
                 }
                 """;
 
-        mockMvc.perform(post("/api/v1/contracts/pricing/preview")
+        mockMvc.perform(post("/api/v1/contracts/preview")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().is4xxClientError());

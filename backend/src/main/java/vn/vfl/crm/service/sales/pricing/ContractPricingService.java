@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lối vào cho {@code POST /api/v1/contracts/pricing/preview}.
+ * Lối vào cho {@code POST /api/v1/contracts/preview}.
  *
  * <h2>Trách nhiệm</h2>
  *
@@ -36,7 +36,7 @@ import java.util.List;
  *
  * <h2>Preview không phải một cam kết</h2>
  *
- * Kết quả trả về mang {@code pricingFingerprint}. Lệnh xác nhận gửi lại giá trị đó và BE
+ * Kết quả trả về mang {@code quoteDigest}. Lệnh xác nhận gửi lại giá trị đó và BE
  * <strong>tính lại từ đầu</strong> rồi so sánh. Không có đường nào để một con số tiền đi từ
  * preview sang bản ghi mà không qua lượt tính thứ hai.
  */

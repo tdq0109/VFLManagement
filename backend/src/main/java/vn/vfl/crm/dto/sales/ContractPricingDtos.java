@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Hợp đồng dây (wire contract) của {@code POST /api/v1/contracts/pricing/preview}.
+ * Hợp đồng dây (wire contract) của {@code POST /api/v1/contracts/preview}.
  *
  * <h2>Quy ước đã khóa, áp dụng cho mọi trường ở đây</h2>
  *
@@ -145,10 +145,15 @@ public final class ContractPricingDtos {
             /**
              * Dấu vân tay của bộ input đã sinh ra kết quả này.
              *
+             * <p>Tên {@code quoteDigest} lấy theo TK04 của
+             * {@code docs/hop-dong-hoi-vien/04-thiet-ke-ky-thuat.md}, nơi lệnh
+             * {@code confirm-sale} so digest và trả {@code QUOTE_CHANGED} khi khác. Đặt tên
+             * khác sẽ buộc FE mang hai khái niệm cho cùng một thứ.
+             *
              * <p>Gửi lại nguyên văn khi xác nhận hợp đồng. Khác giá trị BE tính lại = có gì đó
              * đã đổi giữa hai lần (bỏ dòng, sửa số lượng, chương trình bị sửa) → 409, tính lại.
              */
-            String pricingFingerprint,
+            String quoteDigest,
 
             /** Lý do một chương trình không áp được, hoặc ghi chú tính toán. */
             List<String> notes) {

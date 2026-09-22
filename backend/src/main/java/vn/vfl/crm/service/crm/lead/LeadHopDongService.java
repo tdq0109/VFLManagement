@@ -281,7 +281,7 @@ public class LeadHopDongService {
         ContractPricing.Breakdown gia = ContractPricingCalculator.tinh(pricingReq, program);
 
         /* Preview cũ thì không xác nhận bằng số cũ: tính lại rồi so dấu vân tay. */
-        String fpGui = in == null ? null : trimToNull(in.pricingFingerprint());
+        String fpGui = in == null ? null : trimToNull(in.quoteDigest());
         if (fpGui != null && !fpGui.equals(gia.fingerprint())) {
             throw new ProblemException(409,
                     "Giá đã thay đổi so với lần xem trước. Xem lại bảng giá rồi xác nhận.");
@@ -507,12 +507,31 @@ public class LeadHopDongService {
     /**
      * Số chứng từ kế tiếp của tenant (ORD-00001, HD-00001, PT-00001).
      *
-     * Đếm theo số lớn nhất đang có thay vì sequence DB vì ba bảng này đều là
-     * unique theo (tenant_id, số) — mỗi tenant một dãy riêng. Hai người lập cùng
-     * một phần nghìn giây thì unique index chặn và lượt sau nhận 409; chấp nhận
-     * được ở quy mô CLB, muốn chắc hơn thì làm sequence riêng cho từng tenant.
+     * <h3>MAX+1 phải nằm sau một advisory lock</h3>
+     *
+     * Bản cũ chỉ đọc số lớn nhất rồi cộng một, và giải thích rằng unique index sẽ chặn nếu
+     * hai người lập cùng lúc. Nó chặn thật — bằng cách ném 409 vào mặt người bán thứ hai
+     * giữa lúc đang chốt hợp đồng, và không có lần thử lại nào. Ở giờ cao điểm đó không phải
+     * trường hợp hiếm.
+     *
+     * <p>{@code pg_advisory_xact_lock} tuần tự hoá việc cấp số theo (tenant, loại chứng từ)
+     * trong phạm vi transaction hiện tại — tự nhả khi commit hoặc rollback, không cần dọn.
+     * Hai request đồng thời xếp hàng và nhận hai số khác nhau thay vì một số trùng. Unique
+     * index vẫn còn, nhưng giờ là lưới an toàn chứ không phải cơ chế chính.
+     *
+     * <p>Tài liệu thiết kế của dự án nói cùng điều này: "Mã hợp đồng/phụ lục/đơn/phiếu thu
+     * dùng sequence hoặc counter có khóa theo tenant, không MAX+1 không khóa"
+     * (docs/hop-dong-hoi-vien/04-thiet-ke-ky-thuat.md, TK05).
      */
     private String soMoi(String jpql, Long tenantId, String mau) {
+        /* Khoá theo (tenant, loại chứng từ). `mau` là hằng số của từng loại ("ORD-%05d"…),
+           nên hashCode của nó là một khoá ổn định trong cùng một bản build. Hai khoá va nhau
+           chỉ làm hai loại chứng từ xếp hàng chung — chậm hơn một nhịp, không sai số. */
+        em.createNativeQuery("SELECT pg_advisory_xact_lock(:a, :b)")
+                .setParameter("a", tenantId.intValue())
+                .setParameter("b", mau.hashCode())
+                .getSingleResult();
+
         List<String> cu = em.createQuery(jpql, String.class)
                 .setParameter("t", tenantId)
                 .getResultList();

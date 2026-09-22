@@ -122,7 +122,7 @@ public final class LeadCommands {
             String lyDoGiam,
             /* Fingerprint nhận từ lượt preview. Khác với giá trị server tính lại = preview đã
                cũ → 409, không dùng lại số tiền cũ. Bỏ trống = chưa preview, vẫn tính được. */
-            String pricingFingerprint,
+            String quoteDigest,
             ThuTien thuTien) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
