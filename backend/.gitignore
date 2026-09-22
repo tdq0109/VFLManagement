@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Runtime log produced by `mvnw spring-boot:run` on the tdq0109 branch. Never part of a handoff.
+backend-log.txt
+*.log

@@ -7,24 +7,23 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import vn.vfl.crm.dto.auth.*;
-import vn.vfl.crm.entity.platform.Branch;
-import vn.vfl.crm.repository.BranchRepository;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.auth.AuthService;
+import vn.vfl.crm.service.auth.UserProfileService;
 
 import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping({"/api/auth", "/api/v1/auth"})
 public class AuthController {
 
     private final AuthService authService;
-    private final BranchRepository branchRepository;
+    private final UserProfileService userProfileService;
 
-    public AuthController(AuthService authService, BranchRepository branchRepository) {
+    public AuthController(AuthService authService, UserProfileService userProfileService) {
         this.authService = authService;
-        this.branchRepository = branchRepository;
+        this.userProfileService = userProfileService;
     }
 
     /**
@@ -81,20 +80,10 @@ public class AuthController {
      */
     @GetMapping("/me")
     public ResponseEntity<TokenResponse.UserInfo> me(@AuthenticationPrincipal TenantUserPrincipal principal) {
-        // Build locations from branchRoles
-        List<TokenResponse.LocationSummary> locations = List.of();
-        if (principal.getBranchRoles() != null && !principal.getBranchRoles().isEmpty()) {
-            List<Long> branchIds = List.copyOf(principal.getBranchRoles().keySet());
-            List<Branch> branches = branchRepository.findAllById(branchIds);
-            locations = branches.stream()
-                    .map(b -> TokenResponse.LocationSummary.builder()
-                            .id(String.valueOf(b.getId()))
-                            .name(b.getName())
-                            .shortName(b.getCode())
-                            .build())
-                    .toList();
+        if (principal == null) {
+            // /auth/** là permitAll nên không có token vẫn vào tới đây
+            return ResponseEntity.status(401).build();
         }
-
         TokenResponse.UserInfo userInfo = TokenResponse.UserInfo.builder()
                 .id(principal.getUserId())
                 .login(principal.getLogin())
@@ -109,9 +98,8 @@ public class AuthController {
                         .toList())
                 .roles(List.copyOf(principal.getRoles()))
                 .permissions(List.copyOf(principal.getPermissions()))
-                .locations(locations)
                 .build();
-        return ResponseEntity.ok(userInfo);
+        return ResponseEntity.ok(userProfileService.enrich(userInfo, principal));
     }
 
     private String getClientIp(HttpServletRequest request) {

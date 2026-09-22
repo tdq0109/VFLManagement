@@ -31,7 +31,9 @@ public class TokenResponse {
         private List<TenantSummary> tenants;
         private List<String> roles;
         private List<String> permissions;
+        /** CLB người dùng thao tác được. Dùng chung cho AuthController và UserProfileService. */
         private List<LocationSummary> locations;
+
         /**
          * Per-branch permission summary (added by BE-01).
          * Key: branch ID (string). Value: sorted list of permission codes.
@@ -39,6 +41,28 @@ public class TokenResponse {
          * Null if not yet resolved (backward compatible with existing FE).
          */
         private Map<String, List<String>> branchPermissions;
+
+        /* ----- Hồ sơ theo hợp đồng frontend vfl-web (lib/auth/types.ts) — nhánh tdq0109 ----- */
+
+        /** Họ tên nhân viên gắn với tài khoản (hoặc login nếu chưa gắn). */
+        private String fullName;
+        private String email;
+
+        /**
+         * Mã vai trò dùng để nhóm hiển thị ở FE: ctv | staff | coach | leader | accountant |
+         * manager | director | ceo.
+         *
+         * <p>Nhãn hiển thị, KHÔNG phải nguồn quyền. Quyền đến từ {@code permissions} và
+         * {@code branchPermissions}; FE không được suy quyền từ trường này.
+         */
+        private String role;
+
+        /**
+         * true = tài khoản có vai trò gán ở cấp tenant nên nhìn thấy mọi CLB trong danh sách.
+         *
+         * <p>Cũng chỉ là gợi ý hiển thị: mọi mutation vẫn do BE kiểm theo grant tại từng CLB.
+         */
+        private Boolean allLocations;
     }
 
     @Getter @Setter

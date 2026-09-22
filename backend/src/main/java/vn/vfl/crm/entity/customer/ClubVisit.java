@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import vn.vfl.crm.entity.platform.Branch;
 import vn.vfl.crm.entity.platform.Employee;
+import vn.vfl.crm.entity.platform.User;
 import vn.vfl.crm.entity.tenant.Tenant;
 
 import java.time.OffsetDateTime;
@@ -69,6 +70,10 @@ public class ClubVisit {
 
     @Column(name = "notes", columnDefinition = "text")
     private String notes;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by")
+    private User createdBy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

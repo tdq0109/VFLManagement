@@ -2,9 +2,21 @@ spring:
   application:
     name: crm
 
+  # Kết nối qua POOLER (Supavisor), không dùng db.<ref>.supabase.co nữa:
+  # 19/09/2026 tên miền kết nối trực tiếp đó đã không còn bản ghi DNS nào
+  # (kiểm từ hai mạng độc lập), nên Hikari fail-fast và app thoát với exit code 1.
+  #
+  # Cổng 5432 = session mode: giữ kết nối dài, hỗ trợ prepared statement —
+  # đúng thứ HikariCP + Hibernate cần. ĐỪNG dùng 6543 (transaction mode) trừ khi
+  # thêm prepareThreshold=0, nếu không Hibernate sẽ lỗi rải rác.
+  #
+  # Username BẮT BUỘC có đuôi project ref: postgres.<ref>, không phải postgres.
+  #
+  # Host lấy từ Supabase Dashboard → nút Connect → Session pooler. Nếu chuỗi ở đó
+  # ghi aws-0-ap-southeast-1 thì sửa lại dòng dưới cho khớp.
   datasource:
-    url: jdbc:postgresql://db.qiqmbijuyrsxcxotfvmi.supabase.co:5432/postgres
-    username: postgres
+    url: jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require
+    username: postgres.qiqmbijuyrsxcxotfvmi
     password: uOA2mltUh3j7zAz8
     driver-class-name: org.postgresql.Driver
     hikari:

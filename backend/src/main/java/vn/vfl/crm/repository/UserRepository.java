@@ -18,6 +18,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findAllByLoginWithTenant(@Param("login") String login);
 
     /**
+     * Find all users whose linked employee has this email (case-insensitive).
+     * Frontend vfl-web logs in with the employee email.
+     */
+    @Query("SELECT u FROM User u JOIN FETCH u.tenant JOIN u.employee e WHERE lower(e.email) = lower(:email)")
+    List<User> findAllByEmployeeEmailWithTenant(@Param("email") String email);
+
+    /**
      * Find user by tenant and login.
      */
     Optional<User> findByTenantIdAndLogin(Long tenantId, String login);

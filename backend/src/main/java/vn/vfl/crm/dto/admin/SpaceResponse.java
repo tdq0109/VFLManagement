@@ -11,5 +11,7 @@ public class SpaceResponse {
     private String code;
     private String name;
     private Integer capacity;
+    private Boolean exclusiveBooking;
+    private Boolean isActive;
     private OffsetDateTime createdAt;
 }

@@ -44,6 +44,7 @@ public class AuthService {
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final PermissionEvaluator permissionEvaluator;
+    private final UserProfileService userProfileService;
 
     public AuthService(UserRepository userRepository,
                        TenantRepository tenantRepository,
@@ -54,7 +55,8 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        StringRedisTemplate redisTemplate,
                        ObjectMapper objectMapper,
-                       PermissionEvaluator permissionEvaluator) {
+                       PermissionEvaluator permissionEvaluator,
+                       UserProfileService userProfileService) {
         this.userRepository = userRepository;
         this.tenantRepository = tenantRepository;
         this.tenantUserRoleRepository = tenantUserRoleRepository;
@@ -65,6 +67,7 @@ public class AuthService {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.permissionEvaluator = permissionEvaluator;
+        this.userProfileService = userProfileService;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -75,6 +78,10 @@ public class AuthService {
     public TokenResponse login(LoginRequest request, String ipAddress, String userAgent) {
         // 1. Find all users with this login across all tenants
         List<User> users = userRepository.findAllByLoginWithTenant(request.getLogin());
+        if (users.isEmpty() && request.getLogin() != null && request.getLogin().contains("@")) {
+            // Frontend vfl-web đăng nhập bằng email nhân viên
+            users = userRepository.findAllByEmployeeEmailWithTenant(request.getLogin().trim());
+        }
         if (users.isEmpty()) {
             throw new BadCredentialsException("Invalid login or password");
         }
@@ -347,7 +354,7 @@ public class AuthService {
                 .tokenType("Bearer")
                 .expiresIn(jwtTokenProvider.getAccessTokenExpiryMs() / 1000)
                 .refreshExpiresIn(jwtTokenProvider.getRefreshTokenExpiryMs() / 1000)
-                .user(TokenResponse.UserInfo.builder()
+                .user(userProfileService.enrich(TokenResponse.UserInfo.builder()
                         .id(principal.getUserId())
                         .login(principal.getLogin())
                         .activeTenantId(principal.getActiveTenantId())
@@ -362,7 +369,7 @@ public class AuthService {
                         .roles(List.copyOf(principal.getRoles()))
                         .permissions(List.copyOf(principal.getPermissions()))
                         .branchPermissions(permissionEvaluator.resolveBranchPermissions(principal))
-                        .build())
+                        .build(), principal))
                 .build();
     }
 

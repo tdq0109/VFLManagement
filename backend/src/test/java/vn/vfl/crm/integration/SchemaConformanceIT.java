@@ -269,7 +269,10 @@ class SchemaConformanceIT {
             List<String> versions = jdbcTemplate.queryForList(
                     "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
                     String.class);
-            assertThat(versions).containsExactly("0", "0.1", "1", "2", "3", "4", "5");
+            // V6 bù schema nhánh tdq0109, V7 bổ sung catalog quyền, V8 thêm nguồn giảm giá
+            // cấp hợp đồng và phạm vi chương trình.
+            assertThat(versions).containsExactly(
+                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8");
         }
 
         @Test
@@ -339,6 +342,60 @@ class SchemaConformanceIT {
                     "MEMBERSHIP_USAGE_READ", "MEMBERSHIP_USAGE_ADJUST",
                     "MEMBERSHIP_CHANGE_APPROVE", "MEMBERSHIP_CHANGE_APPLY",
                     "MEMBER_CONTACT_READ", "MEMBER_FINANCE_READ");
+        }
+
+        @Test
+        @DisplayName("V7 closes the MEMBER_VIEW / MEMBER_MANAGE gap for real, not via a fixture")
+        void memberCodesComeFromAMigrationNotATestFixture() {
+            // Before V7 these two were checked by eight production services
+            // (MemberScopeResolver.PERM_VIEW/PERM_MANAGE, MembershipGrantService,
+            // ChangeRequestService, MembershipActivationService, MembershipPackageService,
+            // MembershipStaffAssignmentService, MembershipManagementQueryService,
+            // MembershipFreezeService) and declared by NO migration. They lived only in
+            // db/seed/V999__mock_seed_data.sql — which Flyway never runs, its locations being
+            // classpath:db/migration — and in CustomerScopeFixtures.seedMemberPermissions().
+            //
+            // So on a real database no role could hold them and the whole membership module
+            // could only refuse. And catalogCoversWhatTheCodeChecks() above passed only when
+            // CustomerScopeIT happened to run first and insert them: a test that depended on
+            // execution order, not on the schema being right.
+            //
+            // Asserting against the migration FILES, not the table, is the point: a fixture
+            // cannot make this pass.
+            java.nio.file.Path dir = java.nio.file.Path.of("src/main/resources/db/migration");
+            String allSql;
+            try (var files = java.nio.file.Files.list(dir)) {
+                StringBuilder sb = new StringBuilder();
+                for (java.nio.file.Path f : files.toList()) {
+                    sb.append(java.nio.file.Files.readString(f)).append(System.lineSeparator());
+                }
+                allSql = sb.toString().replaceAll("(?m)^\s*--.*$", "");
+            } catch (java.io.IOException e) {
+                throw new AssertionError("cannot read migrations", e);
+            }
+
+            assertThat(allSql).contains("'MEMBER_VIEW'");
+            assertThat(allSql).contains("'MEMBER_MANAGE'");
+        }
+
+        @Test
+        @DisplayName("the contract and promotion codes are declared too")
+        void contractAndPromotionCodesAreInTheCatalog() {
+            List<String> codes = jdbcTemplate.queryForList(
+                    "SELECT code FROM permissions", String.class);
+
+            assertThat(codes).contains(
+                    "PROMOTION_READ", "PROMOTION_APPLY", "PROMOTION_MANAGE",
+                    "CONTRACT_DISCOUNT_MANUAL",
+                    "PAYMENT_COLLECT", "PAYMENT_CONFIRM",
+                    "LEAD_VIEW", "LEAD_CREATE", "LEAD_ASSIGN",
+                    "PRODUCT_VIEW", "PRODUCT_MANAGE", "PRODUCT_SET_FLOOR");
+
+            // CONTRACT_READ / CONTRACT_WRITE / CONTRACT_COMPLETE are deliberately absent: no
+            // endpoint checks them yet, and a code nothing checks is dead vocabulary that makes
+            // the permission model look more complete than it is. See D-SPEC-06.
+            assertThat(codes).doesNotContain(
+                    "CONTRACT_READ", "CONTRACT_WRITE", "CONTRACT_COMPLETE");
         }
     }
 }

@@ -85,16 +85,17 @@ public class CustomerService {
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);
 
-        Integer maxSeq = customerRepository.findMaxCustomerCodeSequence(tenantId);
-        int nextSeq = (maxSeq != null ? maxSeq : 0) + 1;
-        String customerCode = String.format("CUS-%04d", nextSeq);
-
+        // customer_code sinh từ sequence của DB, không phải MAX(...)+1 trong ứng dụng.
+        // MAX+1 không có khoá nào chặn hai request đồng thời đọc cùng một giá trị; sequence
+        // cộng thêm unique index ux_customers_tenant_code thì có. Sequence + DEFAULT được
+        // khai báo ở V6__tdq0109_schema_catchup.sql.
         Customer customer = Customer.builder()
                 .tenant(tenant)
-                .customerCode(customerCode)
                 .fullName(req.getFullName())
                 .phone(req.getPhone())
                 .email(req.getEmail())
+                .facebookUrl(req.getFacebookUrl())
+                .facebookPsid(req.getFacebookPsid())
                 .dateOfBirth(req.getDateOfBirth())
                 .gender(req.getGender())
                 .address(req.getAddress())
@@ -181,6 +182,8 @@ public class CustomerService {
         if (req.getDateOfBirth() != null) customer.setDateOfBirth(req.getDateOfBirth());
         if (req.getGender() != null) customer.setGender(req.getGender());
         if (req.getAddress() != null) customer.setAddress(req.getAddress());
+        if (req.getFacebookUrl() != null) customer.setFacebookUrl(req.getFacebookUrl());
+        if (req.getFacebookPsid() != null) customer.setFacebookPsid(req.getFacebookPsid());
         if (req.getNotes() != null) customer.setNotes(req.getNotes());
 
         customer = customerRepository.save(customer);
@@ -309,19 +312,18 @@ public class CustomerService {
 
     private CustomerResponse toResponse(Customer c) {
         return CustomerResponse.builder()
-                .id(c.getId())
-                .customerCode(c.getCustomerCode())
-                .fullName(c.getFullName())
-                .phone(c.getPhone())
+                .id(c.getId()).customerCode(c.getCustomerCode())
+                .fullName(c.getFullName()).phone(c.getPhone()).hasPhone(c.getHasPhone())
                 .email(c.getEmail())
-                .dateOfBirth(c.getDateOfBirth())
-                .gender(c.getGender())
-                .address(c.getAddress())
-                .notes(c.getNotes())
+                .facebookUrl(c.getFacebookUrl()).facebookPsid(c.getFacebookPsid())
+                .dateOfBirth(c.getDateOfBirth()).gender(c.getGender())
+                .address(c.getAddress()).notes(c.getNotes())
+                .sourceId(c.getSource() != null ? c.getSource().getId() : null)
                 .sourceName(c.getSource() != null ? c.getSource().getName() : null)
+                .sourceDetailId(c.getSourceDetail() != null ? c.getSourceDetail().getId() : null)
                 .sourceDetailName(c.getSourceDetail() != null ? c.getSourceDetail().getName() : null)
-                .createdAt(c.getCreatedAt())
-                .updatedAt(c.getUpdatedAt())
+                .referredByCustomerId(c.getReferredByCustomer() != null ? c.getReferredByCustomer().getId() : null)
+                .createdAt(c.getCreatedAt()).updatedAt(c.getUpdatedAt())
                 .build();
     }
 }

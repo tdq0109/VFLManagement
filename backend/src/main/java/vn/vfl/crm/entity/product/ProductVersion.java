@@ -42,6 +42,13 @@ public class ProductVersion {
     @Column(name = "list_price_gross", nullable = false, precision = 18, scale = 2)
     private BigDecimal listPriceGross;
 
+    /**
+     * Giá sàn (chưa VAT) của CHÍNH version này — mức thấp nhất được phép bán.
+     * null = chưa đặt; chỉ Giám đốc trở lên đặt được.
+     */
+    @Column(name = "floor_price_gross", precision = 18, scale = 2)
+    private BigDecimal floorPriceGross;
+
     @Column(name = "tax_rate", nullable = false, precision = 7, scale = 6)
     private BigDecimal taxRate;
 
@@ -74,6 +81,22 @@ public class ProductVersion {
 
     @Column(name = "terms", columnDefinition = "text")
     private String terms;
+
+    /** Chiết khấu tối đa cho phép (0..1). */
+    @Column(name = "max_discount_rate", precision = 5, scale = 4)
+    private BigDecimal maxDiscountRate;
+
+    /** Thời lượng một buổi (phút), > 0. */
+    @Column(name = "session_minutes")
+    private Integer sessionMinutes;
+
+    /** Số lần tối đa một khách được mua, > 0. */
+    @Column(name = "purchase_limit_per_customer")
+    private Integer purchaseLimitPerCustomer;
+
+    /** Điều kiện được mua (vd: chỉ bán cho cư dân Ecopark). */
+    @Column(name = "eligibility_note", columnDefinition = "text")
+    private String eligibilityNote;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

@@ -39,6 +39,8 @@ public class SpaceService {
                 .code(req.getCode())
                 .name(req.getName())
                 .capacity(req.getCapacity() != null ? req.getCapacity() : 0)
+                .exclusiveBooking(req.getExclusiveBooking())
+                .isActive(req.getIsActive())
                 .build();
 
         space = spaceRepository.save(space);
@@ -59,6 +61,8 @@ public class SpaceService {
                 .branchName(s.getBranch().getName())
                 .code(s.getCode()).name(s.getName())
                 .capacity(s.getCapacity())
+                .exclusiveBooking(s.getExclusiveBooking())
+                .isActive(s.getIsActive())
                 .createdAt(s.getCreatedAt()).build();
     }
 }

@@ -51,8 +51,20 @@ public class TenantContextAspect {
     @PersistenceContext
     private EntityManager entityManager;
 
+    /*
+     * UserProfileService is excluded for the same reason AuthService is: it runs DURING login,
+     * before a SecurityContext exists. AuthService.login() calls UserProfileService.enrich() to
+     * fill the response profile, and because enrich() is a separate bean with its own
+     * @Transactional this aspect fired and refused — every login returned 500. The unit suite
+     * never saw it: AuthService is tested with mocks, and nothing exercised the real pair.
+     *
+     * Excluding it does NOT drop tenant isolation. enrich() sets crm.tenant_id and crm.user_id
+     * itself, from the principal it is handed, so RLS is enforced with the same values this
+     * aspect would have used. See UserProfileService.datNgetCanh().
+     */
     @Around("@annotation(org.springframework.transaction.annotation.Transactional) " +
-            "&& !within(vn.vfl.crm.service.auth.AuthService)")
+            "&& !within(vn.vfl.crm.service.auth.AuthService) " +
+            "&& !within(vn.vfl.crm.service.auth.UserProfileService)")
     public Object setTenantContext(ProceedingJoinPoint joinPoint) throws Throwable {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 

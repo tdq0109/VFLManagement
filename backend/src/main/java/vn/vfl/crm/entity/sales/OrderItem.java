@@ -38,6 +38,10 @@ public class OrderItem {
     @JoinColumn(name = "product_version_id", nullable = false)
     private ProductVersion productVersion;
 
+    /** new | renew | upgrade | extend | transfer (CHECK constraint, DB default 'new'). */
+    @Column(name = "sale_type", nullable = false, length = 20)
+    private String saleType;
+
     @Column(name = "description_snapshot", nullable = false, length = 255)
     private String descriptionSnapshot;
 
@@ -94,6 +98,7 @@ public class OrderItem {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
         if (quantity == null) quantity = 1;
+        if (saleType == null) saleType = "new";
         if (discountRate == null) discountRate = BigDecimal.ZERO;
         if (discountAmount == null) discountAmount = BigDecimal.ZERO;
         if (isGift == null) isGift = false;

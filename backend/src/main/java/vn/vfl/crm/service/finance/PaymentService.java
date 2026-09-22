@@ -34,7 +34,11 @@ public class PaymentService {
     private final AuditService auditService;
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('FINANCE_WRITE')")
+    /* Lập phiếu thu và XÁC MINH phiếu thu là hai quyền khác nhau (V7).
+
+       Vai trò ADMIN không còn tự có quyền: `hasRole('ADMIN')` là bypass theo tên vai trò,
+       đúng thứ mà mô hình grant của hệ thống này bỏ đi. Muốn ADMIN thu tiền thì cấp grant. */
+    @PreAuthorize("hasAuthority('PAYMENT_COLLECT') or hasAuthority('FINANCE_WRITE')")
     public PaymentResponse recordPayment(CreatePaymentRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
 
@@ -78,7 +82,9 @@ public class PaymentService {
     }
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('FINANCE_WRITE')")
+    /* Xác minh = khẳng định tiền đã thực sự về. Người lập phiếu không mặc nhiên làm được
+       việc này: PAYMENT_COLLECT không có ở đây. */
+    @PreAuthorize("hasAuthority('PAYMENT_CONFIRM') or hasAuthority('FINANCE_WRITE')")
     public PaymentResponse confirmPayment(Long paymentId) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Payment payment = paymentRepository.findByTenantIdAndId(tenantId, paymentId)
@@ -106,7 +112,7 @@ public class PaymentService {
     }
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('FINANCE_WRITE')")
+    @PreAuthorize("hasAuthority('FINANCE_WRITE')")
     public PaymentResponse recordRefund(Long originalPaymentId, BigDecimal amount, String reason) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Payment original = paymentRepository.findByTenantIdAndId(tenantId, originalPaymentId)

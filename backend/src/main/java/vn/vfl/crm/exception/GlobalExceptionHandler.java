@@ -247,6 +247,45 @@ public class GlobalExceptionHandler {
     }
 
     // ═══════════════════════════════════════════════════════════════
+    // ProblemException — lỗi nghiệp vụ mang sẵn mã trạng thái
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * Ánh xạ {@link ProblemException} sang envelope {@link ProblemDetails} đã khóa.
+     *
+     * <p>Nhánh tdq0109 mang theo {@code ProblemException} và một
+     * {@code ProblemDetailsHandler} riêng để xử lý nó — nhưng handler đó khai
+     * {@code @RestControllerAdvice(assignableTypes = {LeadFlowController.class})}, tức là chỉ
+     * áp cho đúng một controller. Sau tích hợp, {@code ContractPricingController} và mọi
+     * controller mới dùng cùng lớp ngoại lệ đó sẽ rơi vào catch-all và trả 500 cho những lỗi
+     * hoàn toàn bình thường: vượt trần 30% (409), thiếu quyền giảm tay (403), thiếu lý do (422).
+     *
+     * <p>Handler này lấp chỗ đó mà không đụng vào handler của Lead: hai advice có phạm vi khác
+     * nhau, {@code ProblemDetailsHandler} ở {@code HIGHEST_PRECEDENCE} nên vẫn thắng cho
+     * {@code LeadFlowController}, còn phần còn lại của ứng dụng có một error contract duy nhất.
+     */
+    @ExceptionHandler(ProblemException.class)
+    public ResponseEntity<ProblemDetails> handleProblem(ProblemException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatus());
+        if (status == null) {
+            status = HttpStatus.BAD_REQUEST;
+        }
+        return respond(status, ex.getMessage(), maCua(status), ex.getErrors());
+    }
+
+    /** Mã lỗi theo trạng thái, khớp bộ mã các handler khác đang dùng. */
+    private static String maCua(HttpStatus status) {
+        return switch (status) {
+            case FORBIDDEN -> "FORBIDDEN";
+            case NOT_FOUND -> "NOT_FOUND";
+            case CONFLICT -> "STATE_CONFLICT";
+            case UNPROCESSABLE_ENTITY -> "POLICY_VIOLATION";
+            case UNAUTHORIZED -> "UNAUTHENTICATED";
+            default -> "VALIDATION_ERROR";
+        };
+    }
+
+    // ═══════════════════════════════════════════════════════════════
     // Spring-declared status (keeps ResponseStatusException semantics)
     // ═══════════════════════════════════════════════════════════════
 

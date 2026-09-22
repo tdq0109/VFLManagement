@@ -35,7 +35,8 @@ public class Lead {
     private Customer customer;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "branch_id", nullable = false)
+    /** NULL = lead chưa gắn CLB (pool chung); gắn khi chốt hợp đồng. */
+    @JoinColumn(name = "branch_id")
     private Branch branch;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -56,6 +57,10 @@ public class Lead {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "interested_service_id")
     private ServiceType interestedService;
+
+    /** Nhu cầu của khách. */
+    @Column(name = "need_note", columnDefinition = "text")
+    private String needNote;
 
     @Column(name = "next_follow_up_at")
     private OffsetDateTime nextFollowUpAt;

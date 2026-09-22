@@ -82,8 +82,13 @@ class RowLevelSecurityIT {
                 Integer.class);
         assertThat(enabled).isGreaterThan(50);
 
+        // Các bảng do V6/V8 thêm nằm trong danh sách này có chủ đích: một bảng mới quên bật
+        // RLS là một bảng đọc được xuyên tenant, và không có lỗi nào xuất hiện để ai phát hiện.
         for (String table : new String[]{"members", "memberships", "membership_change_requests",
-                "access_visits", "usage_ledger", "customers"}) {
+                "access_visits", "usage_ledger", "customers",
+                "promotions", "promotion_products", "promotion_branches", "contract_discounts",
+                "voucher_campaigns", "vouchers", "voucher_campaign_products",
+                "voucher_redemptions"}) {
             Boolean on = jdbcTemplate.queryForObject(
                     "SELECT rowsecurity FROM pg_tables WHERE schemaname='public' AND tablename = ?",
                     Boolean.class, table);

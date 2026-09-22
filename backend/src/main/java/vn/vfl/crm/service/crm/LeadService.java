@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.crm.*;
 import vn.vfl.crm.entity.customer.*;
+import vn.vfl.crm.entity.membership.Membership;
 import vn.vfl.crm.entity.platform.Branch;
 import vn.vfl.crm.entity.platform.Employee;
 import vn.vfl.crm.entity.platform.ServiceType;
@@ -45,7 +46,15 @@ public class LeadService {
                 .tenant(tenant).customer(customer).branch(branch)
                 .stage("new")
                 .opportunityType(req.getOpportunityType())
+                .needNote(req.getNeedNote())
+                .nextFollowUpAt(req.getNextFollowUpAt())
                 .build();
+
+        if (req.getSourceMembershipId() != null) {
+            Membership sourceMembership = new Membership();
+            sourceMembership.setId(req.getSourceMembershipId());
+            lead.setSourceMembership(sourceMembership);
+        }
 
         if (req.getSourceId() != null) {
             LeadSource ls = new LeadSource();
@@ -100,6 +109,9 @@ public class LeadService {
         if ("lost".equals(toStage)) {
             lead.setLostReason(req.getReason());
             lead.setClosedAt(OffsetDateTime.now());
+        } else {
+            // CHECK: closed_at IS NOT NULL <=> stage IN ('won','lost') — mở lại lead phải xoá closed_at
+            lead.setClosedAt(null);
         }
 
         lead = leadRepository.save(lead);
@@ -115,6 +127,10 @@ public class LeadService {
      */
     @Transactional
     public void markWon(Lead lead, Long orderId, Long paymentId) {
+        // CHECK: stage = 'won' yêu cầu won_order_id và won_at khác NULL
+        if (orderId == null) {
+            throw new IllegalArgumentException("orderId is required to mark lead as won");
+        }
         Long tenantId = TenantContext.getCurrentTenantId();
         String fromStage = lead.getStage();
         lead.setStage("won");
@@ -208,10 +224,18 @@ public class LeadService {
                 .stage(l.getStage())
                 .opportunityType(l.getOpportunityType())
                 .assignedSaleId(l.getAssignedSale() != null ? l.getAssignedSale().getId() : null)
+                .sourceId(l.getSource() != null ? l.getSource().getId() : null)
+                .sourceDetailId(l.getSourceDetail() != null ? l.getSourceDetail().getId() : null)
+                .interestedServiceId(l.getInterestedService() != null ? l.getInterestedService().getId() : null)
+                .sourceMembershipId(l.getSourceMembership() != null ? l.getSourceMembership().getId() : null)
+                .needNote(l.getNeedNote())
                 .lostReason(l.getLostReason())
+                .wonOrderId(l.getWonOrder() != null ? l.getWonOrder().getId() : null)
+                .wonPaymentId(l.getWonPayment() != null ? l.getWonPayment().getId() : null)
                 .wonAt(l.getWonAt()).closedAt(l.getClosedAt())
                 .nextFollowUpAt(l.getNextFollowUpAt())
                 .createdAt(l.getCreatedAt())
+                .updatedAt(l.getUpdatedAt())
                 .build();
     }
 }

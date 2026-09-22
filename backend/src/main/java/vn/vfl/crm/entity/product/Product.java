@@ -37,6 +37,18 @@ public class Product {
     @Column(name = "revenue_category", nullable = false, length = 20)
     private String revenueCategory;
 
+    /** Mô tả ngắn hiện trên màn Sản phẩm. */
+    @Column(name = "description", columnDefinition = "text")
+    private String description;
+
+    /** gym | class | gym_class — chỉ thẻ hội viên (ck_products_phan_loai_dung_loai). */
+    @Column(name = "training_mode", length = 20)
+    private String trainingMode;
+
+    /** pt_1_1 | pt_1_2 | pt_smart | pt_promo — chỉ gói PT. */
+    @Column(name = "pt_group", length = 20)
+    private String ptGroup;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive;
 

@@ -91,6 +91,9 @@ public class Payment {
     protected void onCreate() {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
+        // 'receipt' | 'refund' — đúng theo ck_payments_1 trong V0. Nhánh tdq0109 đổi sang
+        // 'inbound', giá trị mà ràng buộc DB từ chối và phần còn lại của code tài chính
+        // không biết tới.
         if (direction == null) direction = "receipt";
         if (status == null) status = "pending";
         if (posFee == null) posFee = BigDecimal.ZERO;
