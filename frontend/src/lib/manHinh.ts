@@ -1,0 +1,114 @@
+/* Màn nào đã nối backend thật, và khi nào được phép dùng bộ dữ liệu mẫu.
+
+   TRƯỚC TÍCH HỢP (nhánh tdq0109): proxy /api/* tự chọn bộ giả lập cho mọi tiền
+   tố chưa nằm trong danh sách "đã nối API". Sau khi nhập nhánh hội viên, cách
+   đó sai ở hai điểm: các nhóm /v1/memberships, /v1/membership-plans,
+   /v1/customers... đã có API thật ở backend Spring, và một fallback tự động
+   biến lỗi backend thành số liệu mẫu trông như thành công.
+
+   SAU TÍCH HỢP: mặc định mọi lời gọi đi tới backend thật. Bộ giả lập chỉ chạy
+   khi bật cờ rõ ràng VFL_MOCK_API=1 và NODE_ENV !== 'production' (xem
+   lib/server/mockDotnet.ts). Không có đường nào bật mock ở production.
+
+   THÊM API CHO MỘT NHÓM: đưa href của màn đó vào MAN_CO_API. Dải nhắc "dữ liệu
+   mẫu" và trang mặc định tự đổi theo.
+
+   Tệp này chạy ở cả proxy.ts (edge), server component lẫn trình duyệt, nên
+   không được import gì nặng hay `server-only`. */
+
+/** Màn đã nối backend thật, theo href trong menu.
+
+    Căn cứ là controller có thật ở `crm/src/main/java/vn/vfl/crm/controller`
+    tại nhánh integration/contracts-promotions, không phải tên màn:
+
+      /lead          → LeadFlowController        /api/v1/lead
+      /san-pham      → SanPhamController         /api/v1/san-pham
+                       KhuyenMaiController       /api/v1/khuyen-mai
+                       VoucherController         /api/v1/voucher
+      /hoi-vien      → HoiVienController         /api/v1/memberships
+                       MembershipController      /api/v1/membership-plans
+                       ChangeRequestController   /api/v1/membership-change-requests
+                       FreezeController          /api/v1/membership-freezes
+      /khach-hang    → CustomerController        /api/v1/customers
+      /goi-san-pham  → CatalogController         /api/v1/catalog
+      /nhan-vien     → EmployeeController        /api/v1/employees */
+const MAN_CO_API: readonly string[] = [
+  '/lead',
+  '/san-pham',
+  '/hoi-vien',
+  '/khach-hang',
+  '/goi-san-pham',
+  '/nhan-vien',
+];
+
+/** Màn trong menu ↔ tiền tố endpoint của nó.
+
+    Tiền tố viết đầy đủ kèm `/v1` vì DOTNET_API_URL trỏ tới gốc `/api` của
+    backend, không phải `/api/v1`. Một màn có thể dùng nhiều tiền tố, và nhiều
+    màn có thể chung một tiền tố. */
+const NHOM: readonly { href: string; api: readonly string[] }[] = [
+  { href: '/tong-quan', api: ['/v1/dashboard', '/v1/tong-quan'] },
+  { href: '/lead', api: ['/v1/lead', '/v1/leads'] },
+  {
+    href: '/hoi-vien',
+    api: [
+      '/v1/memberships',
+      '/v1/membership-plans',
+      '/v1/membership-change-requests',
+      '/v1/membership-freezes',
+      '/v1/access',
+    ],
+  },
+  { href: '/khach-hang', api: ['/v1/customers'] },
+  { href: '/goi-san-pham', api: ['/v1/catalog'] },
+  { href: '/nhan-vien', api: ['/v1/employees'] },
+  { href: '/san-pham', api: ['/v1/san-pham', '/v1/khuyen-mai', '/v1/voucher'] },
+  { href: '/dat-lich', api: ['/v1/schedules', '/v1/dat-lich'] },
+  { href: '/ban-hang/quay', api: ['/v1/pos', '/v1/ban-hang-quay'] },
+  { href: '/ban-hang/giam-sat-ca', api: ['/v1/pos', '/v1/ban-hang-quay'] },
+  { href: '/ban-hang/hop-dong', api: ['/v1/orders', '/v1/contracts', '/v1/hop-dong'] },
+];
+
+function khop(duongDan: string, tienTo: string): boolean {
+  return duongDan === tienTo || duongDan.startsWith(`${tienTo}/`);
+}
+
+/** Màn có href này đã nối API thật chưa. */
+export function manDaNoiApi(href: string): boolean {
+  return MAN_CO_API.some((h) => khop(href, h));
+}
+
+/** Màn đang mở tại pathname này có chạy bằng dữ liệu mẫu không.
+
+    Trả false cho đường dẫn không thuộc màn nào (trang đăng nhập, 404) — dải
+    nhắc chỉ hiện đúng chỗ đang xem dữ liệu mẫu. */
+export function duLieuMau(pathname: string): boolean {
+  const man = NHOM.map((n) => n.href)
+    .filter((h) => khop(pathname, h))
+    .sort((a, b) => b.length - a.length)[0];
+  return man !== undefined && !manDaNoiApi(man);
+}
+
+/** Tiền tố endpoint đã có ở backend thật. */
+const API_CO_THAT: readonly string[] = NHOM.filter((n) => manDaNoiApi(n.href)).flatMap(
+  (n) => n.api,
+);
+
+/** Đường dẫn API (bắt đầu bằng `/`) này có backend thật không.
+
+    CHỈ dùng để quyết định có được phép lấy dữ liệu mẫu hay không KHI bộ giả lập
+    đã được bật bằng cờ. Khi cờ tắt — mặc định, và luôn luôn ở production —
+    proxy không hỏi hàm này: mọi thứ đi tới backend thật.
+
+    Đường dẫn lạ (nhóm chưa khai báo trong NHOM) coi như đã có thật: thà để
+    backend trả 404 rõ ràng còn hơn im lặng lấy số liệu mẫu. */
+export function apiCoThat(duongDan: string): boolean {
+  const nhomBiet = NHOM.flatMap((n) => n.api);
+  if (!nhomBiet.some((tienTo) => khop(duongDan, tienTo))) return true;
+  return API_CO_THAT.some((tienTo) => khop(duongDan, tienTo));
+}
+
+/** Màn mở khi vào `/`: màn đã nối API đầu tiên trong danh sách cho trước. */
+export function manMacDinh(tatCa: readonly string[]): string {
+  return tatCa.find(manDaNoiApi) ?? MAN_CO_API[0] ?? '/lead';
+}

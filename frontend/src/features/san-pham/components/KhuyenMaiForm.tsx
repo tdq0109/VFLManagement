@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Button, FormField, MoneyInput } from '@/components/ui';
+import { Button, FormField, MoneyInput, MultiSelect } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { money } from '@/lib/format';
 import { giaSauGiam, kiemTraGiaTriGiam, kiemTraKhoangNgay, viPhamGiaSan } from '../gia';
@@ -62,11 +62,6 @@ export function KhuyenMaiForm({
       ? sanPhams.filter((sp) => v.sanPhamIds?.includes(sp.id))
       : sanPhams;
   const viPham = loiGiaTri ? [] : phamVi.filter((sp) => viPhamGiaSan(sp, v));
-
-  function toggleSanPham(id: string) {
-    const cur = v.sanPhamIds ?? [];
-    set('sanPhamIds', cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
-  }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -187,21 +182,20 @@ export function KhuyenMaiForm({
         error={fieldErrors.sanPhamIds}
         hint={t('khuyenMai.khongChonLaTatCa')}
       >
-        <div className="max-h-48 space-y-1 overflow-auto rounded-control border border-line p-2">
-          {sanPhams.map((sp) => (
-            /* checkbox KHÔNG dùng class `.field` — `w-full` sẽ kéo dài thành khung */
-            <label key={sp.id} className="flex items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-line accent-brand"
-                checked={v.sanPhamIds?.includes(sp.id) ?? false}
-                onChange={() => toggleSanPham(sp.id)}
-              />
-              <span className="flex-1">{sp.ten}</span>
-              <span className="tabular-nums text-muted">{money(sp.giaNiemYet)}</span>
-            </label>
-          ))}
-        </div>
+        {/* Danh mục thật hơn sáu chục mã nên danh sách hộp tích cuộn tay không
+            dùng được: ô tích chọn có sẵn ô lọc, và nút vẫn nói rõ "Mọi sản
+            phẩm" khi chưa chọn gì — rỗng ở đây nghĩa là áp cho tất cả. */}
+        <MultiSelect<string>
+          nhan={t('khuyenMai.apDungCho')}
+          nhanTatCa={t('khuyenMai.moiSanPham')}
+          muc={sanPhams.map((sp) => ({
+            giaTri: sp.id,
+            nhan: sp.ten,
+            phu: `${sp.maSanPham} · ${money(sp.giaNiemYet)}`,
+          }))}
+          giaTri={v.sanPhamIds ?? []}
+          onChange={(ids) => set('sanPhamIds', ids)}
+        />
       </FormField>
 
       <label className="flex items-center gap-2 text-sm text-ink">

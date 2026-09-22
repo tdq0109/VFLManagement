@@ -3,12 +3,12 @@ import { toast } from '@/components/ui';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { useMotLuot } from '@/lib/query/motLuot';
 import { useT } from '@/components/shell/NgonNguProvider';
-import type { Vnd } from '@/lib/api/types';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { sanPhamApi } from '../api';
 import type {
   KhuyenMai,
   KhuyenMaiInput,
+  NguongGiaInput,
   SanPham,
   SanPhamInput,
   SanPhamStatus,
@@ -57,8 +57,8 @@ export function useDatGiaSan() {
   const baoLoi = useBaoLoiGhi();
   return useMotLuot(
     useMutation({
-      mutationFn: (vars: { id: string; giaSan: Vnd }) =>
-        sanPhamApi.datGiaSan(vars.id, vars.giaSan),
+      mutationFn: (vars: { id: string } & NguongGiaInput) =>
+        sanPhamApi.datGiaSan(vars.id, { giaSan: vars.giaSan, uuDaiToiDa: vars.uuDaiToiDa }),
       onSuccess: async (updated: SanPham) => {
         qc.setQueryData(keys.sanPham.detail(updated.id), updated);
         await invalidateAffected(qc, 'sanPhamThayDoi');

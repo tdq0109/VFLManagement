@@ -5,6 +5,7 @@ export { Table, Th, Td } from './Table';
 export { Pill, type PillProps } from './Pill';
 export { PageHeader } from './PageHeader';
 export { FormField } from './FormField';
+export { MultiSelect, type MucChon } from './MultiSelect';
 export { MoneyInput } from './MoneyInput';
 export { QueryState } from './QueryState';
 export { Pagination } from './Pagination';

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
+import { TRANG_MAC_DINH } from '@/components/shell/navigation';
 
 export default function Page() {
-  redirect('/tong-quan');
+  redirect(TRANG_MAC_DINH);
 }

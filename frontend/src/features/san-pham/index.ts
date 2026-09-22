@@ -1,12 +1,42 @@
 /* Cửa công khai của nhóm Sản phẩm. */
 export { SanPhamScreen } from './SanPhamScreen';
 export {
+  CANH_BAO_ORDER,
+  LOAI_HINH_KHOA,
   LOAI_SAN_PHAM_KHOA,
+  NHOM_PT_KHOA,
   SAN_PHAM_STATUS_KHOA,
+  THUE_SUAT_MAC_DINH,
+  type CanhBaoSanPham,
+  type DoanhSoSanPham,
   type KhuyenMai,
+  type LoaiHinhTap,
   type LoaiSanPham,
+  type NhomPt,
   type SanPham,
   type SanPhamStatus,
+  type ThongKeSanPham,
+  type TongQuanSanPham,
 } from './types';
-export { giaSauGiam, trangThaiKhuyenMai, viPhamGiaSan } from './gia';
+export {
+  banTaiClb,
+  bienGia,
+  canhBaoSanPham,
+  donGiaMoiBuoi,
+  dongBangGia,
+  giaBanCua,
+  giaGomVat,
+  giaMoiNguoi,
+  giaSauGiam,
+  giaSauUuDaiToiDa,
+  giaTheoKhuyenMai,
+  khuyenMaiDangChay,
+  mucThapNhatDuocBan,
+  soNgayConLai,
+  thueSuatCua,
+  tienThue,
+  trangThaiKhuyenMai,
+  viPhamGiaSan,
+  type DongSanPhamMan,
+} from './gia';
 export { sanPhamApi } from './api';

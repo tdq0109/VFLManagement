@@ -1,14 +1,26 @@
+'use client';
+
 import { AlertTriangle } from 'lucide-react';
 import { Button, Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, money } from '@/lib/format';
-import { trangThaiKhuyenMai, viPhamGiaSan } from '../gia';
+import { cn } from '@/lib/utils';
+import { sanPhamViPham, soNgayConLai, trangThaiKhuyenMai } from '../gia';
 import {
   KHUYEN_MAI_STATUS_KHOA,
+  KHUYEN_MAI_STATUS_ORDER,
+  LOAI_GIAM_KHOA,
   type KhuyenMai,
   type KhuyenMaiStatus,
   type SanPham,
 } from '../types';
+
+/* Bảng khuyến mãi. Ba thứ một chương trình phải trả lời ngay trên dòng của nó:
+   giảm bao nhiêu, còn chạy mấy ngày nữa, và có kéo món nào xuống dưới giá sàn
+   không — cái cuối là thứ duy nhất gây mất tiền thật.
+
+   Thứ tự dòng theo trạng thái (đang chạy trước, hết hạn sau) chứ không theo thứ
+   tự máy chủ trả về: cái đang ảnh hưởng tới doanh thu hôm nay phải nằm trên. */
 
 const TONE: Record<KhuyenMaiStatus, 'ok' | 'warn' | 'bad' | 'default'> = {
   'dang-chay': 'ok',
@@ -19,7 +31,7 @@ const TONE: Record<KhuyenMaiStatus, 'ok' | 'warn' | 'bad' | 'default'> = {
 
 interface Props {
   rows: KhuyenMai[];
-  /** Để tính cảnh báo phá giá sàn. */
+  /** Để tính cảnh báo phá giá sàn và đọc tên sản phẩm trong cột phạm vi. */
   sanPhams: SanPham[];
   canEdit: boolean;
   togglingId?: string;
@@ -27,29 +39,19 @@ interface Props {
   onToggle: (km: KhuyenMai) => void;
 }
 
-/** Các sản phẩm mà khuyến mãi này kéo xuống dưới giá sàn. */
-function sanPhamViPham(km: KhuyenMai, sanPhams: SanPham[]): SanPham[] {
-  const phamVi =
-    km.sanPhamIds && km.sanPhamIds.length > 0
-      ? sanPhams.filter((sp) => km.sanPhamIds?.includes(sp.id))
-      : sanPhams;
-  return phamVi.filter((sp) => viPhamGiaSan(sp, km));
-}
-
-export function KhuyenMaiTable({
-  rows,
-  sanPhams,
-  canEdit,
-  togglingId,
-  onEdit,
-  onToggle,
-}: Props) {
+export function KhuyenMaiTable({ rows, sanPhams, canEdit, togglingId, onEdit, onToggle }: Props) {
   const t = useT();
+
+  const daSap = [...rows].sort((a, b) => {
+    const ta = KHUYEN_MAI_STATUS_ORDER.indexOf(trangThaiKhuyenMai(a));
+    const tb = KHUYEN_MAI_STATUS_ORDER.indexOf(trangThaiKhuyenMai(b));
+    return ta - tb || (a.denNgay < b.denNgay ? -1 : a.denNgay > b.denNgay ? 1 : 0);
+  });
+
   return (
     <Table>
       <thead>
         <tr>
-          <Th>{t('chung.ma')}</Th>
           <Th>{t('khuyenMai.tenChuongTrinh')}</Th>
           <Th align="right">{t('khuyenMai.giam')}</Th>
           <Th>{t('khuyenMai.thoiGian')}</Th>
@@ -59,34 +61,62 @@ export function KhuyenMaiTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((km) => {
+        {daSap.map((km) => {
           const status = trangThaiKhuyenMai(km);
           const viPham = sanPhamViPham(km, sanPhams);
+          const conLai = soNgayConLai(km.denNgay);
+          const ten = (km.sanPhamIds ?? [])
+            .map((id) => sanPhams.find((sp) => sp.id === id)?.ten)
+            .filter(Boolean)
+            .join(', ');
+
           return (
-            <tr key={km.id}>
-              <Td className="font-medium text-ink">{km.ma}</Td>
+            <tr key={km.id} className={status === 'het-han' ? 'text-muted' : undefined}>
               <Td>
-                {km.ten}
+                <span className="block font-medium text-ink">{km.ten}</span>
+                <span className="font-mono text-xs text-muted">{km.ma}</span>
                 {viPham.length > 0 ? (
                   <span
-                    className="ml-2 inline-flex items-center gap-1 text-xs text-warn"
+                    className="mt-0.5 flex items-center gap-1 text-xs font-medium text-bad"
                     title={viPham.map((sp) => sp.ten).join(', ')}
                   >
-                    <AlertTriangle className="h-3.5 w-3.5" />
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
                     {t('khuyenMai.duoiGiaSan', { so: viPham.length })}
                   </span>
                 ) : null}
               </Td>
               <Td align="right">
-                {km.loaiGiam === 'phan-tram' ? `${km.giaTri}%` : money(km.giaTri)}
+                <span className="block font-semibold text-ink">
+                  {km.loaiGiam === 'phan-tram' ? `${km.giaTri}%` : money(km.giaTri)}
+                </span>
+                <span className="text-[11px] text-muted">{t(LOAI_GIAM_KHOA[km.loaiGiam])}</span>
               </Td>
               <Td className="whitespace-nowrap">
-                {fmtDate(km.tuNgay)} – {fmtDate(km.denNgay)}
+                <span className="block">
+                  {fmtDate(km.tuNgay)} – {fmtDate(km.denNgay)}
+                </span>
+                {status === 'dang-chay' ? (
+                  <span className={cn('text-[11px]', conLai <= 7 ? 'font-medium text-warn' : 'text-muted')}>
+                    {conLai <= 0
+                      ? t('khuyenMai.ketThucHomNay')
+                      : t('khuyenMai.conLaiNgay', { so: conLai })}
+                  </span>
+                ) : null}
+                {status === 'sap-toi' ? (
+                  <span className="text-[11px] text-muted">
+                    {t('khuyenMai.batDauSau', { so: Math.max(0, soNgayConLai(km.tuNgay)) })}
+                  </span>
+                ) : null}
               </Td>
               <Td>
-                {km.sanPhamIds && km.sanPhamIds.length > 0
-                  ? t('khuyenMai.soSanPham', { so: km.sanPhamIds.length })
-                  : t('khuyenMai.moiSanPham')}
+                {km.sanPhamIds && km.sanPhamIds.length > 0 ? (
+                  <span className="block max-w-[18rem] truncate" title={ten}>
+                    {t('khuyenMai.soSanPham', { so: km.sanPhamIds.length })}
+                    {ten ? <span className="text-xs text-muted"> — {ten}</span> : null}
+                  </span>
+                ) : (
+                  <span className="font-medium text-ink">{t('khuyenMai.moiSanPham')}</span>
+                )}
               </Td>
               <Td>
                 <Pill tone={TONE[status]}>{t(KHUYEN_MAI_STATUS_KHOA[status])}</Pill>

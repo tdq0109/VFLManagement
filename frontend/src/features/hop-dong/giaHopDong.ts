@@ -1,0 +1,125 @@
+/* Hợp đồng dây của bộ tính giá hợp đồng — `POST /api/v1/contracts/pricing/preview`.
+
+   BACKEND LÀ NGUỒN TIỀN DUY NHẤT. Các kiểu ở đây mô tả cái backend TRẢ VỀ, không phải cái
+   frontend tự tính. `tinhTongHopDong()` trong hop-dong.ts vẫn còn cho phần ước lượng tức thì
+   khi người dùng đang gõ, nhưng con số đưa vào lệnh xác nhận phải là con số của preview này.
+
+   Hai quy ước đã khóa, áp dụng cho mọi trường dưới đây:
+
+     · ID bigint là CHUỖI thập phân, không phải number. Một id lớn hơn 2^53 đi qua Number của
+       JavaScript sẽ mất chính xác, và mất im lặng. Không dùng `===` giữa id số và id chuỗi.
+     · TIỀN là CHUỖI thập phân kèm `currency`. Không parseFloat để cộng trừ rồi hiển thị —
+       số dấu phẩy động không cộng được tiền. Muốn hiển thị thì format từ chuỗi.
+
+   Đối chiếu: crm/src/main/java/vn/vfl/crm/dto/sales/ContractPricingDtos.java
+              crm/docs/contracts/membership-decisions.md §3, §4 */
+
+/** Số tiền dạng chuỗi thập phân, ví dụ `"20000000.00"`. */
+export type TienChuoi = string;
+
+/** Nguồn giảm giá. D09: một hợp đồng chọn ĐÚNG MỘT, không cộng dồn. */
+export type NguonGiam = 'none' | 'program' | 'manual';
+
+/** Loại hợp đồng — quyết định chương trình nào áp được (D10). */
+export type LoaiHopDong = 'new' | 'renew' | 'extension';
+
+export interface DongPreviewInput {
+  /** ID phiên bản sản phẩm, chuỗi thập phân. */
+  productVersionId: string;
+  quantity: number;
+  /** Bỏ trống = bán đúng giá niêm yết. Hạ giá ở đây VẪN tính vào trần 30%. */
+  unitPriceGross?: TienChuoi;
+}
+
+export interface PreviewGiaInput {
+  branchId: string;
+  contractType?: LoaiHopDong;
+  lines: readonly DongPreviewInput[];
+  discountSource: NguonGiam;
+  /** Bắt buộc khi discountSource = 'program'. */
+  promotionId?: string;
+  /** Bắt buộc khi discountSource = 'manual'. */
+  manualAmount?: TienChuoi;
+  /** Bắt buộc khi discountSource = 'manual'. */
+  manualReason?: string;
+}
+
+export interface DongPreviewKetQua {
+  lineNo: number;
+  productVersionId: string;
+  productName: string;
+  quantity: number;
+  listPriceGross: TienChuoi;
+  unitPriceGross: TienChuoi;
+  /** quantity × listPriceGross */
+  lineBase: TienChuoi;
+  /** Phần giảm do hạ đơn giá của chính dòng này. */
+  lineDiscount: TienChuoi;
+  /** Phần giảm cấp hợp đồng phân bổ xuống dòng này. */
+  allocatedDiscount: TienChuoi;
+  grossAmount: TienChuoi;
+  taxRate: string;
+  taxAmount: TienChuoi;
+  netAmount: TienChuoi;
+}
+
+export interface PreviewGia {
+  currency: string;
+
+  /** Σ(số lượng × giá NIÊM YẾT), trước mọi khoản giảm. Căn cứ tính trần. */
+  baseAmount: TienChuoi;
+  /** Phần base thuộc phạm vi chương trình đang chọn. */
+  eligibleBase: TienChuoi;
+
+  discountSource: NguonGiam;
+  promotionId?: string;
+  promotionCode?: string;
+  promotionName?: string;
+  /** `percent` (0–100) hoặc `amount` (VND). Xem D-SPEC-03. */
+  promotionKind?: string;
+  promotionValue?: string;
+  manualReason?: string;
+
+  /** Phần giảm do hạ đơn giá từng dòng. */
+  lineDiscount: TienChuoi;
+  /** Phần giảm do chương trình hoặc nhập tay. */
+  sourceDiscount: TienChuoi;
+  /** lineDiscount + sourceDiscount — con số chịu trần. */
+  discountAmount: TienChuoi;
+  /** round(baseAmount × 0,30). Không quyền nào vượt được. */
+  capAmount: TienChuoi;
+  /** capAmount − discountAmount: còn giảm thêm được bao nhiêu. */
+  remainingDiscountRoom: TienChuoi;
+  effectiveRate: string;
+  capRate: string;
+
+  totalGross: TienChuoi;
+  totalTax: TienChuoi;
+  totalNet: TienChuoi;
+
+  lines: readonly DongPreviewKetQua[];
+
+  /** Gửi lại nguyên văn khi xác nhận. Khác giá trị BE tính lại → 409. */
+  pricingFingerprint: string;
+
+  /** Lý do một chương trình không áp được, hoặc ghi chú tính toán. */
+  notes?: readonly string[];
+}
+
+/**
+ * Đọc một số tiền dạng chuỗi ra number CHỈ để so sánh hoặc hiển thị.
+ *
+ * KHÔNG dùng kết quả này để cộng trừ rồi hiện lên màn hình: mọi phép tính tiền thuộc về
+ * backend. Ở đây chỉ cần biết "có lớn hơn 0 không", "đã chạm trần chưa".
+ */
+export function soTien(chuoi: TienChuoi | undefined): number {
+  if (!chuoi) return 0;
+  const v = Number(chuoi);
+  return Number.isFinite(v) ? v : 0;
+}
+
+/** Đã chạm hoặc vượt trần 30% chưa — dùng để cảnh báo sớm trong form. */
+export function chamTran(preview: PreviewGia | undefined): boolean {
+  if (!preview) return false;
+  return soTien(preview.remainingDiscountRoom) <= 0;
+}

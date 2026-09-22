@@ -9,6 +9,9 @@ import { NutDoiNgonNgu } from './NutDoiNgonNgu';
 
 export function Topbar() {
   const user = useSession();
+  /* fullName chỉ có khi tài khoản đã gắn nhân viên; lùi về login để ô tên và
+     chữ viết tắt không bao giờ rỗng. */
+  const tenHienThi = user.fullName ?? user.login;
   const { current, options, setCurrent } = useLocationScope();
   const t = useT();
 
@@ -31,9 +34,9 @@ export function Topbar() {
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2">
           <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-ink">
-            {initials(user.fullName)}
+            {initials(tenHienThi)}
           </span>
-          <span className="hidden text-sm text-ink sm:block">{user.fullName}</span>
+          <span className="hidden text-sm text-ink sm:block">{tenHienThi}</span>
         </div>
         <NutDoiNgonNgu />
         <LogoutButton />

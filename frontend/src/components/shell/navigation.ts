@@ -1,6 +1,7 @@
 import type { Role } from '@/lib/auth/permissions';
 import { hasMinRole } from '@/lib/auth/permissions';
 import type { UserProfile } from '@/lib/auth/types';
+import { manMacDinh } from '@/lib/manHinh';
 
 /* Menu là dữ liệu, không phải JSX: thêm màn là thêm một dòng, quyền tự lọc.
    minRole là mức tối thiểu để thấy mục menu. */
@@ -41,6 +42,17 @@ export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.hopDong', href: '/ban-hang/hop-dong', minRole: 'staff' },
 ];
 
+/** href của mọi màn trong menu. */
+export const NAV_HREFS: readonly string[] = NAV.map((item) => item.href);
+
+/** Màn mở khi vào `/` — màn đã nối API thật, xem lib/manHinh.ts. */
+export const TRANG_MAC_DINH = manMacDinh(NAV_HREFS);
+
+/* Lọc theo quyền THẬT, không chỉ theo vai trò: nhánh tdq0109 bỏ phần lọc quyền
+   để mọi màn đều hiện khi còn chạy dữ liệu mẫu. Sau tích hợp, các màn hội viên
+   và khách hàng gọi API thật nên phải giữ điều kiện quyền — ẩn mục menu không
+   phải cơ chế bảo vệ, nhưng hiện một mục mà mọi lời gọi đều 403 cũng không phải
+   trải nghiệm đúng. Backend vẫn là nơi quyết định mọi mutation. */
 export function visibleNav(
   user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>,
 ): NavItem[] {

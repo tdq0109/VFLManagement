@@ -25,7 +25,7 @@
 
 import { createServer } from 'node:http';
 
-const PORT = 5099;
+const PORT = Number(process.env.MOCK_PORT ?? 5099);
 
 /* `taiKhoanNhanTien` đi kèm CLB — backend .NET thật cũng phải trả như vậy, xem
    `Location` trong `src/lib/api/types.ts`. HAI CLB CỐ Ý HAI TÀI KHOẢN KHÁC NHAU:
@@ -35,9 +35,9 @@ const PORT = 5099;
    Số tài khoản ở đây là số bịa để diễn tập, đừng chép sang bản thật. */
 const LOCATIONS = [
   {
-    id: 'q1',
-    name: 'VFL Quận 1',
-    shortName: 'Q1',
+    id: 'wb',
+    name: 'VFL West Bay',
+    shortName: 'West Bay',
     taiKhoanNhanTien: {
       bin: '970436',
       soTaiKhoan: '0071000123456',
@@ -45,13 +45,23 @@ const LOCATIONS = [
     },
   },
   {
-    id: 'q7',
-    name: 'VFL Quận 7',
-    shortName: 'Q7',
+    id: 'lake',
+    name: 'VFL Lake',
+    shortName: 'Lake',
     taiKhoanNhanTien: {
       bin: '970407',
       soTaiKhoan: '19001234567890',
-      tenChuTaiKhoan: 'CTY CP FITNESS VIET NAM CN Q7',
+      tenChuTaiKhoan: 'CTY CP FITNESS VIET NAM CN LAKE',
+    },
+  },
+  {
+    id: 'rc',
+    name: 'VFL Rừng Cọ',
+    shortName: 'Rừng Cọ',
+    taiKhoanNhanTien: {
+      bin: '970418',
+      soTaiKhoan: '21110002345678',
+      tenChuTaiKhoan: 'CTY CP FITNESS VIET NAM CN RUNG CO',
     },
   },
 ];
@@ -84,33 +94,129 @@ const USERS = {
 };
 
 const HOI_VIEN = [
-  { id: 'hv1', maHoiVien: 'HV0001', hoTen: 'Nguyễn Văn An', soDienThoai: '0901234567', locationId: 'q1', locationName: 'VFL Quận 1', trangThai: 'dang-hoat-dong', ngayThamGia: '2025-03-04' },
-  { id: 'hv2', maHoiVien: 'HV0002', hoTen: 'Trần Thị Bình', soDienThoai: '0912345678', locationId: 'q1', locationName: 'VFL Quận 1', trangThai: 'dang-hoat-dong', ngayThamGia: '2026-01-20' },
-  { id: 'hv3', maHoiVien: 'HV0003', hoTen: 'Lê Minh Cường', soDienThoai: '0987654321', locationId: 'q7', locationName: 'VFL Quận 7', trangThai: 'tam-dung', ngayThamGia: '2024-11-02' },
+  { id: 'hv1', maHoiVien: 'HV0001', hoTen: 'Nguyễn Văn An', soDienThoai: '0901234567', locationId: 'wb', locationName: 'VFL West Bay', trangThai: 'dang-hoat-dong', ngayThamGia: '2025-03-04' },
+  { id: 'hv2', maHoiVien: 'HV0002', hoTen: 'Trần Thị Bình', soDienThoai: '0912345678', locationId: 'wb', locationName: 'VFL West Bay', trangThai: 'dang-hoat-dong', ngayThamGia: '2026-01-20' },
+  { id: 'hv3', maHoiVien: 'HV0003', hoTen: 'Lê Minh Cường', soDienThoai: '0987654321', locationId: 'lake', locationName: 'VFL Lake', trangThai: 'tam-dung', ngayThamGia: '2024-11-02' },
+  { id: 'hv4', maHoiVien: 'HV0004', hoTen: 'Phạm Quốc Đạt', soDienThoai: '0905112233', locationId: 'wb', locationName: 'VFL West Bay', trangThai: 'dang-hoat-dong', ngayThamGia: '2026-05-12' },
+  { id: 'hv5', maHoiVien: 'HV0005', hoTen: 'Vũ Thanh Hà', soDienThoai: '0906223344', locationId: 'lake', locationName: 'VFL Lake', trangThai: 'dang-hoat-dong', ngayThamGia: '2026-06-02' },
+  { id: 'hv6', maHoiVien: 'HV0006', hoTen: 'Đinh Bảo Ngọc', soDienThoai: '0907334455', locationId: 'rc', locationName: 'VFL Rừng Cọ', trangThai: 'dang-hoat-dong', ngayThamGia: '2026-07-18' },
+  { id: 'hv7', maHoiVien: 'HV0007', hoTen: 'Hoàng Trung Kiên', soDienThoai: '0908445566', locationId: 'rc', locationName: 'VFL Rừng Cọ', trangThai: 'dang-hoat-dong', ngayThamGia: '2026-08-01' },
+  { id: 'hv8', maHoiVien: 'HV0008', hoTen: 'Ngô Khánh Linh', soDienThoai: '0909556677', locationId: 'lake', locationName: 'VFL Lake', trangThai: 'tam-dung', ngayThamGia: '2026-04-09' },
 ];
 
 /* Nhân viên — thêm để diễn tập được màn Nhân viên (trước đó mock chưa phủ, nên
    cả màn chỉ ra lỗi tải). Ba người đầu TRÙNG id với ba tài khoản đăng nhập ở
    `USERS`: có vậy mới thử được luật "không tự đổi vai trò của chính mình". */
 const NHAN_VIEN = [
-  { id: 'u-sale', maNhanVien: 'NV0001', hoTen: 'Trần Sales', soDienThoai: '0903111222', email: 'sale@vfl.vn', vaiTro: 'staff', locationId: 'q1', locationName: 'VFL Quận 1', allLocations: false, trangThai: 'dang-lam', ngayVaoLam: '2025-02-10' },
-  { id: 'u-ketoan', maNhanVien: 'NV0002', hoTen: 'Lê Kế Toán', soDienThoai: '0903222333', email: 'ketoan@vfl.vn', vaiTro: 'accountant', locationId: 'q1', locationName: 'VFL Quận 1', allLocations: false, trangThai: 'dang-lam', ngayVaoLam: '2024-06-01' },
-  { id: 'u-gd', maNhanVien: 'NV0003', hoTen: 'Phạm Giám Đốc', soDienThoai: '0903333444', email: 'gd@vfl.vn', vaiTro: 'director', locationId: 'q1', locationName: 'VFL Quận 1', allLocations: true, trangThai: 'dang-lam', ngayVaoLam: '2023-01-15' },
-  { id: 'nv4', maNhanVien: 'NV0004', hoTen: 'Võ Huấn Luyện', soDienThoai: '0903444555', email: 'hlv@vfl.vn', vaiTro: 'coach', locationId: 'q1', locationName: 'VFL Quận 1', allLocations: false, trangThai: 'nghi-phep', ngayVaoLam: '2025-09-01', ghiChu: 'Nghỉ phép tới hết tháng.' },
-  { id: 'nv5', maNhanVien: 'NV0005', hoTen: 'Đỗ Trưởng Nhóm', soDienThoai: '0903555666', email: 'leader.q7@vfl.vn', vaiTro: 'leader', locationId: 'q7', locationName: 'VFL Quận 7', allLocations: false, trangThai: 'dang-lam', ngayVaoLam: '2025-04-20' },
-  { id: 'nv6', maNhanVien: 'NV0006', hoTen: 'Bùi Cộng Tác', soDienThoai: '0903666777', email: 'ctv.q7@vfl.vn', vaiTro: 'ctv', locationId: 'q7', locationName: 'VFL Quận 7', allLocations: false, trangThai: 'da-nghi', ngayVaoLam: '2024-03-03' },
+  { id: 'u-sale', maNhanVien: 'NV0001', hoTen: 'Trần Sales', soDienThoai: '0903111222', email: 'sale@vfl.vn', vaiTro: 'staff', locationId: 'wb', locationName: 'VFL West Bay', allLocations: false, trangThai: 'dang-lam', ngayVaoLam: '2025-02-10' },
+  { id: 'u-ketoan', maNhanVien: 'NV0002', hoTen: 'Lê Kế Toán', soDienThoai: '0903222333', email: 'ketoan@vfl.vn', vaiTro: 'accountant', locationId: 'wb', locationName: 'VFL West Bay', allLocations: false, trangThai: 'dang-lam', ngayVaoLam: '2024-06-01' },
+  { id: 'u-gd', maNhanVien: 'NV0003', hoTen: 'Phạm Giám Đốc', soDienThoai: '0903333444', email: 'gd@vfl.vn', vaiTro: 'director', locationId: 'wb', locationName: 'VFL West Bay', allLocations: true, trangThai: 'dang-lam', ngayVaoLam: '2023-01-15' },
+  { id: 'nv4', maNhanVien: 'NV0004', hoTen: 'Võ Huấn Luyện', soDienThoai: '0903444555', email: 'hlv@vfl.vn', vaiTro: 'coach', locationId: 'wb', locationName: 'VFL West Bay', allLocations: false, trangThai: 'nghi-phep', ngayVaoLam: '2025-09-01', ghiChu: 'Nghỉ phép tới hết tháng.' },
+  { id: 'nv5', maNhanVien: 'NV0005', hoTen: 'Đỗ Trưởng Nhóm', soDienThoai: '0903555666', email: 'leader.q7@vfl.vn', vaiTro: 'leader', locationId: 'lake', locationName: 'VFL Lake', allLocations: false, trangThai: 'dang-lam', ngayVaoLam: '2025-04-20' },
+  { id: 'nv6', maNhanVien: 'NV0006', hoTen: 'Bùi Cộng Tác', soDienThoai: '0903666777', email: 'ctv.q7@vfl.vn', vaiTro: 'ctv', locationId: 'lake', locationName: 'VFL Lake', allLocations: false, trangThai: 'da-nghi', ngayVaoLam: '2024-03-03' },
 ];
 
+/* DANH MỤC SẢN PHẨM — chép từ BẢNG GIÁ CHUẨN đang dùng ở CLB (62 mã), cộng
+   hai món ngừng bán giữ lại để tra hợp đồng cũ.
+
+   Đọc theo ba khối: 36 thẻ hội viên (12 kỳ hạn × 3 loại hình Gym & Class /
+   Class / Gym), 22 gói PT (1-1, 1-2, Smart, Start), 4 hàng bán lẻ.
+
+   BA ĐIỀU DỄ SAI KHI SỬA BẢNG NÀY:
+
+   1. `giaNiemYet` là giá CHƯA VAT, đúng như bảng giá chuẩn. Giá khách trả tính
+      bằng giaNiemYet × 1.08 ở phía màn (`giaGomVat`), không lưu sẵn — lưu cả hai
+      là sớm muộn có một cặp lệch nhau mà không ai biết cái nào đúng.
+   2. `uuDaiToiDa` là TRẦN GIẢM THEO CHÍNH SÁCH (10/20/30/35% theo kỳ hạn), khác
+      `giaSan` là ranh giới tài chính. Sale chạm cái nào trước thì dừng ở đó.
+   3. Mã `PP.*` là thẻ dùng chung ba CLB nên đắt hơn — chúng có `locationIds` đủ
+      ba CLB, còn thẻ thường bỏ trống nghĩa là CLB nào cũng bán (tập tại CLB
+      đăng ký).
+
+   Tình huống gài sẵn cho giao diện, đừng gỡ: PT Start và THERAPY 3SS chưa đặt
+   giá sàn; thẻ 1 tháng biên mỏng vì không có ưu đãi; MBS24 và PT BX ngừng bán. */
 const SAN_PHAM = [
-  { id: 'sp1', maSanPham: 'GT12', ten: 'Gói tập 12 tháng', loai: 'goi-tap', giaNiemYet: 12_000_000, giaSan: 9_500_000, thoiHanNgay: 365, trangThai: 'dang-ban', ngayTao: '2025-01-01' },
-  { id: 'sp2', maSanPham: 'GT01', ten: 'Gói tập 1 tháng', loai: 'goi-tap', giaNiemYet: 1_200_000, giaSan: 950_000, thoiHanNgay: 30, trangThai: 'dang-ban', ngayTao: '2025-01-01' },
-  { id: 'sp3', maSanPham: 'PT10', ten: 'PT 10 buổi', loai: 'dich-vu', giaNiemYet: 5_000_000, giaSan: 4_000_000, soBuoi: 10, trangThai: 'dang-ban', ngayTao: '2025-01-01' },
+  { id: 'sp1', maSanPham: 'MBS01', ten: 'Thẻ hội viên 1 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 1, giaNiemYet: 1_500_000, giaSan: 1_350_000, thueSuat: 0.08, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp2', maSanPham: 'MBS03', ten: 'Thẻ hội viên 3 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 3, giaNiemYet: 4_972_500, giaSan: 3_978_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp3', maSanPham: 'MBS06', ten: 'Thẻ hội viên 6 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 6, giaNiemYet: 8_190_000, giaSan: 5_733_000, thueSuat: 0.08, uuDaiToiDa: 0.2, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp4', maSanPham: 'MBS12', ten: 'Thẻ hội viên 12 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 12, giaNiemYet: 11_700_000, giaSan: 7_254_000, thueSuat: 0.08, uuDaiToiDa: 0.3, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp5', maSanPham: 'FML2-12', ten: 'Thẻ gia đình 2 người 12 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 12, giaNiemYet: 18_720_000, giaSan: 11_606_000, thueSuat: 0.08, uuDaiToiDa: 0.3, soNguoi: 2, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp6', maSanPham: 'FML3-12', ten: 'Thẻ gia đình 3 người 12 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 12, giaNiemYet: 28_080_000, giaSan: 16_286_000, thueSuat: 0.08, uuDaiToiDa: 0.35, soNguoi: 3, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp7', maSanPham: 'PP.MBS1', ten: 'Thẻ 3 CLB 1 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 1, giaNiemYet: 2_145_000, giaSan: 1_930_000, thueSuat: 0.08, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp8', maSanPham: 'PP.MBS3', ten: 'Thẻ 3 CLB 3 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 3, giaNiemYet: 5_469_750, giaSan: 4_376_000, thueSuat: 0.08, uuDaiToiDa: 0.1, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp9', maSanPham: 'PP.MBS6', ten: 'Thẻ 3 CLB 6 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 6, giaNiemYet: 9_009_000, giaSan: 6_306_000, thueSuat: 0.08, uuDaiToiDa: 0.2, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp10', maSanPham: 'PP.MBS12', ten: 'Thẻ 3 CLB 12 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 12, giaNiemYet: 12_870_000, giaSan: 7_979_000, thueSuat: 0.08, uuDaiToiDa: 0.3, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp11', maSanPham: 'PP.FML2-12', ten: 'Thẻ 3 CLB — gia đình 2 người 12 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 12, giaNiemYet: 20_592_000, giaSan: 12_767_000, thueSuat: 0.08, uuDaiToiDa: 0.3, soNguoi: 2, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp12', maSanPham: 'PP.FML3-12', ten: 'Thẻ 3 CLB — gia đình 3 người 12 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 12, giaNiemYet: 30_888_000, giaSan: 17_915_000, thueSuat: 0.08, uuDaiToiDa: 0.35, soNguoi: 3, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp13', maSanPham: 'MBSC01', ten: 'Thẻ hội viên 1 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 1, giaNiemYet: 1_500_000, giaSan: 1_350_000, thueSuat: 0.08, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp14', maSanPham: 'MBSC03', ten: 'Thẻ hội viên 3 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 3, giaNiemYet: 4_590_000, giaSan: 3_672_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp15', maSanPham: 'MBSC06', ten: 'Thẻ hội viên 6 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 6, giaNiemYet: 7_560_000, giaSan: 5_292_000, thueSuat: 0.08, uuDaiToiDa: 0.2, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp16', maSanPham: 'MBSC12', ten: 'Thẻ hội viên 12 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 12, giaNiemYet: 10_800_000, giaSan: 6_696_000, thueSuat: 0.08, uuDaiToiDa: 0.3, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp17', maSanPham: 'FMLC2-12', ten: 'Thẻ gia đình 2 người 12 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 12, giaNiemYet: 17_280_000, giaSan: 10_714_000, thueSuat: 0.08, uuDaiToiDa: 0.3, soNguoi: 2, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp18', maSanPham: 'FMLC3-12', ten: 'Thẻ gia đình 3 người 12 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 12, giaNiemYet: 25_920_000, giaSan: 15_034_000, thueSuat: 0.08, uuDaiToiDa: 0.35, soNguoi: 3, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp19', maSanPham: 'PP.MBSC1', ten: 'Thẻ 3 CLB 1 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 1, giaNiemYet: 1_650_000, giaSan: 1_485_000, thueSuat: 0.08, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp20', maSanPham: 'PP.MBSC3', ten: 'Thẻ 3 CLB 3 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 3, giaNiemYet: 5_049_000, giaSan: 4_039_000, thueSuat: 0.08, uuDaiToiDa: 0.1, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp21', maSanPham: 'PP.MBSC6', ten: 'Thẻ 3 CLB 6 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 6, giaNiemYet: 8_316_000, giaSan: 5_821_000, thueSuat: 0.08, uuDaiToiDa: 0.2, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp22', maSanPham: 'PP.MBSC12', ten: 'Thẻ 3 CLB 12 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 12, giaNiemYet: 11_880_000, giaSan: 7_366_000, thueSuat: 0.08, uuDaiToiDa: 0.3, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp23', maSanPham: 'PP.FMLC2-12', ten: 'Thẻ 3 CLB — gia đình 2 người 12 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 12, giaNiemYet: 19_008_000, giaSan: 11_785_000, thueSuat: 0.08, uuDaiToiDa: 0.3, soNguoi: 2, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp24', maSanPham: 'PP.FMLC3-12', ten: 'Thẻ 3 CLB — gia đình 3 người 12 tháng — Class', loai: 'mbs', loaiHinh: 'class', soThang: 12, giaNiemYet: 28_512_000, giaSan: 16_537_000, thueSuat: 0.08, uuDaiToiDa: 0.35, soNguoi: 3, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp25', maSanPham: 'MBSG01', ten: 'Thẻ hội viên 1 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 1, giaNiemYet: 1_500_000, giaSan: 1_350_000, thueSuat: 0.08, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp26', maSanPham: 'MBSG03', ten: 'Thẻ hội viên 3 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 3, giaNiemYet: 3_825_000, giaSan: 3_060_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp27', maSanPham: 'MBSG06', ten: 'Thẻ hội viên 6 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 6, giaNiemYet: 6_300_000, giaSan: 4_410_000, thueSuat: 0.08, uuDaiToiDa: 0.2, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp28', maSanPham: 'MBSG12', ten: 'Thẻ hội viên 12 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 12, giaNiemYet: 9_000_000, giaSan: 5_580_000, thueSuat: 0.08, uuDaiToiDa: 0.3, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp29', maSanPham: 'FMLG2-12', ten: 'Thẻ gia đình 2 người 12 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 12, giaNiemYet: 14_400_000, giaSan: 8_928_000, thueSuat: 0.08, uuDaiToiDa: 0.3, soNguoi: 2, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp30', maSanPham: 'FMLG3-12', ten: 'Thẻ gia đình 3 người 12 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 12, giaNiemYet: 21_600_000, giaSan: 12_528_000, thueSuat: 0.08, uuDaiToiDa: 0.35, soNguoi: 3, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp31', maSanPham: 'PP.MBSG1', ten: 'Thẻ 3 CLB 1 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 1, giaNiemYet: 1_650_000, giaSan: 1_485_000, thueSuat: 0.08, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp32', maSanPham: 'PP.MBSG3', ten: 'Thẻ 3 CLB 3 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 3, giaNiemYet: 4_207_500, giaSan: 3_366_000, thueSuat: 0.08, uuDaiToiDa: 0.1, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp33', maSanPham: 'PP.MBSG6', ten: 'Thẻ 3 CLB 6 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 6, giaNiemYet: 6_930_000, giaSan: 4_851_000, thueSuat: 0.08, uuDaiToiDa: 0.2, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp34', maSanPham: 'PP.MBSG12', ten: 'Thẻ 3 CLB 12 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 12, giaNiemYet: 9_900_000, giaSan: 6_138_000, thueSuat: 0.08, uuDaiToiDa: 0.3, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp35', maSanPham: 'PP.FMLG2-12', ten: 'Thẻ 3 CLB — gia đình 2 người 12 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 12, giaNiemYet: 15_840_000, giaSan: 9_821_000, thueSuat: 0.08, uuDaiToiDa: 0.3, soNguoi: 2, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp36', maSanPham: 'PP.FMLG3-12', ten: 'Thẻ 3 CLB — gia đình 3 người 12 tháng — Gym', loai: 'mbs', loaiHinh: 'gym', soThang: 12, giaNiemYet: 23_760_000, giaSan: 13_781_000, thueSuat: 0.08, uuDaiToiDa: 0.35, soNguoi: 3, locationIds: ['wb', 'lake', 'rc'], trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp37', maSanPham: 'PT 12ss', ten: 'PT kèm riêng 1-1 — 12 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 12, thoiHanNgay: 120, giaNiemYet: 12_000_000, giaSan: 9_840_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp38', maSanPham: 'PT 24ss', ten: 'PT kèm riêng 1-1 — 24 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 24, thoiHanNgay: 210, giaNiemYet: 22_800_000, giaSan: 18_696_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp39', maSanPham: 'PT 36ss', ten: 'PT kèm riêng 1-1 — 36 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 36, thoiHanNgay: 300, giaNiemYet: 32_400_000, giaSan: 26_568_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp40', maSanPham: 'PT 48ss', ten: 'PT kèm riêng 1-1 — 48 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 48, thoiHanNgay: 390, giaNiemYet: 40_800_000, giaSan: 33_456_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp41', maSanPham: 'PT 72ss', ten: 'PT kèm riêng 1-1 — 72 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 72, thoiHanNgay: 540, giaNiemYet: 57_600_000, giaSan: 47_232_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp42', maSanPham: 'PT 108ss', ten: 'PT kèm riêng 1-1 — 108 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 108, thoiHanNgay: 750, giaNiemYet: 83_700_000, giaSan: 68_634_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp43', maSanPham: 'PT 144ss', ten: 'PT kèm riêng 1-1 — 144 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 144, thoiHanNgay: 960, giaNiemYet: 108_000_000, giaSan: 88_560_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp44', maSanPham: 'PT2 12ss', ten: 'PT kèm đôi 1-2 — 12 buổi', loai: 'pt', nhomPt: 'pt-1-2', soBuoi: 12, thoiHanNgay: 120, giaNiemYet: 9_000_000, giaSan: 7_380_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp45', maSanPham: 'PT2 24ss', ten: 'PT kèm đôi 1-2 — 24 buổi', loai: 'pt', nhomPt: 'pt-1-2', soBuoi: 24, thoiHanNgay: 210, giaNiemYet: 17_100_000, giaSan: 14_022_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp46', maSanPham: 'PT2 36ss', ten: 'PT kèm đôi 1-2 — 36 buổi', loai: 'pt', nhomPt: 'pt-1-2', soBuoi: 36, thoiHanNgay: 300, giaNiemYet: 24_300_000, giaSan: 19_926_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp47', maSanPham: 'PT2 48ss', ten: 'PT kèm đôi 1-2 — 48 buổi', loai: 'pt', nhomPt: 'pt-1-2', soBuoi: 48, thoiHanNgay: 390, giaNiemYet: 30_600_000, giaSan: 25_092_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp48', maSanPham: 'PT2 72ss', ten: 'PT kèm đôi 1-2 — 72 buổi', loai: 'pt', nhomPt: 'pt-1-2', soBuoi: 72, thoiHanNgay: 540, giaNiemYet: 43_200_000, giaSan: 35_424_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp49', maSanPham: 'PT2 108ss', ten: 'PT kèm đôi 1-2 — 108 buổi', loai: 'pt', nhomPt: 'pt-1-2', soBuoi: 108, thoiHanNgay: 750, giaNiemYet: 62_775_000, giaSan: 51_476_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp50', maSanPham: 'PT2 144ss', ten: 'PT kèm đôi 1-2 — 144 buổi', loai: 'pt', nhomPt: 'pt-1-2', soBuoi: 144, thoiHanNgay: 960, giaNiemYet: 81_000_000, giaSan: 66_420_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp51', maSanPham: 'PTSM 12ss', ten: 'PT Smart 30 phút — 12 buổi', loai: 'pt', nhomPt: 'pt-smart', soBuoi: 12, thoiHanNgay: 120, giaNiemYet: 7_200_000, giaSan: 5_904_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp52', maSanPham: 'PTSM 24ss', ten: 'PT Smart 30 phút — 24 buổi', loai: 'pt', nhomPt: 'pt-smart', soBuoi: 24, thoiHanNgay: 210, giaNiemYet: 13_800_000, giaSan: 11_316_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp53', maSanPham: 'PTSM 36ss', ten: 'PT Smart 30 phút — 36 buổi', loai: 'pt', nhomPt: 'pt-smart', soBuoi: 36, thoiHanNgay: 300, giaNiemYet: 19_800_000, giaSan: 16_236_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp54', maSanPham: 'PTSM 48ss', ten: 'PT Smart 30 phút — 48 buổi', loai: 'pt', nhomPt: 'pt-smart', soBuoi: 48, thoiHanNgay: 390, giaNiemYet: 25_200_000, giaSan: 20_664_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp55', maSanPham: 'PTSM 72ss', ten: 'PT Smart 30 phút — 72 buổi', loai: 'pt', nhomPt: 'pt-smart', soBuoi: 72, thoiHanNgay: 540, giaNiemYet: 36_000_000, giaSan: 29_520_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp56', maSanPham: 'PTSM 108ss', ten: 'PT Smart 30 phút — 108 buổi', loai: 'pt', nhomPt: 'pt-smart', soBuoi: 108, thoiHanNgay: 750, giaNiemYet: 51_300_000, giaSan: 42_066_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp57', maSanPham: 'PTSM 144ss', ten: 'PT Smart 30 phút — 144 buổi', loai: 'pt', nhomPt: 'pt-smart', soBuoi: 144, thoiHanNgay: 960, giaNiemYet: 64_800_000, giaSan: 53_136_000, thueSuat: 0.08, uuDaiToiDa: 0.1, trangThai: 'dang-ban', ngayTao: '2026-01-02' },
+  { id: 'sp58', maSanPham: 'PT Start', ten: 'PT Start 8 buổi — ưu đãi lần đầu', loai: 'pt', nhomPt: 'pt-uu-dai', soBuoi: 8, thoiHanNgay: 90, giaNiemYet: 4_000_000, giaSan: 0, thueSuat: 0.08, gioiHanMoiNguoi: 1, moTa: 'Mỗi khách chỉ mua được một lần. Chờ Giám đốc duyệt giá sàn.', trangThai: 'dang-ban', ngayTao: '2026-08-18' },
+  { id: 'sp59', maSanPham: 'DAILY', ten: 'Vé tập ngày', loai: 'ban-le', giaNiemYet: 150_000, giaSan: 123_000, thueSuat: 0.08, trangThai: 'dang-ban', ngayTao: '2026-06-01' },
+  { id: 'sp60', maSanPham: 'COMBO DAILY 10B', ten: 'Combo 10 buổi tập ngày', loai: 'ban-le', soBuoi: 10, thoiHanNgay: 180, giaNiemYet: 1_350_000, giaSan: 1_080_000, thueSuat: 0.08, trangThai: 'dang-ban', ngayTao: '2026-06-01' },
+  { id: 'sp61', maSanPham: 'THERAPY 3SS', ten: 'Trị liệu phục hồi 3 buổi', loai: 'ban-le', soBuoi: 3, thoiHanNgay: 90, giaNiemYet: 3_000_000, giaSan: 0, thueSuat: 0.08, locationIds: ['wb'], moTa: 'Phòng trị liệu chỉ có ở West Bay. Chưa đặt giá sàn.', trangThai: 'dang-ban', ngayTao: '2026-06-01' },
+  { id: 'sp62', maSanPham: 'CN', ten: 'Buổi lẻ lớp nhóm', loai: 'ban-le', soBuoi: 1, thoiHanNgay: 30, giaNiemYet: 500_000, giaSan: 410_000, thueSuat: 0.08, trangThai: 'dang-ban', ngayTao: '2026-06-01' },
+  { id: 'sp63', maSanPham: 'MBS24', ten: 'Thẻ hội viên 24 tháng — Gym & Class', loai: 'mbs', loaiHinh: 'gym-class', soThang: 24, giaNiemYet: 21_000_000, giaSan: 13_020_000, thueSuat: 0.08, uuDaiToiDa: 0.3, moTa: 'Dừng bán từ quý III, hợp đồng cũ vẫn chạy tới hết hạn.', trangThai: 'ngung-ban', ngayTao: '2025-05-02' },
+  { id: 'sp64', maSanPham: 'PT BX', ten: 'PT Boxing 12 buổi', loai: 'pt', nhomPt: 'pt-1-1', soBuoi: 12, thoiHanNgay: 120, giaNiemYet: 13_000_000, giaSan: 10_660_000, thueSuat: 0.08, uuDaiToiDa: 0.1, moTa: 'Ngừng bán khi HLV boxing nghỉ; hợp đồng cũ vẫn dạy tiếp.', trangThai: 'ngung-ban', ngayTao: '2025-09-02' },
 ];
 
+/* KHUYẾN MÃI MẪU — đủ bốn trạng thái mà `trangThaiKhuyenMai()` suy ra (đang
+   chạy / sắp tới / hết hạn / tạm dừng), và km6 CỐ Ý kéo vài phụ kiện xuống dưới
+   giá sàn để thử cảnh báo "phá giá sàn" ở bảng khuyến mãi và bảng giá.
+
+   Ngày viết theo mốc NGAY_MOC rồi dịch theo hôm nay, nên trạng thái giữ nguyên
+   ý nghĩa dù mở màn vào lúc nào. */
 const KHUYEN_MAI = [
-  { id: 'km1', ma: 'HE2026', ten: 'Hè 2026 giảm 10%', loaiGiam: 'phan-tram', giaTri: 10, tuNgay: '2026-06-01', denNgay: '2026-12-31', kichHoat: true },
-  { id: 'km2', ma: 'CU500', ten: 'Giảm 500k', loaiGiam: 'so-tien', giaTri: 500_000, tuNgay: '2026-01-01', denNgay: '2026-12-31', kichHoat: true },
+  { id: 'km1', ma: 'HE2026', ten: 'Hè 2026 — giảm 10% thẻ hội viên', loaiGiam: 'phan-tram', giaTri: 10, tuNgay: '2026-06-01', denNgay: '2026-09-30', sanPhamIds: ['sp2', 'sp3', 'sp4', 'sp14', 'sp15', 'sp16', 'sp26', 'sp27', 'sp28'], kichHoat: true },
+  { id: 'km2', ma: 'PT500', ten: 'Giảm 500k gói PT từ 48 buổi', loaiGiam: 'so-tien', giaTri: 500_000, tuNgay: '2026-08-01', denNgay: '2026-09-15', sanPhamIds: ['sp40', 'sp41', 'sp42', 'sp43'], kichHoat: true },
+  { id: 'km3', ma: 'BACLB', ten: 'Ưu đãi thẻ 3 CLB — giảm 15%', loaiGiam: 'phan-tram', giaTri: 15, tuNgay: '2026-09-05', denNgay: '2026-10-05', sanPhamIds: ['sp10', 'sp22', 'sp34'], kichHoat: true },
+  { id: 'km4', ma: 'T7GYM', ten: 'Back to gym tháng 7', loaiGiam: 'phan-tram', giaTri: 8, tuNgay: '2026-07-01', denNgay: '2026-07-31', kichHoat: true },
+  { id: 'km5', ma: 'COMBO12', ten: 'Combo thẻ 12 tháng + PT 24 buổi', loaiGiam: 'so-tien', giaTri: 1_200_000, tuNgay: '2026-08-10', denNgay: '2026-12-31', sanPhamIds: ['sp4', 'sp38'], kichHoat: false },
+  { id: 'km6', ma: 'QUAY20', ten: 'Hàng bán lẻ giảm 20%', loaiGiam: 'phan-tram', giaTri: 20, tuNgay: '2026-08-15', denNgay: '2026-09-30', sanPhamIds: ['sp59', 'sp60', 'sp62'], kichHoat: true },
 ];
+
 
 const CHUYEN_TIEP = {
   'bao-gia': ['cho-thu-tien', 'da-huy'],
@@ -130,16 +236,16 @@ let seq = 4;
 const HOP_DONG = [
   {
     id: 'hd1', maHopDong: 'HD0001', hoiVienId: 'hv1', hoiVienTen: 'Nguyễn Văn An', hoiVienSdt: '0901234567',
-    locationId: 'q1', locationName: 'VFL Quận 1', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
-    dong: [{ sanPhamId: 'sp1', ten: 'Gói tập 12 tháng', giaNiemYet: 12_000_000, giaSan: 9_500_000, donGia: 12_000_000, soLuong: 1 }],
+    locationId: 'wb', locationName: 'VFL West Bay', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
+    dong: [{ sanPhamId: 'sp4', ten: 'Thẻ hội viên 12 tháng — Gym & Class', giaNiemYet: 12_636_000, giaSan: 8_845_200, donGia: 12_636_000, soLuong: 1 }],
     thanhToan: [], trangThai: 'bao-gia', ngayLap: '2026-08-20', ghiChu: 'Khách hẹn chuyển khoản trong tuần.',
     lichSu: [{ trangThai: 'bao-gia', luc: '2026-08-20T09:15', nguoiId: 'u-sale', nguoiTen: 'Trần Sales' }],
   },
   {
     id: 'hd2', maHopDong: 'HD0002', hoiVienId: 'hv2', hoiVienTen: 'Trần Thị Bình', hoiVienSdt: '0912345678',
-    locationId: 'q1', locationName: 'VFL Quận 1', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
-    dong: [{ sanPhamId: 'sp2', ten: 'Gói tập 1 tháng', giaNiemYet: 1_200_000, giaSan: 950_000, donGia: 1_200_000, soLuong: 3 }],
-    thanhToan: [{ id: 'tt1', soTien: 3_600_000, phuongThuc: 'chuyen-khoan', luc: '2026-02-01T10:00', nguoiThuId: 'u-sale', nguoiThuTen: 'Trần Sales', daHuy: false }],
+    locationId: 'wb', locationName: 'VFL West Bay', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
+    dong: [{ sanPhamId: 'sp2', ten: 'Thẻ hội viên 3 tháng — Gym & Class', giaNiemYet: 5_370_300, giaSan: 4_833_270, donGia: 5_370_300, soLuong: 1 }],
+    thanhToan: [{ id: 'tt1', soTien: 5_370_300, phuongThuc: 'chuyen-khoan', luc: '2026-02-01T10:00', nguoiThuId: 'u-sale', nguoiThuTen: 'Trần Sales', daHuy: false }],
     trangThai: 'dang-hieu-luc', ngayLap: '2026-02-01', ngayBatDau: '2026-02-01', ngayKetThuc: '2026-05-01',
     ngayPhatHanh: '2026-02-01', ngayKy: '2026-02-01', nguoiXacMinhId: 'u-ketoan', nguoiXacMinhTen: 'Lê Kế Toán',
     lichSu: [{ trangThai: 'dang-hieu-luc', luc: '2026-02-01T11:00', nguoiId: 'u-sale', nguoiTen: 'Trần Sales' }],
@@ -148,17 +254,59 @@ const HOP_DONG = [
      THƯA (21/8 và 24/8 có, 22–23 và 25–26 trống) mà kiểm tra phần điền 0. */
   {
     id: 'hd3', maHopDong: 'HD0003', hoiVienId: 'hv3', hoiVienTen: 'Lê Minh Cường', hoiVienSdt: '0987654321',
-    locationId: 'q1', locationName: 'VFL Quận 1', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
-    dong: [{ sanPhamId: 'sp3', ten: 'PT 10 buổi', giaNiemYet: 5_000_000, giaSan: 4_000_000, donGia: 5_000_000, soLuong: 1 }],
-    thanhToan: [{ id: 'tt3', soTien: 5_000_000, phuongThuc: 'tien-mat', luc: '2026-08-21T09:30', nguoiThuId: 'u-sale', nguoiThuTen: 'Trần Sales', daHuy: false }],
+    locationId: 'wb', locationName: 'VFL West Bay', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
+    dong: [{ sanPhamId: 'sp37', ten: 'PT kèm riêng 1-1 — 12 buổi', giaNiemYet: 12_960_000, giaSan: 11_664_000, donGia: 12_960_000, soLuong: 1 }],
+    thanhToan: [{ id: 'tt3', soTien: 12_960_000, phuongThuc: 'tien-mat', luc: '2026-08-21T09:30', nguoiThuId: 'u-sale', nguoiThuTen: 'Trần Sales', daHuy: false }],
     trangThai: 'dang-hieu-luc', ngayLap: '2026-08-21', ngayBatDau: '2026-08-21', ngayKetThuc: '2026-11-21',
     ngayPhatHanh: '2026-08-21', ngayKy: '2026-08-21', nguoiXacMinhId: 'u-ketoan', nguoiXacMinhTen: 'Lê Kế Toán',
     lichSu: [{ trangThai: 'dang-hieu-luc', luc: '2026-08-21T10:00', nguoiId: 'u-ketoan', nguoiTen: 'Lê Kế Toán' }],
   },
+  /* Bốn hợp đồng dưới đây thêm sau, khi danh mục sản phẩm mở rộng: nếu chỉ có
+     ba hợp đồng cũ thì hơn hai chục sản phẩm đều hiện "chưa bán được cái nào"
+     và cột doanh số của màn Sản phẩm không nói lên điều gì. Ngày nằm trong 30
+     ngày gần mốc, CLB rải cả Q1 lẫn Q7. */
+  {
+    id: 'hd5', maHopDong: 'HD0005', hoiVienId: 'hv3', hoiVienTen: 'Lê Minh Cường', hoiVienSdt: '0987654321',
+    locationId: 'lake', locationName: 'VFL Lake', nguoiLapId: 'nv5', nguoiLapTen: 'Đỗ Trưởng Nhóm',
+    dong: [{ sanPhamId: 'sp38', ten: 'PT kèm riêng 1-1 — 24 buổi', giaNiemYet: 24_624_000, giaSan: 22_161_600, donGia: 23_500_000, soLuong: 1 }],
+    thanhToan: [{ id: 'tt5', soTien: 23_500_000, phuongThuc: 'chuyen-khoan', luc: '2026-08-18T14:20', nguoiThuId: 'nv5', nguoiThuTen: 'Đỗ Trưởng Nhóm', daHuy: false }],
+    trangThai: 'dang-hieu-luc', ngayLap: '2026-08-18', ngayBatDau: '2026-08-18', ngayKetThuc: '2027-02-14',
+    ngayPhatHanh: '2026-08-18', ngayKy: '2026-08-18', nguoiXacMinhId: 'u-ketoan', nguoiXacMinhTen: 'Lê Kế Toán',
+    lichSu: [{ trangThai: 'dang-hieu-luc', luc: '2026-08-18T15:00', nguoiId: 'u-ketoan', nguoiTen: 'Lê Kế Toán' }],
+  },
+  {
+    id: 'hd6', maHopDong: 'HD0006', hoiVienId: 'hv2', hoiVienTen: 'Trần Thị Bình', hoiVienSdt: '0912345678',
+    locationId: 'wb', locationName: 'VFL West Bay', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
+    dong: [
+      { sanPhamId: 'sp3', ten: 'Thẻ hội viên 6 tháng — Gym & Class', giaNiemYet: 8_845_200, giaSan: 7_076_160, donGia: 8_845_200, soLuong: 1 },
+      { sanPhamId: 'sp62', ten: 'Buổi lẻ lớp nhóm', giaNiemYet: 540_000, giaSan: 453_600, donGia: 540_000, soLuong: 1 },
+    ],
+    khuyenMai: { ma: 'HE2026', ten: 'Hè 2026 — giảm 10% thẻ hội viên', loaiGiam: 'phan-tram', giaTri: 10 },
+    thanhToan: [{ id: 'tt6', soTien: 8_486_680, phuongThuc: 'the', luc: '2026-08-22T10:10', nguoiThuId: 'u-sale', nguoiThuTen: 'Trần Sales', daHuy: false }],
+    trangThai: 'dang-hieu-luc', ngayLap: '2026-08-22', ngayBatDau: '2026-08-22', ngayKetThuc: '2027-02-18',
+    ngayPhatHanh: '2026-08-22', ngayKy: '2026-08-22', nguoiXacMinhId: 'u-ketoan', nguoiXacMinhTen: 'Lê Kế Toán',
+    lichSu: [{ trangThai: 'dang-hieu-luc', luc: '2026-08-22T11:00', nguoiId: 'u-ketoan', nguoiTen: 'Lê Kế Toán' }],
+  },
+  {
+    id: 'hd7', maHopDong: 'HD0007', hoiVienId: 'hv1', hoiVienTen: 'Nguyễn Văn An', hoiVienSdt: '0901234567',
+    locationId: 'wb', locationName: 'VFL West Bay', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
+    dong: [{ sanPhamId: 'sp60', ten: 'Combo 10 buổi tập ngày', giaNiemYet: 1_458_000, giaSan: 1_242_000, donGia: 1_458_000, soLuong: 1 }],
+    thanhToan: [{ id: 'tt7', soTien: 1_458_000, phuongThuc: 'tien-mat', luc: '2026-08-23T18:30', nguoiThuId: 'u-sale', nguoiThuTen: 'Trần Sales', daHuy: false }],
+    trangThai: 'dang-hieu-luc', ngayLap: '2026-08-23', ngayBatDau: '2026-08-23', ngayKetThuc: '2026-11-21',
+    ngayPhatHanh: '2026-08-23', ngayKy: '2026-08-23', nguoiXacMinhId: 'u-ketoan', nguoiXacMinhTen: 'Lê Kế Toán',
+    lichSu: [{ trangThai: 'dang-hieu-luc', luc: '2026-08-23T19:00', nguoiId: 'u-ketoan', nguoiTen: 'Lê Kế Toán' }],
+  },
+  {
+    id: 'hd8', maHopDong: 'HD0008', hoiVienId: 'hv3', hoiVienTen: 'Lê Minh Cường', hoiVienSdt: '0987654321',
+    locationId: 'lake', locationName: 'VFL Lake', nguoiLapId: 'nv5', nguoiLapTen: 'Đỗ Trưởng Nhóm',
+    dong: [{ sanPhamId: 'sp10', ten: 'Thẻ 3 CLB 12 tháng — Gym & Class', giaNiemYet: 13_899_600, giaSan: 9_729_720, donGia: 13_899_600, soLuong: 1 }],
+    thanhToan: [], trangThai: 'bao-gia', ngayLap: '2026-08-24', ghiChu: 'Khách cân nhắc giữa thẻ 3 CLB và thẻ 12 tháng thường.',
+    lichSu: [{ trangThai: 'bao-gia', luc: '2026-08-24T16:40', nguoiId: 'nv5', nguoiTen: 'Đỗ Trưởng Nhóm' }],
+  },
   {
     id: 'hd4', maHopDong: 'HD0004', hoiVienId: 'hv2', hoiVienTen: 'Trần Thị Bình', hoiVienSdt: '0912345678',
-    locationId: 'q1', locationName: 'VFL Quận 1', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
-    dong: [{ sanPhamId: 'sp1', ten: 'Gói tập 12 tháng', giaNiemYet: 12_000_000, giaSan: 9_500_000, donGia: 11_000_000, soLuong: 1 }],
+    locationId: 'wb', locationName: 'VFL West Bay', nguoiLapId: 'u-sale', nguoiLapTen: 'Trần Sales',
+    dong: [{ sanPhamId: 'sp16', ten: 'Thẻ hội viên 12 tháng — Class', giaNiemYet: 11_664_000, giaSan: 8_164_800, donGia: 11_000_000, soLuong: 1 }],
     thanhToan: [{ id: 'tt4', soTien: 4_000_000, phuongThuc: 'chuyen-khoan', luc: '2026-08-24T15:00', nguoiThuId: 'u-sale', nguoiThuTen: 'Trần Sales', daHuy: false }],
     trangThai: 'cho-thu-tien', ngayLap: '2026-08-24', ngayBatDau: '2026-09-01',
     lichSu: [{ trangThai: 'cho-thu-tien', luc: '2026-08-24T15:00', nguoiId: 'u-sale', nguoiTen: 'Trần Sales' }],
@@ -186,7 +334,7 @@ function lucTrongTuan(lech, gio) {
 const BUOI = [
   {
     id: buoiId(), loai: 'lop', ten: 'Yoga sáng', hlvId: 'nv4', hlvTen: 'Võ Huấn Luyện',
-    locationId: 'q1', locationName: 'VFL Quận 1',
+    locationId: 'wb', locationName: 'VFL West Bay',
     batDau: lucTrongTuan(0, '06:00'), ketThuc: lucTrongTuan(0, '07:00'),
     sucChua: 20,
     daDat: [
@@ -199,7 +347,7 @@ const BUOI = [
     /* PT 1 kèm 1 và ĐÃ ĐẦY — để thử được nhánh "Buổi đã đầy, có thể vào hàng chờ"
        và khối hàng chờ mà không phải tự dựng dữ liệu. */
     id: buoiId(), loai: 'pt', ten: 'PT sáng — anh Cường', hlvId: 'nv4', hlvTen: 'Võ Huấn Luyện',
-    locationId: 'q1', locationName: 'VFL Quận 1',
+    locationId: 'wb', locationName: 'VFL West Bay',
     batDau: lucTrongTuan(1, '08:00'), ketThuc: lucTrongTuan(1, '09:00'),
     sucChua: 1,
     daDat: [{ id: 'c3', hoiVienId: 'hv3', hoiVienTen: 'Lê Minh Cường', giuCho: false }],
@@ -207,33 +355,75 @@ const BUOI = [
     daHuy: false,
   },
   {
-    id: buoiId(), loai: 'sgt', ten: 'SGT chiều', locationId: 'q1', locationName: 'VFL Quận 1',
+    id: buoiId(), loai: 'sgt', ten: 'SGT chiều', locationId: 'wb', locationName: 'VFL West Bay',
     batDau: lucTrongTuan(2, '17:30'), ketThuc: lucTrongTuan(2, '18:30'),
     sucChua: 6, daDat: [], hangCho: [], daHuy: false,
   },
   {
     id: buoiId(), loai: 'lop', ten: 'Zumba tối', hlvId: 'nv5', hlvTen: 'Đỗ Trưởng Nhóm',
-    locationId: 'q7', locationName: 'VFL Quận 7',
+    locationId: 'lake', locationName: 'VFL Lake',
     batDau: lucTrongTuan(3, '19:00'), ketThuc: lucTrongTuan(3, '20:00'),
     sucChua: 25, daDat: [], hangCho: [], daHuy: false,
   },
   {
     /* Buổi ĐÃ HUỶ — để thấy thẻ mờ đi và nhánh "Buổi đã huỷ." */
     id: buoiId(), loai: 'lop', ten: 'Boxing (đã huỷ)', hlvId: 'nv4', hlvTen: 'Võ Huấn Luyện',
-    locationId: 'q1', locationName: 'VFL Quận 1',
+    locationId: 'wb', locationName: 'VFL West Bay',
     batDau: lucTrongTuan(4, '18:00'), ketThuc: lucTrongTuan(4, '19:00'),
     sucChua: 15, daDat: [], hangCho: [], daHuy: true,
   },
 ];
 
-/* Hàng bán tại quầy và ca thu ngân — giữ trong RAM như mọi thứ khác của mock. */
-const HANG_QUAY = [
-  { id: 'v1', maSanPham: 'VE-NGAY', ten: 'Vé tập ngày', gia: 100_000 },
-  { id: 'v2', maSanPham: 'VE-NHOM', ten: 'Vé lớp nhóm', gia: 150_000 },
-  { id: 'n1', maSanPham: 'NUOC-500', ten: 'Nước suối 500ml', gia: 15_000 },
-  { id: 'n2', maSanPham: 'DIEN-GIAI', ten: 'Nước điện giải', gia: 35_000 },
-  { id: 'k1', maSanPham: 'KHAN', ten: 'Khăn tập', gia: 50_000 },
-];
+/* HÀNG BÁN TẠI QUẦY = CHÍNH DANH MỤC SẢN PHẨM, lọc hai nhóm bán lẻ và còn bán.
+
+   Trước đây quầy giữ một danh sách riêng với id riêng ('v1', 'n1'…), nên giá ở
+   quầy và giá trong bảng giá là hai con số không ai đối chiếu được, còn thống
+   kê bán theo sản phẩm thì không khớp được dòng nào với danh mục. Tính tại chỗ
+   mỗi lần gọi để đổi giá hay ngừng bán một món là quầy thấy ngay. */
+const LOAI_BAN_QUAY = new Set(['ban-le']);
+
+const hangQuay = () =>
+  SAN_PHAM.filter((sp) => sp.trangThai === 'dang-ban' && LOAI_BAN_QUAY.has(sp.loai)).map((sp) => ({
+    id: sp.id,
+    maSanPham: sp.maSanPham,
+    ten: sp.ten,
+    gia: sp.giaNiemYet,
+  }));
+
+/** Chia số tiền của một giao dịch quầy mẫu thành các dòng hàng CÓ THẬT trong
+    danh mục, tổng đúng bằng số tiền đó.
+
+    Số tiền của các ca mẫu đã được tính tay để dựng kịch bản đối soát (xem
+    seedCaQuay), nên đổi tiền là hỏng kịch bản — vậy giữ tiền, tìm tổ hợp món
+    khớp nó. Quy hoạch động trên bước 1.000đ, lấy tổ hợp ít món nhất; không có
+    tổ hợp nào khớp thì trả một dòng vé ngày đúng số tiền ấy. */
+function dongQuay(tien) {
+  const hang = hangQuay();
+  const BUOC = 1000;
+  const n = Math.round(tien / BUOC);
+  const veNgay = hang.find((h) => h.maSanPham === 'DAILY') ?? hang[0];
+  const leLoi = [{ sanPhamId: veNgay.id, ten: veNgay.ten, donGia: tien, soLuong: 1 }];
+  if (!Number.isInteger(n) || n <= 0 || hang.length === 0) return leLoi;
+
+  const tu = new Array(n + 1).fill(null);
+  tu[0] = [];
+  for (let i = 1; i <= n; i += 1) {
+    for (const h of hang) {
+      const k = Math.round(h.gia / BUOC);
+      if (k <= 0 || k > i || !tu[i - k]) continue;
+      if (!tu[i] || tu[i - k].length + 1 < tu[i].length) tu[i] = [...tu[i - k], h];
+    }
+  }
+  if (!tu[n]) return leLoi;
+
+  const gop = new Map();
+  for (const h of tu[n]) {
+    const cu = gop.get(h.id) ?? { sanPhamId: h.id, ten: h.ten, donGia: h.gia, soLuong: 0 };
+    cu.soLuong += 1;
+    gop.set(h.id, cu);
+  }
+  return [...gop.values()];
+}
 
 const CA_QUAY = [];
 const CHOT_NGAY = [];
@@ -370,6 +560,23 @@ const json = (res, status, body) => {
 const problem = (res, status, detail, errors) =>
   json(res, status, { type: 'about:blank', title: detail, status, detail, ...(errors ? { errors } : {}) });
 
+/** Chuẩn hoá chuỗi để tìm kiếm: thường hoá và BỎ DẤU, vì người dùng gõ "goi
+    tap" mà tên sản phẩm là "Gói tập". So sánh thẳng toLowerCase() là gõ đúng
+    từng dấu mới ra kết quả — bản trước làm vậy nên ô tìm kiếm gần như vô dụng
+    với tiếng Việt. */
+const khongDau = (s) =>
+  String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+
+/** Thứ tự nhóm sản phẩm khi không chọn cách sắp xếp nào — khớp
+    LOAI_SAN_PHAM_ORDER ở src/features/san-pham/types.ts. */
+const LOAI_THU_TU = ['mbs', 'pt', 'ban-le'];
+
 const paged = (items, url) => {
   const page = Number(url.searchParams.get('page') ?? 1);
   const pageSize = Number(url.searchParams.get('pageSize') ?? 20);
@@ -390,11 +597,155 @@ const body = (req) =>
     req.on('end', () => resolve(raw ? JSON.parse(raw) : {}));
   });
 
-/** Token giả: `tok:<email>`. Đủ để mock biết ai đang gọi. */
+/* NGƯỜI GỌI VÀ CLB CỦA DỮ LIỆU MẪU.
+
+   Mock giờ còn phục vụ các màn chưa có endpoint ở backend thật, trong khi phiên
+   đăng nhập là phiên THẬT: token ở đây không còn là `tok:<email>`, và id CLB
+   người dùng gửi lên là id thật chứ không phải 'wb'/'lake'. Nếu cứ lọc theo id
+   của mình thì mọi danh sách trả về rỗng và mọi lời gọi có locationId dính 403
+   — đúng cảnh "màn trắng" mà việc này đang đi sửa.
+
+   Nên proxy của Next gửi kèm hồ sơ thật ở header x-mock-user (base64 JSON, xem
+   src/lib/server/mockDotnet.ts). Lần đầu nhận được, mock chuyển toàn bộ dữ liệu
+   mẫu sang đúng CLB của người đó: CLB thứ nhất thay cho q1, thứ hai thay cho
+   q7, ít hơn thì dồn về CLB cuối. Từ đó bộ lọc CLB trên thanh trên và các luật
+   phân quyền theo CLB diễn đúng như với backend thật.
+
+   Không có header thì mock chạy như cũ với ba tài khoản mẫu và `tok:<email>`. */
+
+function doiClbSeed(clbThat) {
+  const ds = (Array.isArray(clbThat) ? clbThat : []).filter(
+    (c) => c && (typeof c.id === 'string' || typeof c.id === 'number'),
+  );
+  if (ds.length === 0) return;
+
+  /* Đích của từng CLB mẫu, theo THỨ TỰ. Thiếu đích thì GIỮ NGUYÊN id cũ, đừng
+     dồn hai CLB mẫu vào một id: dồn xong là không tách lại được nữa (đường lùi
+     chỉ nhặt được một id CLB từ query, mà người dùng vẫn đổi CLB trên thanh
+     trên — lần sau ánh xạ sẽ sai bét).
+
+     String(): id của backend thật có thể là số, mà id trên query luôn là chuỗi
+     — để lệch kiểu là mọi phép lọc theo CLB đều trượt. */
+  const dich = LOCATIONS.map((clb, i) => {
+    const moi = ds[i];
+    return moi
+      ? {
+          id: String(moi.id),
+          name: moi.name ?? clb.name,
+          shortName: moi.shortName ?? moi.name ?? clb.shortName,
+        }
+      : { id: clb.id, name: clb.name, shortName: clb.shortName };
+  });
+
+  /* Hàm này chạy ở MỌI request; đúng CLB rồi thì thôi. */
+  if (LOCATIONS.every((clb, i) => clb.id === dich[i].id)) return;
+
+  const banDo = new Map(LOCATIONS.map((clb, i) => [clb.id, dich[i]]));
+
+  /* Đổi dữ liệu trước khi động vào LOCATIONS: phép tra dùng id cũ. */
+  const thay = (o) => {
+    if (Array.isArray(o)) return void o.forEach(thay);
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      if (k === 'locationId' && typeof v === 'string' && banDo.has(v)) {
+        const moi = banDo.get(v);
+        o.locationId = moi.id;
+        if (typeof o.locationName === 'string') o.locationName = moi.name;
+      } else if (k === 'locationIds' && Array.isArray(v)) {
+        /* Sản phẩm bán ở NHIỀU CLB nên giữ một mảng id; đổi từng phần tử và
+           dựng lại luôn mảng tên để màn khỏi phải tra ngược.
+
+           Tra tên theo id CŨ, không tra theo id vừa đổi: `LOCATIONS` lúc này
+           vẫn mang id cũ (nó chỉ được ghi đè ở cuối hàm), nên tra bằng id mới
+           là trượt hết và cả mảng tên biến thành mảng id. */
+        const dichClb = v.map((id) => banDo.get(id) ?? LOCATIONS.find((c) => c.id === id));
+        o.locationIds = dichClb.map((c, i) => c?.id ?? v[i]);
+        o.locationNames = dichClb.map((c, i) => c?.name ?? v[i]);
+      } else if (v && typeof v === 'object') {
+        thay(v);
+      }
+    }
+  };
+  for (const goc of [HOI_VIEN, NHAN_VIEN, SAN_PHAM, HOP_DONG, BUOI, CA_QUAY, CHOT_NGAY]) thay(goc);
+
+  /* Sửa tại chỗ, đừng thay phần tử: USERS trỏ chung vào chính các object này. */
+  LOCATIONS.forEach((clb, i) => Object.assign(clb, dich[i]));
+
+  console.log('dữ liệu mẫu đã chuyển sang CLB:', LOCATIONS.map((c) => `${c.name} (${c.id})`).join(', '));
+}
+
+/* Người dùng dự phòng cho phiên thật. Dùng khi có token nhưng không đọc được
+   hồ sơ — ví dụ proxy chưa kịp lấy /auth/me, hoặc mock bị gọi thẳng.
+
+   Cố ý để allLocations: true và id lạ: mục đích của mock giờ là cho XEM được
+   màn, nên thà nới quyền còn hơn trả 401 rồi cả màn chỉ còn chữ "Chưa đăng
+   nhập". Id lạ để luật "người lập không tự xác minh hợp đồng của mình" vẫn diễn
+   được. */
+const NGUOI_DU_PHONG = {
+  id: 'u-phien-that',
+  fullName: 'Người dùng phiên thật',
+  email: '',
+  role: 'director',
+  locations: LOCATIONS,
+  allLocations: true,
+};
+
+let daBaoThieuHoSo = false;
+
+/** Đọc hồ sơ thật ở đầu mỗi request. Gắn vào req để userOf() khỏi giải mã lại.
+
+    Không có header thì vẫn cố nhận CLB: id CLB trên query là id thật, và dữ
+    liệu mẫu phải chuyển về CLB đó, nếu không mọi danh sách lọc theo CLB đều
+    rỗng — vẫn là màn trắng, chỉ khác lý do. */
+function nhanDien(req, url) {
+  const raw = req.headers['x-mock-user'];
+  if (raw) {
+    try {
+      const u = JSON.parse(Buffer.from(String(raw), 'base64').toString('utf8'));
+      if (u && typeof u === 'object') {
+        doiClbSeed(u.locations);
+        /* Nhận hồ sơ ở MỌI hình dạng. Bản trước đòi u.id là chuỗi rồi im lặng
+           bỏ qua nếu không phải — backend thật trả id dạng số là cả màn về lại
+           401 mà không ai biết vì sao. Thiếu trường nào thì bù trường đó:
+           vai trò lạ cho mức cao nhất, thiếu cờ CLB thì coi như toàn hệ thống.
+           Thà nới quyền trong mock còn hơn chặn nhầm. */
+        req.nguoiDung = {
+          ...u,
+          id: String(u.id ?? NGUOI_DU_PHONG.id),
+          fullName: u.fullName ?? NGUOI_DU_PHONG.fullName,
+          role: RANK[u.role] ? u.role : 'director',
+          locations: Array.isArray(u.locations)
+            ? u.locations.map((c) => ({ ...c, id: String(c.id) }))
+            : [],
+          allLocations: u.allLocations ?? true,
+        };
+        return;
+      }
+    } catch {
+      /* Header hỏng → rơi xuống đường lùi bên dưới. */
+    }
+  }
+
+  if (req.headers.authorization && !daBaoThieuHoSo) {
+    daBaoThieuHoSo = true;
+    console.warn(
+      'không nhận được x-mock-user — dùng người dùng dự phòng. ' +
+        'Kiểm tra src/lib/server/mockDotnet.ts và xem backend thật có trả /auth/me không.',
+    );
+  }
+
+  const loc = url.searchParams.get('locationId');
+  if (loc) doiClbSeed([{ id: loc }]);
+}
+
+/** Người gọi: hồ sơ thật nếu proxy gửi kèm, rồi tới token giả `tok:<email>`,
+    cuối cùng là người dùng dự phòng. Chỉ request không có token mới bị 401. */
 const userOf = (req) => {
+  if (req.nguoiDung) return req.nguoiDung;
   const auth = req.headers.authorization ?? '';
+  if (!auth) return null;
   const email = auth.replace(/^Bearer tok:/, '');
-  return USERS[email] ?? null;
+  return USERS[email] ?? NGUOI_DU_PHONG;
 };
 
 const tongHopDong = (hd) => {
@@ -421,6 +772,219 @@ const conPhaiThu = (hd) => Math.max(0, tongHopDong(hd) - daThu(hd));
 const nowIso = () => thoiDiemNay();
 const todayIso = () => thoiDiemNay().slice(0, 10);
 
+/* NGÀY CỦA DỮ LIỆU MẪU CHẠY THEO HÔM NAY.
+
+   Hợp đồng và hội viên mẫu được viết với mốc "tuần này là 21–26/8/2026". Ca
+   quầy và buổi tập thì tính theo hôm nay ngay từ đầu. Để lệch như vậy thì vài
+   tuần sau màn Tổng quan mở ra toàn số 0 — không phải vì hỏng, mà vì kỳ đang
+   xem không có phiếu thu nào — và người xem lại tưởng giao diện lỗi.
+
+   Nên dịch cả chùm ngày của hai nhóm đó theo đúng một khoảng lệch: giữ nguyên
+   khoảng cách giữa các mốc (21/8 có thu, 22–23 trống) để phần điền 0 của biểu
+   đồ vẫn có cái mà kiểm. */
+const NGAY_MOC = '2026-08-24';
+
+(function doiNgayTheoHomNay() {
+  const moc = new Date(...NGAY_MOC.split('-').map((x, i) => (i === 1 ? Number(x) - 1 : Number(x))));
+  const homNay = new Date(...todayIso().split('-').map((x, i) => (i === 1 ? Number(x) - 1 : Number(x))));
+  const lech = Math.round((homNay - moc) / 86_400_000);
+  if (!lech) return;
+
+  const laNgay = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+  const doi = (o) => {
+    if (Array.isArray(o)) return void o.forEach(doi);
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === 'string' && laNgay.test(v)) o[k] = congNgay(v.slice(0, 10), lech) + v.slice(10);
+      else if (v && typeof v === 'object') doi(v);
+    }
+  };
+  doi(HOP_DONG);
+  doi(HOI_VIEN);
+  /* Danh mục và khuyến mãi cũng dịch theo: nếu không, vài tuần sau mọi chương
+     trình khuyến mãi mẫu đều "Hết hạn" và màn Sản phẩm không còn gì để xem. */
+  doi(SAN_PHAM);
+  doi(KHUYEN_MAI);
+})();
+
+/* CẢNH BÁO CỦA MỘT SẢN PHẨM — cùng bộ luật với src/features/san-pham/gia.ts.
+
+   Trùng luật ở hai nơi là cố ý: màn phải tô được cảnh báo trên đúng dòng đang
+   hiện, còn máy chủ phải LỌC và ĐẾM được trên toàn danh mục chứ không chỉ trang
+   hiện tại. Sửa một bên thì sửa nốt bên kia — backend .NET/Spring khi làm thật
+   cũng phải trả đúng năm cảnh báo này. */
+const BIEN_MONG = 0.15;
+
+/** Sản phẩm có bán ở CLB này không. KHÔNG gắn CLB nào = bán ở mọi CLB, nên lọc
+    thẳng `sp.locationIds.includes(loc)` là danh mục trống trơn ngay khi chọn
+    một CLB — cùng bẫy với bản một-CLB trước đây. */
+const banTaiClb = (sp, loc) =>
+  !loc || !Array.isArray(sp.locationIds) || sp.locationIds.length === 0 || sp.locationIds.includes(loc);
+
+const giaSauGiamMock = (giaGoc, km) =>
+  Math.max(0, giaGoc - (km.loaiGiam === 'phan-tram' ? Math.round((giaGoc * km.giaTri) / 100) : km.giaTri));
+
+const kmDangChayCua = () => {
+  const ngay = todayIso();
+  return KHUYEN_MAI.filter((k) => k.kichHoat && k.tuNgay <= ngay && k.denNgay >= ngay);
+};
+
+/** Danh sách mã cảnh báo của một sản phẩm. Chỉ xét GIÁ và TRẠNG THÁI: doanh số
+    thuộc màn Báo cáo & thống kê, không phải màn Sản phẩm. */
+function canhBaoCua(sp, kmDangChay) {
+  const ra = [];
+  if (sp.trangThai === 'ngung-ban') {
+    ra.push('ngung-ban');
+    return ra; /* Hàng ngừng bán không xét giá nữa — nhắc cũng không sửa gì. */
+  }
+  if (!(sp.giaSan > 0)) ra.push('chua-gia-san');
+  else if ((sp.giaNiemYet - sp.giaSan) / sp.giaNiemYet < BIEN_MONG) ra.push('bien-mong');
+  if (
+    sp.giaSan > 0 &&
+    kmDangChay.some(
+      (k) =>
+        (!k.sanPhamIds || k.sanPhamIds.length === 0 || k.sanPhamIds.includes(sp.id)) &&
+        giaSauGiamMock(sp.giaNiemYet, k) < sp.giaSan,
+    )
+  ) {
+    ra.push('km-pha-san');
+  }
+  return ra;
+}
+
+/** Doanh số theo sản phẩm trong `soNgay` ngày gần nhất, gộp hợp đồng và quầy.
+    Trả Map<sanPhamId, { soLuong, doanhThu, lanBanCuoi }>. */
+function doanhSoTheoSanPham(soNgay, loc) {
+  const denNgay = todayIso();
+  const tuNgay = congNgay(denNgay, -(soNgay - 1));
+  const trongKy = (ngay) => ngay >= tuNgay && ngay <= denNgay;
+  const theoSp = new Map();
+  const cong = (sanPhamId, soLuong, tien, luc) => {
+    if (!sanPhamId) return;
+    const cu = theoSp.get(sanPhamId) ?? { sanPhamId, soLuong: 0, doanhThu: 0, lanBanCuoi: undefined };
+    cu.soLuong += soLuong;
+    cu.doanhThu += tien;
+    if (!cu.lanBanCuoi || luc > cu.lanBanCuoi) cu.lanBanCuoi = luc;
+    theoSp.set(sanPhamId, cu);
+  };
+
+  /* Hợp đồng tính theo NGÀY THU TIỀN, không theo ngày lập: báo giá chưa thu
+     đồng nào mà đã tính là bán được thì con số này vô nghĩa. */
+  for (const hd of HOP_DONG) {
+    if (loc && hd.locationId !== loc) continue;
+    const thu = hd.thanhToan.filter((t) => !t.daHuy && trongKy(t.luc.slice(0, 10)));
+    if (thu.length === 0) continue;
+    const lucCuoi = thu.reduce((a, t) => (t.luc > a ? t.luc : a), thu[0].luc);
+    for (const d of hd.dong) cong(d.sanPhamId, d.soLuong, d.donGia * d.soLuong, lucCuoi);
+  }
+
+  /* Quầy: giao dịch chưa huỷ. Dòng của nó nay trỏ đúng id sản phẩm trong danh
+     mục (xem `dongQuay`), nên hai nguồn cộng chung được. */
+  for (const ca of CA_QUAY) {
+    if (loc && ca.locationId !== loc) continue;
+    for (const g of ca.giaoDich) {
+      if (g.daHuy || !trongKy(g.luc.slice(0, 10))) continue;
+      for (const d of g.dong) cong(d.sanPhamId, d.soLuong, d.donGia * d.soLuong, g.luc);
+    }
+  }
+
+  return { tuNgay, denNgay, theoSp };
+}
+
+/* HỢP ĐỒNG RẢI KHẮP DANH MỤC.
+
+   Danh mục thật có hơn sáu chục mã; nếu chỉ tám hợp đồng viết tay ở trên thì
+   gần như mọi dòng đều mang cảnh báo "chưa bán được cái nào" và cái thẻ đó mất
+   nghĩa. Seed dưới đây dựng doanh số cho một tháng vận hành bình thường: mỗi
+   dòng là (mã sản phẩm, hội viên, CLB, số ngày trước hôm nay, hình thức trả).
+
+   Tiền ghi theo GIÁ ĐÃ GỒM VAT, đúng như cột "GIÁ NIÊM YẾT" của sổ doanh số —
+   bảng giá chuẩn để giá chưa thuế, sổ bán hàng thì không. */
+(function seedHopDongThem() {
+  const DON = [
+    ['sp1', 'hv1', 'wb', 1, 'chuyen-khoan'],
+    ['sp2', 'hv4', 'wb', 2, 'the'],
+    ['sp3', 'hv5', 'lake', 3, 'chuyen-khoan'],
+    ['sp4', 'hv6', 'rc', 4, 'chuyen-khoan'],
+    ['sp5', 'hv7', 'rc', 5, 'chuyen-khoan'],
+    ['sp10', 'hv2', 'wb', 6, 'the'],
+    ['sp14', 'hv8', 'lake', 7, 'tien-mat'],
+    ['sp15', 'hv3', 'lake', 8, 'chuyen-khoan'],
+    ['sp16', 'hv4', 'wb', 9, 'chuyen-khoan'],
+    ['sp26', 'hv5', 'lake', 10, 'tien-mat'],
+    ['sp27', 'hv6', 'rc', 11, 'chuyen-khoan'],
+    ['sp28', 'hv7', 'rc', 12, 'the'],
+    ['sp38', 'hv1', 'wb', 13, 'chuyen-khoan'],
+    ['sp39', 'hv2', 'wb', 14, 'chuyen-khoan'],
+    ['sp44', 'hv5', 'lake', 15, 'the'],
+    ['sp45', 'hv8', 'lake', 16, 'chuyen-khoan'],
+    ['sp51', 'hv6', 'rc', 17, 'tien-mat'],
+    ['sp52', 'hv7', 'rc', 18, 'chuyen-khoan'],
+    ['sp58', 'hv4', 'wb', 19, 'tien-mat'],
+    ['sp61', 'hv1', 'wb', 20, 'chuyen-khoan'],
+  ];
+
+  let n = 100;
+  for (const [spId, hvId, loc, lech, phuongThuc] of DON) {
+    const sp = SAN_PHAM.find((x) => x.id === spId);
+    const hv = HOI_VIEN.find((h) => h.id === hvId);
+    if (!sp || !hv) continue;
+    n += 1;
+    const gia = Math.round(sp.giaNiemYet * (1 + (sp.thueSuat ?? 0)));
+    const ngay = congNgay(todayIso(), -lech);
+    const clb = LOCATIONS.find((l) => l.id === loc) ?? LOCATIONS[0];
+    const ketThuc = sp.soThang
+      ? congNgay(ngay, sp.soThang * 30)
+      : sp.thoiHanNgay
+        ? congNgay(ngay, sp.thoiHanNgay)
+        : undefined;
+
+    HOP_DONG.push({
+      id: `hd-seed-${n}`,
+      maHopDong: `HD${String(1000 + n)}`,
+      hoiVienId: hv.id,
+      hoiVienTen: hv.hoTen,
+      hoiVienSdt: hv.soDienThoai,
+      locationId: clb.id,
+      locationName: clb.name,
+      nguoiLapId: 'u-sale',
+      nguoiLapTen: 'Trần Sales',
+      dong: [
+        {
+          sanPhamId: sp.id,
+          ten: sp.ten,
+          giaNiemYet: gia,
+          giaSan: Math.round(sp.giaSan * (1 + (sp.thueSuat ?? 0))),
+          donGia: gia,
+          soLuong: 1,
+        },
+      ],
+      thanhToan: [
+        {
+          id: `tt-seed-${n}`,
+          soTien: gia,
+          phuongThuc,
+          luc: `${ngay}T10:30`,
+          nguoiThuId: 'u-sale',
+          nguoiThuTen: 'Trần Sales',
+          daHuy: false,
+        },
+      ],
+      trangThai: 'dang-hieu-luc',
+      ngayLap: ngay,
+      ngayBatDau: ngay,
+      ...(ketThuc ? { ngayKetThuc: ketThuc } : {}),
+      ngayPhatHanh: ngay,
+      ngayKy: ngay,
+      nguoiXacMinhId: 'u-ketoan',
+      nguoiXacMinhTen: 'Lê Kế Toán',
+      lichSu: [
+        { trangThai: 'dang-hieu-luc', luc: `${ngay}T11:00`, nguoiId: 'u-ketoan', nguoiTen: 'Lê Kế Toán' },
+      ],
+    });
+  }
+})();
+
 // Định tuyến
 
 const server = createServer(async (req, res) => {
@@ -428,6 +992,8 @@ const server = createServer(async (req, res) => {
   const p = url.pathname;
   const m = req.method;
   const seg = p.split('/').filter(Boolean);
+
+  nhanDien(req, url);
 
   console.log(m, p);
 
@@ -805,7 +1371,108 @@ const server = createServer(async (req, res) => {
   }
 
 
-  if (p === '/san-pham' && m === 'GET') return json(res, 200, paged(SAN_PHAM, url));
+  /* Danh mục: LỌC RỒI MỚI PHÂN TRANG. Bản trước trả thẳng paged(SAN_PHAM) nên
+     mọi bộ lọc trên màn bấm vào đều không đổi gì — với ba dòng dữ liệu thì
+     không ai nhận ra, với hai chục dòng thì thấy ngay.
+
+     Sản phẩm KHÔNG có locationId là hàng bán ở mọi CLB, nên lọc theo CLB vẫn
+     phải giữ nó lại; lọc thẳng `sp.locationId === loc` là danh mục trống trơn
+     khi chọn một CLB. */
+  if (p === '/san-pham' && m === 'GET') {
+    const q = khongDau(url.searchParams.get('search') ?? '');
+    /* Bộ lọc nhiều giá trị đi lên dạng 'a,b,c'. Danh sách rỗng = không lọc. */
+    const nhieu = (ten) => (url.searchParams.get(ten) ?? '').split(',').filter(Boolean);
+    const loai = nhieu('loai');
+    const tt = nhieu('trangThai');
+    const loaiHinh = nhieu('loaiHinh');
+    const nhomPt = nhieu('nhomPt');
+    const clbChon = nhieu('locationIds');
+    const loc = url.searchParams.get('locationId');
+    const sort = url.searchParams.get('sort') ?? '';
+    const canhBao = url.searchParams.get('canhBao');
+    const kmDangChay = kmDangChayCua();
+
+    const ds = SAN_PHAM.filter(
+      (sp) =>
+        (loai.length === 0 || loai.includes(sp.loai)) &&
+        (tt.length === 0 || tt.includes(sp.trangThai)) &&
+        (loaiHinh.length === 0 || (sp.loaiHinh && loaiHinh.includes(sp.loaiHinh))) &&
+        (nhomPt.length === 0 || (sp.nhomPt && nhomPt.includes(sp.nhomPt))) &&
+        banTaiClb(sp, loc) &&
+        (clbChon.length === 0 || clbChon.some((id) => banTaiClb(sp, id))) &&
+        (!canhBao || canhBaoCua(sp, kmDangChay).includes(canhBao)) &&
+        (!q ||
+          khongDau(sp.ten).includes(q) ||
+          khongDau(sp.maSanPham).includes(q) ||
+          khongDau(sp.moTa ?? '').includes(q)),
+    );
+
+    const theo = {
+      ten: (a, b) => a.ten.localeCompare(b.ten, 'vi'),
+      '-ten': (a, b) => b.ten.localeCompare(a.ten, 'vi'),
+      gia: (a, b) => a.giaNiemYet - b.giaNiemYet,
+      '-gia': (a, b) => b.giaNiemYet - a.giaNiemYet,
+      '-moi': (a, b) => (a.ngayTao < b.ngayTao ? 1 : a.ngayTao > b.ngayTao ? -1 : 0),
+      loai: (a, b) =>
+        LOAI_THU_TU.indexOf(a.loai) - LOAI_THU_TU.indexOf(b.loai) || a.giaNiemYet - b.giaNiemYet,
+    };
+    ds.sort(theo[sort] ?? theo.loai);
+
+    return json(res, 200, paged(ds, url));
+  }
+
+  /* Thống kê bán theo sản phẩm — DÀNH CHO MÀN BÁO CÁO & THỐNG KÊ, màn Sản phẩm
+     không gọi. Vẫn để dưới tiền tố `/san-pham` vì nó nhóm theo sản phẩm.
+
+     PHẢI ĐỨNG TRƯỚC nhánh chi tiết `/san-pham/:id`, nếu không 'thong-ke' bị đọc
+     thành id và trả 404. */
+  if (p === '/san-pham/thong-ke' && m === 'GET') {
+    const soNgay = Math.max(1, Number(url.searchParams.get('soNgay') ?? 30));
+    const { tuNgay, denNgay, theoSp } = doanhSoTheoSanPham(soNgay, url.searchParams.get('locationId'));
+    return json(res, 200, {
+      soNgay,
+      tuNgay,
+      denNgay,
+      items: [...theoSp.values()].sort((a, b) => b.doanhThu - a.doanhThu),
+    });
+  }
+
+  /* Tổng quan danh mục: đếm theo nhóm và theo cảnh báo, trên TOÀN danh mục chứ
+     không phải trang đang xem — cùng vai trò với `/lead/pheu` ở màn Lead.
+
+     KHÔNG trả doanh thu: màn Sản phẩm không trình bày doanh số, con số đó nằm
+     ở `/san-pham/thong-ke` cho màn Báo cáo & thống kê dùng. */
+  if (p === '/san-pham/tong-quan' && m === 'GET') {
+    const loc = url.searchParams.get('locationId');
+    const q = khongDau(url.searchParams.get('search') ?? '');
+    const kmDangChay = kmDangChayCua();
+
+    const ds = SAN_PHAM.filter(
+      (sp) =>
+        banTaiClb(sp, loc) &&
+        (!q || khongDau(sp.ten).includes(q) || khongDau(sp.maSanPham).includes(q)),
+    );
+
+    const theoLoai = {};
+    for (const l of LOAI_THU_TU) theoLoai[l] = { tong: 0, dangBan: 0 };
+    const canhBao = { 'chua-gia-san': 0, 'bien-mong': 0, 'km-pha-san': 0, 'ngung-ban': 0 };
+
+    for (const sp of ds) {
+      const o = theoLoai[sp.loai] ?? (theoLoai[sp.loai] = { tong: 0, dangBan: 0 });
+      o.tong += 1;
+      if (sp.trangThai === 'dang-ban') o.dangBan += 1;
+      for (const c of canhBaoCua(sp, kmDangChay)) canhBao[c] += 1;
+    }
+
+    return json(res, 200, {
+      tong: ds.length,
+      dangBan: ds.filter((sp) => sp.trangThai === 'dang-ban').length,
+      theoLoai,
+      canhBao,
+      soKhuyenMaiDangChay: kmDangChay.length,
+    });
+  }
+
   if (p === '/khuyen-mai' && m === 'GET') return json(res, 200, KHUYEN_MAI);
 
   /* Sản phẩm: chi tiết, thêm, sửa, giá sàn, trạng thái. Trước đó mock chỉ có
@@ -826,11 +1493,13 @@ const server = createServer(async (req, res) => {
     if (Object.keys(loi).length) return problem(res, 400, 'Dữ liệu chưa hợp lệ.', loi);
 
     const n = SAN_PHAM.length + 1;
+    const clb = Array.isArray(input.locationIds) ? input.locationIds : [];
     const sp = {
       id: `sp${n}`,
       maSanPham: `SP${String(n).padStart(4, '0')}`,
       ...input,
-      locationName: LOCATIONS.find((l) => l.id === input.locationId)?.name,
+      locationIds: clb,
+      locationNames: clb.map((id) => LOCATIONS.find((l) => l.id === id)?.name ?? id),
       /* Giá sàn KHÔNG nhận từ form thêm — đặt sau qua endpoint riêng, đúng như
          dòng mô tả trên ngăn thêm. Mặc định 0 nghĩa là chưa đặt. */
       giaSan: 0,
@@ -846,7 +1515,8 @@ const server = createServer(async (req, res) => {
     const sp = SAN_PHAM.find((x) => x.id === seg[1]);
     if (!sp) return problem(res, 404, 'Không tìm thấy sản phẩm.');
     Object.assign(sp, await body(req));
-    sp.locationName = LOCATIONS.find((l) => l.id === sp.locationId)?.name;
+    sp.locationIds = Array.isArray(sp.locationIds) ? sp.locationIds : [];
+    sp.locationNames = sp.locationIds.map((id) => LOCATIONS.find((l) => l.id === id)?.name ?? id);
     return json(res, 200, sp);
   }
 
@@ -1068,7 +1738,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (seg[1] === 'hang' && m === 'GET') {
-      return json(res, 200, HANG_QUAY);
+      return json(res, 200, hangQuay());
     }
 
     /* Chốt ngày: khoá một ngày làm việc của một CLB sau khi nhân viên xác
@@ -1442,7 +2112,7 @@ function tienMatKyVongCua(ca) {
     return {
       id: `gd-seed-${n}`,
       maGiaoDich: `GD${String(9000 + n)}`,
-      dong: [{ sanPhamId: 'hq1', ten: 'Vé ngày người lớn', donGia: tien, soLuong: 1 }],
+      dong: dongQuay(tien),
       tongTien: tien,
       phuongThuc,
       luc: `${ngay}T${gio}`,
@@ -1453,7 +2123,7 @@ function tienMatKyVongCua(ca) {
   const ca = (o) => ({ locationName: LOCATIONS.find((l) => l.id === o.locationId)?.name, ...o });
 
   CA_QUAY.push(
-    /* Hôm kia, Q1 — kịch bản quan trọng nhất: tiền bốc hơi giữa hai ca.
+    /* Hôm kia, West Bay — kịch bản quan trọng nhất: tiền bốc hơi giữa hai ca.
 
        Ca sáng đếm 800.000 và khớp két của nó; ca chiều khai đầu ca 600.000,
        cuối ca cũng khớp két của nó. Không ca nào sai mà 200.000 đã biến mất ở
@@ -1461,7 +2131,7 @@ function tienMatKyVongCua(ca) {
        thấy. */
     ca({
       id: 'ca-seed-1', maCa: 'CA901', thuNganId: 'u-sale', thuNganTen: 'Trần Sales',
-      locationId: 'q1',
+      locationId: 'wb',
       moLuc: `${homKia}T06:00`, dongLuc: `${homKia}T14:00`,
       tienDauCa: 500_000, tienDemCuoiCa: 800_000, ghiChuDongCa: '', trangThai: 'da-dong',
       /* tiền mặt 300.000 → kỳ vọng 800.000, đếm 800.000 → khớp */
@@ -1469,7 +2139,7 @@ function tienMatKyVongCua(ca) {
     }),
     ca({
       id: 'ca-seed-2', maCa: 'CA902', thuNganId: 'u-ketoan', thuNganTen: 'Lê Kế Toán',
-      locationId: 'q1',
+      locationId: 'wb',
       moLuc: `${homKia}T14:00`, dongLuc: `${homKia}T22:00`,
       /* nhận 600.000 trong khi ca trước bàn giao 800.000 → lệch bàn giao −200.000 */
       tienDauCa: 600_000, tienDemCuoiCa: 780_000, ghiChuDongCa: '', trangThai: 'da-dong',
@@ -1477,10 +2147,10 @@ function tienMatKyVongCua(ca) {
       giaoDich: [gd(homKia, '16:10', 180_000, 'tien-mat'), gd(homKia, '19:00', 120_000, 'the')],
     }),
 
-    /* Hôm qua, Q1 — bàn giao khớp nhưng ca chiều lệch két không lý do. */
+    /* Hôm qua, West Bay — bàn giao khớp nhưng ca chiều lệch két không lý do. */
     ca({
       id: 'ca-seed-3', maCa: 'CA903', thuNganId: 'u-sale', thuNganTen: 'Trần Sales',
-      locationId: 'q1',
+      locationId: 'wb',
       moLuc: `${homQua}T06:00`, dongLuc: `${homQua}T14:00`,
       tienDauCa: 500_000, tienDemCuoiCa: 900_000,
       ghiChuDongCa: '', trangThai: 'da-dong',
@@ -1489,7 +2159,7 @@ function tienMatKyVongCua(ca) {
     }),
     ca({
       id: 'ca-seed-4', maCa: 'CA904', thuNganId: 'u-ketoan', thuNganTen: 'Lê Kế Toán',
-      locationId: 'q1',
+      locationId: 'wb',
       moLuc: `${homQua}T14:00`, dongLuc: `${homQua}T22:00`,
       /* nhận đúng 900.000 nên bàn giao khớp, nhưng cuối ca thiếu 120.000 mà
          không ghi chữ nào → lệch không ai giải thích, và là lệch lớn */
@@ -1498,12 +2168,12 @@ function tienMatKyVongCua(ca) {
       giaoDich: [gd(homQua, '15:20', 150_000, 'tien-mat'), gd(homQua, '18:45', 200_000, 'tien-mat'), gd(homQua, '20:00', 180_000, 'the')],
     }),
 
-    /* Hôm qua, Q7 — ca chiều không ai mở ca. Chỉ có ca sáng, cả buổi chiều
+    /* Hôm qua, Lake — ca chiều không ai mở ca. Chỉ có ca sáng, cả buổi chiều
        két không có người chịu trách nhiệm; danh sách ca không nói được điều đó
        vì nó chỉ liệt kê ca đã có. */
     ca({
       id: 'ca-seed-5', maCa: 'CA905', thuNganId: 'u-ketoan', thuNganTen: 'Lê Kế Toán',
-      locationId: 'q7',
+      locationId: 'lake',
       moLuc: `${homQua}T08:00`, dongLuc: `${homQua}T13:30`,
       tienDauCa: 200_000, tienDemCuoiCa: 430_000,
       ghiChuDongCa: 'Khách bo 30k cho lễ tân, đã báo quản lý CLB.', trangThai: 'da-dong',
@@ -1511,13 +2181,13 @@ function tienMatKyVongCua(ca) {
       giaoDich: [gd(homQua, '09:15', 200_000, 'tien-mat'), gd(homQua, '11:00', 250_000, 'chuyen-khoan')],
     }),
 
-    /* Hôm qua, Q7, ca đêm ngoài khung 2 ca — huỷ nhiều bất thường. Khớp két
+    /* Hôm qua, Lake, ca đêm ngoài khung 2 ca — huỷ nhiều bất thường. Khớp két
        hoàn hảo nhưng ba phiếu bị huỷ, đúng mẫu gian lận mà đối soát tiền không
        nhìn thấy. Mở 22:30 nên với khung 2 ca là ngoài khung; chuyển sang 3 ca
        thì nó vào đúng ca đêm. */
     ca({
       id: 'ca-seed-6', maCa: 'CA906', thuNganId: 'u-sale', thuNganTen: 'Trần Sales',
-      locationId: 'q7',
+      locationId: 'lake',
       moLuc: `${homQua}T22:30`, dongLuc: `${homNay}T02:00`,
       tienDauCa: 100_000, tienDemCuoiCa: 250_000, ghiChuDongCa: '', trangThai: 'da-dong',
       /* tiền mặt còn hiệu lực 150.000 → kỳ vọng 250.000, đếm 250.000 → khớp */
@@ -1529,10 +2199,10 @@ function tienMatKyVongCua(ca) {
       ],
     }),
 
-    /* Hôm nay, Q1 — ca sáng đang mở, chưa đối soát. */
+    /* Hôm nay, West Bay — ca sáng đang mở, chưa đối soát. */
     ca({
       id: 'ca-seed-7', maCa: 'CA907', thuNganId: 'u-sale', thuNganTen: 'Trần Sales',
-      locationId: 'q1',
+      locationId: 'wb',
       moLuc: `${homNay}T06:15`,
       tienDauCa: 400_000, trangThai: 'dang-mo',
       giaoDich: [gd(homNay, '07:20', 120_000, 'tien-mat'), gd(homNay, '09:05', 90_000, 'chuyen-khoan')],

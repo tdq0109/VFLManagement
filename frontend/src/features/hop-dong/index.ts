@@ -19,3 +19,17 @@ export {
   viSaoKhongChuyenDuoc,
 } from './hop-dong';
 export { hopDongApi } from './api';
+export { NguonGiamPanel, type ChonNguonGiam } from './components/NguonGiamPanel';
+export { BangGiaBackend, BangPhanBoDong } from './components/BangGiaBackend';
+export { usePreviewGia, inputPreview } from './hooks/usePreviewGia';
+export {
+  chamTran,
+  soTien,
+  type DongPreviewInput,
+  type DongPreviewKetQua,
+  type LoaiHopDong,
+  type NguonGiam,
+  type PreviewGia,
+  type PreviewGiaInput,
+  type TienChuoi,
+} from './giaHopDong';

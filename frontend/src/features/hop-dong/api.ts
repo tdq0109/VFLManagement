@@ -7,12 +7,18 @@ import type {
   HopDongListParams,
   ThanhToanInput,
 } from './types';
+import type { PreviewGia, PreviewGiaInput } from './giaHopDong';
 
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Hợp đồng. Cố ý chưa có endpoint
    sửa hay huỷ phiếu thu đã ghi, huỷ hoá đơn đã phát hành hay trả góp — những
    việc đó phải làm bằng bút toán đảo. */
 
 const BASE = '/v1/orders';
+
+/* Xem trước giá KHÔNG nằm dưới /v1/orders: nó không tạo đơn, không giữ chỗ, và màn lập hợp
+   đồng cần thấy tiền ngay khi vừa chọn gói đầu tiên — trước khi có đơn nào tồn tại.
+   Đối chiếu: crm ContractPricingController @RequestMapping("/api/v1/contracts"). */
+const BASE_GIA = '/v1/contracts/pricing';
 
 export const hopDongApi = {
   list(params: HopDongListParams): Promise<Paged<HopDong>> {
@@ -50,5 +56,33 @@ export const hopDongApi = {
   /** Ghi một phiếu thu. Trả về hợp đồng đã cập nhật để màn tính lại còn phải thu. */
   thanhToan(id: string, input: ThanhToanInput): Promise<HopDong> {
     return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input);
+  },
+
+  /**
+   * Xem trước giá — NGUỒN TIỀN CHÍNH THỨC.
+   *
+   * Backend tính base theo giá niêm yết, cộng mọi khoản giảm (hạ đơn giá + chương trình
+   * hoặc nhập tay) rồi kiểm trần 30%. Trả về cả `pricingFingerprint`; lệnh xác nhận gửi
+   * lại giá trị đó và backend tính lại từ đầu — preview cũ thì nhận 409.
+   *
+   * Lỗi không phải chuyện bất thường mà là một phần hợp đồng: 409 khi vượt trần hoặc
+   * chương trình hết hiệu lực, 403 khi thiếu quyền giảm tay, 422 khi thiếu lý do. Màn phải
+   * hiện đúng thông điệp chứ không nuốt lỗi.
+   *
+   * `signal` để bỏ kết quả của lượt gõ trước: người dùng đổi số lượng liên tục thì chỉ lượt
+   * cuối được phép ghi đè bảng tổng tiền.
+   */
+  async previewGia(input: PreviewGiaInput, signal?: AbortSignal): Promise<PreviewGia> {
+    /* Endpoint này dùng envelope ApiResponse<T> (`{ success, data, message, timestamp }`),
+       giống nhóm gói hội viên và khác nhóm hồ sơ. Bóc ở đây chứ KHÔNG sửa lib/api/client.ts
+       để tự bóc — client bóc tự động sẽ làm hỏng các endpoint trả thẳng. Xem
+       crm/docs/contracts/membership-decisions.md §8. */
+    const wire = await api.post<{ success: boolean; data: PreviewGia; message?: string }>(
+      `${BASE_GIA}/preview`,
+      input,
+      { signal },
+    );
+    if (!wire.success) throw new Error(wire.message || 'Không tính được giá hợp đồng');
+    return wire.data;
   },
 };

@@ -223,7 +223,10 @@ export function viSaoKhongChuyenDuoc(
   }
 
   /* Tách nhiệm. Kiểm sau cấp bậc để câu thông báo nói đúng nguyên nhân. */
-  if (den === 'da-phat-hanh' && actor.id === hd.nguoiLapId) {
+  /* actor.id là số (hợp đồng /auth/* cũ), nguoiLapId là chuỗi thập phân theo
+     convention ID bigint của module hội viên. So sánh phải đi qua String(),
+     nếu không điều kiện luôn sai và người lập tự phát hành được. */
+  if (den === 'da-phat-hanh' && String(actor.id) === hd.nguoiLapId) {
     return { khoa: 'hopDong.chan.tuXacMinh' };
   }
 

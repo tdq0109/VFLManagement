@@ -35,7 +35,9 @@ export function VaiTroPanel({ nhanVien, actor, fieldErrors = {}, submitting, onS
   const [vaiTro, setVaiTro] = useState<Role>(nhanVien.vaiTro as Role);
   const [allLocations, setAllLocations] = useState(nhanVien.allLocations);
 
-  const laChinhMinh = actor.id === nhanVien.id;
+  /* actor.id là số (hợp đồng /auth/* cũ), nhanVien.id là chuỗi. So sánh trực
+     tiếp luôn cho false, nghĩa là người dùng tự sửa được vai trò của chính mình. */
+  const laChinhMinh = String(actor.id) === nhanVien.id;
   const duocSua =
     !laChinhMinh &&
     canManageStaff(actor, { role: nhanVien.vaiTro, locationId: nhanVien.locationId });

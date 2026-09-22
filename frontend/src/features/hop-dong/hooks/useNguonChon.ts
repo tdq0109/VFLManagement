@@ -42,7 +42,8 @@ export function useSanPhamBanDuoc(locationId: string | undefined, enabled: boole
   const params = {
     page: 1,
     pageSize: SP_PAGE_SIZE,
-    trangThai: 'dang-ban' as const,
+    /* Bộ lọc của nhóm Sản phẩm nay nhận NHIỀU giá trị, nên truyền mảng. */
+    trangThai: ['dang-ban' as const],
     locationId,
   };
   return useQuery({

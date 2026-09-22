@@ -1,187 +1,150 @@
 'use client';
 
-import { Pill, Table, Td, Th } from '@/components/ui';
-import { initials } from '@/lib/format';
+import { AlertTriangle } from 'lucide-react';
+import { Table, Td, Th } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { Clock, Phone, User } from 'lucide-react';
-import type { Lead } from '../types';
-import { GIAI_DOAN_LIST, NGUON_LABELS } from '../types';
+import { kiemTraLech } from '../flow';
+import { daQua } from '../thoiGian';
+import type { LeadTomTat } from '../types';
+import {
+  AnhDaiDien,
+  LienHe,
+  NguonBadge,
+  SaleTen,
+  StagePill,
+  TienTrinhMini,
+  ViecKeTiepText,
+} from './NhanLead';
+
+/* Kiểu xem Bảng: mật độ cao, chọn nhiều để giao sale hàng loạt. */
 
 interface Props {
-  rows: Lead[];
+  leads: LeadTomTat[];
+  now: Date;
   selectedIds: string[];
-  onToggleSelect: (id: string) => void;
-  onSelectAll: (selected: boolean) => void;
-  onRowClick: (id: string) => void;
+  activeId: string | null;
+  hienClb: boolean;
+  onToggle: (id: string) => void;
+  onToggleAll: (checked: boolean) => void;
+  onOpen: (id: string) => void;
 }
 
-export function LeadTable({
-  rows,
-  selectedIds,
-  onToggleSelect,
-  onSelectAll,
-  onRowClick,
-}: Props) {
-  const isAllSelected = rows.length > 0 && selectedIds.length === rows.length;
+export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle, onToggleAll, onOpen }: Props) {
+  const t = useT();
+  const chonHet = leads.length > 0 && leads.every((l) => selectedIds.includes(l.id));
 
   return (
-    <div className="rounded-card border border-line bg-surface shadow-card overflow-hidden">
-      <Table>
-        <thead>
-          <tr className="bg-bg/60">
-            <Th className="w-10">
-              <input
-                type="checkbox"
-                aria-label="Chọn tất cả"
-                checked={isAllSelected}
-                onChange={(e) => onSelectAll(e.target.checked)}
-                className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
-              />
-            </Th>
-            <Th>Họ và tên</Th>
-            <Th>Nguồn</Th>
-            <Th>Nhu cầu tập luyện</Th>
-            <Th>Giai đoạn</Th>
-            <Th>Mức ưu tiên</Th>
-            <Th>Phụ trách</Th>
-            <Th>Lịch hẹn kế tiếp</Th>
-            <Th align="right">Thao tác</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 ? (
-            <tr>
-              <Td colSpan={9} className="py-8 text-center text-muted">
-                Không tìm thấy Lead nào phù hợp với bộ lọc
+    <Table className="min-w-[1080px]">
+      <thead className="bg-bg/70">
+        <tr>
+          <Th className="w-10">
+            <input
+              type="checkbox"
+              aria-label={t('lead.bang.chonHet')}
+              checked={chonHet}
+              onChange={(e) => onToggleAll(e.target.checked)}
+              className="h-4 w-4 accent-brand"
+            />
+          </Th>
+          <Th>{t('lead.bang.khach')}</Th>
+          <Th>{t('lead.bang.lienHe')}</Th>
+          <Th>{t('lead.bang.nguon')}</Th>
+          <Th>{t('lead.bang.nhuCau')}</Th>
+          <Th>{t('lead.bang.buoc')}</Th>
+          <Th>{t('lead.bang.sale')}</Th>
+          <Th>{t('lead.bang.viecKe')}</Th>
+          <Th align="right">{t('lead.bang.capNhat')}</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {leads.map((l) => {
+          const lech = kiemTraLech(l);
+          const cq = daQua(l.capNhatLuc, now);
+          return (
+            <tr
+              key={l.id}
+              onClick={() => onOpen(l.id)}
+              className={cn(
+                'cursor-pointer transition-colors',
+                activeId === l.id ? 'bg-brand-soft' : 'hover:bg-brand-tint',
+                l.stage === 'lost' && 'opacity-70',
+              )}
+            >
+              <Td onClick={(e) => e.stopPropagation()} className="w-10">
+                <input
+                  type="checkbox"
+                  aria-label={t('lead.bang.chon', { ten: l.khachHang.hoTen })}
+                  checked={selectedIds.includes(l.id)}
+                  onChange={() => onToggle(l.id)}
+                  className="h-4 w-4 accent-brand"
+                />
               </Td>
-            </tr>
-          ) : (
-            rows.map((lead) => {
-              const isSelected = selectedIds.includes(lead.id);
-              const giaiDoan = GIAI_DOAN_LIST.find((g) => g.id === lead.giaiDoan);
-              const nguon = NGUON_LABELS[lead.nguon];
-
-              return (
-                <tr
-                  key={lead.id}
-                  onClick={() => onRowClick(lead.id)}
-                  className={cn(
-                    'cursor-pointer transition hover:bg-brand-tint/50',
-                    isSelected && 'bg-brand-soft/40',
-                  )}
-                >
-                  <Td onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Chọn ${lead.hoTen}`}
-                      checked={isSelected}
-                      onChange={() => onToggleSelect(lead.id)}
-                      className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
-                    />
-                  </Td>
-
-                  <Td>
-                    <div className="font-semibold text-ink">{lead.hoTen}</div>
-                    <div className="flex items-center gap-1 text-xs text-muted">
-                      <Phone className="h-3 w-3" />
-                      <span>{lead.sdt}</span>
-                    </div>
-                  </Td>
-
-                  <Td>
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium',
-                        nguon.badgeClass,
-                      )}
-                    >
-                      {nguon.label}
-                    </span>
-                  </Td>
-
-                  <Td className="max-w-xs">
-                    <p className="truncate text-xs text-ink">{lead.nhuCau}</p>
-                    {lead.gioTapMongMuon ? (
-                      <p className="text-[11px] text-muted truncate">{lead.gioTapMongMuon}</p>
-                    ) : null}
-                  </Td>
-
-                  <Td>
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
-                        giaiDoan?.pillBg,
-                        giaiDoan?.pillFg,
-                      )}
-                    >
-                      <span className={cn('h-1.5 w-1.5 rounded-full', giaiDoan?.badgeDot)} />
-                      {giaiDoan?.label}
-                    </span>
-                  </Td>
-
-                  <Td>
-                    {lead.uuTien === 'nong' && (
-                      <Pill tone="bad" className="text-[11px]">
-                        Nóng
-                      </Pill>
-                    )}
-                    {lead.uuTien === 'am' && (
-                      <Pill tone="warn" className="text-[11px]">
-                        Ấm
-                      </Pill>
-                    )}
-                    {lead.uuTien === 'lanh' && (
-                      <Pill tone="default" className="text-[11px]">
-                        Lạnh
-                      </Pill>
-                    )}
-                  </Td>
-
-                  <Td>
-                    {lead.nhanVienPhuTrachTen ? (
-                      <div className="flex items-center gap-1.5">
-                        <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand-ink">
-                          {initials(lead.nhanVienPhuTrachTen)}
-                        </span>
-                        <span className="text-xs text-ink">{lead.nhanVienPhuTrachTen}</span>
-                      </div>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-muted">
-                        <User className="h-3 w-3" />
-                        Chưa gán
-                      </span>
-                    )}
-                  </Td>
-
-                  <Td>
-                    {lead.lichHenTiepTheo && !lead.lichHenTiepTheo.hoanThanh ? (
-                      <div className="flex items-center gap-1 text-xs text-amber-700 font-medium">
-                        <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                        <span className="truncate max-w-[140px]">{lead.lichHenTiepTheo.noiDung}</span>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-muted">—</span>
-                    )}
-                  </Td>
-
-                  <Td align="right">
+              <Td>
+                <div className="flex items-center gap-2.5">
+                  <AnhDaiDien ten={l.khachHang.hoTen} />
+                  <div className="min-w-0">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onRowClick(lead.id);
+                        onOpen(l.id);
                       }}
-                      className="rounded px-2 py-1 text-xs font-medium text-brand hover:bg-brand-soft transition"
+                      className="block max-w-[200px] truncate text-left font-semibold text-ink hover:text-brand"
                     >
-                      Chi tiết
+                      {l.khachHang.hoTen}
                     </button>
-                  </Td>
-                </tr>
-              );
-            })
-          )}
-        </tbody>
-      </Table>
-    </div>
+                    <div className="truncate text-xs text-muted">
+                      {l.khachHang.maKhach}
+                      {hienClb || !l.locationId ? ` · ${l.locationTen ?? t('lead.chuaGanClb')}` : ''}
+                      {l.loaiCoHoi === 'renewal' ? ` · ${t('lead.coHoi.renewal')}` : ''}
+                    </div>
+                  </div>
+                </div>
+              </Td>
+              <Td>
+                <LienHe khach={l.khachHang} gon />
+              </Td>
+              <Td className="max-w-[170px]">
+                <NguonBadge nguon={l.nguon} chiTiet={l.nguonChiTiet?.ten} />
+              </Td>
+              <Td className="max-w-[220px]">
+                {l.nhuCau ? (
+                  <div className="line-clamp-2 text-xs text-ink" title={l.nhuCau}>
+                    {l.nhuCau}
+                  </div>
+                ) : (
+                  <span className="text-xs text-muted">—</span>
+                )}
+                {l.dichVuQuanTamTen ? (
+                  <div className="mt-0.5 text-[11px] font-medium text-brand-ink">{l.dichVuQuanTamTen}</div>
+                ) : null}
+              </Td>
+              <Td>
+                <div className="flex items-center gap-1">
+                  <StagePill stage={l.stage} laHoiVien={l.laHoiVien} />
+                  {lech.length ? (
+                    <span title={lech.map((k) => t(k)).join(' · ')} className="inline-flex">
+                      <AlertTriangle className="h-3.5 w-3.5 text-bad" aria-hidden />
+                      <span className="sr-only">{lech.map((k) => t(k)).join(' · ')}</span>
+                    </span>
+                  ) : null}
+                </div>
+                <TienTrinhMini lead={l} />
+              </Td>
+              <Td>
+                <SaleTen lead={l} />
+              </Td>
+              <Td className="max-w-[210px]">
+                <ViecKeTiepText lead={l} now={now} />
+              </Td>
+              <Td align="right" className="whitespace-nowrap text-xs text-muted">
+                {t(cq.khoa, cq.thamSo)}
+              </Td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
   );
 }
