@@ -1,4 +1,4 @@
-/* Hợp đồng dây của bộ tính giá hợp đồng — `POST /api/v1/contracts/pricing/preview`.
+/* Hợp đồng dây của bộ tính giá hợp đồng — `POST /api/v1/contracts/preview` (TK03 của docs/hop-dong-hoi-vien/04-thiet-ke-ky-thuat.md).
 
    BACKEND LÀ NGUỒN TIỀN DUY NHẤT. Các kiểu ở đây mô tả cái backend TRẢ VỀ, không phải cái
    frontend tự tính. `tinhTongHopDong()` trong hop-dong.ts vẫn còn cho phần ước lượng tức thì
@@ -100,7 +100,7 @@ export interface PreviewGia {
   lines: readonly DongPreviewKetQua[];
 
   /** Gửi lại nguyên văn khi xác nhận. Khác giá trị BE tính lại → 409. */
-  pricingFingerprint: string;
+  quoteDigest: string;
 
   /** Lý do một chương trình không áp được, hoặc ghi chú tính toán. */
   notes?: readonly string[];

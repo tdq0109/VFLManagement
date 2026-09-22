@@ -18,7 +18,7 @@ const BASE = '/v1/orders';
 /* Xem trước giá KHÔNG nằm dưới /v1/orders: nó không tạo đơn, không giữ chỗ, và màn lập hợp
    đồng cần thấy tiền ngay khi vừa chọn gói đầu tiên — trước khi có đơn nào tồn tại.
    Đối chiếu: crm ContractPricingController @RequestMapping("/api/v1/contracts"). */
-const BASE_GIA = '/v1/contracts/pricing';
+const BASE_GIA = '/v1/contracts';
 
 export const hopDongApi = {
   list(params: HopDongListParams): Promise<Paged<HopDong>> {
