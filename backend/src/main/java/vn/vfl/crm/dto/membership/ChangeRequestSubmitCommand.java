@@ -65,6 +65,18 @@ public class ChangeRequestSubmitCommand {
     /** transfer: required — the participant being replaced. Stored in {@code proposal}. */
     private Long oldParticipantId;
 
+    /**
+     * transfer: phí chuyển nhượng, NHẬP TAY. Chuỗi thập phân theo quy ước tiền.
+     *
+     * <p>Bỏ trống hoặc {@code "0"} = miễn phí. Khác 0 thì {@link #transferFeeReason} bắt buộc:
+     * một khoản tiền thu của khách mà không có lý do là một khoản không ai chịu trách nhiệm.
+     */
+    private java.math.BigDecimal transferFeeAmount;
+
+    /** transfer: bắt buộc khi {@link #transferFeeAmount} khác 0. */
+    @Size(max = 500, message = "Lý do phí tối đa 500 ký tự")
+    private String transferFeeReason;
+
     /** upgrade: required — the product version to move to. Stored in {@code proposal}. */
     private Long targetProductVersionId;
 

@@ -172,8 +172,11 @@ class TransferApplyHandlerTest {
     }
 
     @Test
-    @DisplayName("a fee-charging policy is refused — no approved formula to charge by")
-    void feePolicyRefusedWithoutFormula() {
+    @DisplayName("a fee-charging policy with no entered fee is refused, not applied for free")
+    void feePolicyRefusedWhenNoFeeEntered() {
+        // The fee is entered, not computed — so what blocks the apply is no longer "there is no
+        // formula" but "nobody filled the box". Applying anyway would quietly waive the fee for
+        // this customer, and nobody decided that.
         policy(false, TransferPolicy.FutureBookingHandling.BLOCK_TRANSFER, true);
 
         assertThatThrownBy(() -> handler.apply(validContext()))
@@ -181,6 +184,50 @@ class TransferApplyHandlerTest {
                 .extracting(e -> ((PolicyViolationException) e).getCode())
                 .isEqualTo("POLICY_NOT_CONFIGURED");
         verify(participantRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a fee-charging policy applies once the fee has been entered")
+    void feePolicyAppliesWithEnteredFee() {
+        policy(false, TransferPolicy.FutureBookingHandling.BLOCK_TRANSFER, true);
+        ApplyContext ctx = validContext();
+        ctx.request().setTransferFeeAmount(new java.math.BigDecimal("500000.00"));
+        ctx.request().setTransferFeeReason("Phí chuyển nhượng theo biểu phí CLB");
+
+        ApplyResult result = handler.apply(ctx);
+
+        assertThat(result).isNotNull();
+        verify(participantRepository, atLeastOnce()).save(any());
+    }
+
+    @Test
+    @DisplayName("an entered fee of zero is a decision, and it applies")
+    void feeZeroIsAnExplicitWaiver() {
+        // 0 is not "unset": somebody chose to waive it. The DB check only demands a reason when
+        // the amount is non-zero, so a free transfer stays one field away from a charged one.
+        policy(false, TransferPolicy.FutureBookingHandling.BLOCK_TRANSFER, true);
+        ApplyContext ctx = validContext();
+        ctx.request().setTransferFeeAmount(java.math.BigDecimal.ZERO);
+
+        assertThat(handler.apply(ctx)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("the entered fee lands in the change history, not only in the request")
+    void feeIsRecordedInHistory() {
+        policy(false, TransferPolicy.FutureBookingHandling.BLOCK_TRANSFER, true);
+        ApplyContext ctx = validContext();
+        ctx.request().setTransferFeeAmount(new java.math.BigDecimal("750000.00"));
+        ctx.request().setTransferFeeReason("Khách yêu cầu chuyển sớm");
+
+        handler.apply(ctx);
+
+        ArgumentCaptor<MembershipChange> change = ArgumentCaptor.forClass(MembershipChange.class);
+        verify(membershipChangeRepository).save(change.capture());
+        // Người đọc lịch sử gói phải thấy lần chuyển này có thu tiền mà không phải mở bảng khác.
+        assertThat(change.getValue().getReason())
+                .contains("750000.00")
+                .contains("Khách yêu cầu chuyển sớm");
     }
 
     // ═══════════════════════════════════════════════════════════════════

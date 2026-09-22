@@ -42,8 +42,62 @@ public class Contract {
     @JoinColumn(name = "previous_contract_id")
     private Contract previousContract;
 
+    /**
+     * Trạng thái CHỨNG TỪ pháp lý: {@code draft} | {@code signed} | {@code terminated} |
+     * {@code void}.
+     *
+     * <p>KHÁC {@link #workflowStatus}. Xem chú thích ở đó.
+     */
     @Column(name = "status", nullable = false, length = 20)
     private String status;
+
+    /**
+     * Tiến trình VẬN HÀNH: {@code draft} → {@code awaiting_payment} → {@code issued} →
+     * {@code signed} → {@code completed}, hoặc {@code void} (FL07).
+     *
+     * <p>Hai lớp trạng thái, không phải một. Một hợp đồng {@code status = signed} có thể đang
+     * chờ hoàn tất hoặc đã cấp gói xong — cùng một chứng từ, hai tình trạng vận hành khác
+     * hẳn. Gộp chúng là cách nhanh nhất để mất một trong hai.
+     *
+     * <p>{@code ck_contracts_workflow_pair} ở DB bắt hai trường phải nhất quán.
+     */
+    @Column(name = "workflow_status", nullable = false, length = 30)
+    private String workflowStatus;
+
+    /**
+     * Băm của nội dung đã khóa tại {@code confirm-sale}.
+     *
+     * <p>FN08: "chữ ký gắn đúng content hash". Nó trả lời câu "chữ ký này ký vào bản nào" —
+     * không có nó thì một hợp đồng sửa sau khi ký vẫn mang chữ ký cũ và không ai biết.
+     */
+    @Column(name = "content_hash", length = 64)
+    private String contentHash;
+
+    /** D08: {@code paper} | {@code on_screen}. KHÔNG có giá trị nào nghĩa là chữ ký số. */
+    @Column(name = "signature_mode", length = 20)
+    private String signatureMode;
+
+    /** Tham chiếu chữ ký trên màn hình; bắt buộc khi {@code signatureMode = on_screen}. */
+    @Column(name = "signature_ref", columnDefinition = "text")
+    private String signatureRef;
+
+    @Column(name = "confirmed_at")
+    private OffsetDateTime confirmedAt;
+
+    @Column(name = "issued_at")
+    private OffsetDateTime issuedAt;
+
+    @Column(name = "completed_at")
+    private OffsetDateTime completedAt;
+
+    @Column(name = "completed_by")
+    private Long completedBy;
+
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
 
     @Column(name = "signed_at")
     private OffsetDateTime signedAt;
@@ -79,6 +133,7 @@ public class Contract {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
         if (status == null) status = "draft";
+        if (workflowStatus == null) workflowStatus = "draft";
     }
 
     @PreUpdate

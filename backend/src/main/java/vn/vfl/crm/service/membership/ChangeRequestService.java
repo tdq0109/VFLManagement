@@ -137,6 +137,8 @@ public class ChangeRequestService {
                 .newCustomer(payload.newCustomer())
                 .proposedValidUntil(cmd.getProposedValidUntil())
                 .proposal(payload.proposalJson())
+                .transferFeeAmount(payload.transferFeeAmount())
+                .transferFeeReason(payload.transferFeeReason())
                 .idempotencyKey(cmd.getIdempotencyKey())
                 .build();
 
@@ -152,7 +154,9 @@ public class ChangeRequestService {
     }
 
     /** What validation produced: the resolved FK plus the JSONB to store. */
-    private record TypedPayload(Customer newCustomer, String proposalJson) {}
+    private record TypedPayload(Customer newCustomer, String proposalJson,
+                                java.math.BigDecimal transferFeeAmount,
+                                String transferFeeReason) {}
 
     /**
      * Per-type validation, done here rather than left to the database.
@@ -171,6 +175,8 @@ public class ChangeRequestService {
             proposal.putAll(cmd.getProposal());
         }
         Customer newCustomer = null;
+        java.math.BigDecimal transferFee = null;
+        String transferFeeReason = null;
 
         switch (cmd.getRequestType()) {
             case "extension" -> {
@@ -199,6 +205,26 @@ public class ChangeRequestService {
                         .orElseThrow(() -> new FieldValidationException("oldParticipantId",
                                 "Người dùng này không thuộc gói"));
                 proposal.put("oldParticipantId", String.valueOf(participant.getId()));
+
+                /* Phí chuyển nhượng: số tiền NHẬP TAY (P05 đã được chốt là nhập, không tính
+                   bằng công thức). Kiểm ở đây để lỗi chỉ đúng field, thay vì để ràng buộc DB
+                   ck_mcr_transfer_fee ném ra một thông điệp không ai đọc được. */
+                transferFee = cmd.getTransferFeeAmount();
+                if (transferFee != null) {
+                    if (transferFee.signum() < 0) {
+                        throw new FieldValidationException("transferFeeAmount",
+                                "Phí chuyển nhượng không được âm");
+                    }
+                    transferFee = transferFee.setScale(2, java.math.RoundingMode.HALF_UP);
+                    if (transferFee.signum() > 0
+                            && (cmd.getTransferFeeReason() == null
+                                || cmd.getTransferFeeReason().isBlank())) {
+                        throw new FieldValidationException("transferFeeReason",
+                                "Có thu phí chuyển nhượng thì phải nhập lý do");
+                    }
+                    transferFeeReason = transferFee.signum() > 0
+                            ? cmd.getTransferFeeReason().trim() : null;
+                }
             }
             case "upgrade" -> {
                 if (cmd.getTargetProductVersionId() == null) {
@@ -216,7 +242,8 @@ public class ChangeRequestService {
         }
 
         try {
-            return new TypedPayload(newCustomer, objectMapper.writeValueAsString(proposal));
+            return new TypedPayload(newCustomer, objectMapper.writeValueAsString(proposal),
+                    transferFee, transferFeeReason);
         } catch (Exception e) {
             throw new FieldValidationException("proposal", "Không đọc được dữ liệu đề xuất");
         }

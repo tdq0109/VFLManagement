@@ -57,6 +57,18 @@ public class Membership {
     @Column(name = "max_participants_snapshot", nullable = false)
     private Integer maxParticipantsSnapshot;
 
+    /**
+     * Chính sách quota đã CHỤP lúc cấp gói: {@code shared} | {@code per_person} | null.
+     *
+     * <p>Đọc từ bản ghi này, không đọc ngược về {@code ProductVersion}: sửa cấu hình sản phẩm
+     * sau khi bán không được đổi quyền lợi của gói đã cấp.
+     *
+     * <p>{@code ck_memberships_family_needs_policy} bắt buộc khác null khi
+     * {@code maxParticipantsSnapshot > 1}.
+     */
+    @Column(name = "quota_policy_snapshot", length = 20)
+    private String quotaPolicySnapshot;
+
     @Column(name = "activation_payment_ratio_snapshot", nullable = false, precision = 7, scale = 6)
     private BigDecimal activationPaymentRatioSnapshot;
 

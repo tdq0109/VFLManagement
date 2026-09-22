@@ -156,21 +156,43 @@ public class PaymentService {
                 .map(this::toResponse).toList();
     }
 
+    /**
+     * Mốc Won: khoản thu <strong>đã xác minh</strong>, dương, ĐẦU TIÊN của đơn.
+     *
+     * <h3>Điều kiện là "chưa won", không phải "đếm được đúng một phiếu"</h3>
+     *
+     * Bản trước đòi {@code confirmed.size() == 1}. Ý định đúng — "đây là phiếu đầu tiên" —
+     * nhưng cách đo sai ở một trường hợp có thật: nếu lần xác minh đầu KHÔNG kích hoạt được
+     * Won (đơn chưa gắn lead lúc đó, hoặc lead đang đóng), thì đến phiếu thứ hai
+     * {@code size()} đã là 2 và điều kiện không bao giờ đúng nữa — lead ở lại trạng thái cũ
+     * vĩnh viễn dù khách đã trả tiền.
+     *
+     * <p>{@code !"won".equals(stage)} một mình đã đủ idempotent: đã won thì không won lần
+     * nữa, chưa won mà có tiền xác minh thì won. Việc xác nhận lại cùng một phiếu cũng không
+     * tạo mốc thứ hai vì lần trước đã đổi stage.
+     *
+     * <h3>Hoàn tiền không xoá lịch sử won</h3>
+     *
+     * Phiếu hoàn mang {@code direction = 'refund'} nên không lọt vào điều kiện này, và không
+     * có nhánh nào gỡ {@code won_at}. Một lần đã thắng là một sự kiện đã xảy ra; hoàn tiền là
+     * sự kiện khác, ghi riêng.
+     */
     private void triggerWonIfApplicable(Payment payment) {
         Order order = payment.getOrder();
-        if (order.getLead() != null) {
-            Lead lead = order.getLead();
-            // Check if lead is not already won
-            if (!"won".equals(lead.getStage())) {
-                // Check if this is the first confirmed receipt > 0
-                List<Payment> confirmed = paymentRepository.findByOrderId(order.getId()).stream()
-                        .filter(p -> "confirmed".equals(p.getStatus()) && "receipt".equals(p.getDirection())
-                                && p.getAmount().compareTo(BigDecimal.ZERO) > 0)
-                        .toList();
-                if (confirmed.size() == 1) { // only the current one
-                    leadService.markWon(lead, order.getId(), payment.getId());
-                }
-            }
+        if (order.getLead() == null) {
+            return;
+        }
+        Lead lead = order.getLead();
+        if ("won".equals(lead.getStage())) {
+            return;
+        }
+        boolean laKhoanThuDuongDaXacMinh =
+                "confirmed".equals(payment.getStatus())
+                        && "receipt".equals(payment.getDirection())
+                        && payment.getAmount() != null
+                        && payment.getAmount().compareTo(BigDecimal.ZERO) > 0;
+        if (laKhoanThuDuongDaXacMinh) {
+            leadService.markWon(lead, order.getId(), payment.getId());
         }
     }
 

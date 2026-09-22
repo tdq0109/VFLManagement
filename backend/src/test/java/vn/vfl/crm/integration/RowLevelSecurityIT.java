@@ -88,7 +88,8 @@ class RowLevelSecurityIT {
                 "access_visits", "usage_ledger", "customers",
                 "promotions", "promotion_products", "promotion_branches", "contract_discounts",
                 "voucher_campaigns", "vouchers", "voucher_campaign_products",
-                "voucher_redemptions"}) {
+                "voucher_redemptions",
+                "contract_addenda", "operation_requests"}) {
             Boolean on = jdbcTemplate.queryForObject(
                     "SELECT rowsecurity FROM pg_tables WHERE schemaname='public' AND tablename = ?",
                     Boolean.class, table);

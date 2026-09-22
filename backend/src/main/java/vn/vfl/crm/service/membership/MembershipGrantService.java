@@ -52,6 +52,9 @@ public class MembershipGrantService {
     /** Advisory-lock namespace for grants, distinct from member provisioning. */
     private static final int LOCK_NAMESPACE = 0x47524E54; // "GRNT"
 
+    /** Chính sách quota hợp lệ của gói nhiều người (D13). */
+    private static final Set<String> QUOTA_POLICIES = Set.of("shared", "per_person");
+
     /** {@code retail} is sold, not granted as a package. */
     private static final Set<String> GRANTABLE_PRODUCT_TYPES =
             Set.of("membership", "pt_package", "class_pack", "day_pass", "pool_ticket");
@@ -152,11 +155,30 @@ public class MembershipGrantService {
         // cannot see the rows this transaction has just inserted.
         List<String> membershipNos = allocateMembershipNos(tenantId, instanceCount);
 
+        /* Family và không-Family dựng gói theo hai hình dạng khác nhau.
+         *
+         *   không-Family : N instance, mỗi instance MỘT người.  specs.size() == instanceCount
+         *   Family       : MỘT instance, N người ngồi chung.    specs.size() == số participant
+         *
+         * §5.1: "một hợp đồng có gói Family, tất cả người dùng định danh có member; không tạo
+         * hợp đồng riêng cho từng người". Cấp N gói cho N người nhà là đúng thứ câu đó cấm —
+         * và nó cũng nhân quỹ lượt lên N lần với gói `shared`.
+         */
         List<Membership> created = new ArrayList<>();
-        for (int instanceNo = 1; instanceNo <= instanceCount; instanceNo++) {
-            created.add(createInstance(tenantId, principal, orderItem, productVersion,
-                    order, instanceNo, specs.get(instanceNo - 1), benefits, planBranches,
-                    membershipNos.get(instanceNo - 1)));
+        if (laFamily(productVersion)) {
+            Membership goiFamily = createInstance(tenantId, principal, orderItem, productVersion,
+                    order, 1, specs.get(0), benefits, planBranches, membershipNos.get(0));
+            // Người đầu tiên đã có ghế từ createInstance; phần còn lại ngồi cùng gói đó.
+            for (int i = 1; i < specs.size(); i++) {
+                themParticipant(tenantId, goiFamily, specs.get(i), order.getBranch().getId());
+            }
+            created.add(goiFamily);
+        } else {
+            for (int instanceNo = 1; instanceNo <= instanceCount; instanceNo++) {
+                created.add(createInstance(tenantId, principal, orderItem, productVersion,
+                        order, instanceNo, specs.get(instanceNo - 1), benefits, planBranches,
+                        membershipNos.get(instanceNo - 1)));
+            }
         }
 
         auditService.log("Membership", created.get(0).getId(), "GRANT", null,
@@ -170,6 +192,31 @@ public class MembershipGrantService {
                 .instanceCount(created.size())
                 .idempotentReplay(false)
                 .build();
+    }
+
+    /** Gói nhiều người: {@code maxParticipants > 1}. Chính sách quota đã được kiểm trước đó. */
+    private static boolean laFamily(ProductVersion pv) {
+        return pv.getMaxParticipants() != null && pv.getMaxParticipants() > 1;
+    }
+
+    /**
+     * Thêm một người vào gói Family đã tạo.
+     *
+     * <p>Mỗi người vẫn cần hồ sơ member của riêng mình (§5.1 quy tắc 2: "tất cả người định danh
+     * trong Family đều phải có customer và member riêng") — cái dùng chung là GÓI, không phải
+     * danh tính.
+     */
+    private void themParticipant(Long tenantId, Membership membership, ParticipantSpec spec,
+                                 Long sellingBranchId) {
+        participantRepository.save(MembershipParticipant.builder()
+                .tenant(membership.getTenant())
+                .membership(membership)
+                .customer(spec.customer())
+                .isBearer(false)
+                .validFrom(OffsetDateTime.now())
+                .relationshipLabel(spec.relationshipLabel())
+                .build());
+        memberProvisioningService.ensureMemberForCustomer(spec.customer().getId(), sellingBranchId);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -195,6 +242,7 @@ public class MembershipGrantService {
                 // Policy snapshots: what was sold, frozen at grant time. A later policy change
                 // must not retroactively alter an already-sold package.
                 .maxParticipantsSnapshot(pv.getMaxParticipants())
+                .quotaPolicySnapshot(pv.getQuotaPolicy())
                 .activationPaymentRatioSnapshot(pv.getActivationPaymentRatio())
                 .cancelCutoffMinutesSnapshot(pv.getCancelCutoffMinutes())
                 .deductLateCancelSnapshot(pv.getDeductLateCancel())
@@ -347,12 +395,41 @@ public class MembershipGrantService {
             }
         }
 
-        // More than one person on one instance is the family/shared case P03 must decide.
+        /* ─────────── Gói nhiều người (Family) ───────────
+         *
+         * Trước đây mọi gói có maxParticipants > 1 đều bị từ chối vì P03 chưa duyệt. Điều
+         * P03/D13 thực sự còn thiếu KHÔNG phải "có được bán Family không" mà là "quỹ lượt
+         * dùng chung hay riêng" — và câu đó nay có chỗ trả lời: ProductVersion.quotaPolicy.
+         *
+         * Nên điều kiện đổi từ "cấm Family" thành "Family phải nói rõ chính sách quota".
+         * Thiếu cấu hình vẫn từ chối, vì không có nó thì hệ thống không tính đúng được quyền
+         * lợi — và đoán theo tên sản phẩm hay theo số người là cách cấp sai quyền lợi.
+         */
         Integer maxParticipants = pv.getMaxParticipants();
-        if (maxParticipants != null && maxParticipants > 1) {
+        boolean laFamily = maxParticipants != null && maxParticipants > 1;
+        String quotaPolicy = pv.getQuotaPolicy();
+        if (laFamily && (quotaPolicy == null || !QUOTA_POLICIES.contains(quotaPolicy))) {
             throw new PolicyViolationException("POLICY_NOT_CONFIGURED",
-                    "Gói nhiều người dùng (maxParticipants=" + maxParticipants
-                            + ") chưa được mở: chính sách P03 chưa được duyệt.");
+                    "Gói nhiều người (maxParticipants=" + maxParticipants + ") chưa cấu hình "
+                            + "chính sách quota. Đặt quotaPolicy = 'shared' hoặc 'per_person' "
+                            + "trên phiên bản sản phẩm trước khi bán (D13).");
+        }
+        if (laFamily && requested.size() > maxParticipants) {
+            throw new FieldValidationException("participants",
+                    "Số người sử dụng (" + requested.size() + ") vượt tối đa "
+                            + maxParticipants + " của gói.");
+        }
+        if (laFamily) {
+            /* Một người không được ngồi hai ghế của cùng một gói: quyền lợi sẽ đếm hai lần,
+               và lúc chuyển nhượng thì không biết đang chuyển ghế nào. */
+            Set<Long> daCo = new HashSet<>();
+            for (GrantRequest.Participant participant : requested) {
+                if (!daCo.add(participant.getCustomerId())) {
+                    throw new FieldValidationException("participants",
+                            "Khách " + participant.getCustomerId() + " xuất hiện hai lần trong "
+                                    + "cùng một gói.");
+                }
+            }
         }
 
         if (requested.isEmpty()) {
@@ -363,6 +440,17 @@ public class MembershipGrantService {
             }
             Customer resolved = loadCustomer(payer.getId());
             return Collections.nCopies(instanceCount, new ParticipantSpec(resolved, null));
+        }
+
+        /* Gói Family: NHIỀU người trên MỘT gói, không phải nhiều gói mỗi người một cái.
+           §5.1: "một hợp đồng có gói Family... không tạo hợp đồng riêng cho từng người". */
+        if (laFamily) {
+            List<ParticipantSpec> familySpecs = new ArrayList<>();
+            for (GrantRequest.Participant participant : requested) {
+                familySpecs.add(new ParticipantSpec(loadCustomer(participant.getCustomerId()),
+                        participant.getRelationshipLabel()));
+            }
+            return familySpecs;
         }
 
         // One participant per instance: N instances need either 1 (same person for all) or N.

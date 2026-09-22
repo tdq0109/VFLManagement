@@ -58,6 +58,18 @@ public class ProductVersion {
     @Column(name = "duration_days", nullable = false)
     private Integer durationDays;
 
+    /**
+     * Chính sách quota cho gói nhiều người: {@code shared} | {@code per_person} | null.
+     *
+     * <p>D13: BẮT BUỘC cấu hình cho gói nhiều người, và không được suy từ tên sản phẩm hay từ
+     * {@code maxParticipants > 1}. Hai gói cùng 4 người có thể một bên dùng chung quỹ lượt,
+     * một bên mỗi người một quỹ — đoán sai là cấp sai quyền lợi.
+     *
+     * <p>null = chưa cấu hình. Gói một người không cần; gói nhiều người thì KHÔNG BÁN ĐƯỢC.
+     */
+    @Column(name = "quota_policy", length = 20)
+    private String quotaPolicy;
+
     @Column(name = "max_participants", nullable = false)
     private Integer maxParticipants;
 

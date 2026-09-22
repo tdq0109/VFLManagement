@@ -457,16 +457,83 @@ class MembershipGrantServiceTest {
     }
 
     @Test
-    @DisplayName("a multi-person plan is refused while P03 is open, not granted to everyone")
-    void familyPlanIsRefusedUnderP03() {
+    @DisplayName("a multi-person plan with no quota policy is refused, not guessed at")
+    void familyPlanWithoutQuotaPolicyIsRefused() {
+        // What D13 leaves open is not "may we sell Family" but "is the session quota shared or
+        // per person". Without an answer the entitlements cannot be computed, and guessing from
+        // the participant count is exactly how the wrong benefits get granted.
         OrderItem item = orderItem("confirmed", "membership", 1);
         item.getProductVersion().setMaxParticipants(4);
+        item.getProductVersion().setQuotaPolicy(null);
         given(orderItemRepository.findByTenantIdAndId(TENANT, ORDER_ITEM)).willReturn(Optional.of(item));
 
         assertThatThrownBy(() -> service.grant(request()))
                 .isInstanceOf(PolicyViolationException.class)
                 .extracting(e -> ((PolicyViolationException) e).getCode())
                 .isEqualTo("POLICY_NOT_CONFIGURED");
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a multi-person plan WITH a quota policy grants one package holding everyone")
+    void familyPlanWithQuotaPolicyGrantsOnePackage() {
+        // §5.1: one contract, one Family package, several participants — not one package per
+        // person and not one contract per person.
+        OrderItem item = orderItem("confirmed", "membership", 1);
+        item.getProductVersion().setMaxParticipants(4);
+        item.getProductVersion().setQuotaPolicy("shared");
+        given(orderItemRepository.findByTenantIdAndId(TENANT, ORDER_ITEM)).willReturn(Optional.of(item));
+        given(customerRepository.findByTenantIdAndId(eq(TENANT), anyLong()))
+                .willAnswer(inv -> Optional.of(customer(inv.getArgument(1))));
+
+        GrantRequest req = request();
+        req.setParticipants(List.of(
+                GrantRequest.Participant.builder().customerId(PAYER).build(),
+                GrantRequest.Participant.builder().customerId(PAYER + 1).build(),
+                GrantRequest.Participant.builder().customerId(PAYER + 2).build()));
+
+        GrantResponse res = service.grant(req);
+
+        assertThat(res.getInstanceCount()).as("một gói, không phải ba").isEqualTo(1);
+        // Ba chỗ ngồi trên cùng một gói.
+        verify(participantRepository, times(3)).save(any());
+    }
+
+    @Test
+    @DisplayName("the same person cannot take two seats on one Family package")
+    void familyRefusesDuplicateParticipant() {
+        OrderItem item = orderItem("confirmed", "membership", 1);
+        item.getProductVersion().setMaxParticipants(4);
+        item.getProductVersion().setQuotaPolicy("shared");
+        given(orderItemRepository.findByTenantIdAndId(TENANT, ORDER_ITEM)).willReturn(Optional.of(item));
+
+        GrantRequest req = request();
+        req.setParticipants(List.of(
+                GrantRequest.Participant.builder().customerId(PAYER).build(),
+                GrantRequest.Participant.builder().customerId(PAYER).build()));
+
+        // Hai ghế cho một người: quyền lợi đếm hai lần, và chuyển nhượng không biết chuyển ghế nào.
+        assertThatThrownBy(() -> service.grant(req))
+                .isInstanceOf(FieldValidationException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("more participants than the plan allows is refused")
+    void familyRefusesMoreThanMaxParticipants() {
+        OrderItem item = orderItem("confirmed", "membership", 1);
+        item.getProductVersion().setMaxParticipants(2);
+        item.getProductVersion().setQuotaPolicy("per_person");
+        given(orderItemRepository.findByTenantIdAndId(TENANT, ORDER_ITEM)).willReturn(Optional.of(item));
+
+        GrantRequest req = request();
+        req.setParticipants(List.of(
+                GrantRequest.Participant.builder().customerId(PAYER).build(),
+                GrantRequest.Participant.builder().customerId(PAYER + 1).build(),
+                GrantRequest.Participant.builder().customerId(PAYER + 2).build()));
+
+        assertThatThrownBy(() -> service.grant(req))
+                .isInstanceOf(FieldValidationException.class);
         verify(membershipRepository, never()).save(any());
     }
 

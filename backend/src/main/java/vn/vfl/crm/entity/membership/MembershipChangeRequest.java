@@ -9,6 +9,7 @@ import vn.vfl.crm.entity.platform.User;
 import vn.vfl.crm.entity.sales.OrderItem;
 import vn.vfl.crm.entity.tenant.Tenant;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Entity
@@ -71,6 +72,23 @@ public class MembershipChangeRequest {
 
     @Column(name = "proposed_valid_until")
     private OffsetDateTime proposedValidUntil;
+
+    /**
+     * Phí chuyển nhượng — số tiền <strong>NHẬP TAY</strong>, không phải công thức.
+     *
+     * <p>P05 để ngỏ cách tính phí, nên {@code TransferApplyHandler} từng từ chối áp dụng khi
+     * tenant có thu phí: bịa một công thức tính tiền tệ hơn là không chạy. Chủ dự án đã chốt
+     * phí được nhập vào, nên con số đến từ người yêu cầu và được người duyệt nhìn thấy nguyên
+     * vẹn.
+     *
+     * <p>{@code null} = chưa nhập. {@code 0} = miễn phí. Khác 0 bắt buộc có
+     * {@link #transferFeeReason} — {@code ck_mcr_transfer_fee} thi hành ở DB.
+     */
+    @Column(name = "transfer_fee_amount", precision = 18, scale = 2)
+    private BigDecimal transferFeeAmount;
+
+    @Column(name = "transfer_fee_reason", columnDefinition = "text")
+    private String transferFeeReason;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "proposal", nullable = false, columnDefinition = "jsonb")

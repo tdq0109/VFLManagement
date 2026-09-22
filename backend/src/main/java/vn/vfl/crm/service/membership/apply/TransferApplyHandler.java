@@ -18,6 +18,7 @@ import vn.vfl.crm.service.hoivien.MemberProvisioningService;
 import vn.vfl.crm.service.membership.transfer.TransferPolicy;
 import vn.vfl.crm.service.membership.transfer.TransferPolicyProvider;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +61,25 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
     private final TransferPolicyProvider transferPolicyProvider;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Ghép phí đã nhập vào lý do của bản ghi lịch sử.
+     *
+     * <p>Người đọc lịch sử gói cần thấy lần chuyển nhượng này có thu tiền hay không mà không
+     * phải mở sang bảng yêu cầu. Số tiền chính thức vẫn là
+     * {@code membership_change_requests.transfer_fee_amount}; đây là bản sao để đọc.
+     */
+    private static String lyDoKemPhi(MembershipChangeRequest request, BigDecimal fee) {
+        String lyDo = request.getReason();
+        if (fee == null || fee.signum() == 0) {
+            return lyDo;
+        }
+        String ghiChu = "Phí chuyển nhượng: " + fee.toPlainString() + " VND";
+        if (request.getTransferFeeReason() != null && !request.getTransferFeeReason().isBlank()) {
+            ghiChu += " (" + request.getTransferFeeReason().trim() + ")";
+        }
+        return lyDo == null || lyDo.isBlank() ? ghiChu : lyDo + " — " + ghiChu;
+    }
+
     @Override
     public String requestType() {
         return "transfer";
@@ -77,12 +97,26 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
                         "Chưa áp dụng được chuyển nhượng: chính sách P05 chưa được duyệt/cấu hình "
                                 + "(điều kiện người nhận, xử lý booking tương lai, phí chuyển nhượng)."));
 
-        if (policy.feeApplies()) {
-            // A fee needs a formula. P05 has not supplied one and this ticket must not invent
-            // it, so a fee-charging tenant cannot apply transfers yet.
+        /* ─────────── Phí chuyển nhượng ───────────
+         *
+         * Trước đây tenant có thu phí thì KHÔNG áp dụng được: phí cần một công thức, P05 chưa
+         * đưa ra, và bịa ra một công thức tính tiền tệ hơn là dừng lại.
+         *
+         * Chủ dự án đã chốt: phí được NHẬP VÀO. Thế là phần còn thiếu biến mất — không cần
+         * công thức nào cả, chỉ cần con số người yêu cầu đã nhập và người duyệt đã nhìn thấy.
+         *
+         * Vẫn từ chối khi chính sách nói có thu phí mà yêu cầu bỏ trống ô đó: im lặng áp dụng
+         * với phí 0 là miễn phí cho khách mà không ai quyết định điều đó.
+         */
+        BigDecimal fee = request.getTransferFeeAmount();
+        if (policy.feeApplies() && fee == null) {
             throw new PolicyViolationException("POLICY_NOT_CONFIGURED",
-                    "Chính sách có thu phí chuyển nhượng nhưng chưa có công thức tính phí được "
-                            + "duyệt (P05). Không áp dụng để tránh thu sai.");
+                    "Chính sách có thu phí chuyển nhượng nhưng yêu cầu này chưa nhập phí. "
+                            + "Nhập transferFeeAmount (0 nếu miễn phí) kèm lý do rồi gửi lại.");
+        }
+        if (fee != null && fee.signum() < 0) {
+            throw new PolicyViolationException("POLICY_NOT_CONFIGURED",
+                    "Phí chuyển nhượng âm không hợp lệ.");
         }
 
         MembershipParticipant outgoing = resolveOutgoing(tenantId, request, membership, at);
@@ -136,7 +170,10 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
                 .newValidUntil(membership.getValidUntil())
                 .bonusDays(0)
                 .bonusMonths(0)
-                .reason(request.getReason())
+                /* Phí đi vào lý do của bản ghi lịch sử: MembershipChange không có cột tiền,
+                   và thêm một cột tiền vào sổ thay đổi gói sẽ tạo ra nguồn tiền thứ hai bên
+                   cạnh chứng từ thu. Số tiền gốc vẫn nằm ở membership_change_requests. */
+                .reason(lyDoKemPhi(request, fee))
                 .approvedBy(userRepository.getReferenceById(
                         request.getDecidedBy() != null
                                 ? request.getDecidedBy().getId()
