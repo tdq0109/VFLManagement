@@ -13,12 +13,20 @@ import type { KetQuaXacNhanThanhToan, PreviewGia, PreviewGiaInput } from './giaH
    sửa hay huỷ phiếu thu đã ghi, huỷ hoá đơn đã phát hành hay trả góp — những
    việc đó phải làm bằng bút toán đảo. */
 
-const BASE = '/v1/orders';
+/* Màn Hợp đồng nói chuyện với root /v1/contracts, không phải /v1/orders.
+
+   Một hợp đồng CÓ một đơn hàng; nó không LÀ một đơn hàng. /v1/orders là API đơn hàng cấp
+   thấp (POS cũng dùng), còn tiến trình hợp đồng — chốt bán, phát hành, ký, hoàn tất — sống ở
+   /v1/contracts theo TK03.
+
+   Trước đây màn này gọi /v1/orders cho cả sáu thao tác, và ba trong số đó (PUT, /transition,
+   /thanh-toan) chưa từng tồn tại ở backend. */
+const BASE = '/v1/contracts';
 
 /* Xem trước giá KHÔNG nằm dưới /v1/orders: nó không tạo đơn, không giữ chỗ, và màn lập hợp
    đồng cần thấy tiền ngay khi vừa chọn gói đầu tiên — trước khi có đơn nào tồn tại.
    Đối chiếu: crm ContractPricingController @RequestMapping("/api/v1/contracts"). */
-const BASE_GIA = '/v1/contracts';
+const BASE_GIA = BASE;
 
 
 /**
@@ -97,30 +105,38 @@ export const hopDongApi = {
    * lại thay vì đoán.
    */
   create(input: HopDongInput): Promise<HopDong> {
-    return api.post<HopDong>(BASE, sangDonHang(input));
+    /* Tạo hợp đồng vẫn đi qua /v1/orders: root /contracts chưa có POST tạo mới, và
+       OrderService là nơi đã biết dựng đơn + dòng + nguồn giảm. */
+    return api.post<HopDong>('/v1/orders', sangDonHang(input));
   },
 
   /**
    * Sửa báo giá.
    *
-   * ⚠️ `PUT /api/v1/orders/{id}` **CHƯA TỒN TẠI** ở backend (`OrderController` chỉ có POST,
-   * GET, GET/{id}, POST/{id}/confirm, POST/{id}/cancel). Lời gọi này sẽ nhận 405/404 cho tới
-   * khi endpoint được viết. Giữ nguyên chữ ký để không phải sửa hai chỗ khi endpoint có mặt.
+   * ⚠️ `PUT /api/v1/contracts/{id}` **chưa có**: sửa nội dung sau khi đã chốt bán bị máy
+   * trạng thái cấm (FL07), nên endpoint này chỉ có nghĩa ở bước `bao-gia` và chưa được viết.
+   * Tạo mới thì dùng `create()`.
    */
   update(id: string, input: HopDongInput): Promise<HopDong> {
-    return api.put<HopDong>(`${BASE}/${id}`, sangDonHang(input));
+    return api.put<HopDong>(`/v1/orders/${id}`, sangDonHang(input));
   },
 
   /** Một cửa duy nhất cho MỌI bước của máy trạng thái. Backend kiểm lại bảng
       chuyển tiếp, cấp bậc, tách nhiệm và điều kiện thu đủ — frontend chỉ chặn
       sớm. Trùng trạng thái / sai điều kiện: trả 409 kèm ProblemDetails. */
   chuyenTrangThai(id: string, input: ChuyenTrangThaiInput): Promise<HopDong> {
-    return api.post<HopDong>(`${BASE}/${id}/transition`, input);
+    return api.post<HopDong>(`${BASE}/${id}/transition`, input, {
+      /* Khoá ổn định theo hợp đồng + bước: bấm lại sau khi mất mạng là cùng một lệnh. Bước
+         `dang-hieu-luc` cấp gói, nên một khoá mới mỗi lần bấm sẽ là một lần cấp gói nữa. */
+      headers: { 'Idempotency-Key': `transition:${id}:${input.den}` },
+    });
   },
 
   /** Ghi một phiếu thu. Trả về hợp đồng đã cập nhật để màn tính lại còn phải thu. */
   thanhToan(id: string, input: ThanhToanInput): Promise<HopDong> {
-    return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input);
+    return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input, {
+      headers: { 'Idempotency-Key': `thu-tien:${id}:${input.soTien}:${input.phuongThuc}` },
+    });
   },
 
   /**
