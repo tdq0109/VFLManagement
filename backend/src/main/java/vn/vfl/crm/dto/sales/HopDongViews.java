@@ -67,7 +67,21 @@ public final class HopDongViews {
             String ghiChu,
             /** Huỷ phiếu thu là ghi cờ, không xoá dòng — sổ tiền là append-only. */
             boolean daHuy,
-            String lyDoHuy) {
+            String lyDoHuy,
+            /**
+             * Phiếu này đã được XÁC MINH là tiền về chưa.
+             *
+             * <p>Thiếu trường này (bản trước 24/09) thì frontend không có cách nào phân biệt
+             * phiếu {@code pending} với phiếu {@code confirmed}, nên nó cộng tất cả vào "đã
+             * thu". Hậu quả đo được: thu 4 triệu đã xác minh rồi ghi thêm 6 triệu chờ xác
+             * minh, màn báo "đã thu đủ", ẩn nút xác nhận và hiện nút phát hành — trong khi
+             * backend chỉ thấy 4 triệu và từ chối phát hành. Luồng kẹt cứng, không nút nào đi
+             * tiếp được.
+             *
+             * <p>Ghi phiếu KHÔNG phải nhận tiền. Hai con số đó phải tách bạch ở mọi nơi hiển
+             * thị, nên trường này là bắt buộc chứ không phải tiện ích.
+             */
+            boolean daXacMinh) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

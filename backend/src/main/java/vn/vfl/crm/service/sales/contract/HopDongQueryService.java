@@ -202,7 +202,9 @@ public class HopDongQueryService {
                 p.getNotes(),
                 // 'void' là cờ trên phiếu, không phải xoá dòng: sổ tiền là append-only.
                 "void".equals(p.getStatus()),
-                null);
+                null,
+                // Chỉ 'confirmed' mới là tiền đã về. 'pending' là phiếu đã ghi, chưa ai xác minh.
+                "confirmed".equals(p.getStatus()));
     }
 
     private HopDongViews.ChuKyHopDong chuKy(Contract c) {

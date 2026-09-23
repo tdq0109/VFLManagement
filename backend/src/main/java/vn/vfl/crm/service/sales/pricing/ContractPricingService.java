@@ -112,6 +112,26 @@ public class ContractPricingService {
                 errors.add(o, "Không tìm thấy phiên bản sản phẩm.");
                 continue;
             }
+
+            /* Hiệu lực phải kiểm Ở ĐÂY nữa, không chỉ ở lệnh tạo.
+
+               Preview trả 200 cho một phiên bản đã hết hạn trong khi lệnh tạo từ chối nó
+               (kiểm thử 24/09): người dùng thấy bảng giá đẹp đẽ rồi bấm Lưu và không hiểu vì
+               sao hỏng. Preview có nhiệm vụ trả lời "bán cái này thì ra bao nhiêu"; với một
+               phiên bản không bán được thì câu trả lời đúng là từ chối, không phải một con số.
+
+               `valid_to` là mốc LOẠI TRỪ — cùng cách hiểu với `ProductVersionService` và
+               `OrderService.phienBanBanDuoc`. */
+            OffsetDateTime bayGio = OffsetDateTime.now();
+            if (v.getValidFrom() != null && bayGio.isBefore(v.getValidFrom())) {
+                errors.add(o, "Phiên bản giá chưa tới ngày hiệu lực.");
+                continue;
+            }
+            if (v.getValidTo() != null && !bayGio.isBefore(v.getValidTo())) {
+                errors.add(o, "Phiên bản giá đã hết hiệu lực. Chọn phiên bản đang áp dụng.");
+                continue;
+            }
+
             BigDecimal niemYet = v.getListPriceGross() == null ? BigDecimal.ZERO : v.getListPriceGross();
             BigDecimal donGia = tien(l.unitPriceGross(), o, errors);
             if (donGia == null) donGia = niemYet;
