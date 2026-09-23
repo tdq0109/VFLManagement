@@ -172,6 +172,92 @@ class OrderDiscountPersistenceTest {
                 .isEqualByComparingTo(i.getGrossAmount());
     }
 
+    /**
+     * Yêu cầu có giảm ở TỪNG DÒNG — nguồn giảm thứ ba mà trần 30% từng không nhìn thấy.
+     *
+     * @param rate   phần trăm giảm của dòng, 0–1
+     * @param amount số tiền giảm tuyệt đối của dòng
+     */
+    private CreateOrderRequest reqDong(String rate, String amount,
+                                       String source, String manualAmount) {
+        OrderItemRequest item = new OrderItemRequest();
+        item.setProductVersionId(PV);
+        item.setQuantity(1);
+        if (rate != null) item.setDiscountRate(new BigDecimal(rate));
+        if (amount != null) item.setDiscountAmount(new BigDecimal(amount));
+
+        CreateOrderRequest r = new CreateOrderRequest();
+        r.setBranchId(BRANCH);
+        r.setCustomerId(CUSTOMER);
+        r.setItems(List.of(item));
+        r.setDiscountSource(source);
+        r.setManualAmount(manualAmount);
+        if (manualAmount != null) r.setManualReason("Khách quen");
+        return r;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // Lách trần 30% qua giảm ở từng dòng — ba đường đã tạo được hợp đồng thật
+    // (báo cáo kiểm thử 23/09). Trần chỉ chặn khoản giảm CẤP HỢP ĐỒNG, còn giảm
+    // dòng đi thẳng vào order_items mà không qua bộ tính.
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("giảm dòng 50% bị từ chối — trần tính cả giảm dòng, không riêng giảm cấp hợp đồng")
+    void giamDongVuotTranBiTuChoi() {
+        assertThatThrownBy(() -> service.createOrder(reqDong("0.50", null, null, null)))
+                .hasMessageContaining("vượt trần 30%");
+        verify(orderItemRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("giảm dòng tuyệt đối 40% cũng bị từ chối, không chỉ giảm theo phần trăm")
+    void giamDongTuyetDoiVuotTranBiTuChoi() {
+        // 8.000.000 trên giá niêm yết 20.000.000 = 40%.
+        assertThatThrownBy(() -> service.createOrder(reqDong(null, "8000000.00", null, null)))
+                .hasMessageContaining("vượt trần 30%");
+        verify(orderItemRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("giảm tay 20% CỘNG giảm dòng 20% = 40% bị từ chối — hai nguồn cộng lại")
+    void giamTayCongGiamDongVuotTran() {
+        /* Ca nguy hiểm nhất: từng nguồn đều dưới trần, tổng thì không. Bản cũ chỉ nhìn thấy
+           20% giảm tay vì giảm dòng không bao giờ được đưa vào bộ tính. */
+        assertThatThrownBy(() ->
+                service.createOrder(reqDong("0.20", null, "manual", "4000000.00")))
+                .hasMessageContaining("vượt trần 30%");
+        verify(orderItemRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("giảm dòng 20% vẫn bán được — sửa lỗ lách không được chặn nhầm ca hợp lệ")
+    void giamDongDuoiTranVanBanDuoc() {
+        service.createOrder(reqDong("0.20", null, null, null));
+
+        ArgumentCaptor<OrderItem> item = ArgumentCaptor.forClass(OrderItem.class);
+        verify(orderItemRepository).save(item.capture());
+        // 20.000.000 × (1 − 0,20) = 16.000.000
+        assertThat(item.getValue().getGrossAmount()).isEqualByComparingTo("16000000.00");
+        // Không có khoản giảm CẤP HỢP ĐỒNG nào, nên không ghi bản ghi riêng.
+        verify(contractDiscountService, never()).chot(any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("digest lệch bị bắt cả khi nguồn giảm là none")
+    void digestLechBiBatKhiNguonNone() {
+        /* Cùng một nhánh return sớm đã bỏ qua trần cũng bỏ qua việc đối chiếu digest, nên một
+           digest bịa vẫn lưu được hợp đồng. */
+        CreateOrderRequest r = reqDong("0.10", null, null, null);
+        r.setQuoteDigest("digest-bia-dat");
+
+        assertThatThrownBy(() -> service.createOrder(r))
+                .isInstanceOf(StateConflictException.class)
+                .extracting(e -> ((StateConflictException) e).getCode())
+                .isEqualTo("QUOTE_CHANGED");
+        verify(orderItemRepository, never()).save(any());
+    }
+
     @Test
     @DisplayName("vượt trần 30% bị từ chối ở chính lệnh tạo, không chỉ ở preview")
     void vuotTranBiTuChoiKhiTao() {

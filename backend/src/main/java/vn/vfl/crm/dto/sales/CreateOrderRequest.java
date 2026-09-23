@@ -1,5 +1,7 @@
 package vn.vfl.crm.dto.sales;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import java.util.List;
@@ -11,14 +13,33 @@ public class CreateOrderRequest {
     private Long leadId;
     private String channel; // in_store, online
     private String notes;
-    @NotNull private List<OrderItemRequest> items;
+
+    /**
+     * Dòng hàng. Ít nhất một.
+     *
+     * <p>{@code @NotNull} một mình cho qua {@code items: []}, và một hợp đồng không dòng nào
+     * vẫn được tạo: kiểm thử 23/09 dựng được HD-00004 tổng 0 đồng. Đó không phải hợp đồng —
+     * đó là một số chứng từ bị tiêu mất kèm một bản ghi không ai giải thích được.
+     *
+     * <p>{@code @Valid} để các ràng buộc của {@code OrderItemRequest} (quantity ≥ 1,
+     * discountRate trong [0,1]…) thật sự chạy; thiếu nó thì chúng bị bỏ qua hoàn toàn.
+     */
+    @NotNull
+    @NotEmpty(message = "Hợp đồng phải có ít nhất một dòng hàng.")
+    @Valid
+    private List<OrderItemRequest> items;
 
     /* ───────────────── Nguồn giảm CẤP HỢP ĐỒNG ─────────────────
      *
-     * Khác với discountRate/discountAmount của từng dòng: đây là khoản giảm áp lên cả hợp
-     * đồng, và là chỗ trần 30% được kiểm. D09 — Phase 1 chọn ĐÚNG MỘT nguồn.
+     * Khác với discountRate/discountAmount của từng dòng: đây là khoản giảm áp lên CẢ hợp
+     * đồng. D09 — Phase 1 chọn ĐÚNG MỘT nguồn.
      *
      * Bỏ trống = không có khoản giảm cấp hợp đồng (từng dòng vẫn có thể hạ đơn giá).
+     *
+     * SỬA 23/09 — chú thích cũ ở đây ghi "và là chỗ trần 30% được kiểm". SAI, và chính cách
+     * hiểu đó sinh ra lỗ lách trần: trần 30% tính trên TỔNG khoản giảm, tức giảm cấp hợp đồng
+     * CỘNG giảm ở từng dòng. Giảm dòng 50% từng tạo hợp đồng thành công vì `OrderService` bỏ
+     * qua bộ tính khi nguồn cấp hợp đồng là `none`. Xem `OrderService.tinhGiamCapHopDong`.
      */
 
     /** {@code none} | {@code program} | {@code manual}. */

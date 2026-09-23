@@ -87,8 +87,7 @@ public class OrderService {
         int lineNo = 0;
         for (OrderItemRequest itemReq : req.getItems()) {
             lineNo++;
-            ProductVersion pv = productVersionRepository.findById(itemReq.getProductVersionId())
-                    .orElseThrow(() -> new IllegalArgumentException("ProductVersion not found: " + itemReq.getProductVersionId()));
+            ProductVersion pv = phienBanBanDuoc(tenant.getId(), itemReq.getProductVersionId(), lineNo - 1);
 
             int qty = itemReq.getQuantity() != null ? itemReq.getQuantity() : 1;
             BigDecimal unitPrice = pv.getListPriceGross();
@@ -201,9 +200,24 @@ public class OrderService {
                     .orElse(BigDecimal.ZERO);
         }
 
+        /**
+         * Ghi bản ghi khoản giảm CẤP HỢP ĐỒNG — chỉ khi thật sự có một khoản như vậy.
+         *
+         * <p>Từ 23/09 bộ tính chạy cho MỌI đơn (để trần 30% bắt được cả giảm ở từng dòng), nên
+         * {@code breakdown} không còn là {@code null} khi không có khoản giảm nào. Điều kiện
+         * vì thế chuyển sang hỏi đúng câu cần hỏi: có khoản giảm cấp hợp đồng không?
+         *
+         * <p>Giảm ở từng dòng đã nằm trong {@code order_items.discount_rate} /
+         * {@code discount_amount}; dựng thêm một dòng {@code contract_discounts} bằng 0 cho nó
+         * là ghi cùng một sự việc ở hai nơi, và hai nơi đó sẽ lệch nhau.
+         */
         void luu(Order order, Long actorUserId,
                  vn.vfl.crm.service.sales.contract.ContractDiscountService service) {
             if (breakdown == null) return;
+            if (breakdown.sourceDiscount() == null
+                    || breakdown.sourceDiscount().signum() == 0) {
+                return;
+            }
             service.chot(order, breakdown, null, promotion, actorUserId);
         }
     }
@@ -223,12 +237,75 @@ public class OrderService {
      * {@code CONTRACT_DISCOUNT_MANUAL} và {@code PRODUCT_SET_FLOOR} được kiểm ở đây chứ không
      * chỉ ở màn: ẩn ô nhập trên giao diện không ngăn được một request gửi thẳng.
      */
+    /**
+     * Phiên bản giá bán được: thuộc đúng đơn vị, và đang trong thời gian hiệu lực.
+     *
+     * <h3>Hai lỗ được bịt cùng chỗ</h3>
+     *
+     * <p><strong>Tenant.</strong> Vòng lặp ghi dòng hàng trước đây gọi {@code findById} trần,
+     * không lọc tenant — bán được phiên bản giá của đơn vị khác. RLS không đỡ hộ trên
+     * production vì ứng dụng ở đó kết nối bằng role superuser, và superuser bỏ qua mọi policy.
+     *
+     * <p><strong>Hiệu lực.</strong> Kiểm thử 23/09: sản phẩm đã hết hạn vẫn hiện trong form,
+     * preview 200, và tạo được HD-00007. Không chỗ nào kiểm {@code valid_from} /
+     * {@code valid_to}.
+     *
+     * <p>{@code valid_to} là mốc LOẠI TRỪ — cùng cách hiểu với
+     * {@code ProductVersionService}, nơi suy ra {@code status = active} khi
+     * {@code validTo == null || validTo.isAfter(now)}. Hai chỗ đọc cùng một cột thì phải hiểu
+     * giống nhau, nếu không màn sẽ báo "còn hiệu lực" cho thứ mà lệnh ghi từ chối.
+     *
+     * <p>Lỗi trả về là {@code FieldValidationException} chứ không phải
+     * {@code IllegalArgumentException}: nó chỉ đúng dòng hàng nào sai, và ra 422 thay vì 500.
+     */
+    private ProductVersion phienBanBanDuoc(Long tenantId, Long versionId, int chiSoDong) {
+        String truong = "items[" + chiSoDong + "].productVersionId";
+        ProductVersion pv = productVersionRepository.findById(versionId)
+                .filter(v -> v.getTenant().getId().equals(tenantId))
+                .orElseThrow(() -> new FieldValidationException(truong,
+                        "Phiên bản giá " + versionId + " không tồn tại trong đơn vị này."));
+
+        OffsetDateTime bayGio = OffsetDateTime.now();
+        if (pv.getValidFrom() != null && bayGio.isBefore(pv.getValidFrom())) {
+            throw new FieldValidationException(truong,
+                    "Phiên bản giá này chưa tới ngày hiệu lực (" + pv.getValidFrom() + ").");
+        }
+        if (pv.getValidTo() != null && !bayGio.isBefore(pv.getValidTo())) {
+            throw new FieldValidationException(truong,
+                    "Phiên bản giá này đã hết hiệu lực từ " + pv.getValidTo()
+                            + ". Chọn phiên bản đang áp dụng.");
+        }
+        return pv;
+    }
+
     private KhoanGiamHopDong tinhGiamCapHopDong(CreateOrderRequest req, Tenant tenant, Branch branch) {
         var source = nguonGiam(req.getDiscountSource());
-        if (source == vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.NONE
-                && req.getPromotionId() == null && req.getManualAmount() == null) {
-            return KhoanGiamHopDong.khong();
-        }
+
+        /* ════════════════════════════════════════════════════════════════════
+           LUÔN chạy bộ tính, kể cả khi nguồn giảm là `none`
+           ════════════════════════════════════════════════════════════════════
+
+           Bản cũ return sớm ở đây khi `source == NONE` và không có chương trình lẫn số nhập
+           tay. Nó bỏ qua MỘT nguồn giảm thứ ba đang nằm ngay trong yêu cầu: giảm ở TỪNG DÒNG
+           (`items[].discountRate` / `items[].discountAmount`), thứ được ghi thẳng xuống
+           `order_items` ở vòng lặp phía trên.
+
+           Hệ quả đo được (báo cáo kiểm thử 23/09) — cả ba đều tạo hợp đồng thành công:
+
+             · giảm dòng 50%
+             · giảm dòng tuyệt đối 40%
+             · giảm tay 20% + giảm dòng 20% = 40%
+
+           Trần 30% vì thế chưa từng có hiệu lực trên đường này. Ràng buộc DB
+           `ck_contract_discounts_cap` không đỡ được, vì nó canh bảng `contract_discounts` —
+           tức khoản giảm CẤP HỢP ĐỒNG — còn giảm dòng sống ở `order_items`.
+
+           Cùng một nhánh return sớm cũng bỏ qua việc đối chiếu `quoteDigest`, nên một digest
+           bịa vẫn lưu được hợp đồng.
+
+           Nay không return sớm nữa: bộ tính chạy cho mọi đơn. Khi thật sự không có khoản giảm
+           nào thì nó cho ra breakdown với discount = 0 — không tốn gì, và `ContractDiscountService`
+           đã không ghi dòng `contract_discounts` rỗng. */
 
         var principal = TenantContext.getCurrentPrincipal();
         Long tenantId = tenant.getId();
@@ -236,15 +313,34 @@ public class OrderService {
 
         List<vn.vfl.crm.service.sales.pricing.ContractPricing.Line> lines = new ArrayList<>();
         for (OrderItemRequest itemReq : req.getItems()) {
-            ProductVersion pv = productVersionRepository.findById(itemReq.getProductVersionId())
-                    .filter(v -> v.getTenant().getId().equals(tenantId))
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "ProductVersion not found: " + itemReq.getProductVersionId()));
+            ProductVersion pv = phienBanBanDuoc(tenantId, itemReq.getProductVersionId(), lines.size());
             int qty = itemReq.getQuantity() != null ? itemReq.getQuantity() : 1;
             BigDecimal niemYet = pv.getListPriceGross() == null ? BigDecimal.ZERO : pv.getListPriceGross();
+
+            /* Đơn giá THỰC sau khoản giảm của chính dòng — không phải giá niêm yết.
+
+               Bản cũ truyền `niemYet` vào cả hai vị trí, nên bộ tính luôn thấy
+               `lineDiscount = qty × (list − unit) = 0`: giảm dòng vô hình với trần 30%. Đó là
+               lý do "giảm tay 20% + giảm dòng 20%" lọt qua — bộ tính chỉ nhìn thấy 20%.
+
+               Công thức khớp ĐÚNG số học của vòng lặp ghi `order_items` phía trên (và của
+               `ck_order_items_7`): gross = round(qty × đơn giá × (1 − rate)) − amount. Chia
+               ngược cho qty để ra đơn giá thực. */
+            BigDecimal rate = itemReq.getDiscountRate() != null
+                    ? itemReq.getDiscountRate() : BigDecimal.ZERO;
+            BigDecimal amount = itemReq.getDiscountAmount() != null
+                    ? itemReq.getDiscountAmount() : BigDecimal.ZERO;
+            BigDecimal lineGross = niemYet
+                    .multiply(BigDecimal.valueOf(qty))
+                    .multiply(BigDecimal.ONE.subtract(rate))
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .subtract(amount);
+            BigDecimal donGiaThuc = qty <= 0 ? niemYet
+                    : lineGross.divide(BigDecimal.valueOf(qty), 2, RoundingMode.HALF_UP);
+
             lines.add(new vn.vfl.crm.service.sales.pricing.ContractPricing.Line(
                     pv.getProduct().getId(), pv.getId(), qty,
-                    niemYet, niemYet, pv.getFloorPriceGross(),
+                    niemYet, donGiaThuc, pv.getFloorPriceGross(),
                     pv.getTaxRate() == null ? BigDecimal.ZERO : pv.getTaxRate()));
         }
 

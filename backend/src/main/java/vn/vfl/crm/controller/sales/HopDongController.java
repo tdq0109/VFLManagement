@@ -56,8 +56,10 @@ public class HopDongController {
      */
     @PostMapping
     public HopDongViews.HopDong create(
-            @jakarta.validation.Valid @RequestBody vn.vfl.crm.dto.sales.CreateOrderRequest body) {
-        return commandService.tao(body);
+            @jakarta.validation.Valid @RequestBody vn.vfl.crm.dto.sales.CreateOrderRequest body,
+            @RequestHeader(value = "Idempotency-Key", required = false)
+            @Size(max = 150) String idempotencyKey) {
+        return commandService.tao(body, idempotencyKey);
     }
 
     /** GET /api/v1/contracts/{id} — chi tiết kèm {@code allowedActions}. */

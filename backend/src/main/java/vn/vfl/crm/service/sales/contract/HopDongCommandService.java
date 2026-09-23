@@ -60,6 +60,7 @@ public class HopDongCommandService {
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
     private final vn.vfl.crm.service.sales.OrderService orderService;
+    private final vn.vfl.crm.repository.OperationRequestRepository operationRequestRepository;
 
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
@@ -84,10 +85,42 @@ public class HopDongCommandService {
      * thực thể, và màn này quản lý cái thứ hai.
      *
      * <p>Cùng transaction: một đơn hàng không có chứng từ đi kèm là dữ liệu mồ côi.
+     *
+     * <h3>Chống lặp</h3>
+     *
+     * Bản cũ không nhận {@code Idempotency-Key} trong khi {@code /transition} và
+     * {@code /thanh-toan} đều có. Gửi hai lần cùng một khoá tạo ra HAI hợp đồng (kiểm thử
+     * 23/09: HD-00005 và HD-00006) — và đây là lệnh dễ bị bấm lại nhất: mạng chậm, người dùng
+     * bấm "Lưu" lần nữa.
+     *
+     * <p>Cùng khoá + cùng nội dung → trả lại hợp đồng cũ. Cùng khoá + KHÁC nội dung →
+     * {@code IDEMPOTENCY_CONFLICT}, vì im lặng trả về hợp đồng của yêu cầu trước là giấu đi
+     * một lỗi phía client.
      */
     @Transactional
-    public HopDongViews.HopDong tao(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
+    public HopDongViews.HopDong tao(vn.vfl.crm.dto.sales.CreateOrderRequest req,
+                                    String idempotencyKey) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Long tenantId = principal.getActiveTenantId();
+
+        String khoaLenh = null;
+        String vanTay = null;
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            khoaLenh = idempotencyKey.trim();
+            if (khoaLenh.length() > 150) khoaLenh = khoaLenh.substring(0, 150);
+            vanTay = vanTayYeuCau(req);
+
+            var daCo = operationRequestRepository
+                    .findByTenantIdAndIdempotencyKey(tenantId, khoaLenh).orElse(null);
+            if (daCo != null) {
+                if (!vanTay.equals(daCo.getPayloadHash())) {
+                    throw new vn.vfl.crm.exception.StateConflictException("IDEMPOTENCY_CONFLICT",
+                            "Khoá chống lặp đã dùng cho một hợp đồng khác nội dung.");
+                }
+                return queryService.detail(daCo.getResourceId());
+            }
+        }
+
         var orderRes = orderService.createOrder(req);
 
         Order o = orderRepository
@@ -105,6 +138,18 @@ public class HopDongCommandService {
                 .workflowStatus(ContractWorkflow.DRAFT)
                 .createdBy(principal.getUserId())
                 .build());
+
+        if (khoaLenh != null) {
+            operationRequestRepository.save(vn.vfl.crm.entity.sales.OperationRequest.builder()
+                    .tenant(o.getTenant())
+                    .idempotencyKey(khoaLenh)
+                    .operation("contract.create")
+                    .resourceType("Contract")
+                    .resourceId(c.getId())
+                    .payloadHash(vanTay)
+                    .createdBy(principal.getUserId())
+                    .build());
+        }
 
         auditService.log("Contract", c.getId(), "CREATE", null, c.getContractNo());
         return queryService.detail(c.getId());
@@ -369,6 +414,40 @@ public class HopDongCommandService {
      * và người thứ hai ăn 409 giữa lúc đang đứng với khách.
      */
     /** Số hợp đồng kế tiếp; cùng cách khoá với số phiếu thu. */
+    /**
+     * Vân tay nội dung yêu cầu tạo hợp đồng.
+     *
+     * <p>Chỉ gồm những thứ quyết định hợp đồng ra sao: khách, CLB, từng dòng hàng, và nguồn
+     * giảm. KHÔNG gồm {@code notes} hay {@code quoteDigest} — sửa ghi chú rồi bấm lại với
+     * cùng khoá vẫn là cùng một hợp đồng, còn digest thì được đối chiếu riêng ở bộ tính.
+     */
+    private static String vanTayYeuCau(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(req.getBranchId()).append('|').append(req.getCustomerId())
+          .append('|').append(req.getLeadId()).append('|');
+        if (req.getItems() != null) {
+            for (var it : req.getItems()) {
+                sb.append(it.getProductVersionId()).append(':')
+                  .append(it.getQuantity()).append(':')
+                  .append(it.getDiscountRate()).append(':')
+                  .append(it.getDiscountAmount()).append(':')
+                  .append(it.getSaleType()).append(';');
+            }
+        }
+        sb.append('|').append(req.getDiscountSource())
+          .append('|').append(req.getPromotionId())
+          .append('|').append(req.getManualAmount());
+        try {
+            var md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] h = md.digest(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : h) hex.append(String.format("%02x", b));
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 không khả dụng", e);
+        }
+    }
+
     private String soHopDong(Long tenantId) {
         paymentRepository.lockReceiptNo(tenantId);
         return soKeTiep(contractRepository.findContractNosByTenant(tenantId), "HD-%05d");
