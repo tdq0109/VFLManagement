@@ -105,9 +105,13 @@ public class TaiKhoanService {
 
         int trang = Math.max(page, 1);
         int co = Math.min(Math.max(pageSize, 1), 100);
+        /* Dựng sẵn mẫu LIKE, kể cả phần lower: để `concat` trong câu truy vấn làm việc đó
+           thì tham số null mất kiểu và PostgreSQL phân giải thành `lower(bytea)` — xem
+           javadoc `UserRepository.timTaiKhoan`. */
         String tim = (search == null || search.isBlank()) ? null : search.trim();
+        String mau = tim == null ? null : "%" + tim.toLowerCase(java.util.Locale.ROOT) + "%";
 
-        Page<User> ketQua = userRepository.timTaiKhoan(tenantId, tim, dangHoatDong,
+        Page<User> ketQua = userRepository.timTaiKhoan(tenantId, mau, dangHoatDong,
                 PageRequest.of(trang - 1, co, Sort.by(Sort.Direction.ASC, "login")));
 
         List<User> users = ketQua.getContent();

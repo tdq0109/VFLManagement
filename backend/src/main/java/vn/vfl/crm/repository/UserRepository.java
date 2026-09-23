@@ -21,29 +21,44 @@ public interface UserRepository extends JpaRepository<User, Long> {
      *
      * <p>Lọc tenant nằm trong câu truy vấn vì {@code users} KHÔNG bật RLS — không có lưới đỡ ở
      * tầng dưới nếu quên điều kiện này.
+     *
+     * <h2>Vì sao nhận sẵn {@code pattern} thay vì tự dựng bằng {@code concat}</h2>
+     *
+     * Bản đầu viết {@code lower(u.login) LIKE lower(concat('%', :search, '%'))}. Khi
+     * {@code :search} là {@code null}, PostgreSQL không suy được kiểu của tham số bên trong
+     * {@code concat} — nó ra {@code unknown}, rồi {@code lower(unknown)} được phân giải thành
+     * {@code lower(bytea)}, một hàm không tồn tại:
+     *
+     * <pre>ERROR: function lower(bytea) does not exist</pre>
+     *
+     * Nghĩa là mở màn Tài khoản mà KHÔNG gõ gì vào ô tìm kiếm thì nhận 500. Test tích hợp
+     * không bắt được vì mọi ca có quyền đều truyền chuỗi tìm kiếm khác null.
+     *
+     * <p>So sánh {@code LIKE :pattern} thì kiểu suy ra từ vế trái ({@code text}), nên tham số
+     * {@code null} không còn mơ hồ. Bên gọi dựng sẵn mẫu, kể cả phần {@code lower}.
      */
     @Query(value = """
         SELECT u FROM User u
         LEFT JOIN u.employee e
         WHERE u.tenant.id = :tenantId
-          AND (:search IS NULL
-               OR lower(u.login) LIKE lower(concat('%', :search, '%'))
-               OR lower(e.fullName) LIKE lower(concat('%', :search, '%'))
-               OR lower(e.employeeCode) LIKE lower(concat('%', :search, '%')))
+          AND (:pattern IS NULL
+               OR lower(u.login) LIKE :pattern
+               OR lower(e.fullName) LIKE :pattern
+               OR lower(e.employeeCode) LIKE :pattern)
           AND (:dangHoatDong IS NULL OR u.isActive = :dangHoatDong)
     """,
             countQuery = """
         SELECT count(u) FROM User u
         LEFT JOIN u.employee e
         WHERE u.tenant.id = :tenantId
-          AND (:search IS NULL
-               OR lower(u.login) LIKE lower(concat('%', :search, '%'))
-               OR lower(e.fullName) LIKE lower(concat('%', :search, '%'))
-               OR lower(e.employeeCode) LIKE lower(concat('%', :search, '%')))
+          AND (:pattern IS NULL
+               OR lower(u.login) LIKE :pattern
+               OR lower(e.fullName) LIKE :pattern
+               OR lower(e.employeeCode) LIKE :pattern)
           AND (:dangHoatDong IS NULL OR u.isActive = :dangHoatDong)
     """)
     Page<User> timTaiKhoan(@Param("tenantId") Long tenantId,
-                           @Param("search") String search,
+                           @Param("pattern") String pattern,
                            @Param("dangHoatDong") Boolean dangHoatDong,
                            Pageable pageable);
 

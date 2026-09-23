@@ -2,22 +2,46 @@ spring:
   application:
     name: crm
 
-  # Kết nối qua POOLER (Supavisor), không dùng db.<ref>.supabase.co nữa:
-  # 19/09/2026 tên miền kết nối trực tiếp đó đã không còn bản ghi DNS nào
-  # (kiểm từ hai mạng độc lập), nên Hikari fail-fast và app thoát với exit code 1.
+  # ════════════════════════════════════════════════════════════════════
+  # 23/09/2026 — profile mặc định trỏ vào DATABASE CỤC BỘ
+  # ════════════════════════════════════════════════════════════════════
   #
-  # Cổng 5432 = session mode: giữ kết nối dài, hỗ trợ prepared statement —
-  # đúng thứ HikariCP + Hibernate cần. ĐỪNG dùng 6543 (transaction mode) trừ khi
-  # thêm prepareThreshold=0, nếu không Hibernate sẽ lỗi rải rác.
+  # Trước đây file này trỏ thẳng vào Supabase production, kèm mật khẩu để nguyên
+  # văn trong repo. Hệ quả đã xảy ra thật: mọi `mvn test` nối vào production cho
+  # tới BE-13, và ngày 23/09 mật khẩu đó bị đọc ra trong một phiên làm việc.
   #
-  # Username BẮT BUỘC có đuôi project ref: postgres.<ref>, không phải postgres.
+  # Nay giá trị mặc định là localhost. Muốn trỏ đi đâu khác thì đặt biến môi
+  # trường — KHÔNG sửa file này, vì sửa file là đưa chuỗi kết nối vào git.
   #
-  # Host lấy từ Supabase Dashboard → nút Connect → Session pooler. Nếu chuỗi ở đó
-  # ghi aws-0-ap-southeast-1 thì sửa lại dòng dưới cho khớp.
+  #   CRM_DB_URL / CRM_DB_USERNAME / CRM_DB_PASSWORD
+  #
+  # Dựng DB cục bộ:  .\crm\tools\local_db.ps1 up
+  #
+  # ── Cấu hình production, để tham khảo khi deploy ─────────────────────
+  #
+  # Đặt bằng biến môi trường, không chép lại vào đây:
+  #
+  #   CRM_DB_URL=jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require
+  #   CRM_DB_USERNAME=postgres.<project-ref>
+  #   CRM_DB_PASSWORD=<lấy từ nơi giữ bí mật, KHÔNG để trong repo>
+  #
+  # Ghi chú còn nguyên giá trị:
+  #
+  #  · Kết nối qua POOLER (Supavisor), không dùng db.<ref>.supabase.co: 19/09/2026
+  #    tên miền trực tiếp đó không còn bản ghi DNS nào (kiểm từ hai mạng độc lập),
+  #    nên Hikari fail-fast và app thoát với exit code 1.
+  #  · Cổng 5432 = session mode: giữ kết nối dài, hỗ trợ prepared statement — đúng
+  #    thứ HikariCP + Hibernate cần. ĐỪNG dùng 6543 (transaction mode) trừ khi thêm
+  #    prepareThreshold=0, nếu không Hibernate lỗi rải rác.
+  #  · Username BẮT BUỘC có đuôi project ref: postgres.<ref>, không phải postgres.
+  #  · Host lấy từ Supabase Dashboard → Connect → Session pooler.
+  #
+  # MẬT KHẨU CŨ ĐÃ LỘ (nằm trong git history và trong log phiên 23/09) — phải đổi
+  # ở Supabase Dashboard, việc này độc lập với thay đổi ở đây.
   datasource:
-    url: jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require
-    username: postgres.qiqmbijuyrsxcxotfvmi
-    password: uOA2mltUh3j7zAz8
+    url: ${CRM_DB_URL:jdbc:postgresql://localhost:55433/crm_local}
+    username: ${CRM_DB_USERNAME:crm_local}
+    password: ${CRM_DB_PASSWORD:crm_local_pw}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -36,18 +60,36 @@ spring:
     show-sql: false
 
   flyway:
-    # [BE-13] OFF for the default profile ON PURPOSE.
+    # [BE-13] TẮT theo mặc định, CỐ Ý — và lý do vẫn nguyên sau khi đổi sang local.
     #
-    # This file points at the production database. With the Flyway autoconfiguration now on
-    # the classpath, leaving this true would migrate production on the next application start.
-    # Migrating production must be a deliberate act: enable it explicitly, against a URL you
-    # have checked, after rehearsing on a copy. The test profile
-    # (src/test/resources/application-test.yml) enables it against the local test database.
-    enabled: false
+    # Lý do cũ: file này trỏ vào production, bật Flyway lên là migrate production
+    # ngay lần khởi động sau.
+    #
+    # Lý do hiện tại: `url` nay nhận biến môi trường. Ai đặt CRM_DB_URL trỏ vào một
+    # database thật rồi chạy app mà Flyway đang bật thì vẫn đúng kịch bản đó — chỉ
+    # khác là không còn nhìn thấy trong file. Fail-closed: mặc định tắt, bật phải là
+    # một hành động có ý thức.
+    #
+    # Chạy cục bộ thì bật bằng biến môi trường:
+    #
+    #   CRM_FLYWAY_ENABLED=true
+    #
+    # Thường không cần: `.\crm\tools\local_db.ps1 up` đã chạy migration hộ rồi,
+    # nên app khởi động với ddl-auto=validate là xong.
+    #
+    # Production KHÔNG migrate bằng cách khởi động app. Dùng tools/prod_migrate.ps1
+    # — nó có preflight, bắt buộc backup, và hỏi xác nhận. Xem
+    # docs/handoffs/PROD-V6-V10.md.
+    #
+    # Test profile (src/test/resources/application-test.yml) tự bật với DB test riêng.
+    enabled: ${CRM_FLYWAY_ENABLED:false}
     locations: classpath:db/migration
     baseline-on-migrate: true
-    # Existing databases baseline at 0, so V0/V0.1 (the fresh-install schema) are skipped and
-    # only V1+ apply. A fresh database runs everything from V0.
+    # Baseline ở 0 nghĩa là Flyway bỏ qua phiên bản <= 0, tức CHỈ V0. V0.1 LỚN HƠN 0
+    # nên nó VẪN CHẠY — chú thích cũ ở đây ghi "V0/V0.1 đều bị bỏ qua" là SAI, và đã
+    # được kiểm chứng ngược lại ngày 23/09 bằng `flyway migrate` trên bản sao
+    # production: "Successfully baselined schema with version: 0" rồi migrate tiếp từ
+    # 0.1 đến 10. Database mới tinh thì chạy tất từ V0.
     baseline-version: "0"
     validate-on-migrate: true
     out-of-order: false

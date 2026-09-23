@@ -178,6 +178,52 @@ class TaiKhoanProvisioningIT {
         }
 
         @Test
+        @DisplayName("mở màn mà KHÔNG gõ tìm kiếm — ca đã để lọt một lỗi 500 lên runtime")
+        void listWithoutSearchTerm() {
+            /* Mọi ca có quyền trước đây đều truyền một chuỗi tìm kiếm khác null, nên nhánh
+               `search = null` — đúng cái xảy ra khi người dùng vừa mở màn — chưa bao giờ chạm
+               tới database. Nó trả 500 trên máy thật:
+
+                   ERROR: function lower(bytea) does not exist
+
+               PostgreSQL không suy được kiểu của tham số null bên trong `concat`. Xem javadoc
+               `UserRepository.timTaiKhoan`. */
+            actingAs(admin(TENANT_A));
+            service.tao(taoMoi("khong-tim-kiem", List.of()));
+
+            var trang = service.list(1, 50, null, null);
+
+            assertThat(trang.items()).extracting(TaiKhoanViews.TaiKhoan::dangNhap)
+                    .contains("khong-tim-kiem");
+            assertThat(trang.total()).isPositive();
+        }
+
+        @Test
+        @DisplayName("chuỗi tìm kiếm rỗng cũng phải đi cùng đường với null")
+        void listWithBlankSearchTerm() {
+            actingAs(admin(TENANT_A));
+            service.tao(taoMoi("tim-kiem-rong", List.of()));
+
+            assertThat(service.list(1, 50, "   ", null).items())
+                    .extracting(TaiKhoanViews.TaiKhoan::dangNhap)
+                    .contains("tim-kiem-rong");
+        }
+
+        @Test
+        @DisplayName("tìm theo tên nhân viên, không chỉ theo tên đăng nhập")
+        void searchesEmployeeFields() {
+            /* Dùng tài khoản fixture dựng sẵn thay vì tạo mới: mỗi vai trò trong fixture đã
+               gắn một nhân viên, nên tạo thêm sẽ bị ACCOUNT_EXISTS từ chối — đúng như thiết
+               kế "một nhân viên một lối vào". Fixture đặt login `coach-<tenant>` và tên nhân
+               viên `COACH <tenant>`, nên tìm "COACH" phải ra nó qua trường HỌ TÊN. */
+            actingAs(admin(TENANT_A));
+
+            assertThat(service.list(1, 50, "COACH", null).items())
+                    .extracting(TaiKhoanViews.TaiKhoan::dangNhap)
+                    .contains("coach-" + TENANT_A);
+        }
+
+        @Test
         @DisplayName("mật khẩu được băm, không lưu thô và không rời khỏi backend")
         void passwordIsHashed() throws Exception {
             actingAs(admin(TENANT_A));

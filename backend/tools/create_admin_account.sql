@@ -1,8 +1,20 @@
 -- Create a tenant administrator holding every permission in the catalog.
 --
 --   psql -h <host> -U <user> -d <db> \
---        -v tenant=1 -v login=admin -v password="'<mật khẩu mạnh>'" \
+--        -v tenant=1 -v login=admin -v password='<mật khẩu mạnh>' \
 --        -f tools/create_admin_account.sql
+--
+-- SỬA 23/09: các tham chiếu dùng `:'login'` / `:'password'` — dạng thay thế CÓ NHÁY của
+-- psql — thay cho `:login` / `:password` trần.
+--
+-- Bản cũ để `:login` trần nên psql chèn nguyên văn vào SQL và `admin` trở thành TÊN CỘT:
+-- `ERROR: column "admin" does not exist`. Mật khẩu thì né được vì header bảo người dùng tự
+-- bọc nháy, tức hai tham số cùng loại lại truyền theo hai cách khác nhau — chính chỗ bất đối
+-- xứng đó sinh ra lỗi. Nay cả hai truyền giá trị TRẦN, psql lo phần nháy, và nó cũng xử lý
+-- đúng dấu nháy đơn nằm trong mật khẩu.
+--
+-- Ai còn dùng lệnh cũ sẽ đặt mật khẩu thành chuỗi kèm nháy — chạy lại với dạng mới là xong,
+-- vì script cập nhật mật khẩu chứ không báo lỗi.
 --
 -- The password is hashed here by pgcrypto (bcrypt, cost 10), which produces the same $2a$
 -- format BCryptPasswordEncoder verifies. It is passed as a psql variable so it never has to be
@@ -78,23 +90,23 @@ ON CONFLICT (tenant_id, role_id, permission_id) DO NOTHING;
 
 -- 3. The account.
 INSERT INTO users (tenant_id, login, password_hash, is_active, created_at, updated_at)
-SELECT :tenant, :login, crypt(:password, gen_salt('bf', 10)), true, now(), now()
+SELECT :tenant, :'login', crypt(:'password', gen_salt('bf', 10)), true, now(), now()
 WHERE NOT EXISTS (
-    SELECT 1 FROM users WHERE tenant_id = :tenant AND login = :login);
+    SELECT 1 FROM users WHERE tenant_id = :tenant AND login = :'login');
 
 -- Re-running with a new password rotates it rather than failing.
 UPDATE users
-SET password_hash = crypt(:password, gen_salt('bf', 10)),
+SET password_hash = crypt(:'password', gen_salt('bf', 10)),
     is_active = true,
     updated_at = now()
-WHERE tenant_id = :tenant AND login = :login;
+WHERE tenant_id = :tenant AND login = :'login';
 
 -- 4. Tenant-level assignment — deliberately no user_branch_roles row.
 INSERT INTO tenant_user_roles (tenant_id, user_id, role_id, created_at)
 SELECT :tenant, u.id, r.id, now()
 FROM users u
 JOIN app_roles r ON r.tenant_id = u.tenant_id AND r.code = 'ADMIN'
-WHERE u.tenant_id = :tenant AND u.login = :login
+WHERE u.tenant_id = :tenant AND u.login = :'login'
 ON CONFLICT DO NOTHING;
 
 -- Guard: a branch row would confine the account, defeating the point of this file.
@@ -103,7 +115,7 @@ USING users u, app_roles r
 WHERE ubr.user_id = u.id
   AND ubr.role_id = r.id
   AND ubr.tenant_id = :tenant
-  AND u.login = :login
+  AND u.login = :'login'
   AND r.code = 'ADMIN';
 
 COMMIT;
@@ -121,7 +133,7 @@ FROM users u
 JOIN tenant_user_roles tur ON tur.user_id = u.id AND tur.tenant_id = u.tenant_id
 JOIN app_roles r ON r.id = tur.role_id
 LEFT JOIN user_branch_roles ubr ON ubr.user_id = u.id AND ubr.role_id = r.id
-WHERE u.tenant_id = :tenant AND u.login = :login
+WHERE u.tenant_id = :tenant AND u.login = :'login'
 GROUP BY u.login, u.is_active, u.password_hash, r.code;
 
 SELECT count(*) AS so_quyen_da_cap,
