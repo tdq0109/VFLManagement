@@ -1425,6 +1425,7 @@
   "hopDong.nguonGiam.thieuQuyenNhapTay": "Requires permission to enter a discount amount directly",
   "hopDong.gia.dangTinh": "Calculating price…",
   "hopDong.gia.chuaDuDuLieu": "Pick a club and at least one package to see the price",
+  "hopDong.gia.loi": "Could not calculate the price",
   "hopDong.gia.daCu": "Something changed — the amounts are being recalculated",
   "hopDong.gia.base": "Value before discount",
   "hopDong.gia.chuongTrinh": "Programme {ma}",
@@ -1444,5 +1445,9 @@
   "hopDong.xacNhan.daHoanTat": "Payment confirmed. The contract is complete and the packages have been granted.",
   "hopDong.xacNhan.conPhaiThu": "Payment recorded. {soTien} ₫ still outstanding — no package granted yet.",
   "hopDong.xacNhan.thieuQuyen": "Requires permission to confirm payments at the selling club",
-  "hopDong.xacNhan.dangXuLy": "Confirming…"
+  "hopDong.xacNhan.dangXuLy": "Confirming…",
+  "hopDong.gia.tamTinh": "Subtotal",
+  "hopDong.gia.mucGiam": "Discount rate",
+  "hopDong.gia.vatDaGom": "VAT included in price",
+  "hopDong.nguonGiam.tienDo": "Discounting {dang}% / max {toiDa}%"
 }

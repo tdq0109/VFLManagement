@@ -79,6 +79,8 @@ export const THUE_SUAT_MAC_DINH = 0.08;
 
 export interface SanPham {
   id: string;
+  /** Phiên bản giá đang hiệu lực, dùng làm productVersionId khi tính giá hợp đồng. */
+  phienBanId: string;
   maSanPham: string;
   ten: string;
   loai: LoaiSanPham;

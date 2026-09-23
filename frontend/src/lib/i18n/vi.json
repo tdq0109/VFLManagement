@@ -1425,6 +1425,7 @@
   "hopDong.nguonGiam.thieuQuyenNhapTay": "Cần quyền nhập trực tiếp số tiền giảm",
   "hopDong.gia.dangTinh": "Đang tính giá…",
   "hopDong.gia.chuaDuDuLieu": "Chọn CLB và ít nhất một gói để xem giá",
+  "hopDong.gia.loi": "Không tính được giá",
   "hopDong.gia.daCu": "Thông tin vừa thay đổi — số tiền đang được tính lại",
   "hopDong.gia.base": "Giá trị trước giảm",
   "hopDong.gia.chuongTrinh": "Chương trình {ma}",
@@ -1444,5 +1445,9 @@
   "hopDong.xacNhan.daHoanTat": "Đã xác nhận thanh toán. Hợp đồng hoàn tất và gói đã được cấp.",
   "hopDong.xacNhan.conPhaiThu": "Đã ghi nhận thanh toán. Còn phải thu {soTien} ₫ — gói chưa được cấp.",
   "hopDong.xacNhan.thieuQuyen": "Cần quyền xác nhận thu tiền tại CLB bán",
-  "hopDong.xacNhan.dangXuLy": "Đang xác nhận…"
+  "hopDong.xacNhan.dangXuLy": "Đang xác nhận…",
+  "hopDong.gia.tamTinh": "Tạm tính",
+  "hopDong.gia.mucGiam": "Mức giảm",
+  "hopDong.gia.vatDaGom": "VAT đã gồm trong giá",
+  "hopDong.nguonGiam.tienDo": "Đang giảm {dang}% / tối đa {toiDa}%"
 }

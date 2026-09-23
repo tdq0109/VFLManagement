@@ -28,6 +28,30 @@ interface KhuyenMaiChon {
   id: string;
   ma: string;
   ten: string;
+  /** `phan-tram` | `so-tien` — để người chọn thấy loại giảm ngay trong danh sách. */
+  loaiGiam?: string;
+  giaTri?: number;
+  tuNgay?: string;
+  denNgay?: string;
+}
+
+/**
+ * Nhãn một chương trình trong danh sách chọn.
+ *
+ * UI-C02 đòi hiện "code, loại, giá trị, hiệu lực". Chỉ hiện mã và tên thì người bán phải mở
+ * sang tab Khuyến mãi để biết chương trình này giảm bao nhiêu — đúng lúc đang ngồi với khách.
+ */
+function moTaChuongTrinh(km: KhuyenMaiChon): string {
+  const phan: string[] = [`${km.ma} — ${km.ten}`];
+  if (km.giaTri !== undefined) {
+    phan.push(km.loaiGiam === 'so-tien'
+      ? `giảm ${new Intl.NumberFormat('vi-VN').format(km.giaTri)} ₫`
+      : `giảm ${km.giaTri}%`);
+  }
+  if (km.tuNgay && km.denNgay) {
+    phan.push(`${km.tuNgay} → ${km.denNgay}`);
+  }
+  return phan.join(' · ');
 }
 
 interface Props {
@@ -67,6 +91,7 @@ export function NguonGiamPanel({
 
   const tran = preview ? soTien(preview.capAmount) : undefined;
   const conLai = preview ? soTien(preview.remainingDiscountRoom) : undefined;
+  const phanTramDaGiam = preview ? Number(preview.effectiveRate) * 100 : 0;
 
   function chonNguon(nguon: NguonGiam) {
     /* Đổi nguồn thì XOÁ dữ liệu của nguồn cũ. Giữ lại sẽ khiến payload mang cả
@@ -80,13 +105,6 @@ export function NguonGiamPanel({
       <legend className="text-sm font-medium text-ink">{t('hopDong.nguonGiam.tieuDe')}</legend>
 
       <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={t('hopDong.nguonGiam.tieuDe')}>
-        <Radio
-          id={`${uid}-none`}
-          name={`${uid}-nguon`}
-          checked={gia.nguon === 'none'}
-          onChange={() => chonNguon('none')}
-          label={t('hopDong.nguonGiam.khong')}
-        />
         <Radio
           id={`${uid}-program`}
           name={`${uid}-nguon`}
@@ -104,6 +122,13 @@ export function NguonGiamPanel({
           label={t('hopDong.nguonGiam.nhapTay')}
           disabled={!duocGiamTay}
           hint={duocGiamTay ? undefined : t('hopDong.nguonGiam.thieuQuyenNhapTay')}
+        />
+        <Radio
+          id={`${uid}-none`}
+          name={`${uid}-nguon`}
+          checked={gia.nguon === 'none'}
+          onChange={() => chonNguon('none')}
+          label={t('hopDong.nguonGiam.khong')}
         />
       </div>
 
@@ -123,7 +148,7 @@ export function NguonGiamPanel({
             <option value="">{t('hopDong.nguonGiam.chuaChon')}</option>
             {khuyenMai.map((km) => (
               <option key={km.id} value={km.id}>
-                {km.ma} — {km.ten}
+                {moTaChuongTrinh(km)}
               </option>
             ))}
           </select>
@@ -170,12 +195,29 @@ export function NguonGiamPanel({
         </div>
       ) : null}
 
-      {preview && conLai !== undefined ? (
-        <p className={cn('text-xs', conLai <= 0 ? 'text-bad' : 'text-muted')}>
-          {conLai <= 0
-            ? t('hopDong.nguonGiam.daChamTran')
-            : t('hopDong.nguonGiam.conGiamDuoc', { so: dinhDang(conLai) })}
-        </p>
+      {preview ? (
+        <div className="space-y-1">
+          {/* Thanh tiến trình: người bán thấy còn bao nhiêu dư địa TRƯỚC khi thương lượng,
+              không phải sau khi bị backend từ chối. */}
+          <div className="h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
+            <div
+              className={cn('h-full rounded-full transition-all',
+                conLai !== undefined && conLai <= 0 ? 'bg-bad' : 'bg-brand')}
+              style={{ width: `${Math.min(100, phanTramDaGiam / 0.3)}%` }}
+            />
+          </div>
+          <p className={cn('text-xs', conLai !== undefined && conLai <= 0 ? 'text-bad' : 'text-muted')}>
+            {t('hopDong.nguonGiam.tienDo', {
+              dang: phanTramDaGiam.toFixed(1),
+              toiDa: (Number(preview.capRate) * 100).toFixed(0),
+            })}
+            {conLai !== undefined && conLai > 0
+              ? ` · ${t('hopDong.nguonGiam.conGiamDuoc', { so: dinhDang(conLai) })}`
+              : conLai !== undefined && conLai <= 0
+                ? ` · ${t('hopDong.nguonGiam.daChamTran')}`
+                : ''}
+          </p>
+        </div>
       ) : null}
     </fieldset>
   );

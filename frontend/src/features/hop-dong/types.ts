@@ -69,6 +69,8 @@ export const HANH_DONG_KHOA: Record<TrangThaiHopDong, string> = {
     thời điểm lập — xem nguyên tắc 2 ở đầu tệp. */
 export interface DongHopDong {
   sanPhamId: string;
+  /** Phiên bản giá đã chọn; hợp đồng cũ có thể chưa trả trường này. */
+  phienBanId?: string;
   ten: string;
   giaNiemYet: Vnd;
   giaSan: Vnd;
@@ -126,6 +128,8 @@ export interface HopDong {
   id: string;
   maHopDong: string;
   hoiVienId: string;
+  /** Khách hàng đứng sau hồ sơ hội viên; cần khi sửa để không đổi nhầm người mua. */
+  customerId?: string;
   hoiVienTen: string;
   hoiVienSdt?: string;
   locationId: string;
@@ -135,6 +139,11 @@ export interface HopDong {
   nguoiLapTen: string;
   dong: DongHopDong[];
   khuyenMai?: KhuyenMaiApDung;
+  discountSource?: 'none' | 'program' | 'manual';
+  promotionId?: string;
+  manualAmount?: string;
+  manualReason?: string;
+  quoteDigest?: string;
   thanhToan: ThanhToanHopDong[];
   trangThai: TrangThaiHopDong;
   ngayLap: IsoDate;
@@ -161,10 +170,22 @@ export interface HopDongListParams {
 
 /** Dữ liệu lập / sửa hợp đồng. Chỉ sửa được khi còn ở `bao-gia`. */
 export interface HopDongInput {
+  /** ID HỒ SƠ hội viên được chọn trên form. */
   hoiVienId: string;
+  /**
+   * ID KHÁCH HÀNG đứng sau hồ sơ đó — thứ đơn hàng thực sự gắn vào.
+   *
+   * Hai ID khác nhau. `orders.customer_id` cần cái này, không phải `hoiVienId`.
+   */
+  customerId?: string;
   locationId: string;
   dong: DongHopDong[];
   khuyenMai?: KhuyenMaiApDung;
+  discountSource?: 'none' | 'program' | 'manual';
+  promotionId?: string;
+  manualAmount?: string;
+  manualReason?: string;
+  quoteDigest?: string;
   ngayBatDau?: string;
   ngayKetThuc?: string;
   ghiChu?: string;

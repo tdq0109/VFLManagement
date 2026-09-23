@@ -36,7 +36,18 @@ export const GIOI_TINH_KHOA: Record<GioiTinh, string> = {
 export const GIOI_TINH_ORDER: GioiTinh[] = ['nam', 'nu', 'khac'];
 
 export interface HoiVien {
+  /** ID HỒ SƠ hội viên (member). KHÔNG phải customerId. */
   id: string;
+  /**
+   * ID KHÁCH HÀNG đứng sau hồ sơ này.
+   *
+   * Hợp đồng gắn vào KHÁCH HÀNG (`orders.customer_id`), không gắn vào hồ sơ hội viên. Gửi
+   * nhầm `id` vào chỗ `customerId` là một lỗi dữ liệu im lặng: request vẫn 200 nếu hai bảng
+   * tình cờ có cùng id, và hợp đồng gắn vào nhầm người.
+   *
+   * Optional vì dữ liệu cũ có thể chưa trả; chỗ nào cần thì phải kiểm trước khi dùng.
+   */
+  customerId?: string;
   maHoiVien: string;
   hoTen: string;
   soDienThoai: string;

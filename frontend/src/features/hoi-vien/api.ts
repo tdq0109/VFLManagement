@@ -57,6 +57,8 @@ interface SpringPageWire<T> {
 
 interface HoiVienWire {
   id: string | number;
+  /** ID khách hàng đứng sau hồ sơ; backend bổ sung để màn hợp đồng không phải tra thêm. */
+  customerId?: string | number | null;
   maHoiVien: string;
   hoTen: string;
   soDienThoai: string;
@@ -326,6 +328,7 @@ function mapStatus(status: string | null | undefined): HoiVien['trangThai'] {
 function mapHoiVien(wire: HoiVienWire): HoiVien {
   return {
     id: String(wire.id),
+    customerId: wire.customerId == null ? undefined : String(wire.customerId),
     maHoiVien: wire.maHoiVien,
     hoTen: wire.hoTen,
     soDienThoai: wire.soDienThoai,

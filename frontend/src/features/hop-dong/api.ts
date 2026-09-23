@@ -20,6 +20,45 @@ const BASE = '/v1/orders';
    Đối chiếu: crm ContractPricingController @RequestMapping("/api/v1/contracts"). */
 const BASE_GIA = '/v1/contracts';
 
+
+/**
+ * `HopDongInput` (hình dạng form) → `CreateOrderRequest` (hình dạng backend).
+ *
+ * Giữ ở đây, cạnh nơi gọi API, chứ không rải trong component: đây là chỗ duy nhất biết
+ * backend mong đợi gì.
+ */
+function sangDonHang(input: HopDongInput): Record<string, unknown> {
+  if (!input.customerId) {
+    throw new Error(
+      'Thiếu customerId của hội viên. Hợp đồng gắn vào khách hàng, không gắn vào hồ sơ hội viên.',
+    );
+  }
+  return {
+    branchId: Number(input.locationId),
+    customerId: Number(input.customerId),
+    channel: 'contract',
+    notes: input.ghiChu,
+    items: input.dong.map((d) => {
+      if (!d.phienBanId) {
+        // Không đoán phiên bản giá: bán sai phiên bản là bán sai giá và sai quyền lợi.
+        throw new Error(`Dòng "${d.ten}" chưa có phiên bản giá (phienBanId).`);
+      }
+      return {
+        productVersionId: Number(d.phienBanId),
+        quantity: d.soLuong,
+        saleType: 'new',
+      };
+    }),
+    /* Nguồn giảm đi thẳng lên backend; backend TÍNH LẠI rồi so quoteDigest. Con số tiền ở
+       đây không được dùng làm nguồn — FE chỉ nói "người dùng đã chọn gì". */
+    discountSource: input.discountSource ?? 'none',
+    promotionId: input.promotionId,
+    manualAmount: input.manualAmount,
+    manualReason: input.manualReason,
+    quoteDigest: input.quoteDigest,
+  };
+}
+
 export const hopDongApi = {
   list(params: HopDongListParams): Promise<Paged<HopDong>> {
     return api.get<Paged<HopDong>>(BASE, {
@@ -37,13 +76,39 @@ export const hopDongApi = {
     return api.get<HopDong>(`${BASE}/${id}`);
   },
 
+  /**
+   * Tạo hợp đồng.
+   *
+   * <h3>Vì sao phải đổi hình dạng payload ở đây</h3>
+   *
+   * `HopDongInput` là hình dạng của FORM (`hoiVienId`, `locationId`, `dong[]`);
+   * `CreateOrderRequest` của backend là hình dạng của ĐƠN HÀNG (`customerId`, `branchId`,
+   * `items[]`). Hai contract khác nhau vì form được dựng trước khi endpoint có thật.
+   *
+   * Gửi thẳng `input` như trước đây thì backend nhận đủ `null` ở các trường bắt buộc và từ
+   * chối — hoặc tệ hơn, Jackson bỏ qua im lặng những trường nó không biết và hợp đồng được
+   * tạo thiếu dữ liệu.
+   *
+   * <h3>customerId, KHÔNG phải hoiVienId</h3>
+   *
+   * Đơn hàng gắn vào KHÁCH HÀNG. `hoiVienId` là id HỒ SƠ hội viên — một thực thể khác. Gửi
+   * nhầm id này vào chỗ `customerId` là lỗi dữ liệu im lặng: nếu hai bảng tình cờ có cùng id
+   * thì request vẫn 200 và hợp đồng gắn vào nhầm người. Nên khi thiếu `customerId` thì dừng
+   * lại thay vì đoán.
+   */
   create(input: HopDongInput): Promise<HopDong> {
-    return api.post<HopDong>(BASE, input);
+    return api.post<HopDong>(BASE, sangDonHang(input));
   },
 
-  /** Chỉ sửa được khi hợp đồng còn ở `bao-gia` — backend PHẢI kiểm lại. */
+  /**
+   * Sửa báo giá.
+   *
+   * ⚠️ `PUT /api/v1/orders/{id}` **CHƯA TỒN TẠI** ở backend (`OrderController` chỉ có POST,
+   * GET, GET/{id}, POST/{id}/confirm, POST/{id}/cancel). Lời gọi này sẽ nhận 405/404 cho tới
+   * khi endpoint được viết. Giữ nguyên chữ ký để không phải sửa hai chỗ khi endpoint có mặt.
+   */
   update(id: string, input: HopDongInput): Promise<HopDong> {
-    return api.put<HopDong>(`${BASE}/${id}`, input);
+    return api.put<HopDong>(`${BASE}/${id}`, sangDonHang(input));
   },
 
   /** Một cửa duy nhất cho MỌI bước của máy trạng thái. Backend kiểm lại bảng

@@ -77,7 +77,7 @@ export function BangGiaBackend({ preview, dangTinh, daCu, daThu, className }: Pr
     );
   }
 
-  const phanTram = (Number(preview.effectiveRate) * 100).toFixed(2);
+  const phanTram = (Number(preview.effectiveRate) * 100).toFixed(1);
 
   return (
     <div
@@ -94,7 +94,7 @@ export function BangGiaBackend({ preview, dangTinh, daCu, daThu, className }: Pr
         <p className="pb-1 text-xs text-bad">{t('hopDong.gia.daCu')}</p>
       ) : null}
 
-      <Dong label={t('hopDong.gia.base')} value={tien(preview.baseAmount)} />
+      <Dong label={t('hopDong.gia.tamTinh')} value={tien(preview.baseAmount)} />
 
       {preview.discountSource === 'program' && preview.promotionCode ? (
         <Dong
@@ -121,18 +121,22 @@ export function BangGiaBackend({ preview, dangTinh, daCu, daThu, className }: Pr
       ) : null}
 
       <Dong
-        label={t('hopDong.gia.tongGiam', { phanTram })}
+        label={t('hopDong.gia.tongGiam')}
         value={`- ${tien(preview.discountAmount)}`}
         nhan="giam"
       />
+      <Dong label={t('hopDong.gia.mucGiam')} value={`${phanTram}%`} />
       {/* Trần luôn hiện, kể cả khi chưa giảm đồng nào: người lập hợp đồng cần biết biên độ
           trước khi thương lượng, không phải sau khi bị từ chối. */}
       <Dong label={t('hopDong.gia.tran')} value={tien(preview.capAmount)} />
 
+      {/* "VAT đã gồm trong giá" — không phải "+ VAT". Giá niêm yết là giá gross; thuế được
+          TÁCH RA khỏi nó, không cộng thêm vào. UI-C02 ghi đúng cách này, và nó khớp ràng buộc
+          ck_order_items_6 (gross = net + tax). */}
+      <Dong label={t('hopDong.gia.vatDaGom')} value={tien(preview.totalTax)} />
       <div className="border-t border-line">
         <Dong label={t('hopDong.gia.tongHopDong')} value={tien(preview.totalGross)} manh />
         <Dong label={t('hopDong.gia.chuaThue')} value={tien(preview.totalNet)} />
-        <Dong label={t('hopDong.gia.thue')} value={tien(preview.totalTax)} />
       </div>
 
       {daThu !== undefined ? (

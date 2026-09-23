@@ -41,6 +41,7 @@ export function DongSanPham({ dong, sanPham, khuyenMai, onChange }: Props) {
         ...dong,
         {
           sanPhamId: sp.id,
+          phienBanId: sp.phienBanId,
           ten: sp.ten,
           giaNiemYet: sp.giaNiemYet,
           giaSan: sp.giaSan,

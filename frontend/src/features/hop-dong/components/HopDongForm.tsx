@@ -1,15 +1,18 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { Button, FormField } from '@/components/ui';
+import { useSession } from '@/components/auth/SessionProvider';
 import type { HoiVien } from '@/features/hoi-vien';
 import type { KhuyenMai, SanPham } from '@/features/san-pham';
 import type { Location } from '@/lib/api/types';
+import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { canhBaoGiaSan } from '../hop-dong';
 import type { DongHopDong, HopDong, HopDongInput, KhuyenMaiApDung } from '../types';
-import { BangTongTien } from './BangTongTien';
+import { inputPreview, usePreviewGia } from '../hooks/usePreviewGia';
+import { BangGiaBackend, BangPhanBoDong } from './BangGiaBackend';
 import { DongSanPham } from './DongSanPham';
+import { NguonGiamPanel, type ChonNguonGiam } from './NguonGiamPanel';
 
 /* Form lập / sửa báo giá. Chỉ dùng khi hợp đồng còn ở bước bao-gia, sau đó nó
    là chứng từ và chỉ đi theo máy trạng thái. Mọi danh sách do màn truyền vào. */
@@ -49,19 +52,53 @@ export function HopDongForm({
   onCancel,
 }: Props) {
   const t = useT();
+  const user = useSession();
   const uid = useId();
   const [hoiVienId, setHoiVienId] = useState(defaultValue?.hoiVienId ?? '');
   const [locationId, setLocationId] = useState(
     defaultValue?.locationId ?? locations[0]?.id ?? '',
   );
   const [dong, setDong] = useState<DongHopDong[]>(defaultValue?.dong ?? []);
-  const [kmId, setKmId] = useState(defaultValue?.khuyenMai?.id ?? '');
+  const [gia, setGia] = useState<ChonNguonGiam>(() => {
+    if (defaultValue?.discountSource === 'manual') {
+      return {
+        nguon: 'manual',
+        soTienGiam: defaultValue.manualAmount,
+        lyDoGiam: defaultValue.manualReason,
+      };
+    }
+    const promotionId = defaultValue?.promotionId ?? defaultValue?.khuyenMai?.id;
+    return promotionId ? { nguon: 'program', khuyenMaiId: promotionId } : { nguon: 'none' };
+  });
   const [ngayBatDau, setNgayBatDau] = useState(defaultValue?.ngayBatDau ?? '');
   const [ngayKetThuc, setNgayKetThuc] = useState(defaultValue?.ngayKetThuc ?? '');
   const [ghiChu, setGhiChu] = useState(defaultValue?.ghiChu ?? '');
 
-  const kmChon = khuyenMai.find((k) => k.id === kmId);
-  const km = kmChon ? apDung(kmChon) : defaultValue?.khuyenMai?.id === kmId ? defaultValue?.khuyenMai : undefined;
+  const kmChon = khuyenMai.find((k) => k.id === gia.khuyenMaiId);
+  const km = kmChon
+    ? apDung(kmChon)
+    : defaultValue?.khuyenMai?.id === gia.khuyenMaiId
+      ? defaultValue?.khuyenMai
+      : undefined;
+
+  const previewInput = useMemo(() => {
+    const lines = dong.flatMap((d) => {
+      const phienBanId = d.phienBanId ?? sanPham.find((sp) => sp.id === d.sanPhamId)?.phienBanId;
+      return phienBanId
+        ? [{ productVersionId: phienBanId, quantity: d.soLuong, unitPriceGross: String(d.donGia) }]
+        : [];
+    });
+    if (lines.length !== dong.length) return null;
+    return inputPreview({
+      branchId: locationId,
+      lines,
+      discountSource: gia.nguon,
+      promotionId: gia.khuyenMaiId,
+      manualAmount: gia.soTienGiam,
+      manualReason: gia.lyDoGiam,
+    });
+  }, [dong, gia, locationId, sanPham]);
+  const preview = usePreviewGia(previewInput);
 
   /* Hội viên đã chọn có thể không nằm trong kết quả tìm hiện tại (sửa hợp đồng
      cũ) — giữ lại một dòng để select không nhảy về rỗng. */
@@ -77,23 +114,40 @@ export function HopDongForm({
         ]
       : hoiVienOptions;
 
-  const canhBao = canhBaoGiaSan(dong, km);
   const ngaySai = ngayBatDau !== '' && ngayKetThuc !== '' && ngayBatDau > ngayKetThuc;
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     onSubmit({
       hoiVienId,
+      /* Đơn hàng gắn vào KHÁCH HÀNG, không gắn vào hồ sơ hội viên. Lấy customerId từ chính
+         hồ sơ đã chọn thay vì gửi hoiVienId sang chỗ customerId — hai id khác nhau, và gửi
+         nhầm là một lỗi dữ liệu im lặng. */
+      customerId: hoiVienOptions.find((h) => h.id === hoiVienId)?.customerId
+        ?? defaultValue?.customerId,
       locationId,
       dong,
-      khuyenMai: km,
+      khuyenMai: gia.nguon === 'program' ? km : undefined,
+      discountSource: gia.nguon,
+      promotionId: gia.nguon === 'program' ? gia.khuyenMaiId : undefined,
+      manualAmount: gia.nguon === 'manual' ? gia.soTienGiam : undefined,
+      manualReason: gia.nguon === 'manual' ? gia.lyDoGiam?.trim() : undefined,
+      quoteDigest: preview.data?.quoteDigest,
       ngayBatDau: ngayBatDau || undefined,
       ngayKetThuc: ngayKetThuc || undefined,
       ghiChu: ghiChu.trim() || undefined,
     });
   }
 
-  const chanLuu = hoiVienId === '' || locationId === '' || dong.length === 0 || ngaySai;
+  const chanLuu =
+    hoiVienId === '' ||
+    locationId === '' ||
+    dong.length === 0 ||
+    ngaySai ||
+    previewInput === null ||
+    preview.isFetching ||
+    preview.isError ||
+    !preview.data;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -153,28 +207,19 @@ export function HopDongForm({
         <span className="text-sm font-medium text-ink">
           {t('hopDong.dongSanPham')} <span className="text-bad">*</span>
         </span>
-        <DongSanPham dong={dong} sanPham={sanPham} khuyenMai={km} onChange={setDong} />
+        <DongSanPham dong={dong} sanPham={sanPham} onChange={setDong} />
       </div>
 
-      <FormField
-        label={t('khuyenMai.nhom')}
-        htmlFor={`${uid}-km`}
-        hint={t('hopDong.apChoCaHopDong')}
-      >
-        <select
-          id={`${uid}-km`}
-          className="field"
-          value={kmId}
-          onChange={(e) => setKmId(e.target.value)}
-        >
-          <option value="">{t('hopDong.khongApDung')}</option>
-          {khuyenMai.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.ma} — {k.ten}
-            </option>
-          ))}
-        </select>
-      </FormField>
+      <NguonGiamPanel
+        gia={gia}
+        onChange={setGia}
+        khuyenMai={khuyenMai}
+        preview={preview.data}
+        duocGiamTay={coQuyenTaiClb(user, 'CONTRACT_DISCOUNT_MANUAL', locationId)}
+        duocApChuongTrinh={coQuyenTaiClb(user, 'PROMOTION_APPLY', locationId)}
+        fieldErrors={fieldErrors}
+        disabled={submitting}
+      />
 
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         <FormField
@@ -215,13 +260,17 @@ export function HopDongForm({
         />
       </FormField>
 
-      <BangTongTien dong={dong} khuyenMai={km} />
-
-      {canhBao ? (
-        <p className="text-xs text-warn">
-          {t('hopDong.luuVanDuocNhungChanChot')}
+      {preview.isError ? (
+        <p className="rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
+          {preview.error instanceof Error ? preview.error.message : t('hopDong.gia.loi')}
         </p>
       ) : null}
+
+      <BangGiaBackend
+        preview={preview.data}
+        dangTinh={preview.isFetching}
+      />
+      <BangPhanBoDong preview={preview.data} />
 
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
