@@ -13,6 +13,7 @@ import {
   daThuDu,
   suaDuocNoiDung,
   thanhTienDong,
+  tienChoXacMinh,
   tienDaThu,
   trangThaiHienThi,
   viSaoKhongChuyenDuoc,
@@ -85,6 +86,8 @@ export function HopDongDetail({
   const lyDoChan = ke ? viSaoKhongChuyenDuoc(hopDong, ke, actor) : null;
   const huyDuoc = viSaoKhongChuyenDuoc(hopDong, 'da-huy', actor) === null;
   const daThu = tienDaThu(hopDong);
+  /* Tiền đã ghi phiếu nhưng chưa ai xác minh — hiện riêng, không tính là đã thu. */
+  const choXacMinh = tienChoXacMinh(hopDong);
   /* Bước ký có khung ký tay riêng, nút của nó thay cho nút đi tiếp chung —
      nếu không thì cùng một hành động có hai nút, một cái nuốt mất chữ ký. */
   const dangKy = ke === 'da-ky' && lyDoChan === null;
@@ -147,7 +150,12 @@ export function HopDongDetail({
         </tbody>
       </Table>
 
-      <BangTongTien dong={hopDong.dong} khuyenMai={hopDong.khuyenMai} daThu={daThu} />
+      <BangTongTien
+        dong={hopDong.dong}
+        khuyenMai={hopDong.khuyenMai}
+        daThu={daThu}
+        choXacMinh={choXacMinh}
+      />
 
       {hopDong.thanhToan.length > 0 ? (
         <div className="space-y-1">

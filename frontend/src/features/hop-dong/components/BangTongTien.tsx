@@ -12,6 +12,13 @@ interface Props {
   khuyenMai?: KhuyenMaiApDung;
   /** Có phần thu tiền thì truyền vào để hiện "đã thu / còn phải thu". */
   daThu?: number;
+  /**
+   * Tiền đã ghi phiếu nhưng CHƯA ai xác minh.
+   *
+   * Hiện riêng, không cộng vào `daThu`: gộp lại thì màn báo "đã thu đủ" trong khi backend vẫn
+   * thấy còn thiếu, và luồng kẹt ở chỗ không ai hiểu vì sao (kiểm thử 24/09).
+   */
+  choXacMinh?: number;
   className?: string;
 }
 
@@ -26,7 +33,7 @@ function Dong({ label, value, manh }: { label: string; value: string; manh?: boo
   );
 }
 
-export function BangTongTien({ dong, khuyenMai, daThu, className }: Props) {
+export function BangTongTien({ dong, khuyenMai, daThu, choXacMinh, className }: Props) {
   const t = useT();
   /* Bản tính KHÔNG đặt tên `t` nữa — `t` nay là hàm dịch của `useT()`. */
   const so = tinhTongHopDong(dong, khuyenMai);
@@ -47,6 +54,12 @@ export function BangTongTien({ dong, khuyenMai, daThu, className }: Props) {
       {daThu !== undefined ? (
         <div className="border-t border-line">
           <Dong label={t('hopDong.daThu')} value={money(daThu)} />
+          {choXacMinh ? (
+            <div className="flex items-baseline justify-between gap-2 py-1.5 text-sm">
+              <span className="text-warn">{t('hopDong.choXacMinh')}</span>
+              <span className="tabular-nums text-warn">{money(choXacMinh)}</span>
+            </div>
+          ) : null}
           <div className="flex items-baseline justify-between gap-2 py-1.5 text-sm">
             <span className="text-muted">{t('hopDong.conPhaiThu')}</span>
             <span

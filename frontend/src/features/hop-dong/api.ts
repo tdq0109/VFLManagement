@@ -51,10 +51,32 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
         // Không đoán phiên bản giá: bán sai phiên bản là bán sai giá và sai quyền lợi.
         throw new Error(`Dòng "${d.ten}" chưa có phiên bản giá (phienBanId).`);
       }
+      /* Giảm ở TỪNG DÒNG phải đi cùng payload.
+      
+         Bản cũ chỉ gửi productVersionId + quantity, nên hạ đơn giá trên form không bao giờ tới
+         backend: backend tính lại theo giá niêm yết, ra một tổng khác với preview, và trả
+         QUOTE_CHANGED. Hạ giá 20% xem trước đúng 8 triệu nhưng KHÔNG lưu được (kiểm thử
+         24/09).
+      
+         Backend KHÔNG nhận đơn giá — `OrderItemRequest` chỉ có discountRate / discountAmount,
+         và `unitPriceGross` luôn lấy từ giá niêm yết trong DB (ck_order_items_7). Nên chênh
+         lệch được gửi dưới dạng SỐ TIỀN TUYỆT ĐỐI của cả dòng:
+      
+             discountAmount = (giaNiemYet − donGia) × soLuong
+      
+         Dùng số tuyệt đối chứ không dùng tỷ lệ: tỷ lệ phải làm tròn hai lần (ra tỷ lệ, rồi
+         nhân lại) và chênh vài đồng so với con số người dùng vừa nhìn thấy — đủ để digest lệch
+         và lệnh lưu bị từ chối.
+      
+         `giaNiemYet` ở đây là số FE đang giữ. Nếu nó đã cũ so với DB thì digest sẽ lệch và
+         backend từ chối — đúng như thiết kế: thà không lưu còn hơn lưu một giá không ai nhìn
+         thấy. */
+      const chenh = Math.max(0, (d.giaNiemYet ?? 0) - (d.donGia ?? 0)) * d.soLuong;
       return {
         productVersionId: Number(d.phienBanId),
         quantity: d.soLuong,
         saleType: 'new',
+        ...(chenh > 0 ? { discountAmount: chenh } : {}),
       };
     }),
     /* Nguồn giảm đi thẳng lên backend; backend TÍNH LẠI rồi so quoteDigest. Con số tiền ở
@@ -76,11 +98,14 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
 
    Chỉ lấy những trường quyết định hợp đồng ra sao — khớp đúng bộ trường mà backend băm để so
    vân tay. Ghi chú không nằm trong đó: sửa ghi chú rồi bấm lại vẫn là cùng một hợp đồng. */
-function khoaTaoHopDong(input: HopDongInput): string {
+function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
   const dong = (input.dong ?? [])
     .map((d) => [d.phienBanId ?? d.sanPhamId, d.soLuong, d.donGia].join(':'))
     .join(';');
   const phan = [
+    /* Mốc của LẦN MỞ FORM. Thiếu nó thì hai hợp đồng giống hệt nhau — việc có thật khi một
+       khách mua hai gói như nhau — dùng chung khoá và cái thứ hai chỉ nhận lại cái thứ nhất. */
+    phien ?? '',
     input.hoiVienId ?? '',
     input.locationId ?? '',
     dong,
@@ -136,7 +161,7 @@ export const hopDongApi = {
    * thì request vẫn 200 và hợp đồng gắn vào nhầm người. Nên khi thiếu `customerId` thì dừng
    * lại thay vì đoán.
    */
-  create(input: HopDongInput): Promise<HopDong> {
+  create(input: HopDongInput, phien?: string): Promise<HopDong> {
     /* POST /v1/contracts, KHÔNG phải /v1/orders.
     
        Chú thích cũ ở đây ("root /contracts chưa có POST tạo mới") đã lỗi thời từ khi
@@ -152,7 +177,7 @@ export const hopDongApi = {
          Khoá theo nội dung form nên cùng một form bấm hai lần là MỘT hợp đồng, còn sửa rồi
          lưu lại là một hợp đồng khác — backend so vân tay nội dung và từ chối nếu khoá trùng
          mà nội dung khác. */
-      headers: { 'Idempotency-Key': khoaTaoHopDong(input) },
+      headers: { 'Idempotency-Key': khoaTaoHopDong(input, phien) },
     });
   },
 

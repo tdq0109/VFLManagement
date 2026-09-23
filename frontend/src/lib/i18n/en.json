@@ -1431,7 +1431,7 @@
   "hopDong.gia.chuongTrinh": "Programme {ma}",
   "hopDong.gia.giamNhapTay": "Manual discount",
   "hopDong.gia.giamTungDong": "Discount from reduced unit price",
-  "hopDong.gia.tongGiam": "Total discount ({phanTram}%)",
+  "hopDong.gia.tongGiam": "Total discount",
   "hopDong.gia.tran": "Maximum discount",
   "hopDong.gia.tongHopDong": "Contract total",
   "hopDong.gia.chuaThue": "Excluding tax",
@@ -1505,5 +1505,7 @@
   "taiKhoan.khongTuKhoa": "You cannot disable the account you are signed in with.",
   "taiKhoan.thieuQuyenXem": "You do not have access to the Accounts screen.",
   "taiKhoan.thieuQuyenXemMoTa": "This screen requires the tenant-level ACCOUNT_VIEW permission. Contact an administrator if you need access.",
-  "vaiTro.admin": "System administrator"
+  "vaiTro.admin": "System administrator",
+  "hopDong.choXacMinh": "Awaiting verification",
+  "hopDong.chan.thieuQuyen": "Requires the {quyen} permission at this club."
 }

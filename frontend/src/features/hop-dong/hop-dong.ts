@@ -2,6 +2,7 @@
    cửa đó kéo theo cả màn hình .tsx, tức là kéo React vào tầng hàm thuần. */
 import { viPhamGiaSan } from '@/features/san-pham/gia';
 import { money, roundVnd, toIsoDate } from '@/lib/format';
+import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { rankOf, ROLE_KHOA, ROLE_RANK, type Role } from '@/lib/auth/permissions';
 import type { UserProfile } from '@/lib/auth/types';
 import type { Vnd } from '@/lib/api/types';
@@ -38,6 +39,24 @@ export const CHUYEN_TIEP: Record<TrangThaiHopDong, readonly TrangThaiHopDong[]> 
   'dang-hieu-luc': [],
   'da-huy': [],
   'tam-dung': [],
+};
+
+/**
+ * Mã quyền THẬT mà backend đòi ở từng bước — khớp `HopDongCommandService.quyenCho()`.
+ *
+ * Đây mới là thẩm quyền. Bảng `QUYEN_CHUYEN` bên dưới chỉ còn là lưới dự phòng cho trường hợp
+ * phiên đăng nhập chưa mang theo grant nào.
+ *
+ * Trước 24/09 màn chỉ gác bằng cấp bậc vai trò, nên một tài khoản CÓ `PAYMENT_CONFIRM` nhưng
+ * mang vai trò `staff` vẫn bị nút chặn với lời nhắn "cần Kế toán trở lên" — frontend từ chối
+ * đúng cái việc mà backend cho phép.
+ */
+export const MA_QUYEN_CHUYEN: Partial<Record<TrangThaiHopDong, string>> = {
+  'cho-thu-tien': 'ORDER_CREATE',
+  'da-phat-hanh': 'PAYMENT_CONFIRM',
+  'da-ky': 'SALES_WRITE',
+  'dang-hieu-luc': 'MEMBER_MANAGE',
+  'da-huy': 'SALES_WRITE',
 };
 
 /** Cấp bậc tối thiểu để thực hiện từng bước chuyển. Chỉ để chặn sớm và ẩn
@@ -97,9 +116,32 @@ export function tinhTongHopDong(
   return { tamTinh, giam, tong: tamTinh - giam };
 }
 
-/** Tiền đã thu — phiếu thu đã huỷ không tính. */
+/**
+ * Tiền ĐÃ VỀ — chỉ phiếu đã xác minh, phiếu đã huỷ không tính.
+ *
+ * Bản cũ cộng cả phiếu đang chờ xác minh. Hậu quả đo được (kiểm thử 24/09): xác minh 4 triệu
+ * rồi ghi thêm phiếu 6 triệu chưa xác minh, màn tính "đã thu đủ", ẩn nút xác nhận và hiện nút
+ * phát hành — còn backend chỉ thấy 4 triệu nên từ chối phát hành. Không nút nào đi tiếp được.
+ *
+ * Ghi phiếu KHÔNG phải nhận tiền: người bán ghi, người có PAYMENT_CONFIRM mới xác minh. Đây là
+ * cùng một định nghĩa mà backend dùng để quyết định cho phát hành hay không.
+ */
 export function tienDaThu(hd: { thanhToan: readonly ThanhToanHopDong[] }): Vnd {
-  return hd.thanhToan.filter((t) => !t.daHuy).reduce((tong, t) => tong + t.soTien, 0);
+  return hd.thanhToan
+    .filter((t) => !t.daHuy && t.daXacMinh)
+    .reduce((tong, t) => tong + t.soTien, 0);
+}
+
+/**
+ * Tiền đã ghi phiếu nhưng CHƯA ai xác minh.
+ *
+ * Tách riêng thay vì gộp vào `tienDaThu`: màn cần hiện được "đang chờ xác minh 6 triệu" để
+ * người thu ngân biết còn việc phải làm, nhưng con số đó không được tính là đã thu.
+ */
+export function tienChoXacMinh(hd: { thanhToan: readonly ThanhToanHopDong[] }): Vnd {
+  return hd.thanhToan
+    .filter((t) => !t.daHuy && !t.daXacMinh)
+    .reduce((tong, t) => tong + t.soTien, 0);
 }
 
 /** Còn phải thu. Không bao giờ âm; thu thừa chưa xử lý. */
@@ -177,6 +219,9 @@ type HopDongDeKiem = Pick<HopDong, 'trangThai' | 'dong' | 'nguoiLapId'> & {
   thanhToan: readonly ThanhToanHopDong[];
   khuyenMai?: KhuyenMaiApDung;
   ngayBatDau?: string;
+  /* Quyền được kiểm TẠI CLB bán: có PAYMENT_CONFIRM ở CLB A không cho xác minh tiền của
+     CLB B. Cùng phạm vi mà backend dùng. */
+  locationId?: string;
 };
 
 /** Vì sao chưa chuyển được sang den — null nghĩa là chuyển được. Trả câu giải
@@ -185,7 +230,7 @@ type HopDongDeKiem = Pick<HopDong, 'trangThai' | 'dong' | 'nguoiLapId'> & {
 export function viSaoKhongChuyenDuoc(
   hd: HopDongDeKiem,
   den: TrangThaiHopDong,
-  actor: Pick<UserProfile, 'id' | 'role'>,
+  actor: Pick<UserProfile, 'id' | 'role' | 'permissions' | 'branchPermissions'>,
 ): LyDoChan | null {
   const tu = hd.trangThai;
 
@@ -200,9 +245,25 @@ export function viSaoKhongChuyenDuoc(
     };
   }
 
-  const canRole = QUYEN_CHUYEN[den];
-  if (rankOf(actor.role) < ROLE_RANK[canRole]) {
-    return { khoa: 'hopDong.chan.canVaiTro', thamSo: { vaiTro: ROLE_KHOA[canRole] } };
+  /* Grant THẬT trước, cấp bậc vai trò chỉ là lưới dự phòng.
+  
+     Có mã quyền cho bước này và phiên đăng nhập mang theo grant → quyết định bằng grant, đúng
+     thứ backend sẽ kiểm. Không có grant nào trong phiên (phiên cũ, hoặc backend chưa trả) thì
+     mới lùi về so cấp bậc, để không mở toang màn cho mọi người. */
+  const maQuyen = MA_QUYEN_CHUYEN[den];
+  const coDuLieuQuyen =
+    (actor.permissions?.length ?? 0) > 0 ||
+    Object.keys(actor.branchPermissions ?? {}).length > 0;
+
+  if (maQuyen && coDuLieuQuyen) {
+    if (!coQuyenTaiClb(actor, maQuyen, hd.locationId)) {
+      return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maQuyen } };
+    }
+  } else {
+    const canRole = QUYEN_CHUYEN[den];
+    if (rankOf(actor.role) < ROLE_RANK[canRole]) {
+      return { khoa: 'hopDong.chan.canVaiTro', thamSo: { vaiTro: ROLE_KHOA[canRole] } };
+    }
   }
 
   if (den === 'cho-thu-tien') {

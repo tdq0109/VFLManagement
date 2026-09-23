@@ -5,6 +5,7 @@ import { Button, FormField } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import type { HoiVien } from '@/features/hoi-vien';
 import type { KhuyenMai, SanPham } from '@/features/san-pham';
+import { ApiError } from '@/lib/api';
 import type { Location } from '@/lib/api/types';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -26,6 +27,15 @@ interface Props {
   khuyenMai: KhuyenMai[];
   locations: Location[];
   fieldErrors?: Record<string, string>;
+  /**
+   * Lỗi của chính lệnh lưu.
+   *
+   * `fieldErrors` chỉ hiện được ở những ô mà form có dựng. Backend từ chối theo khoá như
+   * `items[0].productVersionId` (ví dụ: phiên bản giá hết hiệu lực) — không ô nào mang tên đó,
+   * nên lỗi rơi vào khoảng không và người dùng chỉ thấy nút bấm không phản hồi (kiểm thử
+   * 24/09). Nhận cả lỗi thô để hiện những gì không gắn được vào ô.
+   */
+  loiLuu?: unknown;
   submitting?: boolean;
   /** Bỏ trống thì dùng "Lưu báo giá". */
   submitLabel?: string;
@@ -46,6 +56,7 @@ export function HopDongForm({
   khuyenMai,
   locations,
   fieldErrors = {},
+  loiLuu,
   submitting = false,
   submitLabel,
   onSubmit,
@@ -54,6 +65,25 @@ export function HopDongForm({
   const t = useT();
   const user = useSession();
   const uid = useId();
+
+  /* Những ô mà form THẬT SỰ dựng. Lỗi theo khoá khác các tên này không có chỗ hiện, nên gom
+     xuống khối cảnh báo chung thay vì để rơi mất. */
+  const O_CO_TREN_FORM = ['hoiVienId', 'locationId', 'ngayBatDau', 'ngayKetThuc', 'ghiChu'];
+  const loiChung = (() => {
+    const ra: string[] = [];
+    if (loiLuu instanceof ApiError) {
+      const chinh = loiLuu.khoaThongDiep
+        ? t(loiLuu.khoaThongDiep, { ma: loiLuu.status })
+        : loiLuu.message;
+      if (chinh) ra.push(chinh);
+      for (const [khoa, thongDiep] of Object.entries(loiLuu.fieldErrors)) {
+        if (!O_CO_TREN_FORM.includes(khoa)) ra.push(`${khoa}: ${thongDiep}`);
+      }
+    } else if (loiLuu instanceof Error) {
+      ra.push(loiLuu.message);
+    }
+    return Array.from(new Set(ra));
+  })();
   const [hoiVienId, setHoiVienId] = useState(defaultValue?.hoiVienId ?? '');
   const [locationId, setLocationId] = useState(
     defaultValue?.locationId ?? locations[0]?.id ?? '',
@@ -271,6 +301,22 @@ export function HopDongForm({
         dangTinh={preview.isFetching}
       />
       <BangPhanBoDong preview={preview.data} />
+
+      {/* Lỗi lưu mà không ô nào nhận. Không có khối này thì một lời từ chối rõ ràng của
+          backend (phiên bản giá hết hiệu lực, vượt trần, digest lệch…) biến mất hoàn toàn và
+          người dùng chỉ thấy nút bấm không phản hồi. */}
+      {loiChung.length > 0 ? (
+        <div
+          role="alert"
+          className="space-y-1 rounded-control border border-bad/40 bg-pill-bad-bg px-3 py-2"
+        >
+          {loiChung.map((dong) => (
+            <p key={dong} className="text-sm text-pill-bad-fg">
+              {dong}
+            </p>
+          ))}
+        </div>
+      ) : null}
 
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>

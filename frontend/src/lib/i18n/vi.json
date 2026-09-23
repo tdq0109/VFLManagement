@@ -1431,7 +1431,7 @@
   "hopDong.gia.chuongTrinh": "Chương trình {ma}",
   "hopDong.gia.giamNhapTay": "Giảm nhập tay",
   "hopDong.gia.giamTungDong": "Giảm do hạ đơn giá",
-  "hopDong.gia.tongGiam": "Tổng giảm ({phanTram}%)",
+  "hopDong.gia.tongGiam": "Tổng giảm",
   "hopDong.gia.tran": "Trần giảm tối đa",
   "hopDong.gia.tongHopDong": "Tổng hợp đồng",
   "hopDong.gia.chuaThue": "Chưa thuế",
@@ -1505,5 +1505,7 @@
   "taiKhoan.khongTuKhoa": "Không tự khoá tài khoản đang đăng nhập.",
   "taiKhoan.thieuQuyenXem": "Bạn không có quyền xem màn Tài khoản.",
   "taiKhoan.thieuQuyenXemMoTa": "Màn này cần quyền ACCOUNT_VIEW ở cấp đơn vị. Liên hệ quản trị viên nếu bạn cần truy cập.",
-  "vaiTro.admin": "Quản trị hệ thống"
+  "vaiTro.admin": "Quản trị hệ thống",
+  "hopDong.choXacMinh": "Đang chờ xác minh",
+  "hopDong.chan.thieuQuyen": "Cần quyền {quyen} tại CLB này."
 }

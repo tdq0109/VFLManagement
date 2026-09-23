@@ -43,7 +43,8 @@ const PAGE_SIZE = 20;
 
 type Panel =
   | { mode: 'closed' }
-  | { mode: 'create' }
+  /* `phien` là mốc của LẦN MỞ FORM này — xem `submitCreate`. */
+  | { mode: 'create'; phien: string }
   | { mode: 'detail'; id: string }
   | { mode: 'edit'; id: string };
 
@@ -107,11 +108,29 @@ export function HopDongScreen() {
     veTrangDau();
   }
 
+  /* Mốc phân biệt hai LẦN MỞ FORM khác nhau.
+
+     Khoá chống lặp suy từ nội dung form, nên hai hợp đồng giống hệt nhau — cùng khách, cùng
+     gói, cùng giá — từng dùng chung khoá và lần thứ hai chỉ trả lại hợp đồng thứ nhất (kiểm
+     thử 24/09 dựng lại được: form mới, payload y hệt, nhận lại HD-00016). Bán hai gói giống
+     nhau cho cùng một khách là việc có thật.
+
+     Gắn thêm mốc này thì: bấm Lưu hai lần trong CÙNG một form vẫn là một hợp đồng (mốc không
+     đổi), còn mở form mới rồi nhập lại y hệt là một hợp đồng khác (mốc mới). */
+  function moPhienSoan(): string {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
   function submitCreate(input: HopDongInput) {
+    if (panel.mode !== 'create') return;
+    const { phien } = panel;
     createMut.reset();
-    createMut.mutate(input, {
-      onSuccess: (hd) => setPanel({ mode: 'detail', id: hd.id }),
-    });
+    createMut.mutate(
+      { input, phien },
+      { onSuccess: (hd) => setPanel({ mode: 'detail', id: hd.id }) },
+    );
   }
 
   function submitEdit(input: HopDongInput) {
@@ -196,7 +215,7 @@ export function HopDongScreen() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HopDongFilters value={filters} onChange={changeFilters} />
         <Can minRole="staff">
-          <Button onClick={() => setPanel({ mode: 'create' })}>
+          <Button onClick={() => setPanel({ mode: 'create', phien: moPhienSoan() })}>
             <Plus className="h-4 w-4" />
             {t('hopDong.lap')}
           </Button>
@@ -235,6 +254,7 @@ export function HopDongScreen() {
           <HopDongForm
             {...formProps}
             fieldErrors={fieldErrorsOf(createMut.error)}
+            loiLuu={createMut.error}
             submitting={createMut.isPending}
             onSubmit={submitCreate}
             onCancel={close}
@@ -262,6 +282,7 @@ export function HopDongScreen() {
               defaultValue={hd}
               locations={locationOptions}
               fieldErrors={fieldErrorsOf(updateMut.error)}
+              loiLuu={updateMut.error}
               submitting={updateMut.isPending}
               submitLabel={t('hopDong.luuThayDoi')}
               onSubmit={submitEdit}

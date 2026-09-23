@@ -100,6 +100,14 @@ export interface ThanhToanHopDong {
   /** Huỷ phiếu thu là ghi cờ, không xoá dòng. */
   daHuy: boolean;
   lyDoHuy?: string;
+  /**
+   * Phiếu đã được XÁC MINH là tiền về chưa.
+   *
+   * Ghi phiếu không phải nhận tiền: người bán ghi phiếu, người có quyền
+   * PAYMENT_CONFIRM mới xác minh. Trước 24/09 trường này không tồn tại nên màn
+   * cộng cả phiếu chờ vào "đã thu" và khoá cứng luồng — xem `tienDaThu`.
+   */
+  daXacMinh: boolean;
 }
 
 /** Chữ ký tay của hội viên, chụp ở bước ký. anh là ảnh PNG dạng data URL, nền

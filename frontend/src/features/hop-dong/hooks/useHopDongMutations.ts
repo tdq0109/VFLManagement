@@ -36,7 +36,10 @@ export function useCreateHopDong() {
   const t = useT();
   return useMotLuot(
     useMutation({
-      mutationFn: (input: HopDongInput) => hopDongApi.create(input),
+      /* `phien` = mốc của lần mở form, để hai hợp đồng giống hệt nhau vẫn là hai hợp đồng.
+         Xem `HopDongScreen.moPhienSoan`. */
+      mutationFn: (vars: { input: HopDongInput; phien: string }) =>
+        hopDongApi.create(vars.input, vars.phien),
       onSuccess: async (hd: HopDong) => {
         await luu(hd);
         toast.ok(t('hopDong.daLapBaoGia', { ma: hd.maHopDong }));
