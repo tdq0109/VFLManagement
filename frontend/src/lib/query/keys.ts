@@ -65,6 +65,14 @@ export const keys = {
     list: (params: object) => ['nhan-vien', 'list', params] as const,
     detail: (id: string) => ['nhan-vien', 'detail', id] as const,
   },
+  taiKhoan: {
+    all: ['tai-khoan'] as const,
+    list: (params: object) => ['tai-khoan', 'list', params] as const,
+    detail: (id: string) => ['tai-khoan', 'detail', id] as const,
+    /* Danh sách vai trò của đơn vị — ít đổi, nằm dưới cùng tiền tố nên `all`
+       quét hết khi có ai đó sửa vai trò. */
+    vaiTro: ['tai-khoan', 'vai-tro'] as const,
+  },
   sanPham: {
     all: ['san-pham'] as const,
     list: (params: object) => ['san-pham', 'list', params] as const,
@@ -145,6 +153,10 @@ export const AFFECTED_BY = {
   khachHangThayDoi: [keys.khachHang.all, keys.hoiVien.all, keys.tongQuan.all],
   hoiVienThayDoi: [keys.hoiVien.all, keys.khachHang.all, keys.tongQuan.all],
   nhanVienThayDoi: [keys.nhanVien.all, keys.tongQuan.all],
+  /* Đổi tài khoản KHÔNG đụng dữ liệu nghiệp vụ nào — không quét tongQuan. Nhưng
+     có đụng nhánh Nhân viên: bảng nhân viên hiện ai đã có lối vào, và một tài
+     khoản vừa cấp làm câu trả lời đó đổi. */
+  taiKhoanThayDoi: [keys.taiKhoan.all, keys.nhanVien.all],
   // Đổi giá đụng tới cả khuyến mãi: cảnh báo "phá giá sàn" tính từ giá sản phẩm
   sanPhamThayDoi: [keys.sanPham.all, keys.khuyenMai.all, keys.tongQuan.all],
   khuyenMaiThayDoi: [keys.khuyenMai.all, keys.tongQuan.all],

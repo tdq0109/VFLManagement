@@ -31,7 +31,8 @@
                        FreezeController          /api/v1/membership-freezes
       /khach-hang    → CustomerController        /api/v1/customers
       /goi-san-pham  → CatalogController         /api/v1/catalog
-      /nhan-vien     → EmployeeController        /api/v1/employees */
+      /nhan-vien     → EmployeeController        /api/v1/employees
+      /tai-khoan     → TaiKhoanController        /api/v1/accounts */
 const MAN_CO_API: readonly string[] = [
   '/lead',
   '/san-pham',
@@ -39,6 +40,7 @@ const MAN_CO_API: readonly string[] = [
   '/khach-hang',
   '/goi-san-pham',
   '/nhan-vien',
+  '/tai-khoan',
 ];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.
@@ -62,6 +64,7 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
   { href: '/khach-hang', api: ['/v1/customers'] },
   { href: '/goi-san-pham', api: ['/v1/catalog'] },
   { href: '/nhan-vien', api: ['/v1/employees'] },
+  { href: '/tai-khoan', api: ['/v1/accounts'] },
   { href: '/san-pham', api: ['/v1/san-pham', '/v1/khuyen-mai', '/v1/voucher'] },
   { href: '/dat-lich', api: ['/v1/schedules', '/v1/dat-lich'] },
   { href: '/ban-hang/quay', api: ['/v1/pos', '/v1/ban-hang-quay'] },

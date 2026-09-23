@@ -13,6 +13,14 @@ export interface NavItem {
   minRole?: Role;
   /** Hiện mục khi có ít nhất một quyền thực ở tenant hoặc một CLB. */
   permissionAny?: readonly string[];
+  /**
+   * Như `permissionAny` nhưng CHỈ tính grant cấp tenant.
+   *
+   * Dành cho màn mà backend kiểm quyền với `resourceBranchId = null` — ở đó chỉ
+   * vai trò cấp tenant được tính, nên một quyền chỉ có tại một CLB sẽ hiện mục
+   * menu rồi 403 ở mọi lời gọi.
+   */
+  permissionTenantAny?: readonly string[];
 }
 
 export const NAV: readonly NavItem[] = [
@@ -32,6 +40,18 @@ export const NAV: readonly NavItem[] = [
     permissionAny: ['PRODUCT_VIEW', 'CATALOG_VIEW', 'CATALOG_MANAGE', 'MEMBER_MANAGE'],
   },
   { labelKey: 'nav.nhanVien', href: '/nhan-vien', minRole: 'leader' },
+  /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
+
+     Điều kiện là GRANT THẬT, không phải tên vai trò. "Chỉ admin thấy được" đúng
+     vì ba mã ACCOUNT_* chỉ được cấp cho vai trò quản trị (xem
+     tools/demo_role_grants.sql) — chứ không vì mã nguồn có chỗ nào so chuỗi
+     'ADMIN'. Đơn vị nào muốn giao việc mở tài khoản cho Giám đốc CLB thì cấp
+     ACCOUNT_VIEW + ACCOUNT_MANAGE cho vai trò đó, không cần sửa dòng này. */
+  {
+    labelKey: 'nav.taiKhoan',
+    href: '/tai-khoan',
+    permissionTenantAny: ['ACCOUNT_VIEW', 'ACCOUNT_MANAGE'],
+  },
   { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },
   { labelKey: 'nav.datLich', href: '/dat-lich' },
   { labelKey: 'nav.banHangQuay', href: '/ban-hang/quay' },
@@ -56,13 +76,16 @@ export const TRANG_MAC_DINH = manMacDinh(NAV_HREFS);
 export function visibleNav(
   user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>,
 ): NavItem[] {
+  const quyenTenant = new Set(user.permissions ?? []);
   const permissions = new Set([
-    ...(user.permissions ?? []),
+    ...quyenTenant,
     ...Object.values(user.branchPermissions ?? {}).flat(),
   ]);
   return NAV.filter(
     (item) =>
       (item.minRole === undefined || hasMinRole(user, item.minRole)) &&
-      (item.permissionAny === undefined || item.permissionAny.some((code) => permissions.has(code))),
+      (item.permissionAny === undefined || item.permissionAny.some((code) => permissions.has(code))) &&
+      (item.permissionTenantAny === undefined ||
+        item.permissionTenantAny.some((code) => quyenTenant.has(code))),
   );
 }
