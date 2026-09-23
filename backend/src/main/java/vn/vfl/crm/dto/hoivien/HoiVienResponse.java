@@ -19,7 +19,20 @@ import java.time.OffsetDateTime;
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class HoiVienResponse {
+    /** ID HỒ SƠ HỘI VIÊN (member). KHÔNG phải customerId — xem {@link #customerId}. */
     private String id;
+
+    /**
+     * ID KHÁCH HÀNG đứng sau hồ sơ hội viên này.
+     *
+     * <p>Hai ID khác nhau và không thay thế nhau được. Màn hợp đồng chọn một HỘI VIÊN nhưng
+     * đơn hàng ({@code orders.customer_id}) cần KHÁCH HÀNG — thiếu trường này thì frontend
+     * hoặc phải gửi nhầm memberId vào chỗ customerId, hoặc phải gọi thêm một lượt để tra.
+     * Cái thứ nhất là lỗi dữ liệu im lặng; cái thứ hai là một lượt gọi thừa cho mỗi lần mở
+     * form.
+     */
+    private String customerId;
+
     private String maHoiVien;
     private String hoTen;
     private String soDienThoai;

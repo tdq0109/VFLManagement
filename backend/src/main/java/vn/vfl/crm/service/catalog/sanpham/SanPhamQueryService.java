@@ -267,6 +267,7 @@ public class SanPhamQueryService {
             List<String[]> ds = clb.getOrDefault(versionId, List.of());
             ra.add(new SanPhamViews.SanPham(
                     str(lng(r[0])),
+                    str(versionId),
                     s(r[1]),
                     s(r[2]),
                     loaiCuaProductType(s(r[3])),

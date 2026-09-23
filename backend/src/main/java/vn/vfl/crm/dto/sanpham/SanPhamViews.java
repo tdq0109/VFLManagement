@@ -23,6 +23,8 @@ public final class SanPhamViews {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SanPham(
             String id,
+            /* Phiên bản giá đang hiệu lực; form hợp đồng phải gửi ID này cho pricing preview. */
+            String phienBanId,
             String maSanPham,
             String ten,
             /* mbs | pt | ban-le */

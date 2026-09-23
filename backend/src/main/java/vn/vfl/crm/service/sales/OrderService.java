@@ -34,6 +34,10 @@ public class OrderService {
     private final OrderItemRepository orderItemRepository;
     private final ProductVersionRepository productVersionRepository;
     private final AuditService auditService;
+    private final vn.vfl.crm.service.sales.pricing.PromotionEligibilityService promotionEligibility;
+    private final vn.vfl.crm.service.sales.contract.ContractDiscountService contractDiscountService;
+    private final vn.vfl.crm.security.authorization.PermissionEvaluator permissionEvaluator;
+    private final vn.vfl.crm.repository.PromotionRepository promotionRepository;
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
@@ -57,7 +61,10 @@ public class OrderService {
         Order order = Order.builder()
                 .tenant(tenant).orderNo(orderNo).branch(branch)
                 .customer(customer).createdBy(createdBy)
-                .channel(req.getChannel() != null ? req.getChannel() : "in_store")
+                /* ck_orders_1 CHECK (channel IN ('contract','pos')). Mặc định cũ là
+                   "in_store" — giá trị DB từ chối, nên mọi lần tạo đơn không truyền channel
+                   đều hỏng. Đơn lập từ màn hợp đồng là kênh 'contract'. */
+                .channel(kenhHopLe(req.getChannel()))
                 .status("draft").notes(req.getNotes())
                 .build();
 
@@ -68,6 +75,12 @@ public class OrderService {
         }
 
         order = orderRepository.save(order);
+
+        /* Khoản giảm CẤP HỢP ĐỒNG được tính trước, bằng CÙNG bộ tính mà preview dùng.
+           Kết quả cho ra phần phân bổ xuống từng dòng, cộng vào discount_amount của dòng đó.
+           Tính lại ở đây chứ không tin số FE gửi: preview chỉ là thứ người dùng đã NHÌN thấy,
+           không phải thứ được ghi. */
+        KhoanGiamHopDong giamHopDong = tinhGiamCapHopDong(req, tenant, branch);
 
         // Create order items with price snapshot
         List<OrderItem> items = new ArrayList<>();
@@ -81,6 +94,8 @@ public class OrderService {
             BigDecimal unitPrice = pv.getListPriceGross();
             BigDecimal discRate = itemReq.getDiscountRate() != null ? itemReq.getDiscountRate() : BigDecimal.ZERO;
             BigDecimal discAmt = itemReq.getDiscountAmount() != null ? itemReq.getDiscountAmount() : BigDecimal.ZERO;
+            // Phần khoản giảm cấp hợp đồng rơi vào dòng này.
+            discAmt = discAmt.add(giamHopDong.phanBoCuaDong(lineNo));
             BigDecimal taxRate = pv.getTaxRate();
 
             // Money, as the schema defines it. Two invariants are enforced by CHECK
@@ -145,8 +160,143 @@ public class OrderService {
             items.add(orderItemRepository.save(item));
         }
 
+        /* Ghi nguồn giảm SAU khi các dòng đã có: unique index (tenant, order) là chỗ luật
+           "một nguồn giảm mỗi hợp đồng" được thi hành, và bản ghi này là thứ chứng từ đọc lại
+           chứ không tính ngược từ tiền. */
+        giamHopDong.luu(order, TenantContext.getCurrentUserId(), contractDiscountService);
+
         auditService.log("Order", order.getId(), "CREATE", null, req, req.getBranchId());
         return toResponse(order, items);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Khoản giảm cấp hợp đồng
+    // ═══════════════════════════════════════════════════════════════
+
+    /** {@code ck_orders_1 CHECK (channel IN ('contract','pos'))}. */
+    private static String kenhHopLe(String kenh) {
+        return "pos".equals(kenh) ? "pos" : "contract";
+    }
+
+    /**
+     * Kết quả tính khoản giảm cấp hợp đồng, kèm phần phân bổ xuống từng dòng.
+     *
+     * <p>{@code breakdown} null nghĩa là hợp đồng không có khoản giảm cấp hợp đồng nào — từng
+     * dòng vẫn có thể hạ đơn giá, phần đó đã nằm ở {@code discountAmount} của chính dòng.
+     */
+    private record KhoanGiamHopDong(
+            vn.vfl.crm.service.sales.pricing.ContractPricing.Breakdown breakdown,
+            vn.vfl.crm.entity.product.Promotion promotion) {
+
+        static KhoanGiamHopDong khong() {
+            return new KhoanGiamHopDong(null, null);
+        }
+
+        BigDecimal phanBoCuaDong(int lineNo) {
+            if (breakdown == null) return BigDecimal.ZERO;
+            return breakdown.lines().stream()
+                    .filter(l -> l.lineNo() == lineNo)
+                    .map(vn.vfl.crm.service.sales.pricing.ContractPricing.LineBreakdown::allocatedDiscount)
+                    .findFirst()
+                    .orElse(BigDecimal.ZERO);
+        }
+
+        void luu(Order order, Long actorUserId,
+                 vn.vfl.crm.service.sales.contract.ContractDiscountService service) {
+            if (breakdown == null) return;
+            service.chot(order, breakdown, null, promotion, actorUserId);
+        }
+    }
+
+    /**
+     * Tính khoản giảm cấp hợp đồng bằng CÙNG bộ tính mà {@code /contracts/preview} dùng.
+     *
+     * <h3>Tính lại, không tin số FE gửi</h3>
+     *
+     * Preview là thứ người dùng đã NHÌN thấy; nó không phải thứ được ghi. Giữa lúc xem và lúc
+     * bấm lưu, chương trình có thể hết hạn hoặc bị sửa giá trị. Nên ở đây tính lại từ đầu rồi
+     * so {@code quoteDigest}: khác nghĩa là con số trên màn không còn đúng, và ghi nó xuống là
+     * ghi một giá không ai còn nhìn thấy.
+     *
+     * <h3>Quyền kiểm tại CLB bán</h3>
+     *
+     * {@code CONTRACT_DISCOUNT_MANUAL} và {@code PRODUCT_SET_FLOOR} được kiểm ở đây chứ không
+     * chỉ ở màn: ẩn ô nhập trên giao diện không ngăn được một request gửi thẳng.
+     */
+    private KhoanGiamHopDong tinhGiamCapHopDong(CreateOrderRequest req, Tenant tenant, Branch branch) {
+        var source = nguonGiam(req.getDiscountSource());
+        if (source == vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.NONE
+                && req.getPromotionId() == null && req.getManualAmount() == null) {
+            return KhoanGiamHopDong.khong();
+        }
+
+        var principal = TenantContext.getCurrentPrincipal();
+        Long tenantId = tenant.getId();
+        Long branchId = branch.getId();
+
+        List<vn.vfl.crm.service.sales.pricing.ContractPricing.Line> lines = new ArrayList<>();
+        for (OrderItemRequest itemReq : req.getItems()) {
+            ProductVersion pv = productVersionRepository.findById(itemReq.getProductVersionId())
+                    .filter(v -> v.getTenant().getId().equals(tenantId))
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "ProductVersion not found: " + itemReq.getProductVersionId()));
+            int qty = itemReq.getQuantity() != null ? itemReq.getQuantity() : 1;
+            BigDecimal niemYet = pv.getListPriceGross() == null ? BigDecimal.ZERO : pv.getListPriceGross();
+            lines.add(new vn.vfl.crm.service.sales.pricing.ContractPricing.Line(
+                    pv.getProduct().getId(), pv.getId(), qty,
+                    niemYet, niemYet, pv.getFloorPriceGross(),
+                    pv.getTaxRate() == null ? BigDecimal.ZERO : pv.getTaxRate()));
+        }
+
+        var program = source == vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.PROGRAM
+                ? promotionEligibility.doc(tenantId, req.getPromotionId(), branchId,
+                        vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType.NEW,
+                        OffsetDateTime.now())
+                : null;
+
+        var pricingReq = new vn.vfl.crm.service.sales.pricing.ContractPricing.Request(
+                branchId,
+                vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType.NEW,
+                lines,
+                source,
+                req.getPromotionId() == null ? null : Long.valueOf(req.getPromotionId().trim()),
+                req.getManualAmount() == null || req.getManualAmount().isBlank()
+                        ? null : new BigDecimal(req.getManualAmount().trim()).setScale(2, RoundingMode.HALF_UP),
+                req.getManualReason(),
+                permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
+                permissionEvaluator.hasPermission(principal, "PRODUCT_SET_FLOOR", branchId));
+
+        var breakdown = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
+                .tinh(pricingReq, program);
+
+        String digest = req.getQuoteDigest();
+        if (digest != null && !digest.isBlank() && !digest.equals(breakdown.fingerprint())) {
+            throw new vn.vfl.crm.exception.StateConflictException("QUOTE_CHANGED",
+                    "Giá đã thay đổi so với lần xem trước. Xem lại bảng giá rồi lưu.");
+        }
+
+        var promotionEntity = program == null ? null
+                : entityManagerPromotion(tenantId, program.id());
+        return new KhoanGiamHopDong(breakdown, promotionEntity);
+    }
+
+    private vn.vfl.crm.entity.product.Promotion entityManagerPromotion(Long tenantId, Long promotionId) {
+        return promotionRepository.findById(promotionId)
+                .filter(p -> p.getTenant().getId().equals(tenantId))
+                .orElse(null);
+    }
+
+    private static vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource nguonGiam(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.NONE;
+        }
+        return switch (raw.trim().toLowerCase()) {
+            case "program" -> vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.PROGRAM;
+            case "manual" -> vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.MANUAL;
+            case "none" -> vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.NONE;
+            default -> throw new vn.vfl.crm.exception.FieldValidationException("discountSource",
+                    "Chỉ nhận none, program hoặc manual.");
+        };
     }
 
     @Transactional

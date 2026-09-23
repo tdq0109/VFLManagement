@@ -393,6 +393,7 @@ public class HoiVienService {
 
         return HoiVienResponse.builder()
                 .id(String.valueOf(m.getId()))
+                .customerId(c == null ? null : String.valueOf(c.getId()))
                 .maHoiVien(m.getMemberCode())
                 .hoTen(c.getFullName())
                 .soDienThoai(phone)
