@@ -6,7 +6,7 @@
 -- it does not switch on P01 and does not create demo packages (tools/enable_p01_and_demo_packages.sql
 -- does those). Turning one on must never drag the others in.
 --
--- The permission CODES come from migration V4 and are global. WHO holds them is per-tenant
+-- The permission CODES come from migrations V4, V5 and V7 and are global. WHO holds them is per-tenant
 -- data, which is why it lives here and not in a migration. Idempotent.
 --
 -- ════════════════════════════════════════════════════════════════════
@@ -67,7 +67,67 @@ JOIN (VALUES
     ('DIRECTOR',   'CUSTOMER_WRITE'),
     ('DIRECTOR',   'CUSTOMER_LOOKUP'),
 
-    ('COACH',      'CUSTOMER_READ_ASSIGNED')
+    ('COACH',      'CUSTOMER_READ_ASSIGNED'),
+
+    -- ════════════════════════════════════════════════════════════════
+    -- Xác nhận thanh toán: Sale và PT được CHỦ ĐỘNG xác nhận
+    -- ════════════════════════════════════════════════════════════════
+    --
+    -- Quyết định của chủ dự án (23/09): nút "Xác nhận đã thanh toán" trên màn hợp đồng do
+    -- Sale (STAFF) hoặc PT (COACH) bấm, không phải chờ kế toán.
+    --
+    -- ĐÁNH ĐỔI, ghi ra để lần sau không ai phải đoán: báo cáo review xếp "người bán tự xác
+    -- nhận đã thu tiền" ở mức P1, vì nó bỏ tách nhiệm giữa người bán và người giữ tiền. Bù
+    -- lại bằng dấu vết — mỗi phiếu ghi received_by và confirmed_by riêng, audit log ghi ai
+    -- bấm nút, và mốc Won gắn với đúng phiếu thu đó.
+    --
+    -- Muốn tách nhiệm trở lại: XOÁ hai dòng STAFF/COACH dưới đây. Không phải sửa code, không
+    -- phải deploy. Đó là lý do quyền nằm ở dữ liệu chứ không phải trong một câu if.
+    ('STAFF',      'PAYMENT_COLLECT'),
+    ('STAFF',      'PAYMENT_CONFIRM'),
+    ('COACH',      'PAYMENT_COLLECT'),
+    ('COACH',      'PAYMENT_CONFIRM'),
+
+    -- Kế toán và quản lý CLB vẫn giữ quyền tài chính đầy đủ.
+    ('ACCOUNTANT', 'PAYMENT_COLLECT'),
+    ('ACCOUNTANT', 'PAYMENT_CONFIRM'),
+    ('ACCOUNTANT', 'FINANCE_WRITE'),
+    ('LEADER',     'PAYMENT_COLLECT'),
+    ('LEADER',     'PAYMENT_CONFIRM'),
+
+    -- Cấp gói khi hợp đồng hoàn tất. MEMBER_MANAGE là mã MembershipGrantService kiểm.
+    ('STAFF',      'MEMBER_MANAGE'),
+    ('COACH',      'MEMBER_MANAGE'),
+    ('LEADER',     'MEMBER_MANAGE'),
+    ('DIRECTOR',   'MEMBER_MANAGE'),
+    ('STAFF',      'MEMBER_VIEW'),
+    ('COACH',      'MEMBER_VIEW'),
+    ('LEADER',     'MEMBER_VIEW'),
+    ('ACCOUNTANT', 'MEMBER_VIEW'),
+    ('DIRECTOR',   'MEMBER_VIEW'),
+
+    -- Lập hợp đồng và xem giá.
+    ('STAFF',      'ORDER_CREATE'),
+    ('COACH',      'ORDER_CREATE'),
+    ('LEADER',     'ORDER_CREATE'),
+    ('LEADER',     'SALES_WRITE'),
+    ('DIRECTOR',   'SALES_WRITE'),
+
+    -- Khuyến mãi: Sale/PT CHỌN được chương trình, chỉ quản lý CLB trở lên mới SỬA được.
+    -- "Quyền áp dụng không đồng nghĩa quyền sửa chương trình."
+    ('STAFF',      'PROMOTION_READ'),
+    ('STAFF',      'PROMOTION_APPLY'),
+    ('COACH',      'PROMOTION_READ'),
+    ('COACH',      'PROMOTION_APPLY'),
+    ('LEADER',     'PROMOTION_READ'),
+    ('LEADER',     'PROMOTION_APPLY'),
+    ('LEADER',     'PROMOTION_MANAGE'),
+    ('DIRECTOR',   'PROMOTION_MANAGE'),
+
+    -- Giảm giá NHẬP TAY là quyền riêng, KHÔNG cấp cho Sale/PT theo mặc định: nó đi vòng qua
+    -- mọi cấu hình chương trình. Trần 30% vẫn áp cho người có quyền này.
+    ('LEADER',     'CONTRACT_DISCOUNT_MANUAL'),
+    ('DIRECTOR',   'CONTRACT_DISCOUNT_MANUAL')
   ) AS g(role_code, perm_code) ON g.role_code = r.code
 JOIN permissions p ON p.code = g.perm_code
 WHERE r.tenant_id = :tenant

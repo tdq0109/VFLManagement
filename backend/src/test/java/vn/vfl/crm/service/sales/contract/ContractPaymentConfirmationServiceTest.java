@@ -1,0 +1,338 @@
+package vn.vfl.crm.service.sales.contract;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import vn.vfl.crm.dto.membership.GrantRequest;
+import vn.vfl.crm.dto.membership.GrantResponse;
+import vn.vfl.crm.entity.customer.Customer;
+import vn.vfl.crm.entity.customer.Lead;
+import vn.vfl.crm.entity.platform.Branch;
+import vn.vfl.crm.entity.sales.Contract;
+import vn.vfl.crm.entity.sales.Order;
+import vn.vfl.crm.entity.sales.OrderItem;
+import vn.vfl.crm.entity.sales.Payment;
+import vn.vfl.crm.entity.tenant.Tenant;
+import vn.vfl.crm.exception.FieldValidationException;
+import vn.vfl.crm.exception.InsufficientScopeException;
+import vn.vfl.crm.exception.StateConflictException;
+import vn.vfl.crm.repository.ContractRepository;
+import vn.vfl.crm.repository.MembershipRepository;
+import vn.vfl.crm.repository.OrderItemRepository;
+import vn.vfl.crm.repository.PaymentRepository;
+import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.security.authorization.PermissionEvaluator;
+import vn.vfl.crm.service.AuditService;
+import vn.vfl.crm.service.crm.LeadService;
+import vn.vfl.crm.service.membership.MembershipGrantService;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+/**
+ * Nút "Xác nhận đã thanh toán" trên màn hợp đồng.
+ *
+ * <p>Chủ dự án chốt Sale/PT được chủ động xác nhận. Các ca dưới đây kiểm rằng điều đó KHÔNG
+ * kéo theo việc bỏ kiểm quyền hay bỏ kiểm tiền: vẫn phải có quyền tại đúng CLB, vẫn phải có
+ * phiếu thu thật, và thu thiếu thì gói không được cấp.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class ContractPaymentConfirmationServiceTest {
+
+    private static final Long TENANT = 1L;
+    private static final Long BRANCH = 7L;
+    private static final Long USER = 55L;
+    private static final Long CONTRACT = 600L;
+    private static final Long ORDER = 700L;
+    private static final Long ITEM = 800L;
+
+    @Mock private ContractRepository contractRepository;
+    @Mock private OrderItemRepository orderItemRepository;
+    @Mock private PaymentRepository paymentRepository;
+    @Mock private MembershipRepository membershipRepository;
+    @Mock private MembershipGrantService grantService;
+    @Mock private LeadService leadService;
+    @Mock private PermissionEvaluator permissionEvaluator;
+    @Mock private AuditService auditService;
+
+    @InjectMocks private ContractPaymentConfirmationService service;
+
+    private Tenant tenant;
+    private Order order;
+    private Contract contract;
+
+    @BeforeEach
+    void setUp() {
+        TenantUserPrincipal principal = new TenantUserPrincipal(
+                USER, "sale@vfl.vn", "x", true,
+                List.of(new TenantUserPrincipal.TenantInfo(TENANT, "VFL", "VFL")),
+                TENANT, "VFL", Set.of("STAFF"), Set.of("PAYMENT_CONFIRM"),
+                Map.of(BRANCH, Set.of("STAFF")));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+
+        tenant = new Tenant();
+        tenant.setId(TENANT);
+        Branch branch = new Branch();
+        branch.setId(BRANCH);
+        Customer customer = new Customer();
+        customer.setId(900L);
+
+        order = new Order();
+        order.setId(ORDER);
+        order.setTenant(tenant);
+        order.setBranch(branch);
+        order.setCustomer(customer);
+        order.setStatus("draft");
+
+        contract = Contract.builder()
+                .id(CONTRACT).tenant(tenant).order(order)
+                .contractNo("HD-00001").contractType("new")
+                .status("draft").workflowStatus(ContractWorkflow.DRAFT)
+                .build();
+
+        given(contractRepository.findById(CONTRACT)).willReturn(Optional.of(contract));
+        given(contractRepository.save(any())).willAnswer(i -> i.getArgument(0));
+        given(paymentRepository.save(any())).willAnswer(i -> i.getArgument(0));
+        given(grantService.grant(any())).willReturn(
+                GrantResponse.builder().memberships(List.of()).instanceCount(1)
+                        .idempotentReplay(false).build());
+        given(membershipRepository.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(anyLong(), anyLong()))
+                .willReturn(List.of());
+    }
+
+    private OrderItem item(String gross) {
+        OrderItem i = new OrderItem();
+        i.setId(ITEM);
+        i.setGrossAmount(new BigDecimal(gross));
+        return i;
+    }
+
+    private Payment receipt(String status, String amount) {
+        Payment p = new Payment();
+        p.setId(801L);
+        p.setTenant(tenant);
+        p.setOrder(order);
+        p.setStatus(status);
+        p.setDirection("receipt");
+        p.setAmount(new BigDecimal(amount));
+        return p;
+    }
+
+    private void donHang(String grossTong, List<Payment> payments) {
+        given(orderItemRepository.findByOrderId(ORDER)).willReturn(List.of(item(grossTong)));
+        given(paymentRepository.findByOrderId(ORDER)).willReturn(payments);
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // Quyền
+    // ════════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("quyền kiểm TẠI CLB bán, không phải 'có quyền ở đâu đó'")
+    void quyenKiemTaiClbBan() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        willThrow(new InsufficientScopeException("PAYMENT_CONFIRM", BRANCH))
+                .given(permissionEvaluator).requirePermission(any(), eq("PAYMENT_CONFIRM"), eq(BRANCH));
+
+        assertThatThrownBy(() -> service.xacNhanDaThanhToan(CONTRACT, "k1"))
+                .isInstanceOf(InsufficientScopeException.class);
+
+        verify(grantService, never()).grant(any());
+        verify(paymentRepository, never()).save(any());
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // Tiền
+    // ════════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("chưa có phiếu thu nào thì không bấm 'đã thanh toán' được")
+    void chuaCoPhieuThuThiKhongXacNhanDuoc() {
+        // Bấm nút khi sổ chưa có đồng nào sẽ tạo ra tiền không tồn tại.
+        donHang("10000000.00", List.of());
+
+        assertThatThrownBy(() -> service.xacNhanDaThanhToan(CONTRACT, "k1"))
+                .isInstanceOf(FieldValidationException.class);
+
+        verify(grantService, never()).grant(any());
+    }
+
+    @Test
+    @DisplayName("thu đủ: phiếu chuyển confirmed, gói được cấp, hợp đồng đóng")
+    void thuDuThiHoanTat() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.daHoanTat()).isTrue();
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.COMPLETED);
+        assertThat(contract.getStatus()).isEqualTo("signed");
+        assertThat(contract.getCompletedAt()).isNotNull();
+        assertThat(contract.getCompletedBy()).isEqualTo(USER);
+        verify(grantService).grant(any());
+    }
+
+    @Test
+    @DisplayName("thu THIẾU: tiền vào sổ nhưng gói KHÔNG được cấp")
+    void thuThieuThiKhongCapGoi() {
+        // Cấp quyền lợi khi mới thu một phần là trao hàng trước khi có tiền.
+        donHang("10000000.00", List.of(receipt("pending", "4000000.00")));
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.daHoanTat()).isFalse();
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.AWAITING_PAYMENT);
+        assertThat(res.conPhaiThu()).isEqualByComparingTo(new BigDecimal("6000000.00"));
+        verify(grantService, never()).grant(any());
+    }
+
+    @Test
+    @DisplayName("hoàn tiền đã xác minh bị trừ khỏi số đã thu")
+    void hoanTienBiTru() {
+        Payment thu = receipt("confirmed", "10000000.00");
+        Payment hoan = receipt("confirmed", "3000000.00");
+        hoan.setId(802L);
+        hoan.setDirection("refund");
+        donHang("10000000.00", List.of(thu, hoan));
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.daThu()).isEqualByComparingTo(new BigDecimal("7000000.00"));
+        assertThat(res.daHoanTat()).isFalse();
+        verify(grantService, never()).grant(any());
+    }
+
+    @Test
+    @DisplayName("phiếu đang chờ KHÔNG tính là đã thu cho tới khi nút này xác nhận")
+    void phieuChoKhongTinhLaDaThu() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        // Sau khi bấm thì phiếu mới thành confirmed và mới được cộng.
+        assertThat(res.daThu()).isEqualByComparingTo(new BigDecimal("10000000.00"));
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // Mốc Won và bấm lại
+    // ════════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("khoản thu xác minh dương đầu tiên đặt lead sang won")
+    void datMocWon() {
+        Lead lead = new Lead();
+        lead.setId(300L);
+        lead.setStage("caring");
+        order.setLead(lead);
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        verify(leadService).markWon(eq(lead), eq(ORDER), anyLong());
+    }
+
+    @Test
+    @DisplayName("lead đã won thì không đặt mốc lần hai")
+    void leadDaWonKhongDatLai() {
+        Lead lead = new Lead();
+        lead.setId(300L);
+        lead.setStage("won");
+        order.setLead(lead);
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        verify(leadService, never()).markWon(any(), anyLong(), anyLong());
+    }
+
+    @Test
+    @DisplayName("bấm lại nút trên hợp đồng đã hoàn tất KHÔNG cấp gói lần hai")
+    void bamLaiKhongCapGoiLanHai() {
+        contract.setWorkflowStatus(ContractWorkflow.COMPLETED);
+        contract.setStatus("signed");
+        donHang("10000000.00", List.of(receipt("confirmed", "10000000.00")));
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.idempotentReplay()).isTrue();
+        assertThat(res.daHoanTat()).isTrue();
+        verify(grantService, never()).grant(any());
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("hợp đồng đã huỷ thì không xác nhận được")
+    void hopDongDaHuy() {
+        contract.setWorkflowStatus(ContractWorkflow.VOID);
+        contract.setStatus("void");
+
+        assertThatThrownBy(() -> service.xacNhanDaThanhToan(CONTRACT, "k1"))
+                .isInstanceOf(StateConflictException.class)
+                .extracting(e -> ((StateConflictException) e).getCode())
+                .isEqualTo("INVALID_TRANSITION");
+    }
+
+    @Test
+    @DisplayName("khoá cấp gói gắn với dòng đơn nên retry cùng khoá không cấp lần hai")
+    void khoaCapGoiGanVoiDongDon() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        service.xacNhanDaThanhToan(CONTRACT, "nut-xac-nhan-abc");
+
+        ArgumentCaptor<GrantRequest> req = ArgumentCaptor.forClass(GrantRequest.class);
+        verify(grantService).grant(req.capture());
+        assertThat(req.getValue().getIdempotencyKey())
+                .isEqualTo("nut-xac-nhan-abc:item:" + ITEM);
+        assertThat(req.getValue().getOrderItemId()).isEqualTo(ITEM);
+    }
+
+    @Test
+    @DisplayName("hoàn tất ghi bằng chứng chốt, không bịa chữ ký điện tử")
+    void ghiBangChungChot() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        // ck_contracts_signed_evidence đòi cả ba; mode là 'paper', không phải chữ ký số.
+        assertThat(contract.getSignedAt()).isNotNull();
+        assertThat(contract.getSignatureMode()).isEqualTo("paper");
+        assertThat(contract.getContentHash()).isNotBlank();
+        assertThat(contract.getSignatureRef()).isNull();
+    }
+
+    @Test
+    @DisplayName("đơn được chuyển sang confirmed trước khi cấp gói")
+    void donChuyenSangConfirmed() {
+        // MembershipGrantService từ chối cấp từ đơn chưa xác nhận.
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(order.getStatus()).isEqualTo("confirmed");
+        assertThat(order.getSoldAt()).isNotNull();
+    }
+}
