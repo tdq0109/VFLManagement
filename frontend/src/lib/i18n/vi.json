@@ -1504,5 +1504,6 @@
   "taiKhoan.khongTuDoiVaiTro": "Không tự đổi vai trò của chính mình. Nhờ một tài khoản khác có quyền phân quyền thực hiện.",
   "taiKhoan.khongTuKhoa": "Không tự khoá tài khoản đang đăng nhập.",
   "taiKhoan.thieuQuyenXem": "Bạn không có quyền xem màn Tài khoản.",
-  "taiKhoan.thieuQuyenXemMoTa": "Màn này cần quyền ACCOUNT_VIEW ở cấp đơn vị. Liên hệ quản trị viên nếu bạn cần truy cập."
+  "taiKhoan.thieuQuyenXemMoTa": "Màn này cần quyền ACCOUNT_VIEW ở cấp đơn vị. Liên hệ quản trị viên nếu bạn cần truy cập.",
+  "vaiTro.admin": "Quản trị hệ thống"
 }

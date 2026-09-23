@@ -16,6 +16,11 @@ export const ROLE_RANK = {
   manager: 40,
   director: 60,
   ceo: 100,
+  /* Vai trò HỆ THỐNG, không phải chức danh vận hành. Backend trả mã 'ADMIN' và trước đây
+     frontend không có mục này, nên `rankOf('ADMIN')` ra 0 và quản trị viên không thấy cả nút
+     "Lập hợp đồng". Xếp ngang đỉnh vì mọi màn gác bằng `hasMinRole` đều phải mở cho nó.
+     Quyền THẬT vẫn đến từ grant, không từ dòng này — xem `coQuyenTaiClb`. */
+  admin: 100,
 } as const;
 
 export type Role = keyof typeof ROLE_RANK;
@@ -33,10 +38,11 @@ export const ROLE_KHOA: Record<Role, string> = {
   manager: 'vaiTro.manager',
   director: 'vaiTro.director',
   ceo: 'vaiTro.ceo',
+  admin: 'vaiTro.admin',
 };
 
 /** Vai trò xếp từ thấp lên cao, để dựng danh sách chọn và ma trận quyền. */
-export const ROLE_ORDER: Role[] = ['ctv', 'staff', 'coach', 'leader', 'accountant', 'manager', 'director', 'ceo'];
+export const ROLE_ORDER: Role[] = ['ctv', 'staff', 'coach', 'leader', 'accountant', 'manager', 'director', 'ceo', 'admin'];
 
 export function rankOf(role: string): number {
   return (ROLE_RANK as Record<string, number>)[role] ?? 0;

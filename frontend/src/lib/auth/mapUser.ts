@@ -1,4 +1,29 @@
+import { ROLE_RANK } from './permissions';
 import type { BackendUserInfo, UserProfile } from './types';
+
+/**
+ * Mã vai trò của backend → từ vựng vai trò của frontend.
+ *
+ * Backend trả mã VIẾT HOA (`ADMIN`, `DIRECTOR`…), còn `ROLE_RANK` khai bằng chữ thường. Bản cũ
+ * lấy thẳng `raw.roles?.[0]`, nên `rankOf('ADMIN')` rơi vào nhánh mặc định và trả 0 — thấp hơn
+ * cả cộng tác viên. Hậu quả đo được (kiểm thử 23/09): quản trị viên không thấy nút
+ * "Lập hợp đồng", vì mục đó gác bằng `hasMinRole(actor, 'staff')`.
+ *
+ * Lấy vai trò CAO NHẤT trong số các mã hiểu được, không phải phần tử đầu tiên: thứ tự backend
+ * trả về không có ý nghĩa, và một người có cả `STAFF` lẫn `ADMIN` phải được tính theo `ADMIN`.
+ *
+ * Mã lạ bị bỏ qua thay vì hạ mọi thứ xuống 0. Không còn mã nào hiểu được thì lùi về `staff` —
+ * và dù sao đi nữa, quyền THẬT vẫn do grant quyết định, không do dòng này.
+ */
+function vaiTroCaoNhat(roles: string[] | undefined): string {
+  const biet = (roles ?? [])
+    .map((r) => r.trim().toLowerCase())
+    .filter((r) => r in ROLE_RANK);
+  if (biet.length === 0) return 'staff';
+  return biet.reduce((a, b) =>
+    (ROLE_RANK as Record<string, number>)[b]! > (ROLE_RANK as Record<string, number>)[a]! ? b : a,
+  );
+}
 
 export function mapBackendUserInfo(raw: BackendUserInfo): UserProfile {
   return {
@@ -6,7 +31,7 @@ export function mapBackendUserInfo(raw: BackendUserInfo): UserProfile {
     login: raw.login,
     fullName: raw.login,
     email: raw.login,
-    role: raw.roles?.[0] ?? 'staff',
+    role: vaiTroCaoNhat(raw.roles),
     locations: raw.locations ?? [],
     allLocations:
       raw.roles?.includes('DIRECTOR') || raw.roles?.includes('ADMIN') || false,

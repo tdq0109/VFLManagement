@@ -67,6 +67,38 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
   };
 }
 
+/* Khoá chống lặp cho lệnh TẠO hợp đồng.
+
+   Các lệnh khác khoá được theo id hợp đồng, nhưng lúc tạo thì chưa có id — nên khoá phải suy
+   từ chính nội dung sắp gửi. Cùng một form bấm hai lần cho ra cùng khoá (backend trả lại hợp
+   đồng đã tạo); sửa một dòng rồi lưu lại cho ra khoá khác (một hợp đồng mới, đúng ý người
+   dùng).
+
+   Chỉ lấy những trường quyết định hợp đồng ra sao — khớp đúng bộ trường mà backend băm để so
+   vân tay. Ghi chú không nằm trong đó: sửa ghi chú rồi bấm lại vẫn là cùng một hợp đồng. */
+function khoaTaoHopDong(input: HopDongInput): string {
+  const dong = (input.dong ?? [])
+    .map((d) => [d.phienBanId ?? d.sanPhamId, d.soLuong, d.donGia].join(':'))
+    .join(';');
+  const phan = [
+    input.hoiVienId ?? '',
+    input.locationId ?? '',
+    dong,
+    input.discountSource ?? '',
+    input.promotionId ?? '',
+    input.manualAmount ?? '',
+  ].join('|');
+
+  /* Băm gọn 32-bit rồi in hệ 36: khoá chỉ cần ổn định và ngắn (backend giới hạn 150 ký tự),
+     không cần chống va chạm kiểu mật mã — nó chỉ phân biệt hai lần bấm của cùng một người
+     trong vài giây. */
+  let h = 0;
+  for (let i = 0; i < phan.length; i += 1) {
+    h = (h * 31 + phan.charCodeAt(i)) | 0;
+  }
+  return `hd-tao:${(h >>> 0).toString(36)}`;
+}
+
 export const hopDongApi = {
   list(params: HopDongListParams): Promise<Paged<HopDong>> {
     return api.get<Paged<HopDong>>(BASE, {
@@ -105,9 +137,23 @@ export const hopDongApi = {
    * lại thay vì đoán.
    */
   create(input: HopDongInput): Promise<HopDong> {
-    /* Tạo hợp đồng vẫn đi qua /v1/orders: root /contracts chưa có POST tạo mới, và
-       OrderService là nơi đã biết dựng đơn + dòng + nguồn giảm. */
-    return api.post<HopDong>('/v1/orders', sangDonHang(input));
+    /* POST /v1/contracts, KHÔNG phải /v1/orders.
+    
+       Chú thích cũ ở đây ("root /contracts chưa có POST tạo mới") đã lỗi thời từ khi
+       HopDongController có endpoint tạo. Hậu quả đo được (kiểm thử 23/09): lưu xong thì DB có
+       `orders` nhưng KHÔNG có `contracts`, frontend đọc vỏ ApiResponse như thể nó là HopDong,
+       rồi điều hướng tới /contracts/undefined và người dùng nhận
+       "Invalid value for parameter id".
+    
+       /v1/contracts tạo CẢ đơn lẫn chứng từ trong một transaction và trả thẳng hình dạng
+       HopDong — không vỏ bọc, không bước map ở giữa. */
+    return api.post<HopDong>(BASE, sangDonHang(input), {
+      /* Lưu hợp đồng là lệnh dễ bị bấm lại nhất: mạng chậm, người dùng bấm "Lưu" lần nữa.
+         Khoá theo nội dung form nên cùng một form bấm hai lần là MỘT hợp đồng, còn sửa rồi
+         lưu lại là một hợp đồng khác — backend so vân tay nội dung và từ chối nếu khoá trùng
+         mà nội dung khác. */
+      headers: { 'Idempotency-Key': khoaTaoHopDong(input) },
+    });
   },
 
   /**

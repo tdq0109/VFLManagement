@@ -41,6 +41,11 @@ const MAN_CO_API: readonly string[] = [
   '/goi-san-pham',
   '/nhan-vien',
   '/tai-khoan',
+  /* Màn Hợp đồng đã nối API thật từ khi HopDongController có mặt (danh sách, chi tiết, tạo,
+     chuyển bước, thu tiền, xác nhận thanh toán). Thiếu dòng này thì `duLieuMau()` trả true và
+     màn treo dải "Dữ liệu mẫu" trong khi mọi lời gọi đều đi tới backend thật — một lời cảnh
+     báo sai còn tệ hơn không cảnh báo, vì nó dạy người dùng bỏ qua dải đó. */
+  '/ban-hang/hop-dong',
 ];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.

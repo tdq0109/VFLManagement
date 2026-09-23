@@ -1504,5 +1504,6 @@
   "taiKhoan.khongTuDoiVaiTro": "You cannot change your own roles. Ask another account with permission-assignment rights.",
   "taiKhoan.khongTuKhoa": "You cannot disable the account you are signed in with.",
   "taiKhoan.thieuQuyenXem": "You do not have access to the Accounts screen.",
-  "taiKhoan.thieuQuyenXemMoTa": "This screen requires the tenant-level ACCOUNT_VIEW permission. Contact an administrator if you need access."
+  "taiKhoan.thieuQuyenXemMoTa": "This screen requires the tenant-level ACCOUNT_VIEW permission. Contact an administrator if you need access.",
+  "vaiTro.admin": "System administrator"
 }
