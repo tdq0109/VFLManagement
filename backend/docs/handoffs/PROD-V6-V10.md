@@ -69,12 +69,38 @@ contracts_signature_gap: 0     memberships_quota_policy_gap: 0
 0 lỗi schema. Ba bảng Hibernate tạo sẵn (`promotions`, `promotion_products`, `vouchers`) khớp
 entity, không cần sửa tay.
 
-### 2.5. `customers.has_phone` — cảnh báo cũ không còn đáng kể
+### 2.5. Đã chạy bằng CHÍNH Flyway, không chỉ bằng psql
+
+`flyway migrate` trên bản sao:
+
+```
+Successfully baselined schema with version: 0      ← V0 bị bỏ qua, đúng thiết kế
+Successfully applied 11 migrations … now at version v10      rc=0
+```
+
+Lưu ý khi đọc bước 2: `flyway info` lúc chưa có bảng lịch sử sẽ liệt kê **cả V0** là `Pending`.
+Đó là bình thường — baseline chỉ xảy ra lúc `migrate`. Không hoảng khi thấy V0 trong danh sách.
+
+### 2.6. Hai hội viên sẽ bị cách ly
+
+```
+WARNING: BE-03: 2 member row(s) hold a status outside active/blocked/archived
+member_id 5 → 'frozen'      member_id 9 → 'cancelled'
+```
+
+Đó là từ vựng của `memberships.status` bị đặt nhầm vào `members.status`. V3 chép sang
+`members_status_quarantine`, **không sửa dữ liệu**, và **không** thêm `ck_members_1`.
+
+Migration vẫn thành công. Nhưng sau đó ràng buộc `ck_members_1` sẽ KHÔNG tồn tại cho tới khi
+nghiệp vụ quyết hai dòng này. Đây là việc cần giao cho người phụ trách, không phải việc của
+migration.
+
+### 2.7. `customers.has_phone` — cảnh báo cũ không còn đáng kể
 
 Cột sinh `GENERATED … STORED` vẫn rewrite toàn bảng, nhưng bảng chỉ có **8 dòng**. Thời gian
 khoá không đáng kể ở cỡ này.
 
-### 2.6. `V0.1` và `V9` đã đổi nội dung ngày 23/09
+### 2.8. `V0.1` và `V9` đã đổi nội dung ngày 23/09
 
 Checksum đã đổi. Production chưa chạy file nào nên **không ảnh hưởng**. Môi trường nào đã chạy
 bản cũ (máy dev, staging) sẽ bị `validate-on-migrate` chặn → `flyway repair` hoặc dựng lại.
@@ -120,39 +146,33 @@ bash**: Docker Desktop thường không chia sẻ vào distro đó nên script k
 
 Đọc **toàn bộ** output. Còn một `[BLOCK]` nào thì **dừng**, xử lý dữ liệu trước, chạy lại.
 
-### Bước 2 — Hỏi Flyway nó định làm gì
+### Bước 2 — Xem Flyway định làm gì (không ghi)
 
-> **Dùng kết nối TRỰC TIẾP, không qua pooler.** `application.yml` trỏ vào
-> `aws-0-…-pooler.supabase.com`. Flyway giữ một advisory lock ở mức **session** để hai tiến
-> trình migrate không chạy chồng nhau; qua pooler chế độ transaction thì lock đó mất giữa
-> chừng. Đích đúng cho migration là `db.<project-ref>.supabase.co:5432`. Pooler dùng cho
-> preflight và cho ứng dụng thì không sao.
-
-Đây là câu trả lời có thẩm quyền, không phải suy đoán. `info` không thay đổi gì.
-
-```bash
-docker run --rm \
-  -v "$(pwd)/crm/src/main/resources/db/migration:/flyway/sql" \
-  flyway/flyway:10 \
-  -url="jdbc:postgresql://<host>:<port>/<db>" \
-  -user="<user>" -password="<pass>" \
-  -baselineOnMigrate=true -baselineVersion=0 \
-  -validateOnMigrate=true -outOfOrder=false \
-  info
+```powershell
+.\crm	ools\prod_migrate.ps1
 ```
 
-Đọc cột `State`. **Danh sách `Pending` chính là thứ sẽ chạy.** Kỳ vọng: `0.1` đến `10` đều
-`Pending` — đúng chuỗi đã diễn tập ở mục 2. Nếu khác, dừng và đối chiếu lại.
+Không có `-Migrate` thì script chỉ chạy `flyway info`. Kỳ vọng: `0` đến `10` đều `Pending`.
+
+**V0 xuất hiện trong danh sách là bình thường** — chưa có bảng lịch sử nên Flyway liệt kê hết;
+baseline chỉ xảy ra lúc `migrate`, và đã xác nhận trên bản sao là nó bỏ qua V0.
+
+Về kết nối: `application.yml` trỏ vào pooler Supabase ở **port 5432 = session mode**, giữ được
+advisory lock nên Flyway chạy đúng. Chỉ **port 6543 (transaction mode)** mới làm mất lock —
+script từ chối thẳng nếu thấy 6543. Muốn dùng kết nối trực tiếp thì truyền `-DbHost` / `-DbUser`
+(direct host của Supabase thường chỉ có IPv6, có thể không tới được).
 
 ### Bước 3 — Chạy
 
-```bash
-# cùng tham số như bước 2, đổi `info` thành `migrate`
-… migrate
+```powershell
+.\crm	ools\prod_migrate.ps1 -Migrate
 ```
 
-Không dùng cách "bật `spring.flyway.enabled=true` rồi khởi động ứng dụng" cho lần đầu: nó gộp
-migration với khởi động, và khi hỏng thì hỏng cả hai cùng lúc.
+Script tự chặn nếu không có bản dump nào trong 24 giờ qua, in lại `info`, rồi hỏi gõ `MIGRATE`
+để xác nhận trước khi ghi. Sau khi chạy nó in `info` lần nữa.
+
+Không dùng cách "bật `spring.flyway.enabled=true` rồi khởi động ứng dụng": nó gộp migration với
+khởi động, và khi hỏng thì hỏng cả hai cùng lúc.
 
 ### Bước 4 — Xác minh schema
 
