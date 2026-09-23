@@ -1,0 +1,59 @@
+﻿── Đích: postgres.qiqmbijuyrsxcxotfvmi@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres
+── Chỉ đọc. Không có lệnh ghi nào trong preflight_v6_v10.sql.
+
+LƯU Ý: đây là connection pooler của Supabase.
+       Preflight qua pooler không sao, nhưng KHI CHẠY FLYWAY phải dùng kết nối
+       TRỰC TIẾP (db.<project-ref>.supabase.co:5432). Flyway giữ advisory lock ở
+       mức SESSION; qua pooler chế độ transaction thì lock đó mất giữa chừng.
+
+Pager usage is off.
+SET
+
+══════════════════════════════════════════════════════════
+ PREFLIGHT V6→V10  ·  database=postgres  ·  2026-09-23 14:07:08.212881+07
+══════════════════════════════════════════════════════════
+
+── 0. Trạng thái Flyway ──────────────────────────────────
+[WARN]  KHÔNG có bảng flyway_schema_history.
+        baseline-on-migrate=true + baseline-version=0 ⇒ Flyway đánh dấu 0 là
+        mốc rồi áp dụng MỌI phiên bản > 0, tức là V0.1 CŨNG CHẠY.
+        Chuỗi thực tế: V0.1 → V10, không phải V6 → V10. Đọc kỹ mục 7.
+
+── 1. Bảng mới đã tồn tại sẵn? ───────────────────────────
+[WARN]  Đã tồn tại: promotions, promotion_products, vouchers
+        CREATE TABLE IF NOT EXISTS sẽ BỎ QUA chúng. Phải so cột bằng tay
+        với định nghĩa trong migration trước khi chạy.
+
+── 2. V6 · trùng customers.customer_code ─────────────────
+[OK]    Không có mã khách trùng trong cùng tenant.
+[WARN]  customers có 8 dòng. Cột sinh has_phone (GENERATED … STORED)
+        buộc REWRITE toàn bảng và giữ ACCESS EXCLUSIVE LOCK trong suốt
+        thời gian đó — bảng không đọc/ghi được. Chạy ngoài giờ.
+
+── 3. V6 · leads.stage ngoài danh sách hợp nhất ──────────
+[OK]    Mọi lead đều mang bước hợp lệ.
+
+── 4. V9 · hợp đồng đã ký thiếu bằng chứng ký ────────────
+[OK]    Không có hợp đồng nào đang ở status=signed.
+
+── 5. V9 · gói nhiều người thiếu quota_policy ────────────
+[OK]    Không có gói nhiều người nào đang tồn tại.
+
+── 6. Vai trò runtime ────────────────────────────────────
+[WARN]  Đang kết nối bằng "postgres" — role này SUPERUSER hoặc BYPASSRLS.
+        Hợp lý để CHẠY migration, nhưng nếu ứng dụng cũng chạy bằng role
+        này thì mọi policy RLS bị bỏ qua và không hề có cách ly ở tầng DB.
+
+── 7. V0.1 trên dữ liệu đang có ──────────────────────────
+        (chỉ kiểm khi thiếu flyway_schema_history)
+[OK]    uq_access_open_customer: không trùng.
+[OK]    uq_employee_open_attendance: không trùng.
+[OK]    uq_usage_initial_grant: không trùng.
+[WARN]  V0_1 dài 1065 dòng, thêm ràng buộc + RLS lên bảng đang có dữ liệu.
+        Phải diễn tập trên BẢN SAO production trước, không chạy thẳng.
+
+══════════════════════════════════════════════════════════
+ Còn một [BLOCK] nào thì KHÔNG chạy migration.
+══════════════════════════════════════════════════════════
+
+DO
