@@ -100,29 +100,45 @@ $env:CRM_REDIS_PORT="6380"
 
 ## 5. Cau hinh database
 
-Project dung PostgreSQL. File `src/main/resources/application.yml` hien co cau hinh datasource mac dinh. Khi chay local, nen hoi team thong tin database dung cho dev/test va override bang bien moi truong, khong sua truc tiep file config neu khong can.
+Tu 23/09/2026, `application.yml` mac dinh tro vao **database cuc bo**, khong con tro vao
+Supabase production va khong con chua mat khau nao.
 
-PowerShell:
+### Dung mot lenh
 
 ```powershell
-$env:SPRING_DATASOURCE_URL="jdbc:postgresql://<host>:5432/<database>"
-$env:SPRING_DATASOURCE_USERNAME="<username>"
-$env:SPRING_DATASOURCE_PASSWORD="<password>"
+.\crm	ools\local_db.ps1 up
 ```
 
-CMD:
+Script dung container `postgres:16` o cong **55433**, chay toan bo migration, roi tao tai
+khoan quan tri. Sau do chi can `.\mvnw spring-boot:run` — khong can bien moi truong nao.
 
-```cmd
-set SPRING_DATASOURCE_URL=jdbc:postgresql://<host>:5432/<database>
-set SPRING_DATASOURCE_USERNAME=<username>
-set SPRING_DATASOURCE_PASSWORD=<password>
+```
+Tai khoan: admin / admin12345      (vai tro ADMIN, giu moi quyen trong catalog)
 ```
 
-Luu y:
+Cac lenh khac: `down` (xoa container), `reset` (schema sach), `status`, `seed` (tao lai tai
+khoan quan tri, doi mat khau bang `-Login` / `-Password`).
 
-- Default profile dang tat Flyway: `spring.flyway.enabled=false`.
-- Khong bat Flyway tren database production neu chua duoc phe duyet.
-- Neu can chay migration cho database local moi, hay tao profile/config rieng cho local va chi tro toi database local.
+Cong 55433 chu khong phai 55432: **55432 danh cho database TEST** (`CRM_TEST_DB_URL`). Dung
+chung mot cong thi chay test trong luc dang mo app se dap len nhau.
+
+### Tro sang database khac
+
+Dat bien moi truong, **khong sua file config** — sua file la dua chuoi ket noi vao git:
+
+```powershell
+$env:CRM_DB_URL="jdbc:postgresql://<host>:5432/<database>"
+$env:CRM_DB_USERNAME="<username>"
+$env:CRM_DB_PASSWORD="<password>"
+```
+
+### Luu y ve Flyway
+
+- Default profile van tat Flyway: `spring.flyway.enabled=false` (fail-closed). `local_db.ps1 up`
+  da chay migration ho roi nen app khoi dong voi `ddl-auto=validate` la xong.
+- Can bat thi dat `CRM_FLYWAY_ENABLED=true` — mot hanh dong co y thuc.
+- **Khong migrate production bang cach khoi dong app.** Dung `tools/prod_migrate.ps1`: no co
+  preflight, bat buoc backup va hoi xac nhan. Xem `docs/handoffs/PROD-V6-V10.md`.
 
 ## 6. Chay backend bang terminal
 
