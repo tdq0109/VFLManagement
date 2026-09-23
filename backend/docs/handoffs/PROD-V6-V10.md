@@ -23,42 +23,61 @@ Việc cần làm gồm **hai phần tách biệt**, đừng gộp:
 
 ---
 
-## 2. Cảnh báo phải đọc trước mọi thứ khác
+## 2. Đã diễn tập trên bản sao production — kết quả đo được
 
-### 2.1. Chuỗi thực sự chạy có thể là **V0.1 → V10**, không phải V6 → V10
+Không còn phỏng đoán. Ngày 23/09 đã `pg_dump` schema `public` (396 KB, chỉ đọc), restore vào
+container cục bộ và chạy thử trọn chuỗi. Chi tiết: `CRM_Implementation_Evidence` §EV-REHEARSE.
 
-```yaml
-flyway.baseline-on-migrate: true
-flyway.baseline-version: "0"
+### 2.1. Chuỗi thật là **V0.1 → V10**
+
+Production **không có** `flyway_schema_history`. Với `baseline-version: "0"`, Flyway đánh dấu 0
+rồi áp dụng mọi phiên bản > 0 — mà `V0.1 > 0`.
+
+**Không thể bỏ qua V0.1 để chỉ chạy V6→V10**: V6 tạo policy RLS gọi `crm_current_tenant_id()`,
+hàm do V0.1 định nghĩa. Thử rồi, đổ ngay.
+
+### 2.2. Schema production do Hibernate sinh, không phải do V0
+
+`tenants` có cột xếp theo alphabet, **không cột nào có DEFAULT**, và tenant hiện tại mang code
+`'VFL'` viết hoa. Hệ quả đã gặp: V0.1 đổ ở dòng 19.
+
+Câu lệnh bootstrap cũ vừa trông cậy vào DEFAULT (không có → lỗi NOT NULL), vừa dùng
+`ON CONFLICT (code)` chỉ khớp đúng `'vfl'` nên **sẽ tạo tenant thứ hai**. Đã sửa: chỉ mồi khi
+bảng rỗng, ghi đủ mọi cột NOT NULL.
+
+Lưu ý còn lại: V0 có `ck_v2_tenants_2 CHECK (code = lower(code))`. Dữ liệu `'VFL'` sẽ vi phạm
+nếu ràng buộc đó từng được áp. V0 không nằm trong chuỗi sắp chạy nên hiện không sao.
+
+### 2.3. Quy mô lệch: **đúng 1 dòng trên 1065**
+
+Chạy trọn V0.1 không `ON_ERROR_STOP` rồi đếm: **1 lỗi**, chính là dòng 19. 1064 dòng còn lại áp
+sạch lên dữ liệu production.
+
+### 2.4. Sau khi sửa, trọn chuỗi chạy sạch và ứng dụng khởi động được
+
+```
+OK  V0.1 · V1 · V2 · V3 · V4 · V5 · V6 · V7 · V8 · V9 · V10
+
+tenants: 1          ← không sinh tenant lạ
+customers: 8   contracts: 2   users: 6     ← dữ liệu nguyên vẹn
+permissions: 42 → 49   (đủ ACCOUNT_VIEW / ACCOUNT_MANAGE / ACCOUNT_ROLE_ASSIGN)
+bảng mới: contract_discounts, contract_addenda, operation_requests, promotion_branches
+contracts_signature_gap: 0     memberships_quota_policy_gap: 0
 ```
 
-Flyway chỉ bỏ qua phiên bản **≤ 0**. `V0.1 > 0`, nên nếu production chưa có
-`flyway_schema_history` thì **V0_1 cũng chạy**.
+Ứng dụng chạy lên bản sao đã migrate với `ddl-auto=validate`: **`Started CrmApplication`**,
+0 lỗi schema. Ba bảng Hibernate tạo sẵn (`promotions`, `promotion_products`, `vouchers`) khớp
+entity, không cần sửa tay.
 
-`V0_1__section_b_constraints_rls.sql` dài 1065 dòng: thêm ràng buộc, UNIQUE INDEX và bật RLS
-lên các bảng đang có dữ liệu. Các lệnh `CREATE UNIQUE INDEX` trong đó **không có
-`IF NOT EXISTS`**. Vài index là loại mà dữ liệu vận hành thật hay vi phạm:
+### 2.5. `customers.has_phone` — cảnh báo cũ không còn đáng kể
 
-- `uq_access_open_customer` — một khách có hai lượt vào chưa check-out
-- `uq_employee_open_attendance` — một nhân viên có hai ca chưa chốt
-- `uq_usage_initial_grant` — một entitlement có hai dòng `grant`
+Cột sinh `GENERATED … STORED` vẫn rewrite toàn bảng, nhưng bảng chỉ có **8 dòng**. Thời gian
+khoá không đáng kể ở cỡ này.
 
-**Nếu rơi vào trường hợp này thì đây không còn là "chạy V6→V10". Phải diễn tập trên bản sao
-production trước.**
+### 2.6. `V0.1` và `V9` đã đổi nội dung ngày 23/09
 
-### 2.2. `customers.has_phone` khoá toàn bảng
-
-V6 thêm cột sinh `GENERATED ALWAYS AS … STORED` → **rewrite toàn bảng `customers`**, giữ
-`ACCESS EXCLUSIVE LOCK` suốt thời gian đó. Bảng không đọc/ghi được. Chạy ngoài giờ.
-
-### 2.3. `V9` đã đổi nội dung ngày 23/09
-
-Hai ràng buộc chuyển sang `NOT VALID` vì bản cũ **làm đổ migration trên database có dữ liệu**
-(chi tiết trong chú thích ngay trong file V9). Checksum vì thế đã đổi.
-
-- Production chưa chạy V9 → **không ảnh hưởng**.
-- Môi trường nào **đã** chạy V9 bản cũ (máy dev, staging) sẽ bị `validate-on-migrate` chặn →
-  chạy `flyway repair` hoặc dựng lại DB đó.
+Checksum đã đổi. Production chưa chạy file nào nên **không ảnh hưởng**. Môi trường nào đã chạy
+bản cũ (máy dev, staging) sẽ bị `validate-on-migrate` chặn → `flyway repair` hoặc dựng lại.
 
 ---
 
@@ -122,8 +141,8 @@ docker run --rm \
   info
 ```
 
-Đọc cột `State`. **Danh sách `Pending` chính là thứ sẽ chạy.** Nếu có `0.1` trong đó → quay lại
-mục 2.1, dừng, diễn tập trên bản sao.
+Đọc cột `State`. **Danh sách `Pending` chính là thứ sẽ chạy.** Kỳ vọng: `0.1` đến `10` đều
+`Pending` — đúng chuỗi đã diễn tập ở mục 2. Nếu khác, dừng và đối chiếu lại.
 
 ### Bước 3 — Chạy
 
@@ -168,7 +187,8 @@ ALTER TABLE public.contracts   VALIDATE CONSTRAINT ck_contracts_signed_evidence;
 ALTER TABLE public.memberships VALIDATE CONSTRAINT ck_memberships_family_needs_policy;
 ```
 
-Chưa đối soát xong cũng không sao: ràng buộc đã chặn mọi lối ghi MỚI ngay từ bây giờ.
+Trên dữ liệu production hiện tại **cả hai view đều rỗng** (không hợp đồng đã ký, không gói
+nhiều người), nên chạy `VALIDATE` được ngay, không phải chờ đối soát.
 
 ### Bước 6 — Deploy backend, bật lại `ddl-auto=validate`
 
@@ -219,5 +239,12 @@ liệu rồi `flyway repair` + `migrate` lại, hoặc restore.
 - **Chưa chạy trình duyệt hết luồng màn Tài khoản** với một tài khoản có đủ `ACCOUNT_*`. Mới
   kiểm được nhánh từ chối (ẩn menu + màn 403), chưa kiểm nhánh cho phép.
 - **OpenAPI chưa mô tả `/api/v1/accounts`**.
-- Toàn bộ chuỗi V6→V10 mới chỉ chạy trên database test bắt đầu từ rỗng, cộng với một lần dựng
-  lại có dữ liệu cũ cho riêng V9. **Chưa lần nào chạy trên bản sao production thật.**
+- **Chưa chạy gì trên production.** Hành động duy nhất chạm production tới giờ là `pg_dump`
+  (chỉ đọc) và preflight (chỉ đọc).
+- Diễn tập chạy trên **PostgreSQL 17** cục bộ. Nếu server Supabase là phiên bản khác thì hành
+  vi có thể lệch — `flyway info` ở bước 2 sẽ lộ ra trước khi ghi gì.
+- Ứng dụng kết nối production bằng role **`postgres` (superuser)**, nên mọi policy RLS mà V0.1
+  sắp dựng lên **không có tác dụng**. Toàn bộ cách ly tenant hiện do mã Java giữ. Việc tách
+  role runtime không bypass RLS là một ticket riêng, không nằm trong lần migrate này.
+- **Mật khẩu production nằm plaintext trong `application.yml`** và đã đi qua log phiên làm
+  việc ngày 23/09. Nên đổi và chuyển sang biến môi trường, độc lập với migration.

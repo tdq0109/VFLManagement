@@ -16,7 +16,38 @@ SET search_path = public, pg_catalog;
 -- Fresh install: execute from this marker through END SECTION B inside BEGIN/COMMIT.
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 -- Bootstrap tenant only; operational tenant_id columns deliberately have NO default.
-INSERT INTO public.tenants(code,name) VALUES ('vfl','VFL') ON CONFLICT (code) DO NOTHING;
+--
+-- ════════════════════════════════════════════════════════════════════
+-- Sửa 23/09 — bản cũ KHÔNG chạy được trên database đã có dữ liệu
+-- ════════════════════════════════════════════════════════════════════
+--
+-- Bản cũ:
+--     INSERT INTO public.tenants(code,name) VALUES ('vfl','VFL') ON CONFLICT (code) DO NOTHING;
+--
+-- Nó đổ ngay trên database production, và hỏng theo HAI cách khác nhau:
+--
+--  1. Chỉ liệt kê `code` và `name`, phần còn lại trông cậy vào DEFAULT của cột. Schema
+--     production do Hibernate `ddl-auto` sinh ra, không phải do V0 — mà Hibernate đặt
+--     NOT NULL nhưng KHÔNG đặt DEFAULT. Kết quả: "null value in column created_at violates
+--     not-null constraint", và cả V0.1 dừng ở dòng này.
+--
+--  2. `ON CONFLICT (code)` chỉ né được khi trùng ĐÚNG chuỗi 'vfl'. Tenant đang có ở
+--     production mang code 'VFL' (viết hoa), nên câu lệnh không coi là trùng và sẽ tạo
+--     THÊM một tenant thứ hai. Một tenant lạ trong hệ thống nhiều tenant là thứ tệ hơn
+--     hẳn một lỗi migration: nó không báo gì cả.
+--
+-- Bản mới chỉ mồi khi bảng RỖNG — đúng nghĩa "bootstrap tenant only" mà dòng chú thích
+-- gốc nói — và ghi đủ mọi cột NOT NULL nên không phụ thuộc DEFAULT có tồn tại hay không.
+--
+-- Đây là chỗ DUY NHẤT trong 1065 dòng của V0.1 cần sửa: phần còn lại áp sạch lên bản sao
+-- production, đã đo bằng một lần chạy trọn file.
+--
+-- Chú thích đầu file nói "extracted verbatim … regenerate with tools/extract_section_b.py".
+-- Script đó KHÔNG tồn tại trong repo, nên không có đường tái sinh nào ghi đè mất sửa đổi
+-- này. Nếu sau này dựng lại script ấy thì phải mang theo thay đổi ở đây.
+INSERT INTO public.tenants(code, name, status, timezone, currency, settings, created_at, updated_at)
+SELECT 'vfl', 'VFL', 'active', 'Asia/Ho_Chi_Minh', 'VND', '{}'::jsonb, now(), now()
+ WHERE NOT EXISTS (SELECT 1 FROM public.tenants);
 
 
 DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.bookings'::regclass AND conname='ck_booking_positive_cycle') THEN ALTER TABLE public.bookings ADD CONSTRAINT ck_booking_positive_cycle CHECK (consumption_cycle > 0); END IF; END $$;
