@@ -86,10 +86,44 @@ DO $$ BEGIN
                  WHERE conrelid = 'public.contracts'::regclass AND conname = 'ck_contracts_signed_evidence') THEN
     -- Đã ký thì phải biết ký kiểu gì và ký vào nội dung nào. content_hash gắn chữ ký với đúng
     -- phiên bản nội dung đã khóa lúc confirm-sale (FN08: "chữ ký gắn đúng content hash").
+    --
+    -- ════════════════════════════════════════════════════════════════
+    -- NOT VALID — và vì sao đây không phải cách né ràng buộc
+    -- ════════════════════════════════════════════════════════════════
+    --
+    -- Bản đầu của V9 thêm ràng buộc này ở dạng thường. Nó chạy xanh trên DB test vì DB test
+    -- bắt đầu RỖNG. Trên một database đã có dữ liệu thì nó **abort cả migration**, và đường
+    -- đi tới lỗi nằm ngay trong chính file này:
+    --
+    --   1. `signature_mode` và `content_hash` vừa được THÊM ở trên, nên mọi dòng cũ đều NULL;
+    --   2. lệnh UPDATE phía trên đẩy mọi hợp đồng `status = 'signed'` lên
+    --      `workflow_status = 'signed'`;
+    --   3. ràng buộc này đòi `signed` phải có đủ signature_mode + content_hash.
+    --
+    -- Tức là chỉ cần production có MỘT hợp đồng đã ký là V9 đổ, và Flyway dừng giữa chuỗi.
+    --
+    -- Cách sửa KHÔNG được chọn: backfill `signature_mode = 'paper'` và một `content_hash` nào
+    -- đó cho dữ liệu cũ. Đó là bịa bằng chứng ký vào một chứng từ pháp lý — content_hash sinh
+    -- lúc migration không gắn với nội dung nào đã được ai ký, và 'paper' là một khẳng định về
+    -- thế giới thật mà migration không có cơ sở để đưa ra.
+    --
+    -- NOT VALID nói đúng sự thật: ràng buộc này là CHÍNH SÁCH MỚI. Postgres áp nó cho mọi
+    -- INSERT và UPDATE từ đây trở đi — tức là mọi đường ký mới đều bị chặn y như bản cũ —
+    -- nhưng không hồi tố khẳng định rằng dữ liệu cũ đã tuân thủ. Hợp đồng ký trước khi hệ
+    -- thống biết lưu bằng chứng thì vẫn là đã ký; thiếu sót nằm ở chỗ hệ thống chưa ghi, không
+    -- phải ở chỗ chữ ký không có.
+    --
+    -- Khoảng hở đó KHÔNG được giấu: xem view `contracts_signature_gap` cuối file. Khi nghiệp
+    -- vụ đã đối soát xong và view trả 0 dòng thì chạy tay:
+    --
+    --   ALTER TABLE public.contracts VALIDATE CONSTRAINT ck_contracts_signed_evidence;
+    --
+    -- Cùng tinh thần với V3: dữ liệu không khớp chính sách mới thì phải ĐẾM ĐƯỢC, không phải
+    -- bị ràng buộc từ chối giữa lúc deploy.
     ALTER TABLE public.contracts ADD CONSTRAINT ck_contracts_signed_evidence CHECK (
       workflow_status NOT IN ('signed','completed')
       OR (signed_at IS NOT NULL AND signature_mode IS NOT NULL AND content_hash IS NOT NULL)
-    );
+    ) NOT VALID;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_constraint
@@ -379,10 +413,63 @@ DO $$ BEGIN
     -- Gói nhiều người KHÔNG có chính sách quota là gói không tính đúng được quyền lợi.
     -- Chặn ở DB chứ không chỉ ở service: đây là ràng buộc về ý nghĩa dữ liệu, không phải
     -- một bước kiểm tra có thể quên gọi.
+    --
+    -- NOT VALID, cùng lý do với `ck_contracts_signed_evidence` ở trên và cùng một cái bẫy:
+    -- `max_participants_snapshot` là cột NOT NULL đã có từ V0, còn `quota_policy_snapshot`
+    -- vừa được thêm ở migration này nên mọi dòng cũ đều NULL. Trên DB test rỗng không có gì
+    -- để vi phạm; trên một database đã bán gói nhiều người thì ràng buộc dạng thường sẽ
+    -- abort V9.
+    --
+    -- Đoán hộ `shared` hay `per_person` cho gói đã bán là quyết định thay nghiệp vụ về việc
+    -- khách được dùng bao nhiêu lượt — hai giá trị cho ra hai cách tính quyền lợi khác hẳn
+    -- nhau. Để NULL và đếm được (view `memberships_quota_policy_gap` cuối file) thì sai sót
+    -- còn nhìn thấy; đoán bừa thì nó biến thành dữ liệu trông như đúng.
     ALTER TABLE public.memberships ADD CONSTRAINT ck_memberships_family_needs_policy CHECK (
-      max_participants_snapshot <= 1 OR quota_policy_snapshot IS NOT NULL);
+      max_participants_snapshot <= 1 OR quota_policy_snapshot IS NOT NULL) NOT VALID;
   END IF;
 END $$;
 
 COMMENT ON COLUMN public.memberships.quota_policy_snapshot IS
   'shared = cả Family dùng chung quỹ lượt; per_person = mỗi participant một quỹ. Chụp lúc cấp gói (D13); sửa sản phẩm sau đó không đổi gói đã bán.';
+
+-- ════════════════════════════════════════════════════════════════════
+-- Khoảng hở của dữ liệu cũ — đếm được, không giấu
+-- ════════════════════════════════════════════════════════════════════
+--
+-- Hai ràng buộc trong file này được thêm ở dạng NOT VALID vì chúng là CHÍNH SÁCH MỚI, và áp
+-- hồi tố lên dữ liệu tạo ra dưới luật cũ là một câu khẳng định sai. Hai view dưới đây là cái
+-- giá phải trả cho lựa chọn đó: khoảng hở phải nhìn thấy và đếm được, nếu không NOT VALID chỉ
+-- là cách làm migration chạy xanh rồi quên.
+--
+-- Quy trình đóng từng khoảng hở:
+--   1. chạy view, đối soát với hồ sơ giấy / nghiệp vụ;
+--   2. cập nhật đúng từng dòng bằng dữ liệu THẬT;
+--   3. khi view trả 0 dòng thì VALIDATE ràng buộc (lệnh ghi trong mỗi view).
+
+CREATE OR REPLACE VIEW public.contracts_signature_gap AS
+SELECT c.tenant_id,
+       c.id            AS contract_id,
+       c.contract_no,
+       c.status,
+       c.workflow_status,
+       c.signed_at,
+       c.signature_mode,
+       c.content_hash
+  FROM public.contracts c
+ WHERE c.workflow_status IN ('signed','completed')
+   AND (c.signed_at IS NULL OR c.signature_mode IS NULL OR c.content_hash IS NULL);
+
+COMMENT ON VIEW public.contracts_signature_gap IS
+  'Hợp đồng mang workflow signed/completed nhưng thiếu bằng chứng ký (ký trước khi hệ thống lưu signature_mode/content_hash). Khi view rỗng: ALTER TABLE public.contracts VALIDATE CONSTRAINT ck_contracts_signed_evidence;';
+
+CREATE OR REPLACE VIEW public.memberships_quota_policy_gap AS
+SELECT m.tenant_id,
+       m.id AS membership_id,
+       m.max_participants_snapshot,
+       m.quota_policy_snapshot
+  FROM public.memberships m
+ WHERE m.max_participants_snapshot > 1
+   AND m.quota_policy_snapshot IS NULL;
+
+COMMENT ON VIEW public.memberships_quota_policy_gap IS
+  'Gói nhiều người bán trước V9, chưa chụp chính sách quota. Phải điền shared/per_person theo nghiệp vụ THẬT, không đoán. Khi view rỗng: ALTER TABLE public.memberships VALIDATE CONSTRAINT ck_memberships_family_needs_policy;';
