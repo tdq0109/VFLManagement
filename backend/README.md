@@ -106,7 +106,7 @@ Supabase production va khong con chua mat khau nao.
 ### Dung mot lenh
 
 ```powershell
-.\crm	ools\local_db.ps1 up
+.\crm\tools\local_db.ps1 up
 ```
 
 Script dung container `postgres:16` o cong **55433**, chay toan bo migration, roi tao tai
