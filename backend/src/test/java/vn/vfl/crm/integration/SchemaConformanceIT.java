@@ -270,9 +270,9 @@ class SchemaConformanceIT {
                     "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
                     String.class);
             // V6 bù schema nhánh tdq0109, V7 bổ sung catalog quyền, V8 thêm nguồn giảm giá
-            // cấp hợp đồng và phạm vi chương trình.
+            // cấp hợp đồng và phạm vi chương trình, V10 thêm catalog quyền tài khoản.
             assertThat(versions).containsExactly(
-                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9");
+                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
         }
 
         @Test
@@ -341,7 +341,10 @@ class SchemaConformanceIT {
                     "BRANCH_MANAGE", "CATALOG_MANAGE", "HR_MANAGE",
                     "MEMBERSHIP_USAGE_READ", "MEMBERSHIP_USAGE_ADJUST",
                     "MEMBERSHIP_CHANGE_APPROVE", "MEMBERSHIP_CHANGE_APPLY",
-                    "MEMBER_CONTACT_READ", "MEMBER_FINANCE_READ");
+                    "MEMBER_CONTACT_READ", "MEMBER_FINANCE_READ",
+                    // V10: màn Tài khoản. Ba mã, không phải một — gán vai trò là mã duy nhất
+                    // tạo ra được quyền mới, nên nó phải tách khỏi việc mở tài khoản.
+                    "ACCOUNT_VIEW", "ACCOUNT_MANAGE", "ACCOUNT_ROLE_ASSIGN");
         }
 
         @Test

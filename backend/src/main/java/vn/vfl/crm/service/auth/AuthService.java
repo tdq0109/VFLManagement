@@ -13,6 +13,8 @@ import vn.vfl.crm.dto.auth.*;
 import vn.vfl.crm.entity.platform.*;
 import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.entity.tenant.TenantUserRole;
+import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.exception.InsufficientScopeException;
 import vn.vfl.crm.exception.TenantNotFoundException;
 import vn.vfl.crm.exception.TokenRefreshException;
 import vn.vfl.crm.repository.*;
@@ -215,7 +217,26 @@ public class AuthService {
 
     @Transactional
     public TokenResponse.UserInfo register(RegisterRequest request) {
-        Tenant tenant = tenantRepository.findById(request.getTenantId())
+        /* Tenant do PHIÊN quyết định, không do thân yêu cầu.
+         *
+         * Trước thay đổi này, một ADMIN của tenant A gửi tenantId của tenant B thì tài khoản
+         * ra đời trong tenant B. Các bảng users / app_roles / tenant_user_roles KHÔNG bật RLS,
+         * nên không có lưới đỡ nào ở tầng dưới. Giữ nguyên trường tenantId để không phá vỡ các
+         * script đang gọi, nhưng nó chỉ còn được phép khẳng định lại tenant hiện tại.
+         *
+         * Đường được khuyến nghị cho việc cấp tài khoản là POST /api/v1/accounts
+         * (TaiKhoanService): ở đó quyền là grant thật, và vai trò được kiểm thuộc tenant. */
+        Long tenantHienTai = TenantContext.getCurrentTenantId();
+        if (tenantHienTai != null
+                && request.getTenantId() != null
+                && !tenantHienTai.equals(request.getTenantId())) {
+            throw new InsufficientScopeException("ACCOUNT_MANAGE", null);
+        }
+        Long tenantId = request.getTenantId() != null ? request.getTenantId() : tenantHienTai;
+        if (tenantId == null) {
+            throw new TenantNotFoundException("Tenant not found");
+        }
+        Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
 
         // Check for duplicate login within tenant

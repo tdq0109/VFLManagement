@@ -22,9 +22,13 @@ import java.util.Set;
 @Slf4j
 public class AuditService {
 
+    /* Tên trường nhạy cảm, so khớp CHÍNH XÁC. Đó là lý do các DTO tiếng Việt phải có tên
+       riêng ở đây: `matKhau` không khớp "password", nên nếu thiếu dòng dưới thì mật khẩu thô
+       của mọi lần tạo tài khoản sẽ nằm nguyên văn trong `audit_logs.after_data`. */
     private static final Set<String> SENSITIVE_FIELDS = Set.of(
             "passwordHash", "password", "cccd", "identity_number",
-            "tokenHash", "secret", "token");
+            "tokenHash", "secret", "token",
+            "matKhau", "matKhauMoi");
 
     private final AuditLogRepository auditLogRepository;
     private final ObjectMapper objectMapper;

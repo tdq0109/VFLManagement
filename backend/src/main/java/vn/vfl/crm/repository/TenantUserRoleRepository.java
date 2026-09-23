@@ -17,4 +17,16 @@ public interface TenantUserRoleRepository extends JpaRepository<TenantUserRole, 
     List<TenantUserRole> findByTenantIdAndUserIdWithRole(
             @Param("tenantId") Long tenantId,
             @Param("userId") Long userId);
+
+    /** Vai trò tenant của NHIỀU tài khoản — một truy vấn cho cả trang, không N+1. */
+    @Query("""
+        SELECT tur FROM TenantUserRole tur
+        JOIN FETCH tur.role r
+        WHERE tur.tenant.id = :tenantId AND tur.user.id IN :userIds
+    """)
+    List<TenantUserRole> findByTenantIdAndUserIdInWithRole(
+            @Param("tenantId") Long tenantId,
+            @Param("userIds") List<Long> userIds);
+
+    void deleteByTenantIdAndUserId(Long tenantId, Long userId);
 }

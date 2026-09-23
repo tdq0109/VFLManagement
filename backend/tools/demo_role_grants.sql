@@ -176,3 +176,36 @@ LEFT JOIN branches b ON b.id = ubr.branch_id
 WHERE u.tenant_id = :tenant
 GROUP BY u.login, r.code
 ORDER BY u.login;
+
+-- ════════════════════════════════════════════════════════════════════
+-- V10 — màn Tài khoản: mồi ba grant ACCOUNT_* cho vai trò quản trị
+-- ════════════════════════════════════════════════════════════════════
+--
+-- Migration V10 chỉ khai TỪ VỰNG (SchemaConformanceIT.migrationsGrantNothing chặn mọi
+-- migration cấp quyền). Ngay sau khi chạy V10, chưa tài khoản nào gọi được /api/v1/accounts.
+-- Đoạn dưới là bước mồi, chạy TAY, một lần, cho tenant :tenant.
+--
+-- Ba mã cố ý tách nhau. Muốn cho Giám đốc CLB mở tài khoản mà KHÔNG cho leo thang quyền thì
+-- cấp ACCOUNT_VIEW + ACCOUNT_MANAGE cho DIRECTOR và giữ ACCOUNT_ROLE_ASSIGN ở riêng ADMIN.
+BEGIN;
+
+INSERT INTO app_role_permissions (tenant_id, role_id, permission_id)
+SELECT :tenant, r.id, p.id
+FROM app_roles r
+JOIN permissions p ON p.code IN ('ACCOUNT_VIEW', 'ACCOUNT_MANAGE', 'ACCOUNT_ROLE_ASSIGN')
+WHERE r.tenant_id = :tenant
+  AND r.code = 'ADMIN'
+  AND NOT EXISTS (
+        SELECT 1 FROM app_role_permissions x
+        WHERE x.tenant_id = :tenant AND x.role_id = r.id AND x.permission_id = p.id);
+
+COMMIT;
+
+-- Check: vai trò nào đang cầm quyền tài khoản.
+SELECT r.code AS role, string_agg(p.code, ', ' ORDER BY p.code) AS account_permissions
+FROM app_role_permissions arp
+JOIN app_roles r ON r.id = arp.role_id
+JOIN permissions p ON p.id = arp.permission_id
+WHERE arp.tenant_id = :tenant AND p.code LIKE 'ACCOUNT\_%'
+GROUP BY r.code
+ORDER BY r.code;
