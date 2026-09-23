@@ -13,6 +13,7 @@ import {
   type HopDongInput,
   type ThanhToanInput,
 } from '../types';
+import type { KetQuaXacNhanThanhToan } from '../giaHopDong';
 
 /* Toàn bộ logic ghi của nhóm Hợp đồng. Mọi thao tác đều phát sự kiện banHopDong
    để invalidate hợp đồng, hội viên, công nợ và tổng quan cùng lúc — bán một hợp
@@ -97,6 +98,43 @@ export function useThanhToanHopDong() {
       onSuccess: async (hd: HopDong, vars) => {
         await luu(hd);
         toast.ok(t('hopDong.daGhiNhan', { soTien: money(vars.input.soTien) }));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
+/**
+ * Nút "Xác nhận đã thanh toán".
+ *
+ * `idempotencyKey` do chỗ gọi giữ ỔN ĐỊNH qua các lần bấm lại. Sinh khoá mới mỗi lần bấm sẽ
+ * biến một lần retry sau khi mất mạng thành một lệnh thứ hai — và lệnh thứ hai đó cấp gói lần
+ * nữa. Backend có chặn bằng trạng thái hợp đồng, nhưng khoá ổn định là lớp đầu tiên.
+ *
+ * Thông báo phân biệt hai kết quả: thu đủ thì hợp đồng xong và gói đã cấp; thu một phần thì
+ * tiền đã vào sổ nhưng chưa có gói nào. Báo "đã hoàn tất" cho cả hai là nói sai với người bán.
+ */
+export function useXacNhanDaThanhToan() {
+  const qc = useQueryClient();
+  const baoLoi = useBaoLoiGhi();
+  const t = useT();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (vars: { id: string; idempotencyKey: string }) =>
+        hopDongApi.xacNhanDaThanhToan(vars.id, vars.idempotencyKey),
+      onSuccess: async (res: KetQuaXacNhanThanhToan) => {
+        /* Hợp đồng, công nợ, hội viên và gói đều vừa đổi. Làm mới hết thay vì đoán cái nào
+           người dùng sẽ mở tiếp. */
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: keys.hopDong.all }),
+          qc.invalidateQueries({ queryKey: keys.congNo.all }),
+          qc.invalidateQueries({ queryKey: keys.tongQuan.all }),
+        ]);
+        if (res.daHoanTat) {
+          toast.ok(t('hopDong.xacNhan.daHoanTat'));
+        } else {
+          toast.ok(t('hopDong.xacNhan.conPhaiThu', { soTien: res.conPhaiThu }));
+        }
       },
       onError: baoLoi,
     }),

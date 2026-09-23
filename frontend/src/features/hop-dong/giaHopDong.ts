@@ -123,3 +123,23 @@ export function chamTran(preview: PreviewGia | undefined): boolean {
   if (!preview) return false;
   return soTien(preview.remainingDiscountRoom) <= 0;
 }
+
+/**
+ * Kết quả của nút "Xác nhận đã thanh toán".
+ *
+ * `daHoanTat = false` nghĩa là mới thu một phần: tiền đã vào sổ nhưng gói chưa được cấp.
+ * Màn hợp đồng phải nói ra điều đó thay vì báo "đã hoàn tất" cho cả hai trường hợp.
+ */
+export interface KetQuaXacNhanThanhToan {
+  contractId: string;
+  workflowStatus: string;
+  tongHopDong: TienChuoi;
+  daThu: TienChuoi;
+  conPhaiThu: TienChuoi;
+  /** Gói đã cấp; rỗng khi mới thu một phần. */
+  membershipIds: readonly string[];
+  memberId?: string;
+  daHoanTat: boolean;
+  /** true = lệnh đã chạy trước đó, đây là lần bấm lại. Không cấp gói lần hai. */
+  idempotentReplay: boolean;
+}

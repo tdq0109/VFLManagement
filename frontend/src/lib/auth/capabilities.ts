@@ -1,4 +1,5 @@
 import { ROLE_RANK, type Role } from './permissions';
+import type { UserProfile } from './types';
 
 /* Ma trận phân quyền: bảng tra "vai trò nào làm được việc gì", hiển thị ở màn
    Nhân viên để người vận hành đối chiếu. Mỗi mục ghi cấp bậc tối thiểu.
@@ -52,4 +53,24 @@ export function capabilitiesByGroup(): { nhomKhoa: string; items: Capability[] }
 
 export function roleHasCapability(role: Role, cap: Capability): boolean {
   return ROLE_RANK[role] >= cap.minRank;
+}
+
+/**
+ * Người dùng có quyền `code` tại CLB `locationId` không.
+ *
+ * <p>Quyền đến từ backend: `permissions` là các grant cấp tenant, `branchPermissions` là grant
+ * theo từng CLB. Có quyền ở CLB A KHÔNG cho thao tác ở CLB B — đó là lý do hàm này nhận
+ * `locationId` thay vì chỉ tra một danh sách phẳng.
+ *
+ * <p>Đây chỉ để quyết định hiện hay ẩn nút. Backend kiểm lại ở mọi lệnh ghi, và ẩn nút không
+ * phải cơ chế bảo vệ — nó chỉ để người không có quyền không phải bấm rồi mới biết.
+ */
+export function coQuyenTaiClb(
+  user: Pick<UserProfile, 'permissions' | 'branchPermissions'>,
+  code: string,
+  locationId?: string | null,
+): boolean {
+  if (user.permissions?.includes(code)) return true;
+  if (!locationId) return false;
+  return user.branchPermissions?.[locationId]?.includes(code) ?? false;
 }

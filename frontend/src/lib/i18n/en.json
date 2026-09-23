@@ -1439,5 +1439,10 @@
   "hopDong.gia.dong.soLuong": "Qty",
   "hopDong.gia.dong.niemYet": "List",
   "hopDong.gia.dong.giam": "Discount",
-  "hopDong.gia.dong.thanhTien": "Line total"
+  "hopDong.gia.dong.thanhTien": "Line total",
+  "hopDong.xacNhan.nut": "Confirm payment received",
+  "hopDong.xacNhan.daHoanTat": "Payment confirmed. The contract is complete and the packages have been granted.",
+  "hopDong.xacNhan.conPhaiThu": "Payment recorded. {soTien} ₫ still outstanding — no package granted yet.",
+  "hopDong.xacNhan.thieuQuyen": "Requires permission to confirm payments at the selling club",
+  "hopDong.xacNhan.dangXuLy": "Confirming…"
 }

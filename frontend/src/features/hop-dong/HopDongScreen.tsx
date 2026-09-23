@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { Button, ConfirmDialog, Drawer, Pagination, QueryState, toast } from '@/components/ui';
 import { Can } from '@/components/auth/Can';
 import { useSession } from '@/components/auth/SessionProvider';
+import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -20,6 +21,7 @@ import {
   useChuyenTrangThai,
   useCreateHopDong,
   useThanhToanHopDong,
+  useXacNhanDaThanhToan,
   useUpdateHopDong,
 } from './hooks/useHopDongMutations';
 import { useHoiVienChon, useKhuyenMaiDangChay, useSanPhamBanDuoc } from './hooks/useNguonChon';
@@ -96,6 +98,7 @@ export function HopDongScreen() {
   const updateMut = useUpdateHopDong();
   const chuyenMut = useChuyenTrangThai();
   const thuMut = useThanhToanHopDong();
+  const xacNhanMut = useXacNhanDaThanhToan();
 
   const close = () => setPanel({ mode: 'closed' });
 
@@ -274,9 +277,18 @@ export function HopDongScreen() {
               chuyenPending={chuyenMut.isPending}
               thuPending={thuMut.isPending}
               thuFieldErrors={fieldErrorsOf(thuMut.error)}
+              duocXacNhanThu={coQuyenTaiClb(user, 'PAYMENT_CONFIRM', hd.locationId)}
+              xacNhanPending={xacNhanMut.isPending}
               onEdit={() => setPanel({ mode: 'edit', id: hd.id })}
               onChuyen={moXacNhan}
               onThanhToan={submitThanhToan}
+              onXacNhanDaThanhToan={() => xacNhanMut.mutate({
+                id: hd.id,
+                /* Khoá ổn định theo hợp đồng: bấm lại sau khi mất mạng là cùng một lệnh, không
+                   phải lệnh thứ hai. Sinh UUID mới mỗi lần bấm sẽ biến retry thành lần cấp gói
+                   thứ hai. */
+                idempotencyKey: `confirm-payment:${hd.id}`,
+              })}
             />
           ) : null}
         </QueryState>

@@ -7,7 +7,7 @@ import type {
   HopDongListParams,
   ThanhToanInput,
 } from './types';
-import type { PreviewGia, PreviewGiaInput } from './giaHopDong';
+import type { KetQuaXacNhanThanhToan, PreviewGia, PreviewGiaInput } from './giaHopDong';
 
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Hợp đồng. Cố ý chưa có endpoint
    sửa hay huỷ phiếu thu đã ghi, huỷ hoá đơn đã phát hành hay trả góp — những
@@ -56,6 +56,29 @@ export const hopDongApi = {
   /** Ghi một phiếu thu. Trả về hợp đồng đã cập nhật để màn tính lại còn phải thu. */
   thanhToan(id: string, input: ThanhToanInput): Promise<HopDong> {
     return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input);
+  },
+
+  /**
+   * Nút "Xác nhận đã thanh toán" — một lệnh, gói trọn phần còn lại của quy trình.
+   *
+   * Backend xác nhận các phiếu thu đang chờ, đặt mốc Won, và nếu đã thu ĐỦ thì cấp gói rồi
+   * đóng hợp đồng. Thu một phần: tiền vào sổ, lead chuyển Won, nhưng gói CHƯA cấp — cấp quyền
+   * lợi khi mới thu một phần là trao hàng trước khi có tiền.
+   *
+   * `idempotencyKey` giữ nguyên khi bấm lại. Hợp đồng đã hoàn tất trả về kết quả cũ kèm
+   * `idempotentReplay: true` thay vì cấp gói lần hai — nên mất mạng sau submit thì cứ bấm lại,
+   * không cần biết server đã commit hay chưa.
+   *
+   * Quyền `PAYMENT_CONFIRM` tại CLB bán. Sale và PT được cấp mã này.
+   */
+  async xacNhanDaThanhToan(id: string, idempotencyKey: string): Promise<KetQuaXacNhanThanhToan> {
+    const wire = await api.post<{ success: boolean; data: KetQuaXacNhanThanhToan; message?: string }>(
+      `${BASE_GIA}/${id}/confirm-payment`,
+      undefined,
+      { headers: { 'Idempotency-Key': idempotencyKey } },
+    );
+    if (!wire.success) throw new Error(wire.message || 'Không xác nhận được thanh toán');
+    return wire.data;
   },
 
   /**

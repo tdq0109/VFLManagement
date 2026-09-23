@@ -1439,5 +1439,10 @@
   "hopDong.gia.dong.soLuong": "SL",
   "hopDong.gia.dong.niemYet": "Niêm yết",
   "hopDong.gia.dong.giam": "Giảm",
-  "hopDong.gia.dong.thanhTien": "Thành tiền"
+  "hopDong.gia.dong.thanhTien": "Thành tiền",
+  "hopDong.xacNhan.nut": "Xác nhận đã thanh toán",
+  "hopDong.xacNhan.daHoanTat": "Đã xác nhận thanh toán. Hợp đồng hoàn tất và gói đã được cấp.",
+  "hopDong.xacNhan.conPhaiThu": "Đã ghi nhận thanh toán. Còn phải thu {soTien} ₫ — gói chưa được cấp.",
+  "hopDong.xacNhan.thieuQuyen": "Cần quyền xác nhận thu tiền tại CLB bán",
+  "hopDong.xacNhan.dangXuLy": "Đang xác nhận…"
 }

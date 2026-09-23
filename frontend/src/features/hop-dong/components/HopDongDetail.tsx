@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Pencil } from 'lucide-react';
+import { Ban, CheckCircle2, Pencil } from 'lucide-react';
 import { Button, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { PHUONG_THUC_KHOA } from '@/features/ban-hang-quay/types';
@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   buocKeTiep,
+  daThuDu,
   suaDuocNoiDung,
   thanhTienDong,
   tienDaThu,
@@ -42,11 +43,16 @@ interface Props {
   taiKhoanNhanTien?: TaiKhoanNhanTien;
   chuyenPending?: boolean;
   thuPending?: boolean;
+  /** Người dùng có grant PAYMENT_CONFIRM tại CLB bán không. Backend vẫn kiểm lại. */
+  duocXacNhanThu?: boolean;
+  xacNhanPending?: boolean;
   thuFieldErrors?: Record<string, string>;
   onEdit: () => void;
   /** `chuKy` chỉ đi kèm ở bước ký; các bước khác bỏ trống. */
   onChuyen: (den: TrangThaiHopDong, chuKy?: string | null) => void;
   onThanhToan: (input: ThanhToanInput) => void;
+  /** Nút "Xác nhận đã thanh toán". Bỏ trống = màn này không bày nút đó. */
+  onXacNhanDaThanhToan?: () => void;
 }
 
 function Muc({ label, children }: { label: string; children: React.ReactNode }) {
@@ -64,10 +70,13 @@ export function HopDongDetail({
   taiKhoanNhanTien,
   chuyenPending,
   thuPending,
+  duocXacNhanThu = false,
+  xacNhanPending,
   thuFieldErrors,
   onEdit,
   onChuyen,
   onThanhToan,
+  onXacNhanDaThanhToan,
 }: Props) {
   /* Nhóm Hợp đồng chưa chuyển i18n; `t` ở đây chỉ để đọc bảng nhãn phương
      thức thanh toán, vốn đã thành khoá cùng nhóm Quầy. */
@@ -79,6 +88,9 @@ export function HopDongDetail({
   /* Bước ký có khung ký tay riêng, nút của nó thay cho nút đi tiếp chung —
      nếu không thì cùng một hành động có hai nút, một cái nuốt mất chữ ký. */
   const dangKy = ke === 'da-ky' && lyDoChan === null;
+  /* Đã thu đủ nghĩa là không còn gì để xác nhận. Dùng cùng hàm mà bảng tổng tiền dùng, để
+     nút và con số trên màn không bao giờ nói hai chuyện khác nhau. */
+  const daHoanTat = daThuDu(hopDong);
 
   return (
     <div className="space-y-4">
@@ -233,6 +245,21 @@ export function HopDongDetail({
             <Button variant="ghost" onClick={() => onChuyen('da-huy')}>
               <Ban className="h-4 w-4" />
               {t(HANH_DONG_KHOA['da-huy'])}
+            </Button>
+          ) : null}
+          {/* Nút một-bước: xác nhận đã thu tiền. Backend gộp phần còn lại của quy trình —
+              xác nhận phiếu, đặt mốc Won, cấp gói nếu đã thu đủ — trong một transaction.
+
+              Ẩn khi thiếu quyền là để người không có grant khỏi bấm rồi mới nhận 403; nó
+              KHÔNG phải cơ chế bảo vệ, backend vẫn kiểm PAYMENT_CONFIRM tại CLB bán. */}
+          {onXacNhanDaThanhToan && !daHoanTat ? (
+            <Button
+              disabled={!duocXacNhanThu || xacNhanPending}
+              title={duocXacNhanThu ? undefined : t('hopDong.xacNhan.thieuQuyen')}
+              onClick={onXacNhanDaThanhToan}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {xacNhanPending ? t('hopDong.xacNhan.dangXuLy') : t('hopDong.xacNhan.nut')}
             </Button>
           ) : null}
           {ke && !dangKy ? (
