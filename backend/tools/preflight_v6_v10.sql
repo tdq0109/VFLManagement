@@ -21,9 +21,10 @@ SET search_path = public, pg_catalog;
 
 DO $preflight$
 DECLARE
-  n         bigint;
-  txt       text;
-  co_bang   boolean;
+  n            bigint;
+  txt          text;
+  co_bang      boolean;
+  thieu_lichsu boolean := false;
 BEGIN
   RAISE NOTICE '';
   RAISE NOTICE '══════════════════════════════════════════════════════════';
@@ -34,17 +35,28 @@ BEGIN
   -- 0. Flyway đã từng chạy trên database này chưa  ← CÂU HỎI QUAN TRỌNG NHẤT
   -- ────────────────────────────────────────────────────────────────
   --
-  -- Nhánh tdq0109 KHÔNG có migration nào. Nếu schema production được dựng bằng Hibernate
-  -- ddl-auto hoặc SQL tay thì bảng `flyway_schema_history` không tồn tại, và Flyway sẽ coi đây
-  -- là database trắng rồi chạy V0 (baseline đầy đủ) lên một DB đã có dữ liệu. Đó là kịch bản
-  -- tệ nhất trong cả danh sách này.
+  -- Cấu hình thật trong application.yml (profile mặc định):
+  --
+  --     flyway.enabled:            false      ← production CHƯA TỪNG chạy Flyway
+  --     flyway.baseline-on-migrate: true
+  --     flyway.baseline-version:   "0"
+  --
+  -- `enabled: false` là cố ý (BE-13) và chính là lý do production thiếu `contract_discounts`:
+  -- khởi động ứng dụng KHÔNG migrate. Bật nó lên là một hành động có chủ đích.
+  --
+  -- Điều dễ bỏ sót: với baseline-version = "0", Flyway chỉ bỏ qua các phiên bản <= 0. V0.1
+  -- LỚN HƠN 0, nên nếu database chưa có `flyway_schema_history` thì chuỗi thực sự chạy là
+  -- **V0.1 → V10**, không phải V6 → V10. V0_1 là file 1065 dòng thêm ràng buộc, UNIQUE INDEX
+  -- và RLS lên các bảng đang có dữ liệu — và các lệnh `CREATE UNIQUE INDEX` trong đó KHÔNG có
+  -- `IF NOT EXISTS`. Đó là một sự kiện lớn hơn hẳn "chạy V6→V10", và mục 7 kiểm riêng nó.
   RAISE NOTICE '';
   RAISE NOTICE '── 0. Trạng thái Flyway ──────────────────────────────────';
   IF to_regclass('public.flyway_schema_history') IS NULL THEN
-    RAISE NOTICE '[BLOCK] KHÔNG có bảng flyway_schema_history.';
-    RAISE NOTICE '        Flyway sẽ coi database này là trắng và chạy V0 từ đầu lên dữ liệu';
-    RAISE NOTICE '        đang có. PHẢI baseline trước (flyway baseline -baselineVersion=...)';
-    RAISE NOTICE '        và phải xác định schema hiện tại tương ứng phiên bản nào.';
+    thieu_lichsu := true;
+    RAISE NOTICE '[WARN]  KHÔNG có bảng flyway_schema_history.';
+    RAISE NOTICE '        baseline-on-migrate=true + baseline-version=0 ⇒ Flyway đánh dấu 0 là';
+    RAISE NOTICE '        mốc rồi áp dụng MỌI phiên bản > 0, tức là V0.1 CŨNG CHẠY.';
+    RAISE NOTICE '        Chuỗi thực tế: V0.1 → V10, không phải V6 → V10. Đọc kỹ mục 7.';
   ELSE
     SELECT count(*) INTO n FROM flyway_schema_history WHERE success;
     SELECT string_agg(version, ', ' ORDER BY installed_rank) INTO txt
@@ -185,6 +197,65 @@ BEGIN
     RAISE NOTICE '        này thì mọi policy RLS bị bỏ qua và không hề có cách ly ở tầng DB.';
   ELSE
     RAISE NOTICE '[OK]    "%" không bypass RLS.', current_user;
+  END IF;
+
+  -- ────────────────────────────────────────────────────────────────
+  -- 7. Nếu thiếu lịch sử Flyway: V0.1 sẽ chạy lên dữ liệu đang có
+  -- ────────────────────────────────────────────────────────────────
+  --
+  -- V0_1 tạo một loạt UNIQUE INDEX ĐƠN PHẦN trên các bảng vận hành. Trên DB rỗng chúng luôn
+  -- thành công; trên dữ liệu thật thì đây đúng là loại ràng buộc mà vận hành hay vi phạm —
+  -- một khách có hai lượt vào chưa check-out, một nhân viên có hai ca chưa chốt.
+  RAISE NOTICE '';
+  RAISE NOTICE '── 7. V0.1 trên dữ liệu đang có ──────────────────────────';
+  IF NOT thieu_lichsu THEN
+    RAISE NOTICE '[OK]    Có lịch sử Flyway nên V0.1 đã được ghi nhận — mục này không áp dụng.';
+  ELSE
+    RAISE NOTICE '        (chỉ kiểm khi thiếu flyway_schema_history)';
+
+    IF to_regclass('public.access_visits') IS NOT NULL THEN
+      SELECT count(*) INTO n FROM (
+        SELECT tenant_id, branch_id, customer_id FROM access_visits
+         WHERE checked_out_at IS NULL AND customer_id IS NOT NULL
+         GROUP BY 1,2,3 HAVING count(*) > 1) d;
+      IF n = 0 THEN RAISE NOTICE '[OK]    uq_access_open_customer: không trùng.';
+      ELSE RAISE NOTICE '[BLOCK] uq_access_open_customer: % nhóm trùng (khách có >1 lượt chưa check-out).', n;
+      END IF;
+    END IF;
+
+    IF to_regclass('public.employee_attendance') IS NOT NULL THEN
+      SELECT count(*) INTO n FROM (
+        SELECT tenant_id, employee_id FROM employee_attendance
+         WHERE clock_out_at IS NULL AND approval_status <> 'rejected'
+         GROUP BY 1,2 HAVING count(*) > 1) d;
+      IF n = 0 THEN RAISE NOTICE '[OK]    uq_employee_open_attendance: không trùng.';
+      ELSE RAISE NOTICE '[BLOCK] uq_employee_open_attendance: % nhân viên có >1 ca chưa chốt.', n;
+      END IF;
+    END IF;
+
+    IF to_regclass('public.usage_ledger') IS NOT NULL THEN
+      SELECT count(*) INTO n FROM (
+        SELECT tenant_id, entitlement_id FROM usage_ledger
+         WHERE entry_type = 'grant'
+         GROUP BY 1,2 HAVING count(*) > 1) d;
+      IF n = 0 THEN RAISE NOTICE '[OK]    uq_usage_initial_grant: không trùng.';
+      ELSE RAISE NOTICE '[BLOCK] uq_usage_initial_grant: % entitlement có >1 dòng grant.', n;
+      END IF;
+    END IF;
+
+    SELECT string_agg(i, ', ') INTO txt
+      FROM (VALUES ('uq_entitlement_shared'), ('uq_entitlement_person'),
+                   ('uq_access_open_customer'), ('uq_access_open_bearer'),
+                   ('uq_employee_open_attendance'), ('uq_usage_booking_cycle'),
+                   ('uq_usage_access'), ('uq_usage_initial_grant'), ('uq_target_club')) v(i)
+     WHERE to_regclass('public.' || i) IS NOT NULL;
+    IF txt IS NOT NULL THEN
+      RAISE NOTICE '[BLOCK] Index của V0.1 đã tồn tại sẵn: %', txt;
+      RAISE NOTICE '        V0_1 dùng CREATE UNIQUE INDEX KHÔNG có IF NOT EXISTS → sẽ đổ.';
+    END IF;
+
+    RAISE NOTICE '[WARN]  V0_1 dài 1065 dòng, thêm ràng buộc + RLS lên bảng đang có dữ liệu.';
+    RAISE NOTICE '        Phải diễn tập trên BẢN SAO production trước, không chạy thẳng.';
   END IF;
 
   RAISE NOTICE '';
