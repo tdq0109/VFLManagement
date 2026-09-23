@@ -527,7 +527,7 @@ public class LeadHopDongService {
         /* Khoá theo (tenant, loại chứng từ). `mau` là hằng số của từng loại ("ORD-%05d"…),
            nên hashCode của nó là một khoá ổn định trong cùng một bản build. Hai khoá va nhau
            chỉ làm hai loại chứng từ xếp hàng chung — chậm hơn một nhịp, không sai số. */
-        em.createNativeQuery("SELECT pg_advisory_xact_lock(:a, :b)")
+        em.createNativeQuery("SELECT pg_advisory_xact_lock(CAST(:a AS int), CAST(:b AS int))")
                 .setParameter("a", tenantId.intValue())
                 .setParameter("b", mau.hashCode())
                 .getSingleResult();

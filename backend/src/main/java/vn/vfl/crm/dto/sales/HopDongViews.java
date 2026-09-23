@@ -1,0 +1,133 @@
+package vn.vfl.crm.dto.sales;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.util.List;
+
+/**
+ * Hợp đồng dây của màn Hợp đồng (`CRM-VFL/src/features/hop-dong/types.ts`).
+ *
+ * <h2>Vì sao DTO mang tên tiếng Việt</h2>
+ *
+ * Cùng quy ước với {@code SanPhamViews} và {@code LeadViews}: các màn này có DTO khớp đúng
+ * hình dạng frontend, nên không cần tầng map ở giữa. Tầng map là chỗ hai contract lặng lẽ
+ * trôi khỏi nhau — và màn Hợp đồng vừa trả giá cho điều đó: form gửi
+ * {@code hoiVienId/locationId/dong[]} trong khi backend chờ {@code customerId/branchId/items[]},
+ * nên chưa lần nào tạo được hợp đồng thật.
+ *
+ * <h2>Hai lớp trạng thái, một trường hiển thị</h2>
+ *
+ * Nguồn sự thật ở DB là {@code contracts.workflow_status} (6 trạng thái, FL07) cộng với tình
+ * trạng phiếu thu. Frontend dùng 8 trạng thái, trong đó {@code cho-xac-minh} là trạng thái
+ * <strong>suy ra</strong> — "đã ghi phiếu thu, chưa ai xác minh" — chứ không phải một cột
+ * trong bảng. FL07 nói đúng điều đó: <em>"Pending verification tính từ tình trạng phiếu và
+ * hiển thị trong bước thanh toán"</em>.
+ *
+ * <p>{@code trangThai} dưới đây là giá trị đã suy xong. Không thêm cột DB cho nó: một trạng
+ * thái vừa được lưu vừa được suy ra là hai nguồn sự thật cho cùng một câu hỏi.
+ */
+public final class HopDongViews {
+
+    private HopDongViews() {
+    }
+
+    /** Tiền VND gửi dưới dạng số nguyên, khớp kiểu {@code Vnd = number} của frontend. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DongHopDong(
+            String sanPhamId,
+            /** Phiên bản giá đã bán. Hợp đồng cũ có thể trống. */
+            String phienBanId,
+            String ten,
+            long giaNiemYet,
+            long giaSan,
+            /** Đơn giá thực bán sau mọi khoản giảm phân bổ về dòng. */
+            long donGia,
+            int soLuong) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record KhuyenMaiApDung(
+            String id,
+            String ma,
+            String ten,
+            /** {@code phan-tram} | {@code so-tien} — từ vựng của frontend. */
+            String loaiGiam,
+            double giaTri) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ThanhToanHopDong(
+            String id,
+            long soTien,
+            /** {@code tien-mat} | {@code chuyen-khoan} | {@code the}. */
+            String phuongThuc,
+            String luc,
+            String nguoiThuId,
+            String nguoiThuTen,
+            String ghiChu,
+            /** Huỷ phiếu thu là ghi cờ, không xoá dòng — sổ tiền là append-only. */
+            boolean daHuy,
+            String lyDoHuy) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ChuKyHopDong(String anh, String luc, String nguoiKyTen) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record MocHopDong(
+            String trangThai,
+            String luc,
+            String nguoiId,
+            String nguoiTen,
+            String ghiChu) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record HopDong(
+            String id,
+            String maHopDong,
+            /** ID hồ sơ hội viên; null khi khách chưa là hội viên. */
+            String hoiVienId,
+            /** ID khách hàng — thứ đơn hàng thực sự gắn vào. KHÔNG thay cho hoiVienId. */
+            String customerId,
+            String hoiVienTen,
+            String hoiVienSdt,
+            String locationId,
+            String locationName,
+            String nguoiLapId,
+            String nguoiLapTen,
+            List<DongHopDong> dong,
+            KhuyenMaiApDung khuyenMai,
+            /** {@code none} | {@code program} | {@code manual}. */
+            String discountSource,
+            String promotionId,
+            String manualAmount,
+            String manualReason,
+            String quoteDigest,
+            List<ThanhToanHopDong> thanhToan,
+            /** Trạng thái đã suy xong cho frontend — xem javadoc lớp. */
+            String trangThai,
+            String ngayLap,
+            String ngayBatDau,
+            String ngayKetThuc,
+            String ngayPhatHanh,
+            String ngayKy,
+            ChuKyHopDong chuKy,
+            String nguoiXacMinhId,
+            String nguoiXacMinhTen,
+            String ghiChu,
+            List<MocHopDong> lichSu,
+            /**
+             * Hành động backend cho phép ở trạng thái hiện tại.
+             *
+             * <p>Frontend hiện nút theo danh sách này. Nó là gợi ý hiển thị, không phải sự cho
+             * phép: mỗi lệnh vẫn kiểm quyền và kiểm trạng thái lại khi ghi.
+             */
+            List<String> allowedActions) {
+    }
+
+    /** Trang danh sách. Cùng khuôn {@code Paged<T>} mà frontend dùng ở các màn khác. */
+    public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {
+    }
+}
