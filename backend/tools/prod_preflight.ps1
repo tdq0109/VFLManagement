@@ -69,21 +69,41 @@ $head | ForEach-Object { Write-Host $_ }
 $psqlLocal = Get-Command psql   -ErrorAction SilentlyContinue
 $dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
 
-$output = $null
+# psql ghi NOTICE ra STDERR. PowerShell 5.1 bọc mỗi dòng stderr của native command
+# thành ErrorRecord, nên với $ErrorActionPreference='Stop' script chết ngay dòng
+# NOTICE đầu tiên — đúng thứ đã xảy ra ở lần chạy trước. Hạ xuống 'Continue' quanh
+# lời gọi, và với Docker thì chuyển hướng NGAY TRONG container để stderr không bao
+# giờ chạm tới PowerShell.
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+
+$rawName = 'preflight.raw.txt'
+$output  = $null
+
 if ($psqlLocal) {
     Write-Host "── Dùng psql cài sẵn."
     $env:PGPASSWORD = $pass
     $env:PGSSLMODE  = 'require'
-    $output = & psql -h $dbhost -p $dbport -U $user -d $dbname -f (Join-Path $sqlDir $sqlName) 2>&1
+    $output = & psql -h $dbhost -p $dbport -U $user -d $dbname `
+                     -f (Join-Path $sqlDir $sqlName) 2>&1 |
+              ForEach-Object { $_.ToString() }
     Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
 }
 elseif ($dockerCmd) {
     Write-Host "── Dùng postgres:16 trong Docker làm psql client."
-    # Mount thư mục thay vì pipe qua stdin: PowerShell 5.1 pipe sẽ làm hỏng UTF-8.
-    $output = & docker run --rm `
+    # Mount thư mục thay vì pipe qua stdin: PowerShell 5.1 pipe làm hỏng UTF-8.
+    $inner = "psql -h $dbhost -p $dbport -U $user -d $dbname -f /sql/$sqlName > /sql/$rawName 2>&1"
+    & docker run --rm `
         -e "PGPASSWORD=$pass" -e 'PGSSLMODE=require' `
         -v "$($sqlDir)`:/sql" `
-        postgres:16 psql -h $dbhost -p $dbport -U $user -d $dbname -f "/sql/$sqlName" 2>&1
+        postgres:16 sh -c $inner | Out-Null
+    $rawPath = Join-Path $sqlDir $rawName
+    if (Test-Path $rawPath) {
+        $output = Get-Content $rawPath -Encoding UTF8
+        Remove-Item $rawPath -ErrorAction SilentlyContinue
+    } else {
+        $output = @("Không nhận được output nào từ container.")
+    }
 }
 else {
     Write-Host ""
@@ -91,6 +111,8 @@ else {
     Write-Host "Mở Docker Desktop rồi chạy lại, hoặc cài PostgreSQL client."
     exit 1
 }
+
+$ErrorActionPreference = $prevEAP
 
 $clean = $output | ForEach-Object {
     ($_ -replace '^psql:[^:]*:[0-9]*: ', '') -replace '^NOTICE:  ', ''
