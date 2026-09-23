@@ -81,12 +81,22 @@ pg_restore --list prod-truoc-v6v10-*.dump | head
 ### Bước 1 — Preflight (chỉ đọc, không đổi gì)
 
 ```bash
-psql "<chuỗi kết nối>" -f crm/tools/preflight_v6_v10.sql
+bash crm/tools/prod_preflight.sh > preflight.txt
 ```
+
+Script tự đọc kết nối từ `application.yml` nên không ai phải copy-paste mật khẩu; mật khẩu
+không được in ra. Không có lệnh ghi nào trong đó. (Cách thủ công:
+`psql "<chuỗi kết nối>" -f crm/tools/preflight_v6_v10.sql`.)
 
 Đọc **toàn bộ** output. Còn một `[BLOCK]` nào thì **dừng**, xử lý dữ liệu trước, chạy lại.
 
 ### Bước 2 — Hỏi Flyway nó định làm gì
+
+> **Dùng kết nối TRỰC TIẾP, không qua pooler.** `application.yml` trỏ vào
+> `aws-0-…-pooler.supabase.com`. Flyway giữ một advisory lock ở mức **session** để hai tiến
+> trình migrate không chạy chồng nhau; qua pooler chế độ transaction thì lock đó mất giữa
+> chừng. Đích đúng cho migration là `db.<project-ref>.supabase.co:5432`. Pooler dùng cho
+> preflight và cho ứng dụng thì không sao.
 
 Đây là câu trả lời có thẩm quyền, không phải suy đoán. `info` không thay đổi gì.
 
