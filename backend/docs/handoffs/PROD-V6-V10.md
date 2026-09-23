@@ -149,7 +149,7 @@ bash**: Docker Desktop thường không chia sẻ vào distro đó nên script k
 ### Bước 2 — Xem Flyway định làm gì (không ghi)
 
 ```powershell
-.\crm	ools\prod_migrate.ps1
+.\crm\tools\prod_migrate.ps1
 ```
 
 Không có `-Migrate` thì script chỉ chạy `flyway info`. Kỳ vọng: `0` đến `10` đều `Pending`.
@@ -165,7 +165,7 @@ script từ chối thẳng nếu thấy 6543. Muốn dùng kết nối trực ti
 ### Bước 3 — Chạy
 
 ```powershell
-.\crm	ools\prod_migrate.ps1 -Migrate
+.\crm\tools\prod_migrate.ps1 -Migrate
 ```
 
 Script tự chặn nếu không có bản dump nào trong 24 giờ qua, in lại `info`, rồi hỏi gõ `MIGRATE`
