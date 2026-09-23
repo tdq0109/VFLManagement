@@ -52,6 +52,18 @@ if [ "$HOST" != "${HOST/pooler./}" ]; then
   echo
 fi
 
+# Kiểm client TRƯỚC khi chạy. Bản đầu để `set -e` nuốt mất lỗi "không có docker",
+# nên script thoát ngay sau phần cảnh báo và trông như đã chạy xong mà không ra gì.
+# Chạy trong WSL bash là hay gặp nhất: Docker Desktop không chia sẻ vào distro đó.
+if ! command -v psql >/dev/null 2>&1 && ! command -v docker >/dev/null 2>&1; then
+  echo "KHÔNG tìm thấy psql lẫn docker trong PATH ($(uname -s))."
+  echo
+  echo "  · Đang ở WSL? Docker Desktop cần bật WSL integration cho distro này,"
+  echo "    hoặc chạy bằng Git Bash / PowerShell thay vì WSL."
+  echo "  · Trên PowerShell dùng bản .ps1: .\\crm\\tools\\prod_preflight.ps1"
+  exit 1
+fi
+
 run_psql() {
   if command -v psql >/dev/null 2>&1; then
     PGPASSWORD="$PWD_" PGSSLMODE=require \

@@ -80,13 +80,24 @@ pg_restore --list prod-truoc-v6v10-*.dump | head
 
 ### Bước 1 — Preflight (chỉ đọc, không đổi gì)
 
-```bash
-bash crm/tools/prod_preflight.sh > preflight.txt
+**PowerShell (Windows):**
+
+```powershell
+.\crm\tools\prod_preflight.ps1
 ```
 
-Script tự đọc kết nối từ `application.yml` nên không ai phải copy-paste mật khẩu; mật khẩu
-không được in ra. Không có lệnh ghi nào trong đó. (Cách thủ công:
-`psql "<chuỗi kết nối>" -f crm/tools/preflight_v6_v10.sql`.)
+**Git Bash / Linux / macOS:**
+
+```bash
+bash crm/tools/prod_preflight.sh
+```
+
+Script tự đọc kết nối từ `application.yml` nên không ai phải gõ mật khẩu ra dòng lệnh; mật khẩu
+không được in ra. Không có lệnh ghi nào trong đó.
+
+Kết quả in ra màn hình và ghi vào `crm/tools/preflight.txt` bằng **UTF-8**. Đừng dùng
+`> preflight.txt` của PowerShell — nó ghi UTF-16 và làm nát tiếng Việt. Đừng chạy bằng **WSL
+bash**: Docker Desktop thường không chia sẻ vào distro đó nên script không có psql client.
 
 Đọc **toàn bộ** output. Còn một `[BLOCK]` nào thì **dừng**, xử lý dữ liệu trước, chạy lại.
 
