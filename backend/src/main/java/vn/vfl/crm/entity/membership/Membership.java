@@ -90,6 +90,31 @@ public class Membership {
     @Column(name = "notes", columnDefinition = "text")
     private String notes;
 
+    /**
+     * Vì sao lần thử kích hoạt GẦN NHẤT không thành — mã {@code ConditionCode} ổn định.
+     *
+     * <p>{@code null} = không vướng gì, hoặc chưa ai thử. Phân biệt hai trường hợp đó bằng
+     * {@link #lastActivationAttemptAt}: cả hai đều để gói ở {@code pending}, nhưng "chưa thử"
+     * và "đã thử và hỏng" cần hai câu trả lời khác nhau ở màn Hội viên.
+     *
+     * <p>Đây là TRẠNG THÁI HIỆN TẠI, không phải lịch sử — mỗi lần thử ghi đè lần trước. Lịch sử
+     * nằm ở {@code audit_logs}.
+     *
+     * <p>{@code ck_memberships_activation_block} buộc trường này và {@link #activationBlockDetail}
+     * cùng có hoặc cùng không: một mã trần không giúp được người vận hành, còn một câu mô tả
+     * không có mã thì FE không rẽ nhánh được.
+     */
+    @Column(name = "activation_block_code", length = 40)
+    private String activationBlockCode;
+
+    /** Lý do đọc được của {@link #activationBlockCode}. */
+    @Column(name = "activation_block_detail", columnDefinition = "text")
+    private String activationBlockDetail;
+
+    /** Lần thử kích hoạt gần nhất; {@code null} = chưa ai thử. */
+    @Column(name = "last_activation_attempt_at")
+    private OffsetDateTime lastActivationAttemptAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

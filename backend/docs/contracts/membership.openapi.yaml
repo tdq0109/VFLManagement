@@ -384,6 +384,39 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/PolicyViolation' }
 
+  /membership-plans/{id}/retry-activation:
+    post:
+      operationId: retryMembershipActivation
+      tags: [membership-package]
+      summary: "[CURRENT] Retry activation of a package that got stuck"
+      description: |
+        Runs the activation attempt again after somebody fixed the cause — declared
+        plan_benefits, configured P02, collected the rest of the money. It does NOT skip any
+        condition; it runs the same evaluator `activate` does.
+
+        Returns 200 even when the package is still blocked. "Still not activatable" is a
+        valid answer to "try again", not an error, and the caller needs the updated
+        `activationBlockCode` / `activationBlockDetail` / `lastActivationAttemptAt` from the
+        response to show why. A package that is already active is returned unchanged; the
+        duration is never added twice.
+
+        Permission MEMBERSHIP_ACTIVATION_RETRY at the selling branch — deliberately separate
+        from MEMBER_MANAGE, and granted to no role by migration (see V11).
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: >-
+            The package after the attempt. Check `status` and `activationBlockCode` to see
+            whether it actually activated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseMembershipResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /membership-plans/{id}/eligibility:
     get:
       operationId: getMembershipEligibility
@@ -1368,6 +1401,27 @@ components:
         instanceNo: { type: integer }
         notes: { type: string }
         createdAt: { type: string, format: date-time }
+        activationBlockCode:
+          type: string
+          nullable: true
+          description: >-
+            [CURRENT] Why the most recent activation attempt failed — a stable ConditionCode
+            (BENEFITS_READY, PAYMENT_RATIO, CONTRACT_SIGNED, POLICY_NOT_CONFIGURED, …), or
+            null when nothing is blocking. Branch on this, never on activationBlockDetail.
+        activationBlockDetail:
+          type: string
+          nullable: true
+          description: >-
+            [CURRENT] Human-readable reason behind activationBlockCode, in Vietnamese. Present
+            exactly when activationBlockCode is (enforced by ck_memberships_activation_block).
+        lastActivationAttemptAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            [CURRENT] When activation was last attempted; null if nobody has tried. Needed to
+            tell "nobody tried yet" apart from "tried and still blocked" — both leave the
+            package at status pending.
 
     MembershipDetailResponse:
       type: object

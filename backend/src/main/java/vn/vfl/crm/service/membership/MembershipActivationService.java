@@ -18,6 +18,7 @@ import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
 import vn.vfl.crm.service.membership.eligibility.ActivationPolicy;
 import vn.vfl.crm.service.membership.eligibility.ActivationPolicyProvider;
+import vn.vfl.crm.service.membership.eligibility.ConditionCode;
 import vn.vfl.crm.service.membership.eligibility.EligibilityContext;
 import vn.vfl.crm.service.membership.eligibility.MembershipEligibilityService;
 import vn.vfl.crm.util.VersionCheck;
@@ -45,6 +46,16 @@ public class MembershipActivationService {
      * is the seeded stand-in, as in BE-03/BE-05. See the BE-06 handoff for the swap.
      */
     private static final String PERM_ACTIVATE = "MEMBER_MANAGE";
+
+    /**
+     * Quyền thử lại, tách khỏi quyền kích hoạt.
+     *
+     * <p>Mã này CÓ trong danh mục (V11) và KHÔNG được cấp cho vai trò nào — cấp là quyết định
+     * của chủ dự án, chạy qua {@code tools/grant_activation_retry.sql}. Chưa cấp thì nút thử
+     * lại trả 403, và đó là hành vi đúng: một nút chạy lại việc kích hoạt hàng loạt gói đã mắc
+     * không nên tự mở cho mọi người bán.
+     */
+    private static final String PERM_RETRY = "MEMBERSHIP_ACTIVATION_RETRY";
 
     private final MembershipRepository membershipRepository;
     private final MembershipEligibilityService eligibilityService;
@@ -156,6 +167,44 @@ public class MembershipActivationService {
     static final String POLICY_CHUA_CAU_HINH = "Chưa kích hoạt được: chính sách P02";
 
     /**
+     * Thử kích hoạt lại một gói đã mắc, sau khi ai đó đã sửa nguyên nhân.
+     *
+     * <h3>Khác {@link #activate} ở đâu</h3>
+     *
+     * Không khác ở điều kiện — KHÔNG bỏ qua phép kiểm nào. Khác ở hai chỗ:
+     *
+     * <ul>
+     *   <li><strong>Quyền riêng.</strong> {@code MEMBERSHIP_ACTIVATION_RETRY} chứ không phải
+     *       {@code MEMBER_MANAGE}. Người sửa được danh mục và chính sách là một nhóm hẹp hơn
+     *       người bán hàng, và việc thử lại thường đi liền với việc sửa đó.</li>
+     *   <li><strong>Trả lại lý do thay vì ném.</strong> Thử lại mà vẫn vướng là một câu trả lời
+     *       hợp lệ, không phải một lỗi: người bấm muốn biết "vẫn còn vướng gì", và sau lượt này
+     *       thì {@code activationBlockCode} trên gói đã là giá trị mới.</li>
+     * </ul>
+     *
+     * <p>Gói đã {@code active} thì trả về luôn — bấm lại không cộng thêm thời hạn lần nữa.
+     */
+    @Transactional
+    public MembershipResponse thuKichHoatLai(Long membershipId) {
+        TenantUserPrincipal principal = requirePrincipal();
+        Membership membership = load(principal, membershipId);
+        permissionEvaluator.requirePermission(principal, PERM_RETRY, sellingBranchId(membership));
+
+        if ("active".equals(membership.getStatus())) {
+            return mapper.toResponse(membership);
+        }
+
+        String vuong = kichHoat(principal, membership, new ActivateRequest());
+        if (vuong != null) {
+            log.info("Thử kích hoạt lại gói {} vẫn vướng: {}", membershipId, vuong);
+        }
+        /* Trả về bản ghi đã cập nhật dù thành công hay không: màn đọc `activationBlockCode`,
+           `activationBlockDetail` và `lastActivationAttemptAt` từ chính đối tượng này, nên nó
+           vẽ lại được ngay mà không cần một lượt GET nữa. */
+        return mapper.toResponse(membership);
+    }
+
+    /**
      * Kích hoạt gói ngay sau khi hợp đồng đã thu đủ — KHÔNG kiểm quyền của người thao tác.
      *
      * <h3>Vì sao không kiểm quyền ở đây</h3>
@@ -184,6 +233,15 @@ public class MembershipActivationService {
      */
     private String kichHoat(TenantUserPrincipal principal, Membership membership,
                             ActivateRequest command) {
+        /* Mọi lối ra của phương thức này đều phải để lại dấu vết trên chính gói.
+
+           Trước thay đổi này, lý do chỉ đi về trong kết quả của lời gọi và biến mất cùng cái
+           toast. Người mở lại màn Hội viên hôm sau thấy "Chờ kích hoạt" và không có cách nào
+           biết vướng gì, đã thử chưa, hay thử lúc nào — ba câu hỏi đầu tiên của người vận
+           hành. Ghi ngay ở đây, không phải ở bên gọi, vì bên gọi có hai (lệnh xác nhận tiền và
+           nút thử lại) và chúng sẽ trôi khỏi nhau. */
+        membership.setLastActivationAttemptAt(OffsetDateTime.now());
+
         // Recheck next to the write, not from whatever the GET reported earlier.
         var result = eligibilityService.evaluate(
                 principal, membership, EligibilityContext.ACTIVATION, null);
@@ -191,15 +249,21 @@ public class MembershipActivationService {
         if (!result.eligible()) {
             List<String> failed = result.failedCodes();
             if (result.blockedByPolicy()) {
-                return POLICY_CHUA_CAU_HINH + " chưa được duyệt/cấu hình. "
-                        + "Điều kiện chưa xác định: " + String.join(", ", failed);
+                return ghiVuongMac(membership, ConditionCode.POLICY_NOT_CONFIGURED,
+                        POLICY_CHUA_CAU_HINH + " chưa được duyệt/cấu hình. "
+                                + "Điều kiện chưa xác định: " + String.join(", ", failed));
             }
-            return "Chưa đủ điều kiện kích hoạt: " + String.join(", ", failed);
+            /* Mã ghi lại là điều kiện hỏng ĐẦU TIÊN, còn chi tiết liệt kê tất cả. FE cần một
+               giá trị để rẽ nhánh, người vận hành cần trọn danh sách để sửa một lượt. */
+            String ma = failed.isEmpty() ? "NOT_READY" : failed.get(0);
+            return ghiVuongMac(membership, ma,
+                    "Chưa đủ điều kiện kích hoạt: " + String.join(", ", failed));
         }
 
         var policyOpt = activationPolicyProvider.forTenant(principal.getActiveTenantId());
         if (policyOpt.isEmpty()) {
-            return POLICY_CHUA_CAU_HINH + " chưa được cấu hình.";
+            return ghiVuongMac(membership, ConditionCode.POLICY_NOT_CONFIGURED,
+                    POLICY_CHUA_CAU_HINH + " chưa được cấu hình.");
         }
         ActivationPolicy policy = policyOpt.get();
 
@@ -210,6 +274,10 @@ public class MembershipActivationService {
         membership.setActivatedAt(OffsetDateTime.now());
         membership.setValidFrom(validFrom);
         membership.setValidUntil(validUntil);
+        // Kích hoạt được rồi thì xoá vướng mắc cũ: để lại sẽ thành một lời tố cáo sai về một
+        // gói đang sống bình thường.
+        membership.setActivationBlockCode(null);
+        membership.setActivationBlockDetail(null);
         membershipRepository.save(membership);
 
         auditService.log("Membership", membership.getId(), "ACTIVATE", "pending",
@@ -219,6 +287,20 @@ public class MembershipActivationService {
                         "idempotencyKey", String.valueOf(command.getIdempotencyKey())),
                 sellingBranchId(membership));
         return null;
+    }
+
+    /**
+     * Ghi vướng mắc lên gói và trả lại chính câu đó cho bên gọi.
+     *
+     * <p>Lưu ngay chứ không chờ transaction flush: đường tự động sau khi thu tiền KHÔNG ném
+     * ngoại lệ (tiền phải giữ), nên nếu không lưu ở đây thì trạng thái vướng mắc phụ thuộc vào
+     * việc entity có còn được quản lý hay không — thứ thay đổi theo bên gọi.
+     */
+    private String ghiVuongMac(Membership membership, String ma, String chiTiet) {
+        membership.setActivationBlockCode(ma);
+        membership.setActivationBlockDetail(chiTiet);
+        membershipRepository.save(membership);
+        return chiTiet;
     }
 
     /**

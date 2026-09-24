@@ -171,6 +171,25 @@ class MembershipActivationServiceTest {
         p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
     }
 
+    /**
+     * Gói KHÔNG được kích hoạt.
+     *
+     * <p>Trước đây các ca này viết {@code verify(membershipRepository, never()).save(any())}.
+     * Câu hỏi đó nay sai: một lần kích hoạt bị từ chối VẪN ghi — nó ghi
+     * {@code activation_block_code} và {@code last_activation_attempt_at} lên gói, để người mở
+     * màn Hội viên hôm sau biết vướng gì và đã thử lúc nào.
+     *
+     * <p>Điều các ca ấy thật sự muốn nói là "gói không sống", nên kiểm đúng thứ đó — và nó còn
+     * chặt hơn việc đếm số lần save.
+     */
+    private void khongKichHoat() {
+        Membership m = membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP).orElseThrow();
+        assertThat(m.getStatus()).isEqualTo("pending");
+        assertThat(m.getActivatedAt()).isNull();
+        assertThat(m.getValidFrom()).isNull();
+        assertThat(m.getValidUntil()).isNull();
+    }
+
     private static EligibilityResponse.Condition find(EligibilityResponse response, String code) {
         return response.getConditions().stream()
                 .filter(c -> c.getCode().equals(code)).findFirst().orElseThrow();
@@ -233,6 +252,127 @@ class MembershipActivationServiceTest {
         assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
                 .isInstanceOf(PolicyViolationException.class)
                 .hasMessageContaining(ConditionCode.BENEFITS_READY);
+        khongKichHoat();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Vướng mắc được GHI LẠI trên gói, và nút thử lại
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("kích hoạt hỏng thì ghi mã + lý do + thời điểm lên chính gói")
+    void ghiVuongMacLenGoi() {
+        /* Trước thay đổi này, lý do chỉ đi về trong kết quả lời gọi rồi biến mất cùng toast.
+           Người mở màn Hội viên hôm sau thấy "Chờ kích hoạt" mà không biết vướng gì. */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(0);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class);
+
+        assertThat(m.getActivationBlockCode()).isEqualTo(ConditionCode.BENEFITS_READY);
+        assertThat(m.getActivationBlockDetail()).contains(ConditionCode.BENEFITS_READY);
+        assertThat(m.getLastActivationAttemptAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("P02 chưa cấu hình ghi mã POLICY_NOT_CONFIGURED, không phải một mã điều kiện")
+    void ghiVuongMacChinhSach() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        // P02 để nguyên chưa cấu hình.
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class);
+
+        assertThat(m.getActivationBlockCode()).isEqualTo(ConditionCode.POLICY_NOT_CONFIGURED);
+    }
+
+    @Test
+    @DisplayName("kích hoạt được thì XOÁ vướng mắc cũ — để lại là tố cáo sai một gói đang sống")
+    void kichHoatDuocThiXoaVuongMac() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        m.setActivationBlockCode(ConditionCode.BENEFITS_READY);
+        m.setActivationBlockDetail("Gói chưa có quyền lợi nào.");
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        service.activate(MEMBERSHIP, null);
+
+        assertThat(m.getStatus()).isEqualTo("active");
+        assertThat(m.getActivationBlockCode()).isNull();
+        assertThat(m.getActivationBlockDetail()).isNull();
+    }
+
+    @Test
+    @DisplayName("thử lại cần quyền RIÊNG, không dùng chung với quyền kích hoạt")
+    void thuLaiCanQuyenRieng() {
+        /* MEMBER_MANAGE cho phép bán và kích hoạt; thử lại là việc làm sau khi ai đó đã sửa
+           danh mục hoặc chính sách, nên nó có mã riêng và chưa cấp cho vai trò nào. */
+        ready();
+        org.mockito.BDDMockito.willThrow(
+                        new InsufficientScopeException("MEMBERSHIP_ACTIVATION_RETRY", BRANCH))
+                .given(permissionEvaluator)
+                .requirePermission(any(), eq("MEMBERSHIP_ACTIVATION_RETRY"), any());
+
+        assertThatThrownBy(() -> service.thuKichHoatLai(MEMBERSHIP))
+                .isInstanceOf(InsufficientScopeException.class);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("thử lại sau khi đã sửa nguyên nhân: gói sống, vướng mắc được xoá")
+    void thuLaiThanhCong() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        m.setActivationBlockCode(ConditionCode.BENEFITS_READY);
+        m.setActivationBlockDetail("Gói chưa có quyền lợi nào.");
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(3);   // quyền lợi đã được khai từ lần thử trước
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        service.thuKichHoatLai(MEMBERSHIP);
+
+        assertThat(m.getStatus()).isEqualTo("active");
+        assertThat(m.getActivationBlockCode()).isNull();
+    }
+
+    @Test
+    @DisplayName("thử lại mà vẫn vướng KHÔNG ném lỗi — nhưng cập nhật lý do và thời điểm")
+    void thuLaiVanVuongThiKhongNem() {
+        /* "Vẫn chưa được" là câu trả lời hợp lệ cho câu hỏi "thử lại xem sao". Ném lỗi sẽ
+           khiến màn không đọc được trạng thái vướng mắc vừa cập nhật. */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(0);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        var res = service.thuKichHoatLai(MEMBERSHIP);
+
+        assertThat(res.getStatus()).isEqualTo("pending");
+        assertThat(res.getActivationBlockCode()).isEqualTo(ConditionCode.BENEFITS_READY);
+        assertThat(res.getLastActivationAttemptAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("thử lại trên gói đã sống không cộng thêm thời hạn lần nữa")
+    void thuLaiTrenGoiDaSong() {
+        Membership m = membership("active", new BigDecimal("10000000"), 12);
+        var hanCu = OffsetDateTime.now().plusMonths(12);
+        m.setValidUntil(hanCu);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+
+        service.thuKichHoatLai(MEMBERSHIP);
+
+        assertThat(m.getValidUntil()).isEqualTo(hanCu);
         verify(membershipRepository, never()).save(any());
     }
 
@@ -314,7 +454,7 @@ class MembershipActivationServiceTest {
                 .isInstanceOf(PolicyViolationException.class)
                 .extracting(e -> ((PolicyViolationException) e).getCode())
                 .isEqualTo("NOT_READY");
-        verify(membershipRepository, never()).save(any());
+        khongKichHoat();
     }
 
     @Test
@@ -332,7 +472,7 @@ class MembershipActivationServiceTest {
         assertThat(find(response, ConditionCode.CONTRACT_SIGNED).isMet()).isFalse();
         assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
                 .isInstanceOf(PolicyViolationException.class);
-        verify(membershipRepository, never()).save(any());
+        khongKichHoat();
     }
 
     @Test
@@ -379,7 +519,7 @@ class MembershipActivationServiceTest {
 
         assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
                 .isInstanceOf(PolicyViolationException.class);
-        verify(membershipRepository, never()).save(any());
+        khongKichHoat();
     }
 
     @Test
@@ -413,7 +553,7 @@ class MembershipActivationServiceTest {
                 .isFalse();
         assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
                 .isInstanceOf(PolicyViolationException.class);
-        verify(membershipRepository, never()).save(any());
+        khongKichHoat();
     }
 
     @Test
@@ -573,6 +713,6 @@ class MembershipActivationServiceTest {
                 .isInstanceOf(PolicyViolationException.class)
                 .extracting(e -> ((PolicyViolationException) e).getCode())
                 .isEqualTo("POLICY_NOT_CONFIGURED");
-        verify(membershipRepository, never()).save(any());
+        khongKichHoat();
     }
 }

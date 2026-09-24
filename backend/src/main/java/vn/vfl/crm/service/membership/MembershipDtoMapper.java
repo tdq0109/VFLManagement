@@ -44,6 +44,9 @@ public class MembershipDtoMapper {
                 .instanceNo(m.getInstanceNo())
                 .notes(m.getNotes())
                 .createdAt(m.getCreatedAt())
+                .activationBlockCode(m.getActivationBlockCode())
+                .activationBlockDetail(m.getActivationBlockDetail())
+                .lastActivationAttemptAt(m.getLastActivationAttemptAt())
                 .build();
     }
 

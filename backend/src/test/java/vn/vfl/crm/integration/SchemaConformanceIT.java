@@ -272,7 +272,7 @@ class SchemaConformanceIT {
             // V6 bù schema nhánh tdq0109, V7 bổ sung catalog quyền, V8 thêm nguồn giảm giá
             // cấp hợp đồng và phạm vi chương trình, V10 thêm catalog quyền tài khoản.
             assertThat(versions).containsExactly(
-                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         }
 
         @Test

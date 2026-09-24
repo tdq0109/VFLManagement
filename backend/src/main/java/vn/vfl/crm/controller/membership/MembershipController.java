@@ -83,6 +83,26 @@ public class MembershipController {
         return ResponseEntity.ok(ApiResponse.ok(activationService.activate(id, req)));
     }
 
+    /**
+     * POST /api/v1/membership-plans/{id}/retry-activation
+     *
+     * <p>Chạy lại việc kích hoạt một gói đã mắc, sau khi ai đó đã sửa nguyên nhân — khai
+     * {@code plan_benefits}, cấu hình P02, thu nốt tiền. KHÔNG bỏ qua điều kiện nào: nếu vẫn
+     * vướng thì gói vẫn {@code pending}, và {@code activationBlockCode} /
+     * {@code activationBlockDetail} / {@code lastActivationAttemptAt} trong kết quả đã là giá
+     * trị của lượt thử vừa rồi.
+     *
+     * <p>Trả 200 kể cả khi vẫn vướng: "vẫn chưa kích hoạt được" là một câu trả lời hợp lệ cho
+     * câu hỏi "thử lại xem sao", không phải một lỗi. Màn đọc ba trường trên để biết kết quả.
+     *
+     * <p>Quyền {@code MEMBERSHIP_ACTIVATION_RETRY} tại CLB bán, tách khỏi
+     * {@code MEMBER_MANAGE} và chưa cấp cho vai trò nào (xem {@code V11}).
+     */
+    @PostMapping("/{id}/retry-activation")
+    public ResponseEntity<ApiResponse<MembershipResponse>> retryActivation(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(activationService.thuKichHoatLai(id)));
+    }
+
     @GetMapping("/{id}/freezes")
     public ResponseEntity<ApiResponse<List<MembershipFreezeResponse>>> listFreezes(
             @PathVariable Long id) {

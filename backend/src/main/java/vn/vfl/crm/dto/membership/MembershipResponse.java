@@ -37,4 +37,24 @@ public class MembershipResponse {
     private Integer instanceNo;
     private String notes;
     private OffsetDateTime createdAt;
+
+    /**
+     * Vì sao lần thử kích hoạt gần nhất không thành — mã {@code ConditionCode} ổn định, hoặc
+     * {@code null} khi không vướng gì.
+     *
+     * <p>FE rẽ nhánh theo mã này, không theo {@code activationBlockDetail}: câu tiếng Việt là
+     * để người đọc, mã là để chương trình.
+     */
+    private String activationBlockCode;
+
+    /** Lý do đọc được của {@code activationBlockCode}. */
+    private String activationBlockDetail;
+
+    /**
+     * Lần thử kích hoạt gần nhất; {@code null} = chưa ai thử.
+     *
+     * <p>Cần thiết để phân biệt "chưa ai thử" với "đã thử và vẫn vướng" — hai tình huống cùng
+     * để gói ở {@code pending} nhưng cần hai câu khác nhau trên màn.
+     */
+    private OffsetDateTime lastActivationAttemptAt;
 }
