@@ -133,15 +133,40 @@ export function useXacNhanDaThanhToan() {
           qc.invalidateQueries({ queryKey: keys.congNo.all }),
           qc.invalidateQueries({ queryKey: keys.tongQuan.all }),
         ]);
-        /* Ba câu cho ba sự việc khác nhau. Bấm lại một lệnh đã chạy KHÔNG được nói y như
-           lần đầu: người dùng sẽ tin là vừa cấp thêm một gói nữa. Đây đúng cái bẫy mà nút
-           "Cấp gói từ đơn" đã mắc — nó báo "Đã cấp gói từ đơn" cả khi không tạo gì. */
-        if (res.idempotentReplay) {
-          toast.ok(t('hopDong.xacNhan.daXuLyTruocDo'));
-        } else if (res.daHoanTat) {
-          toast.ok(t('hopDong.xacNhan.daHoanTat'));
-        } else {
-          toast.ok(t('hopDong.xacNhan.conPhaiThu', { soTien: res.conPhaiThu }));
+        /* Một câu cho mỗi sự việc, rẽ theo `outcome` chứ không tự ghép cờ.
+
+           Bản cũ rẽ theo `idempotentReplay` rồi `daHoanTat`, nên "đã thu đủ nhưng gói chưa
+           kích hoạt được" rơi vào nhánh cuối và báo "Còn phải thu 0 ₫ — gói chưa được cấp":
+           sai ở cả hai vế, vì đã thu đủ và gói ĐÃ được cấp, chỉ chưa sống.
+
+           Bấm lại một lệnh đã chạy vẫn KHÔNG được nói y như lần đầu: người dùng sẽ tin là vừa
+           cấp thêm một gói nữa. Đây đúng cái bẫy mà nút "Cấp gói từ đơn" đã mắc. */
+        switch (res.outcome) {
+          case 'REPLAY':
+            toast.ok(t('hopDong.xacNhan.daXuLyTruocDo'));
+            break;
+          case 'ACTIVATED':
+            toast.ok(t('hopDong.xacNhan.daHoanTat'));
+            break;
+          case 'SCHEDULED':
+            toast.ok(t('hopDong.xacNhan.hieuLucSau'));
+            break;
+          case 'AWAITING_ACTIVATION':
+            /* Tông `bad` và để lâu hơn, dù không lệnh nào thất bại: hệ thống đã cầm tiền mà
+               khách chưa dùng được gói, và chuyện đó cần ai đó xử lý chứ không phải một dòng
+               thông báo trôi qua trong bốn giây. Không dùng `toast.error` vì đây không phải
+               lỗi của người bấm. */
+            toast(
+              t('hopDong.xacNhan.chuaKichHoat', {
+                lyDo: res.vuongMacKichHoat[0] ?? t('hopDong.xacNhan.chuaKichHoatKhongRo'),
+              }),
+              'bad',
+              10000,
+            );
+            break;
+          case 'PARTIAL':
+            toast.ok(t('hopDong.xacNhan.conPhaiThu', { soTien: res.conPhaiThu }));
+            break;
         }
       },
       onError: baoLoi,

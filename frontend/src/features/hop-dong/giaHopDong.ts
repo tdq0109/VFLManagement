@@ -125,10 +125,29 @@ export function chamTran(preview: PreviewGia | undefined): boolean {
 }
 
 /**
+ * Chuyện gì đã xảy ra sau khi bấm "Xác nhận đã thanh toán".
+ *
+ * Rẽ nhánh theo giá trị này, KHÔNG theo việc tự ghép `daHoanTat` với `idempotentReplay`:
+ * "thu chưa đủ" và "đã thu đủ nhưng gói chưa kích hoạt được" đều cho `daHoanTat = false`, nên
+ * màn nào chỉ đọc cờ đó sẽ báo "còn phải thu 0 ₫" cho trường hợp thứ hai — đúng thứ đang xảy
+ * ra trước thay đổi này.
+ */
+export type KetCucXacNhan =
+  /** Tiền đã vào sổ nhưng chưa đủ; gói chưa cấp. */
+  | 'PARTIAL'
+  /** Đã thu đủ, gói đã cấp và đang sống ngay. */
+  | 'ACTIVATED'
+  /** Gói đã sống nhưng hiệu lực bắt đầu ở ngày sau — khách chưa vào cửa được hôm nay. */
+  | 'SCHEDULED'
+  /** Đã thu đủ, gói đã cấp, nhưng chưa kích hoạt được. Lý do ở `vuongMacKichHoat`. */
+  | 'AWAITING_ACTIVATION'
+  /** Lệnh đã chạy trước đó; không có gì mới được ghi. */
+  | 'REPLAY';
+
+/**
  * Kết quả của nút "Xác nhận đã thanh toán".
  *
- * `daHoanTat = false` nghĩa là mới thu một phần: tiền đã vào sổ nhưng gói chưa được cấp.
- * Màn hợp đồng phải nói ra điều đó thay vì báo "đã hoàn tất" cho cả hai trường hợp.
+ * `daHoanTat = false` nghĩa là chưa xong, nhưng KHÔNG nói vì sao — xem `outcome`.
  */
 export interface KetQuaXacNhanThanhToan {
   contractId: string;
@@ -142,4 +161,8 @@ export interface KetQuaXacNhanThanhToan {
   daHoanTat: boolean;
   /** true = lệnh đã chạy trước đó, đây là lần bấm lại. Không cấp gói lần hai. */
   idempotentReplay: boolean;
+  /** Vì sao gói chưa kích hoạt được; rỗng khi mọi gói đã sống. */
+  vuongMacKichHoat: readonly string[];
+  /** Một giá trị thay cho việc ghép ba cờ trên. */
+  outcome: KetCucXacNhan;
 }
