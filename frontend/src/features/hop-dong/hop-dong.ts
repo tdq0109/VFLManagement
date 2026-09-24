@@ -87,10 +87,11 @@ export const BUOC_HOP_DONG: { khoa: string; trangThai: readonly TrangThaiHopDong
   { khoa: 'hopDong.buoc.thuTien', trangThai: ['cho-thu-tien'] },
   { khoa: 'hopDong.buoc.xacMinh', trangThai: ['cho-xac-minh'] },
   { khoa: 'hopDong.buoc.phatHanhKy', trangThai: ['da-phat-hanh', 'da-ky'] },
-  /* `cho-kich-hoat` đứng ở bước cuối chứ không thành bước thứ sáu: với người dùng nó vẫn là
-     chặng "đưa gói vào hiệu lực", chỉ là chưa xong. Thêm một ô nữa trên thanh tiến trình sẽ
-     làm luồng thường — một nút, gói sống ngay — trông như có thêm việc phải làm. */
-  { khoa: 'hopDong.buoc.hieuLuc', trangThai: ['cho-kich-hoat', 'dang-hieu-luc'] },
+  /* Năm bước theo §16.1 của thiết kế: Báo giá → Thu tiền → Xác minh → Kích hoạt → Hoàn tất.
+     `cho-kich-hoat` tách thành bước riêng chứ không gộp vào bước cuối nữa: khi nó xuất hiện,
+     người dùng cần thấy rõ việc còn lại nằm ở KÍCH HOẠT, không phải ở hợp đồng. */
+  { khoa: 'hopDong.buoc.kichHoat', trangThai: ['cho-kich-hoat'] },
+  { khoa: 'hopDong.buoc.hieuLuc', trangThai: ['dang-hieu-luc'] },
 ];
 
 // Tiền

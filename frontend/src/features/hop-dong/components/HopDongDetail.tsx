@@ -1,7 +1,7 @@
 'use client';
 
 import { Ban, CheckCircle2, Pencil } from 'lucide-react';
-import { Button, Table, Td, Th } from '@/components/ui';
+import { Button, Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { PHUONG_THUC_KHOA } from '@/features/ban-hang-quay/types';
 import type { UserProfile } from '@/lib/auth/types';
@@ -225,6 +225,30 @@ export function HopDongDetail({
 
       {hopDong.ghiChu ? (
         <p className="rounded-control bg-brand-tint px-3 py-2 text-sm text-ink">{hopDong.ghiChu}</p>
+      ) : null}
+
+      {/* Link sang gói đã sinh (§16.1).
+
+          Thiếu khối này thì khi kích hoạt bị chặn, người dùng đọc được "Chờ kích hoạt" mà
+          không có đường đi tới chỗ sửa. Trạng thái hiện ở đây là của GÓI, không phải của hợp
+          đồng — hai thứ khác nhau, và gộp chúng chính là nhầm lẫn đang phải xoá. */}
+      {(hopDong.goiDaCap?.length ?? 0) > 0 ? (
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold text-ink">{t('hopDong.goiSinhRa')}</h3>
+          <ul className="space-y-1 text-sm">
+            {hopDong.goiDaCap!.map((g) => (
+              <li key={g.id} className="flex items-center justify-between gap-2">
+                <a
+                  href={`/hoi-vien?goi=${g.id}`}
+                  className="font-medium text-brand-ink underline underline-offset-2"
+                >
+                  {g.maGoi}
+                </a>
+                <Pill tone={g.trangThai === 'active' ? 'ok' : 'warn'}>{g.trangThai}</Pill>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       {hopDong.lichSu.length > 0 ? (

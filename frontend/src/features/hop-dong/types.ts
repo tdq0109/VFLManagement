@@ -141,6 +141,13 @@ export interface MocHopDong {
   ghiChu?: string;
 }
 
+/** Gói hội viên do hợp đồng sinh ra. `trangThai` là của GÓI, không phải của hợp đồng. */
+export interface GoiDaCap {
+  id: string;
+  maGoi: string;
+  trangThai: string;
+}
+
 export interface HopDong {
   id: string;
   maHopDong: string;
@@ -175,6 +182,8 @@ export interface HopDong {
   nguoiXacMinhTen?: string;
   ghiChu?: string;
   lichSu: MocHopDong[];
+  /** Gói sinh từ hợp đồng này; rỗng khi chưa cấp. Dùng để link sang màn Hội viên. */
+  goiDaCap?: GoiDaCap[];
 }
 
 export interface HopDongListParams {
