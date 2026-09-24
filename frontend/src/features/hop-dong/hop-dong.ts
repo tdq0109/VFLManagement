@@ -1,7 +1,7 @@
 /* Nhập thẳng module hàm thuần, không qua cửa công khai '@/features/san-pham':
    cửa đó kéo theo cả màn hình .tsx, tức là kéo React vào tầng hàm thuần. */
 import { viPhamGiaSan } from '@/features/san-pham/gia';
-import { money, roundVnd, toIsoDate } from '@/lib/format';
+import { money, toIsoDate } from '@/lib/format';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { rankOf, ROLE_KHOA, ROLE_RANK, type Role } from '@/lib/auth/permissions';
 import type { UserProfile } from '@/lib/auth/types';
@@ -99,21 +99,35 @@ export interface TongHopDong {
   tong: Vnd;
 }
 
-/** Tổng hợp đồng. Giảm giá tính trên tạm tính và làm tròn đúng một lần. */
-export function tinhTongHopDong(
-  dong: readonly DongHopDong[],
-  khuyenMai?: KhuyenMaiApDung,
-): TongHopDong {
-  const tamTinh = dong.reduce((tong, d) => tong + thanhTienDong(d), 0);
-  if (!khuyenMai || khuyenMai.giaTri <= 0) return { tamTinh, giam: 0, tong: tamTinh };
-
-  const giamTho =
-    khuyenMai.loaiGiam === 'phan-tram'
-      ? roundVnd((tamTinh * khuyenMai.giaTri) / 100)
-      : khuyenMai.giaTri;
-  /* Giảm không bao giờ vượt tạm tính — hợp đồng âm tiền là vô nghĩa. */
-  const giam = Math.min(Math.max(0, giamTho), tamTinh);
-  return { tamTinh, giam, tong: tamTinh - giam };
+/**
+ * Tổng hợp đồng, SUY TỪ chính các dòng — không tự áp khuyến mãi lần nào.
+ *
+ * ════════════════════════════════════════════════════════════════════
+ * Vì sao không còn nhận `khuyenMai`
+ * ════════════════════════════════════════════════════════════════════
+ *
+ * `donGia` mà backend trả về là "đơn giá thực bán SAU MỌI khoản giảm phân bổ về dòng"
+ * (`HopDongViews.DongHopDong`) — khuyến mãi cấp hợp đồng đã nằm trong đó rồi. Bản cũ nhận
+ * `khuyenMai` và trừ thêm một lần nữa.
+ *
+ * Hậu quả đo được (kiểm thử 24/09): HD-00022 Family + KM20 có `gross_sold = 16 triệu` trong
+ * DB, nhưng danh sách và chi tiết hiển thị 12,8 triệu, và "còn phải thu" cũng 12,8 triệu —
+ * tức màn nói với thu ngân một con số THẤP HƠN số tiền thật phải thu.
+ *
+ * Nay ba con số đều suy từ dữ liệu dòng, nên không có đường nào để đếm hai lần:
+ *
+ *     tamTinh = Σ(giaNiemYet × soLuong)     giá trị trước mọi khoản giảm
+ *     tong    = Σ(donGia     × soLuong)     đúng thứ backend đã tính
+ *     giam    = tamTinh − tong              gồm CẢ giảm dòng lẫn giảm cấp hợp đồng
+ *
+ * `giam` vì thế rộng hơn "khuyến mãi": nó là tổng mọi khoản đã giảm, đúng như bảng giá của
+ * backend (`base − totalGross`). Hợp đồng cũ chưa có `giaNiemYet` thì lùi về `donGia`, cho ra
+ * giam = 0 — thà không hiện khoản giảm còn hơn hiện sai tổng.
+ */
+export function tinhTongHopDong(dong: readonly DongHopDong[]): TongHopDong {
+  const tamTinh = dong.reduce((t, d) => t + (d.giaNiemYet || d.donGia) * d.soLuong, 0);
+  const tong = dong.reduce((t, d) => t + thanhTienDong(d), 0);
+  return { tamTinh, giam: Math.max(0, tamTinh - tong), tong };
 }
 
 /**
@@ -151,7 +165,7 @@ export function conPhaiThu(
     thanhToan: readonly ThanhToanHopDong[];
   },
 ): Vnd {
-  return Math.max(0, tinhTongHopDong(hd.dong, hd.khuyenMai).tong - tienDaThu(hd));
+  return Math.max(0, tinhTongHopDong(hd.dong).tong - tienDaThu(hd));
 }
 
 export function daThuDu(
@@ -165,28 +179,52 @@ export function daThuDu(
 
 // Giá sàn
 
-/** Các dòng bán dưới giá sàn, xét cả khuyến mãi toàn hợp đồng vì giảm 20%
-    trên một dòng đã sát sàn là đủ để thủng. Dùng lại viPhamGiaSan(). */
-export function dongViPhamGiaSan(
+/**
+ * Các dòng bán dưới giá sàn.
+ *
+ * `donGia` ĐÃ là giá bán cuối của dòng — khuyến mãi cấp hợp đồng đã được backend phân bổ vào
+ * đó. So thẳng với giá sàn là đủ, và là đúng.
+ *
+ * Bản cũ truyền `donGia` vào chỗ tham số `giaNiemYet` của `viPhamGiaSan()` rồi để hàm đó giảm
+ * tiếp một lần nữa. Với HD-00022 (donGia 16 triệu, sàn 14 triệu, KM20) nó tính ra 12,8 triệu
+ * và báo vi phạm — trong khi câu cảnh báo lại in ra "16 triệu < sàn 14 triệu", một câu tự mâu
+ * thuẫn. Cùng gốc với lỗi cộng tiền hai lần ở `tinhTongHopDong`.
+ */
+export function dongViPhamGiaSan(dong: readonly DongHopDong[]): DongHopDong[] {
+  return dong.filter((d) => d.donGia < d.giaSan);
+}
+
+/**
+ * Như trên, nhưng cho DÒNG ĐANG SOẠN trong form — nơi `donGia` là giá sales vừa nhập và
+ * khuyến mãi cấp hợp đồng CHƯA được áp.
+ *
+ * Hai hàm chứ không một, vì `donGia` mang hai nghĩa khác nhau ở hai nơi:
+ *
+ *   · từ API  → giá bán cuối, khuyến mãi đã nằm trong đó   → `dongViPhamGiaSan`
+ *   · trong form → giá trước khuyến mãi toàn hợp đồng      → hàm này
+ *
+ * Gộp chúng lại chính là cái bẫy đã sinh ra cảnh báo "16 triệu < sàn 14 triệu". Giảm 20% trên
+ * một dòng đã sát sàn là đủ để thủng, nên lúc soạn vẫn phải xét khuyến mãi.
+ */
+export function dongViPhamGiaSanKhiSoan(
   dong: readonly DongHopDong[],
   khuyenMai?: KhuyenMaiApDung,
 ): DongHopDong[] {
   return dong.filter((d) => {
     if (d.donGia < d.giaSan) return true;
     if (!khuyenMai || khuyenMai.giaTri <= 0) return false;
-    /* giaNiemYet ở đây là giá bán của dòng — khuyến mãi áp lên chính nó. */
     return viPhamGiaSan({ giaNiemYet: d.donGia, giaSan: d.giaSan }, khuyenMai);
   });
 }
 
-/** Cảnh báo phá giá sàn, hiện trước khi lưu. Trả lý do (khoá + tham số + danh
-    sách dòng vi phạm) chứ không trả câu dựng sẵn; ghép ra chữ bằng
-    lyDoThanhChu() trong lyDo.ts. */
+/** Cảnh báo phá giá sàn, hiện trước khi lưu — tức trên DÒNG ĐANG SOẠN, nên dùng
+    `dongViPhamGiaSanKhiSoan`. Trả lý do (khoá + tham số + danh sách dòng vi phạm) chứ không
+    trả câu dựng sẵn; ghép ra chữ bằng lyDoThanhChu() trong lyDo.ts. */
 export function canhBaoGiaSan(
   dong: readonly DongHopDong[],
   khuyenMai?: KhuyenMaiApDung,
 ): LyDoChan | null {
-  const pham = dongViPhamGiaSan(dong, khuyenMai);
+  const pham = dongViPhamGiaSanKhiSoan(dong, khuyenMai);
   if (pham.length === 0) return null;
   return {
     khoa: 'hopDong.chan.duoiGiaSan',
@@ -269,7 +307,7 @@ export function viSaoKhongChuyenDuoc(
   if (den === 'cho-thu-tien') {
     if (hd.dong.length === 0) return { khoa: 'hopDong.chan.chuaCoSanPham' };
     if (hd.dong.some((d) => d.soLuong < 1)) return { khoa: 'hopDong.chan.soLuongNhoHon1' };
-    if (tinhTongHopDong(hd.dong, hd.khuyenMai).tong <= 0) {
+    if (tinhTongHopDong(hd.dong).tong <= 0) {
       return { khoa: 'hopDong.chan.tongPhaiLonHon0' };
     }
     /* Chặn tại đây thay vì lúc phát hành: sửa báo giá còn dễ, sửa hợp đồng

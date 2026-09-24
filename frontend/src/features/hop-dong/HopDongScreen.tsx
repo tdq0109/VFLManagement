@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button, ConfirmDialog, Drawer, Pagination, QueryState, toast } from '@/components/ui';
-import { Can } from '@/components/auth/Can';
 import { useSession } from '@/components/auth/SessionProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -214,12 +213,19 @@ export function HopDongScreen() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HopDongFilters value={filters} onChange={changeFilters} />
-        <Can minRole="staff">
+        {/* Quyền THẬT, không phải cấp bậc vai trò. `Can minRole="staff"` để lọt tài khoản
+            không có vai trò nào (mapBackendUserInfo lùi về 'staff'), nên nút "Lập hợp đồng"
+            vẫn bấm được rồi nhận 403 — xem chú thích ở navigation.ts.
+
+            locationId = null: đây là nút tạo MỚI, chưa gắn CLB nào, nên xét grant cấp đơn vị.
+            Backend vẫn kiểm lại tại CLB bán khi lưu. */}
+        {coQuyenTaiClb(user, 'ORDER_CREATE', null) ||
+        coQuyenTaiClb(user, 'SALES_WRITE', null) ? (
           <Button onClick={() => setPanel({ mode: 'create', phien: moPhienSoan() })}>
             <Plus className="h-4 w-4" />
             {t('hopDong.lap')}
           </Button>
-        </Can>
+        ) : null}
       </div>
 
       <QueryState

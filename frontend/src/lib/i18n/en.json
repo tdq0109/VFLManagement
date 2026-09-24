@@ -1507,5 +1507,7 @@
   "taiKhoan.thieuQuyenXemMoTa": "This screen requires the tenant-level ACCOUNT_VIEW permission. Contact an administrator if you need access.",
   "vaiTro.admin": "System administrator",
   "hopDong.choXacMinh": "Awaiting verification",
-  "hopDong.chan.thieuQuyen": "Requires the {quyen} permission at this club."
+  "hopDong.chan.thieuQuyen": "Requires the {quyen} permission at this club.",
+  "hopDong.tongGiamDaAp": "Discount applied",
+  "taiKhoan.khongGanDuocVaiTro": "You lack the ACCOUNT_ROLE_ASSIGN permission. Someone else must assign roles."
 }

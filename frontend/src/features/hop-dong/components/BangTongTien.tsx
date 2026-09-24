@@ -36,15 +36,23 @@ function Dong({ label, value, manh }: { label: string; value: string; manh?: boo
 export function BangTongTien({ dong, khuyenMai, daThu, choXacMinh, className }: Props) {
   const t = useT();
   /* Bản tính KHÔNG đặt tên `t` nữa — `t` nay là hàm dịch của `useT()`. */
-  const so = tinhTongHopDong(dong, khuyenMai);
+  /* Không truyền khuyenMai: donGia từ API đã trừ khuyến mãi rồi. */
+  const so = tinhTongHopDong(dong);
   const con = daThu === undefined ? undefined : Math.max(0, so.tong - daThu);
 
   return (
     <div className={cn('rounded-control bg-brand-tint px-3 py-2', className)}>
       <Dong label={t('hopDong.tamTinh', { so: dong.length })} value={money(so.tamTinh)} />
-      {khuyenMai ? (
+      {/* Hiện theo `giam > 0`, không theo `khuyenMai`: khoản giảm có thể đến từ việc hạ đơn
+          giá ở từng dòng mà chẳng có chương trình nào. Gác bằng `khuyenMai` thì một hợp đồng
+          giảm dòng sẽ hiện tạm tính và tổng lệch nhau mà không dòng nào giải thích vì sao. */}
+      {so.giam > 0 ? (
         <Dong
-          label={t('hopDong.khuyenMaiMa', { ma: khuyenMai.ma })}
+          label={
+            khuyenMai
+              ? t('hopDong.khuyenMaiMa', { ma: khuyenMai.ma })
+              : t('hopDong.tongGiamDaAp')
+          }
           value={`- ${money(so.giam)}`}
         />
       ) : null}

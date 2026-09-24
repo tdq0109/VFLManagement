@@ -1507,5 +1507,7 @@
   "taiKhoan.thieuQuyenXemMoTa": "Màn này cần quyền ACCOUNT_VIEW ở cấp đơn vị. Liên hệ quản trị viên nếu bạn cần truy cập.",
   "vaiTro.admin": "Quản trị hệ thống",
   "hopDong.choXacMinh": "Đang chờ xác minh",
-  "hopDong.chan.thieuQuyen": "Cần quyền {quyen} tại CLB này."
+  "hopDong.chan.thieuQuyen": "Cần quyền {quyen} tại CLB này.",
+  "hopDong.tongGiamDaAp": "Đã giảm",
+  "taiKhoan.khongGanDuocVaiTro": "Bạn không có quyền gán vai trò (ACCOUNT_ROLE_ASSIGN). Phần phân quyền cần người khác thực hiện."
 }

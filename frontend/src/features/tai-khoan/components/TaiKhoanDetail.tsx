@@ -141,9 +141,13 @@ export function TaiKhoanDetail({
               {/* Hai lý do khác nhau, hai câu khác nhau: thiếu quyền là chuyện của
                   cấu hình, còn tự đổi vai trò của mình là điều backend từ chối
                   (SELF_ROLE_CHANGE) dù quyền có đủ. */}
+              {/* KHÔNG dùng `thieuQuyenGanVaiTro` ở đây: câu đó nói "vẫn cấp được tài khoản",
+                  đúng khi đang đứng trong form TẠO (phải có ACCOUNT_MANAGE mới mở được), nhưng
+                  sai ở màn chi tiết — người chỉ có ACCOUNT_VIEW đọc nó sẽ tưởng mình cấp được
+                  tài khoản. */}
               {laChinhMinh
                 ? t('taiKhoan.khongTuDoiVaiTro')
-                : t('taiKhoan.thieuQuyenGanVaiTro')}
+                : t('taiKhoan.khongGanDuocVaiTro')}
             </p>
           </>
         )}

@@ -69,21 +69,31 @@ export function HopDongForm({
   /* Những ô mà form THẬT SỰ dựng. Lỗi theo khoá khác các tên này không có chỗ hiện, nên gom
      xuống khối cảnh báo chung thay vì để rơi mất. */
   const O_CO_TREN_FORM = ['hoiVienId', 'locationId', 'ngayBatDau', 'ngayKetThuc', 'ghiChu'];
-  const loiChung = (() => {
+
+  /* Bóc một lỗi backend thành các dòng đọc được.
+  
+     Dùng chung cho cả lỗi LƯU lẫn lỗi PREVIEW. Bản trước chỉ xử lý lỗi lưu, còn khối preview
+     vẫn lấy mỗi `error.message` — nên "Phiên bản giá đã hết hiệu lực" (nằm trong
+     `fieldErrors['lines[0]']`) không bao giờ hiện, người dùng chỉ thấy một câu chung chung. */
+  function docLoi(loi: unknown): string[] {
     const ra: string[] = [];
-    if (loiLuu instanceof ApiError) {
-      const chinh = loiLuu.khoaThongDiep
-        ? t(loiLuu.khoaThongDiep, { ma: loiLuu.status })
-        : loiLuu.message;
-      if (chinh) ra.push(chinh);
-      for (const [khoa, thongDiep] of Object.entries(loiLuu.fieldErrors)) {
-        if (!O_CO_TREN_FORM.includes(khoa)) ra.push(`${khoa}: ${thongDiep}`);
+    if (loi instanceof ApiError) {
+      for (const [khoa, thongDiep] of Object.entries(loi.fieldErrors)) {
+        if (!O_CO_TREN_FORM.includes(khoa)) ra.push(thongDiep);
       }
-    } else if (loiLuu instanceof Error) {
-      ra.push(loiLuu.message);
+      /* Câu tổng chỉ thêm khi KHÔNG có lỗi theo trường: "Validation failed" đứng cạnh
+         "Phiên bản giá đã hết hiệu lực" chỉ làm loãng câu có ích. */
+      if (ra.length === 0) {
+        const chinh = loi.khoaThongDiep ? t(loi.khoaThongDiep, { ma: loi.status }) : loi.message;
+        if (chinh) ra.push(chinh);
+      }
+    } else if (loi instanceof Error) {
+      ra.push(loi.message);
     }
     return Array.from(new Set(ra));
-  })();
+  }
+
+  const loiChung = docLoi(loiLuu);
   const [hoiVienId, setHoiVienId] = useState(defaultValue?.hoiVienId ?? '');
   const [locationId, setLocationId] = useState(
     defaultValue?.locationId ?? locations[0]?.id ?? '',
@@ -129,6 +139,8 @@ export function HopDongForm({
     });
   }, [dong, gia, locationId, sanPham]);
   const preview = usePreviewGia(previewInput);
+  /* Khai sau `preview` — nó đọc `preview.error`. */
+  const loiPreview = preview.isError ? docLoi(preview.error) : [];
 
   /* Hội viên đã chọn có thể không nằm trong kết quả tìm hiện tại (sửa hợp đồng
      cũ) — giữ lại một dòng để select không nhảy về rỗng. */
@@ -291,9 +303,14 @@ export function HopDongForm({
       </FormField>
 
       {preview.isError ? (
-        <p className="rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
-          {preview.error instanceof Error ? preview.error.message : t('hopDong.gia.loi')}
-        </p>
+        <div
+          role="alert"
+          className="space-y-1 rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg"
+        >
+          {(loiPreview.length > 0 ? loiPreview : [t('hopDong.gia.loi')]).map((dong) => (
+            <p key={dong}>{dong}</p>
+          ))}
+        </div>
       ) : null}
 
       <BangGiaBackend

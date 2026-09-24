@@ -81,6 +81,18 @@ export interface SanPham {
   id: string;
   /** Phiên bản giá đang hiệu lực, dùng làm productVersionId khi tính giá hợp đồng. */
   phienBanId: string;
+  /**
+   * Phiên bản giá kèm theo có ĐANG trong thời gian hiệu lực không.
+   *
+   * Danh mục cố ý trả version mới nhất kể cả đã đóng, để màn Sản phẩm hiện được
+   * giá cuối cùng của hàng ngừng bán. Form hợp đồng thì phải lọc theo cờ này —
+   * thiếu nó, sản phẩm hết hiệu lực vẫn nằm trong ô chọn và người dùng chỉ biết
+   * mình chọn sai lúc bấm Lưu.
+   *
+   * Không bắt buộc: bản ghi cũ hoặc backend cũ không trả trường này, và khi đó
+   * không được lọc mất hàng đang bán được.
+   */
+  phienBanConHieuLuc?: boolean;
   maSanPham: string;
   ten: string;
   loai: LoaiSanPham;

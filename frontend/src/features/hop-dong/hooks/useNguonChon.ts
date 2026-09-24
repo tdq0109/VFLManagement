@@ -49,6 +49,16 @@ export function useSanPhamBanDuoc(locationId: string | undefined, enabled: boole
   return useQuery({
     queryKey: keys.sanPham.list(params),
     queryFn: () => sanPhamApi.list(params),
+    /* `trangThai: 'dang-ban'` chỉ lọc ở mức SẢN PHẨM. Hiệu lực nằm ở PHIÊN BẢN GIÁ, và một
+       sản phẩm đang bán vẫn có thể trỏ vào phiên bản đã hết hạn — đúng ca "Gói hết hiệu lực"
+       vẫn hiện trong ô chọn rồi bị từ chối lúc lưu (kiểm thử 24/09).
+
+       `!== false` chứ không `=== true`: backend cũ không trả trường này, và khi đó lọc mất
+       hàng đang bán được còn tệ hơn. */
+    select: (ds) => ({
+      ...ds,
+      items: ds.items.filter((sp) => sp.phienBanConHieuLuc !== false),
+    }),
     enabled,
   });
 }

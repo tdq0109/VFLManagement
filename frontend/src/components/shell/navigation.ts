@@ -59,7 +59,20 @@ export const NAV: readonly NavItem[] = [
      thấy ca của chính mình ở màn Bán vé ngày. Đây chỉ là ẩn mục menu, backend
      .NET mới là nơi chặn thật (mock trả 403 cho staff). */
   { labelKey: 'nav.giamSatCa', href: '/ban-hang/giam-sat-ca', minRole: 'leader' },
-  { labelKey: 'nav.hopDong', href: '/ban-hang/hop-dong', minRole: 'staff' },
+  /* Gác bằng QUYỀN THẬT, không bằng cấp bậc vai trò.
+  
+     `minRole: 'staff'` để lọt tài khoản KHÔNG có vai trò nào: `mapBackendUserInfo` lùi về
+     'staff' khi không nhận ra mã vai trò nào, nên rank 20 ≥ 20 và mục menu hiện ra. Kiểm thử
+     24/09: tài khoản trắng vẫn mở được màn và bấm được "Lập hợp đồng", rồi nhận 403 từ
+     POST /contracts — backend an toàn, nhưng màn thì mời người dùng vào ngõ cụt.
+  
+     Hai mã dưới đây khớp `HopDongQueryService.QUYEN_DOC`, tức đúng điều kiện backend dùng để
+     quyết định có cho đọc hợp đồng hay không. */
+  {
+    labelKey: 'nav.hopDong',
+    href: '/ban-hang/hop-dong',
+    permissionAny: ['ORDER_CREATE', 'SALES_WRITE'],
+  },
 ];
 
 /** href của mọi màn trong menu. */

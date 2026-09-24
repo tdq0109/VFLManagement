@@ -45,7 +45,7 @@ export function HopDongTable({ rows, onRowClick }: Props) {
               <Td>
                 <TrangThaiPill status={trangThaiHienThi(hd)} />
               </Td>
-              <Td align="right">{money(tinhTongHopDong(hd.dong, hd.khuyenMai).tong)}</Td>
+              <Td align="right">{money(tinhTongHopDong(hd.dong).tong)}</Td>
               <Td align="right" className={con > 0 ? 'font-semibold text-bad' : 'text-muted'}>
                 {con > 0 ? money(con) : '—'}
               </Td>
