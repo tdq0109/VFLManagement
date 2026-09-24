@@ -11,6 +11,8 @@ const TONE: Record<TrangThaiHienThi, 'ok' | 'warn' | 'bad' | 'default'> = {
   'cho-xac-minh': 'warn',
   'da-phat-hanh': 'default',
   'da-ky': 'default',
+  /* Cùng tông với cho-xac-minh: việc chưa xong, có người phải làm gì đó tiếp. */
+  'cho-kich-hoat': 'warn',
   'dang-hieu-luc': 'ok',
   'het-han': 'bad',
   'da-huy': 'bad',

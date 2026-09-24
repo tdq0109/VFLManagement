@@ -15,6 +15,12 @@ export type TrangThaiHopDong =
   | 'cho-xac-minh'
   | 'da-phat-hanh'
   | 'da-ky'
+  /* SUY RA ở backend, không lưu cột: đã thu đủ và đã cấp gói, nhưng gói chưa sống vì P02
+     chưa cho kích hoạt. Cùng cơ chế với 'cho-xac-minh'.
+
+     Trước quyết định 24/09 trạng thái này không tồn tại và hợp đồng nhảy thẳng sang
+     'dang-hieu-luc' trong khi gói vẫn "Chờ kích hoạt" — hai màn nói hai chuyện. */
+  | 'cho-kich-hoat'
   | 'dang-hieu-luc'
   | 'da-huy'
   | 'tam-dung';
@@ -25,6 +31,7 @@ export const TRANG_THAI_HOP_DONG_KHOA: Record<TrangThaiHopDong, string> = {
   'cho-xac-minh': 'hopDong.trangThai.cho-xac-minh',
   'da-phat-hanh': 'hopDong.trangThai.da-phat-hanh',
   'da-ky': 'hopDong.trangThai.da-ky',
+  'cho-kich-hoat': 'hopDong.trangThai.cho-kich-hoat',
   'dang-hieu-luc': 'hopDong.trangThai.dang-hieu-luc',
   'da-huy': 'hopDong.trangThai.da-huy',
   'tam-dung': 'hopDong.trangThai.tam-dung',
@@ -36,6 +43,7 @@ export const TRANG_THAI_HOP_DONG_ORDER: TrangThaiHopDong[] = [
   'cho-xac-minh',
   'da-phat-hanh',
   'da-ky',
+  'cho-kich-hoat',
   'dang-hieu-luc',
   'tam-dung',
   'da-huy',
@@ -60,6 +68,7 @@ export const HANH_DONG_KHOA: Record<TrangThaiHopDong, string> = {
   'cho-xac-minh': 'hopDong.hanhDong.cho-xac-minh',
   'da-phat-hanh': 'hopDong.hanhDong.da-phat-hanh',
   'da-ky': 'hopDong.hanhDong.da-ky',
+  'cho-kich-hoat': 'hopDong.hanhDong.cho-kich-hoat',
   'dang-hieu-luc': 'hopDong.hanhDong.dang-hieu-luc',
   'da-huy': 'hopDong.hanhDong.da-huy',
   'tam-dung': 'hopDong.hanhDong.tam-dung',

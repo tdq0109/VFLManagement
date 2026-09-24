@@ -36,6 +36,10 @@ export const CHUYEN_TIEP: Record<TrangThaiHopDong, readonly TrangThaiHopDong[]> 
   'cho-xac-minh': ['da-phat-hanh', 'da-huy'],
   'da-phat-hanh': ['da-ky'],
   'da-ky': ['dang-hieu-luc'],
+  /* Kích hoạt tay xong thì bấm "Đang hiệu lực" để đóng hợp đồng. Backend uỷ thác lệnh này
+     cho chính `xacNhanDaThanhToan`, mà cấp gói và kích hoạt đều idempotent — nên nó chỉ còn
+     việc đóng hợp đồng, không cấp thêm gói nào. */
+  'cho-kich-hoat': ['dang-hieu-luc'],
   'dang-hieu-luc': [],
   'da-huy': [],
   'tam-dung': [],
@@ -68,6 +72,7 @@ export const QUYEN_CHUYEN: Record<TrangThaiHopDong, Role> = {
   /* Xác minh thu tiền là việc của kế toán trở lên. */
   'da-phat-hanh': 'accountant',
   'da-ky': 'staff',
+  'cho-kich-hoat': 'staff',
   'dang-hieu-luc': 'staff',
   /* Huỷ trước phát hành: trưởng nhóm. Huỷ sau phát hành là hoá đơn đã ghi,
      cần Giám đốc và một bút toán đảo — chưa làm. */
@@ -82,7 +87,10 @@ export const BUOC_HOP_DONG: { khoa: string; trangThai: readonly TrangThaiHopDong
   { khoa: 'hopDong.buoc.thuTien', trangThai: ['cho-thu-tien'] },
   { khoa: 'hopDong.buoc.xacMinh', trangThai: ['cho-xac-minh'] },
   { khoa: 'hopDong.buoc.phatHanhKy', trangThai: ['da-phat-hanh', 'da-ky'] },
-  { khoa: 'hopDong.buoc.hieuLuc', trangThai: ['dang-hieu-luc'] },
+  /* `cho-kich-hoat` đứng ở bước cuối chứ không thành bước thứ sáu: với người dùng nó vẫn là
+     chặng "đưa gói vào hiệu lực", chỉ là chưa xong. Thêm một ô nữa trên thanh tiến trình sẽ
+     làm luồng thường — một nút, gói sống ngay — trông như có thêm việc phải làm. */
+  { khoa: 'hopDong.buoc.hieuLuc', trangThai: ['cho-kich-hoat', 'dang-hieu-luc'] },
 ];
 
 // Tiền

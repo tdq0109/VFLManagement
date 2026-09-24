@@ -1498,5 +1498,7 @@
   "hopDong.tongGiamDaAp": "Đã giảm",
   "taiKhoan.khongGanDuocVaiTro": "Bạn không có quyền gán vai trò (ACCOUNT_ROLE_ASSIGN). Phần phân quyền cần người khác thực hiện.",
   "khachHang.chuaCoGoiHuongDan": "Khách này chưa có gói nào. Gói hội viên được tạo từ hợp đồng ở màn Hợp đồng.",
-  "hopDong.xacNhan.daXuLyTruocDo": "Hợp đồng này đã được xác nhận thanh toán trước đó — không cấp thêm gói nào."
+  "hopDong.xacNhan.daXuLyTruocDo": "Hợp đồng này đã được xác nhận thanh toán trước đó — không cấp thêm gói nào.",
+  "hopDong.trangThai.cho-kich-hoat": "Chờ kích hoạt",
+  "hopDong.hanhDong.cho-kich-hoat": "Kích hoạt và hoàn tất"
 }

@@ -1498,5 +1498,7 @@
   "hopDong.tongGiamDaAp": "Discount applied",
   "taiKhoan.khongGanDuocVaiTro": "You lack the ACCOUNT_ROLE_ASSIGN permission. Someone else must assign roles.",
   "khachHang.chuaCoGoiHuongDan": "This customer has no package yet. Packages are created from a contract.",
-  "hopDong.xacNhan.daXuLyTruocDo": "This contract was already confirmed earlier — no additional package was granted."
+  "hopDong.xacNhan.daXuLyTruocDo": "This contract was already confirmed earlier — no additional package was granted.",
+  "hopDong.trangThai.cho-kich-hoat": "Awaiting activation",
+  "hopDong.hanhDong.cho-kich-hoat": "Activate and complete"
 }
