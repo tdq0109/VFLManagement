@@ -47,13 +47,26 @@ public class HoiVienController {
     }
 
     /**
-     * Manual creation — currently refused with 422 {@code POLICY_NOT_CONFIGURED} because
-     * policy P01 is open. Kept mapped so the refusal is explicit and machine-readable rather
-     * than a 404 or a silently different route.
+     * ĐÃ ĐÓNG — 410 {@code MANUAL_MEMBERSHIP_DISABLED}.
+     *
+     * <p>Quyết định nghiệp vụ 24/09 và §13.3 của thiết kế: hội viên và gói hội viên CHỈ sinh
+     * từ luồng hợp đồng. Giao diện đã gỡ mọi lối vào thủ công, nhưng gỡ nút không đóng được
+     * một endpoint — nó vẫn gọi được bằng HTTP, và tiêu chí nghiệm thu §20 dòng 1 nói rõ
+     * "không có đường UI HOẶC API".
+     *
+     * <p>Giữ ánh xạ thay vì xoá hẳn, đúng như thiết kế đề nghị: một client cũ gọi vào đây phải
+     * nhận được câu trả lời NÓI RÕ vì sao, không phải 404 khiến người ta đi tìm lỗi định tuyến.
+     * Xoá hẳn ở major version tiếp theo.
+     *
+     * <p>Từ chối TRƯỚC mọi kiểm tra khác — kể cả kiểm quyền. Người có {@code MEMBER_MANAGE}
+     * cũng không gọi được: đây không phải chuyện thiếu quyền mà là đường đã đóng.
      */
     @PostMapping
-    public ResponseEntity<HoiVienResponse> create(@Valid @RequestBody HoiVienCreateRequest req) {
-        return ResponseEntity.ok(hoiVienService.create(req));
+    public ResponseEntity<HoiVienResponse> create(@RequestBody(required = false) Object bo_qua) {
+        throw vn.vfl.crm.exception.ProblemException.gone(
+                "Tạo hồ sơ hội viên thủ công đã đóng. Hội viên chỉ sinh từ luồng hợp đồng: "
+                        + "xác nhận đã thanh toán trên hợp đồng sẽ tự tạo hồ sơ và cấp gói.",
+                "MANUAL_MEMBERSHIP_DISABLED");
     }
 
     @PutMapping("/{id}")

@@ -17,14 +17,36 @@ public class ProblemException extends RuntimeException {
     private final int status;
     private final Map<String, List<String>> errors;
 
+    /**
+     * Mã máy đọc được, khi mã suy từ HTTP status là không đủ.
+     *
+     * <p>{@code GlobalExceptionHandler} vốn suy mã từ status (409 → STATE_CONFLICT…). Cách đó
+     * đủ cho lỗi chung, nhưng một số lỗi cần mã RIÊNG để client phân biệt được — ví dụ
+     * {@code MANUAL_MEMBERSHIP_DISABLED} ở 410: client phải biết đây là endpoint đã đóng theo
+     * thiết kế, không phải một tài nguyên vừa bị xoá.
+     *
+     * <p>{@code null} nghĩa là dùng mã suy từ status, như cũ.
+     */
+    private final String code;
+
     public ProblemException(int status, String title) {
-        this(status, title, null);
+        this(status, title, (Map<String, List<String>>) null);
     }
 
     public ProblemException(int status, String title, Map<String, List<String>> errors) {
+        this(status, title, errors, null);
+    }
+
+    public ProblemException(int status, String title, Map<String, List<String>> errors, String code) {
         super(title);
         this.status = status;
         this.errors = errors;
+        this.code = code;
+    }
+
+    /** 410 GONE kèm mã riêng — dành cho endpoint đã đóng theo thiết kế. */
+    public static ProblemException gone(String title, String code) {
+        return new ProblemException(410, title, null, code);
     }
 
     public static ProblemException badRequest(String title) {

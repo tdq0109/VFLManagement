@@ -138,7 +138,21 @@ public final class HopDongViews {
              * <p>Frontend hiện nút theo danh sách này. Nó là gợi ý hiển thị, không phải sự cho
              * phép: mỗi lệnh vẫn kiểm quyền và kiểm trạng thái lại khi ghi.
              */
-            List<String> allowedActions) {
+            List<String> allowedActions,
+            /** Gói hội viên sinh từ hợp đồng này; rỗng khi chưa cấp. */
+            List<GoiDaCap> goiDaCap) {
+    }
+
+    /**
+     * Gói hội viên do hợp đồng này sinh ra.
+     *
+     * <p>§16.1 của thiết kế: màn hợp đồng phải link được sang gói. Thiếu nó, khi kích hoạt bị
+     * chặn người dùng đọc được "Chờ kích hoạt" mà không có đường đi tới chỗ sửa.
+     *
+     * <p>{@code trangThai} là trạng thái của GÓI (pending/active/…), không phải của hợp đồng —
+     * hai thứ khác nhau, và việc gộp chúng chính là nhầm lẫn mà thiết kế muốn xoá.
+     */
+    public record GoiDaCap(String id, String maGoi, String trangThai) {
     }
 
     /** Trang danh sách. Cùng khuôn {@code Paged<T>} mà frontend dùng ở các màn khác. */

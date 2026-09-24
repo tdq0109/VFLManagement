@@ -28,14 +28,26 @@ public class MembershipController {
     private final UsageAdjustmentService usageAdjustmentService;
 
     /**
-     * Grant package(s) from a confirmed order item.
+     * ĐÃ ĐÓNG — 410 {@code MANUAL_MEMBERSHIP_DISABLED}.
      *
-     * <p>Returns a list: an order item with {@code quantity > 1} is that many membership
-     * instances. See docs/handoffs/BE-05.md for the contract note.
+     * <p>Quyết định nghiệp vụ 24/09 và §13.3 của thiết kế: hội viên và gói hội viên CHỈ sinh
+     * từ luồng hợp đồng. Giao diện đã gỡ mọi lối vào thủ công, nhưng gỡ nút không đóng được
+     * một endpoint — nó vẫn gọi được bằng HTTP, và tiêu chí nghiệm thu §20 dòng 1 nói rõ
+     * "không có đường UI HOẶC API".
+     *
+     * <p>Giữ ánh xạ thay vì xoá hẳn, đúng như thiết kế đề nghị: một client cũ gọi vào đây phải
+     * nhận được câu trả lời NÓI RÕ vì sao, không phải 404 khiến người ta đi tìm lỗi định tuyến.
+     * Xoá hẳn ở major version tiếp theo.
+     *
+     * <p>Từ chối TRƯỚC mọi kiểm tra khác — kể cả kiểm quyền. Người có {@code MEMBER_MANAGE}
+     * cũng không gọi được: đây không phải chuyện thiếu quyền mà là đường đã đóng.
      */
     @PostMapping("/grant")
-    public ResponseEntity<ApiResponse<GrantResponse>> grant(@Valid @RequestBody GrantRequest req) {
-        return ResponseEntity.ok(ApiResponse.ok(grantService.grant(req)));
+    public ResponseEntity<ApiResponse<GrantResponse>> grant(@RequestBody(required = false) Object bo_qua) {
+        throw vn.vfl.crm.exception.ProblemException.gone(
+                "Cấp gói trực tiếp từ đơn hàng đã đóng. Gói chỉ sinh từ luồng hợp đồng: "
+                        + "xác nhận đã thanh toán trên hợp đồng sẽ cấp và kích hoạt gói.",
+                "MANUAL_MEMBERSHIP_DISABLED");
     }
 
     /**

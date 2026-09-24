@@ -121,9 +121,17 @@ public class HopDongQueryService {
 
         /* Hợp đồng đã cấp gói nhưng còn gói chưa sống → frontend hiện "Chờ kích hoạt" thay vì
            "Đã ký". Xem TrangThaiHopDong.choFrontend. */
-        boolean coGoiChoKichHoat = items.stream()
+        /* Nạp MỘT lần rồi dùng cho cả cờ chờ kích hoạt lẫn danh sách link sang gói — hai câu
+           hỏi trên cùng dữ liệu, không nên hỏi DB hai lượt. */
+        List<vn.vfl.crm.entity.membership.Membership> goi = items.stream()
                 .flatMap(i -> membershipRepository.findByOrderItemId(i.getId()).stream())
+                .toList();
+        boolean coGoiChoKichHoat = goi.stream()
                 .anyMatch(m -> !"active".equals(m.getStatus()) && !"cancelled".equals(m.getStatus()));
+        List<HopDongViews.GoiDaCap> goiDaCap = goi.stream()
+                .map(m -> new HopDongViews.GoiDaCap(
+                        String.valueOf(m.getId()), m.getMembershipNo(), m.getStatus()))
+                .toList();
 
         Customer khach = o == null ? null : o.getCustomer();
         String hoiVienId = khach == null ? null
@@ -168,7 +176,8 @@ public class HopDongQueryService {
                 null,
                 null,
                 List.of(),
-                TrangThaiHopDong.hanhDongChoPhep(c.getWorkflowStatus()));
+                TrangThaiHopDong.hanhDongChoPhep(c.getWorkflowStatus()),
+                goiDaCap);
     }
 
     private HopDongViews.DongHopDong dong(OrderItem i) {

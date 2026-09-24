@@ -270,7 +270,9 @@ public class GlobalExceptionHandler {
         if (status == null) {
             status = HttpStatus.BAD_REQUEST;
         }
-        return respond(status, ex.getMessage(), maCua(status), ex.getErrors());
+        // Mã riêng thắng mã suy từ status — xem ProblemException.code.
+        String ma = ex.getCode() != null ? ex.getCode() : maCua(status);
+        return respond(status, ex.getMessage(), ma, ex.getErrors());
     }
 
     /** Mã lỗi theo trạng thái, khớp bộ mã các handler khác đang dùng. */
@@ -281,6 +283,7 @@ public class GlobalExceptionHandler {
             case CONFLICT -> "STATE_CONFLICT";
             case UNPROCESSABLE_ENTITY -> "POLICY_VIOLATION";
             case UNAUTHORIZED -> "UNAUTHENTICATED";
+            case GONE -> "GONE";
             default -> "VALIDATION_ERROR";
         };
     }

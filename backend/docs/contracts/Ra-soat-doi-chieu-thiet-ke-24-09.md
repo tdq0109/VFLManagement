@@ -32,7 +32,7 @@ năng nhưng làm tài liệu và mã nói hai thứ tiếng khác nhau.
 
 | Mã | Quyết định | Trạng thái | Căn cứ |
 |---|---|---|---|
-| D01 | Chỉ hợp đồng sinh hội viên và gói | ⚠️ **Một nửa** | UI đã gỡ ba lối vào (FE `b708785`). Nhưng `POST /api/v1/membership-plans/grant` và `POST /api/v1/hoi-vien` **vẫn mở** |
+| D01 | Chỉ hợp đồng sinh hội viên và gói | ⚠️ **Một nửa** | UI đã gỡ ba lối vào (FE `b708785`). Nhưng `POST /api/v1/membership-plans/grant` và `POST /api/v1/memberships` **vẫn mở** |
 | D02 | Xác nhận đủ tiền tự kích hoạt | ✅ **Xong** | `MembershipActivationService.kichHoatSauThanhToan` — không đòi `MEMBER_MANAGE` |
 | D03 | `completed` phản ánh kết quả thật | ⚠️ **Một nửa** | Nhánh immediate-start đúng. Nhánh future-start chưa tồn tại |
 | D04 | Định giá chỉ do backend | ✅ **Xong** | Preview và create dùng chung `ContractPricingCalculator`; `quoteDigest` đã chặn được ca thật |
@@ -218,7 +218,7 @@ operation_requests.completed_at          ❌
 | Endpoint | Hiện trạng | Thiết kế đòi |
 |---|---|---|
 | `POST /api/v1/membership-plans/grant` | **Mở** | 410 `MANUAL_MEMBERSHIP_DISABLED` |
-| `POST /api/v1/hoi-vien` | **Mở** (P01 chặn bằng config, không bằng thiết kế) | 410 |
+| `POST /api/v1/memberships` | **Mở** (P01 chặn bằng config, không bằng thiết kế) | 410 |
 
 Đây là chênh lệch nghiêm trọng nhất: UI đã gỡ nhưng API vẫn gọi được bằng HTTP.
 

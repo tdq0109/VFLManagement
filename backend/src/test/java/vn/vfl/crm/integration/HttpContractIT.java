@@ -115,6 +115,73 @@ class HttpContractIT {
     // ═══════════════════════════════════════════════════════════════════
 
     @Nested
+    @DisplayName("Đường tạo hội viên thủ công đã đóng (§13.3)")
+    class DuongThuCongDaDong {
+
+        /**
+         * Token mang MỌI quyền liên quan tới hội viên — kể cả MEMBER_MANAGE.
+         *
+         * <p>Điểm của bài test: 410 KHÔNG phải chuyện thiếu quyền. Một người có đủ quyền vẫn
+         * không gọi được, vì đường đã đóng theo thiết kế chứ không bị khoá theo vai trò.
+         */
+        private String tokenDayDuQuyen() {
+            return tokenFor(TENANT_A, "ops@vfl.vn", Set.of("ADMIN"),
+                    Set.of("MEMBER_MANAGE", "MEMBER_VIEW", "ORDER_CREATE", "SALES_WRITE",
+                            "PAYMENT_COLLECT", "PAYMENT_CONFIRM"));
+        }
+
+        @Test
+        @DisplayName("POST /memberships trả 410 MANUAL_MEMBERSHIP_DISABLED dù có MEMBER_MANAGE")
+        void taoHoSoThuCongDaDong() throws Exception {
+            ResponseEntity<String> res = post("/api/v1/memberships", tokenDayDuQuyen(),
+                    """
+                    {"customerId":1,"locationId":"1","hoTen":"Nguyen Van A"}
+                    """);
+
+            assertThat(res.getStatusCode()).isEqualTo(HttpStatus.GONE);
+            JsonNode b = body(res);
+            assertThat(b.path("code").asText()).isEqualTo("MANUAL_MEMBERSHIP_DISABLED");
+            /* Câu trả lời phải NÓI RÕ đường nào thay thế, không chỉ từ chối.
+               Thông điệp nằm ở `detail`; `title` là reason phrase của HTTP ("Gone"). */
+            assertThat(b.path("detail").asText()).contains("hợp đồng");
+        }
+
+        @Test
+        @DisplayName("POST /membership-plans/grant trả 410 dù có MEMBER_MANAGE")
+        void capGoiTuDonDaDong() throws Exception {
+            ResponseEntity<String> res = post("/api/v1/membership-plans/grant", tokenDayDuQuyen(),
+                    """
+                    {"orderItemId":1,"idempotencyKey":"k1"}
+                    """);
+
+            assertThat(res.getStatusCode()).isEqualTo(HttpStatus.GONE);
+            assertThat(body(res).path("code").asText()).isEqualTo("MANUAL_MEMBERSHIP_DISABLED");
+        }
+
+        @Test
+        @DisplayName("410 đến TRƯỚC cả kiểm quyền: token không có quyền nào cũng nhận 410")
+        void dongTruocCaKiemQuyen() {
+            /* Nếu kiểm quyền chạy trước thì token trắng sẽ nhận 403, và khi đó "đã đóng" chỉ
+               đúng với người có quyền — tức chưa thật sự đóng. */
+            String khongQuyen = tokenFor(TENANT_A, "trong@vfl.vn", Set.of(), Set.of());
+
+            assertThat(post("/api/v1/memberships", khongQuyen, "{}").getStatusCode())
+                    .isEqualTo(HttpStatus.GONE);
+            assertThat(post("/api/v1/membership-plans/grant", khongQuyen, "{}").getStatusCode())
+                    .isEqualTo(HttpStatus.GONE);
+        }
+
+        @Test
+        @DisplayName("thân yêu cầu sai định dạng vẫn là 410, không phải 400")
+        void thanYeuCauSaiVanLa410() {
+            /* Không được để validation chạy trước rồi trả 400: client sẽ tưởng chỉ cần sửa
+               payload là gọi được. */
+            assertThat(post("/api/v1/memberships", tokenDayDuQuyen(), "{}").getStatusCode())
+                    .isEqualTo(HttpStatus.GONE);
+        }
+    }
+
+    @Nested
     @DisplayName("Authentication")
     class Authentication {
 
