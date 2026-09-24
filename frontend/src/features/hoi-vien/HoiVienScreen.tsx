@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { PackagePlus, Plus, Settings2 } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button, Drawer, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -10,26 +10,22 @@ import { ApiError } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
 import { HoiVienDetail } from './components/HoiVienDetail';
-import { GrantMembershipDrawer } from './components/GrantMembershipDrawer';
 import { HoiVienFilters, type HoiVienFilterValue } from './components/HoiVienFilters';
 import { HoiVienForm } from './components/HoiVienForm';
-import { ManualMemberForm } from './components/ManualMemberForm';
 import { HoiVienTable } from './components/HoiVienTable';
 import { useHoiVienDetail } from './hooks/useHoiVienDetail';
 import { useHoiVienList } from './hooks/useHoiVienList';
 import { useHoiVienPermissions } from './hooks/useHoiVienPermissions';
 import {
-  useCreateHoiVien,
   useDoiTrangThaiHoiVien,
   useUpdateHoiVien,
 } from './hooks/useHoiVienMutations';
-import type { HoiVienCreateInput, HoiVienInput, HoiVienListParams } from './types';
+import type { HoiVienInput, HoiVienListParams } from './types';
 
 const PAGE_SIZE = 20;
 
 type Panel =
   | { mode: 'closed' }
-  | { mode: 'create' }
   | { mode: 'detail'; id: string }
   | { mode: 'edit'; id: string };
 
@@ -37,16 +33,14 @@ function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
   return err instanceof ApiError ? err.fieldErrors : undefined;
 }
 
-export function HoiVienScreen({ initialCustomerId: customerIdFromRoute }: { initialCustomerId?: string }) {
+export function HoiVienScreen() {
   const router = useRouter();
   const { current: locationScope, options: locationOptions } = useLocationScope();
 
   const [filters, setFilters] = useState<HoiVienFilterValue>({ search: '' });
   /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
   const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
-  const [panel, setPanel] = useState<Panel>(customerIdFromRoute ? { mode: 'create' } : { mode: 'closed' });
-  const [initialCustomerId, setInitialCustomerId] = useState(customerIdFromRoute);
-  const [grantOpen, setGrantOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel>({ mode: 'closed' });
 
   const debouncedSearch = useDebouncedValue(filters.search.trim(), 300);
 
@@ -68,28 +62,14 @@ export function HoiVienScreen({ initialCustomerId: customerIdFromRoute }: { init
   const detail = useHoiVienDetail(activeId, permissions.queryScope);
 
   const t = useT();
-  const createMut = useCreateHoiVien();
   const updateMut = useUpdateHoiVien(permissions.queryScope);
   const statusMut = useDoiTrangThaiHoiVien(permissions.queryScope);
 
-  const close = () => {
-    setInitialCustomerId(undefined);
-    setPanel({ mode: 'closed' });
-    if (customerIdFromRoute) router.replace('/hoi-vien');
-  };
+  const close = () => setPanel({ mode: 'closed' });
 
   function changeFilters(next: HoiVienFilterValue) {
     setFilters(next);
     veTrangDau();
-  }
-
-  function submitCreate(input: HoiVienCreateInput) {
-    createMut.reset();
-    createMut.mutate(input, { onSuccess: (created) => {
-      setInitialCustomerId(undefined);
-      setPanel({ mode: 'detail', id: created.id });
-      if (customerIdFromRoute) router.replace('/hoi-vien');
-    } });
   }
 
   function submitEdit(input: HoiVienInput) {
@@ -107,25 +87,20 @@ export function HoiVienScreen({ initialCustomerId: customerIdFromRoute }: { init
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HoiVienFilters value={filters} onChange={changeFilters} />
         <div className="flex flex-wrap gap-2">
+          {/* KHÔNG còn nút "Thêm hội viên" và "Cấp gói từ đơn".
+
+              Quyết định nghiệp vụ 24/09 (docs/contracts/contract-flow-and-permissions.md §3.4):
+              hội viên và gói hội viên CHỈ sinh từ luồng hợp đồng.
+
+              Hai nút cũ là ngõ cụt có thật: "Thêm hội viên" mở form rồi bị P01 từ chối lúc
+              lưu, còn "Cấp gói từ đơn" với đơn đã cấp thì không tạo trùng nhưng vẫn báo "Đã
+              cấp gói từ đơn" — người dùng tin là vừa cấp thêm một gói. */}
           {permissions.canManagePackage(locationScope) ? (
-            <>
-              <Button variant="ghost" onClick={() => router.push('/hoi-vien/quan-ly')}>
-                <Settings2 className="h-4 w-4" />
-                {t('membership.management.title')}
-              </Button>
-              <Button variant="ghost" onClick={() => setGrantOpen(true)}>
-                <PackagePlus className="h-4 w-4" />
-                {t('membership.grant.title')}
-              </Button>
-            </>
+            <Button variant="ghost" onClick={() => router.push('/hoi-vien/quan-ly')}>
+              <Settings2 className="h-4 w-4" />
+              {t('membership.management.title')}
+            </Button>
           ) : null}
-          <Button disabled={!permissions.canManagePackage(locationScope)} onClick={() => {
-            setInitialCustomerId(undefined);
-            setPanel({ mode: 'create' });
-          }}>
-            <Plus className="h-4 w-4" />
-            {t('hoiVien.them')}
-          </Button>
         </div>
       </div>
 
@@ -152,23 +127,6 @@ export function HoiVienScreen({ initialCustomerId: customerIdFromRoute }: { init
         ) : null}
       </QueryState>
 
-      <Drawer
-        open={panel.mode === 'create'}
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-        title={t('hoiVien.them')}
-      >
-        <ManualMemberForm
-          locations={locationOptions}
-          queryScope={permissions.queryScope}
-          initialCustomerId={initialCustomerId}
-          fieldErrors={fieldErrorsOf(createMut.error)}
-          submitting={createMut.isPending}
-          onSubmit={submitCreate}
-          onCancel={close}
-        />
-      </Drawer>
 
       <Drawer
         open={panel.mode === 'detail' || panel.mode === 'edit'}
@@ -218,11 +176,6 @@ export function HoiVienScreen({ initialCustomerId: customerIdFromRoute }: { init
         </QueryState>
       </Drawer>
 
-      <GrantMembershipDrawer
-        open={grantOpen}
-        onOpenChange={setGrantOpen}
-        queryScope={permissions.queryScope}
-      />
     </div>
   );
 }

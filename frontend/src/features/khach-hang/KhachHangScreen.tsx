@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button, Card, Drawer, PageHeader, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useLocationScope } from '@/components/shell/LocationProvider';
@@ -28,7 +27,6 @@ function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
 
 export function KhachHangScreen() {
   const t = useT();
-  const router = useRouter();
   const { current: locationScope } = useLocationScope();
   const permissions = useHoiVienPermissions(locationScope);
   const canRead = permissions.canReadCustomers(locationScope);
@@ -158,7 +156,6 @@ export function KhachHangScreen() {
               onEdit={() => setDangSua(true)}
               canEdit={canWrite}
               /* Sang màn hội viên kèm sẵn khách hàng, không sinh khách hàng mới. */
-              onTaoHoiVien={() => router.push(`/hoi-vien?customerId=${detail.data!.id}`)}
             />
           )}
           {detail.data && dangSua && (

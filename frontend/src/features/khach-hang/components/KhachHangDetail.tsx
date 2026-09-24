@@ -10,7 +10,6 @@ interface Props {
   goiLoading: boolean;
   goiError: boolean;
   onEdit: () => void;
-  onTaoHoiVien: () => void;
   canEdit?: boolean;
 }
 
@@ -29,7 +28,6 @@ export function KhachHangDetail({
   goiLoading,
   goiError,
   onEdit,
-  onTaoHoiVien,
   canEdit = true,
 }: Props) {
   const t = useT();
@@ -92,10 +90,14 @@ export function KhachHangDetail({
 
         {chuaCoGoi && (
           <div className="pt-3">
-            {/* Tạo hồ sơ từ khách đã có; cấp gói vẫn là command riêng từ đơn xác nhận. */}
-            <Button size="sm" onClick={onTaoHoiVien}>
-              {t('khachHang.taoHoiVienTuKhach')}
-            </Button>
+            {/* KHÔNG còn nút "Tạo hội viên từ khách".
+
+                Nó deep-link sang /hoi-vien?customerId=… để mở form tạo hồ sơ thủ công — form
+                đã bị gỡ theo quyết định nghiệp vụ 24/09 (hội viên chỉ sinh từ hợp đồng). Giữ
+                nút lại là giữ một đường dẫn tới chỗ không có gì.
+
+                Thay bằng một câu nói rõ khách này chưa có gói và gói đến từ đâu. */}
+            <p className="text-sm text-muted">{t('khachHang.chuaCoGoiHuongDan')}</p>
           </div>
         )}
       </Card>

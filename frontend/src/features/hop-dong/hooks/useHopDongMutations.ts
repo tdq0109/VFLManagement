@@ -133,7 +133,12 @@ export function useXacNhanDaThanhToan() {
           qc.invalidateQueries({ queryKey: keys.congNo.all }),
           qc.invalidateQueries({ queryKey: keys.tongQuan.all }),
         ]);
-        if (res.daHoanTat) {
+        /* Ba câu cho ba sự việc khác nhau. Bấm lại một lệnh đã chạy KHÔNG được nói y như
+           lần đầu: người dùng sẽ tin là vừa cấp thêm một gói nữa. Đây đúng cái bẫy mà nút
+           "Cấp gói từ đơn" đã mắc — nó báo "Đã cấp gói từ đơn" cả khi không tạo gì. */
+        if (res.idempotentReplay) {
+          toast.ok(t('hopDong.xacNhan.daXuLyTruocDo'));
+        } else if (res.daHoanTat) {
           toast.ok(t('hopDong.xacNhan.daHoanTat'));
         } else {
           toast.ok(t('hopDong.xacNhan.conPhaiThu', { soTien: res.conPhaiThu }));
