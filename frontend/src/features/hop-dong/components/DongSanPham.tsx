@@ -7,7 +7,7 @@ import type { SanPham } from '@/features/san-pham';
 import { money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { canhBaoGiaSan, dongViPhamGiaSanKhiSoan, thanhTienDong } from '../hop-dong';
+import { canhBaoGiaSanKhiSoan, dongViPhamGiaSanKhiSoan, thanhTienDong } from '../hop-dong';
 import { lyDoThanhChu } from '../lyDo';
 import type { DongHopDong, KhuyenMaiApDung } from '../types';
 
@@ -29,7 +29,7 @@ export function DongSanPham({ dong, sanPham, khuyenMai, onChange }: Props) {
 
   /* Dòng đang soạn: donGia chưa áp khuyến mãi toàn hợp đồng. */
   const pham = new Set(dongViPhamGiaSanKhiSoan(dong, khuyenMai).map((d) => d.sanPhamId));
-  const canhBao = canhBaoGiaSan(dong, khuyenMai);
+  const canhBao = canhBaoGiaSanKhiSoan(dong, khuyenMai);
 
   function them() {
     const sp = sanPham.find((s) => s.id === chon);

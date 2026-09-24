@@ -217,20 +217,41 @@ export function dongViPhamGiaSanKhiSoan(
   });
 }
 
-/** Cảnh báo phá giá sàn, hiện trước khi lưu — tức trên DÒNG ĐANG SOẠN, nên dùng
-    `dongViPhamGiaSanKhiSoan`. Trả lý do (khoá + tham số + danh sách dòng vi phạm) chứ không
-    trả câu dựng sẵn; ghép ra chữ bằng lyDoThanhChu() trong lyDo.ts. */
-export function canhBaoGiaSan(
-  dong: readonly DongHopDong[],
-  khuyenMai?: KhuyenMaiApDung,
-): LyDoChan | null {
-  const pham = dongViPhamGiaSanKhiSoan(dong, khuyenMai);
+function lyDoGiaSan(pham: DongHopDong[]): LyDoChan | null {
   if (pham.length === 0) return null;
   return {
     khoa: 'hopDong.chan.duoiGiaSan',
     thamSo: { so: pham.length },
     dongViPham: pham,
   };
+}
+
+/**
+ * Cảnh báo phá giá sàn trên hợp đồng ĐÃ LƯU (dữ liệu từ API).
+ *
+ * `donGia` ở đây đã là giá bán cuối, nên so thẳng với giá sàn. Trả lý do (khoá + tham số +
+ * danh sách dòng vi phạm) chứ không trả câu dựng sẵn; ghép ra chữ bằng lyDoThanhChu().
+ *
+ * <p>HẬU TỐ LÀ CÓ CHỦ Ý. Cặp hàm này đi liền với cặp `dongViPhamGiaSan` /
+ * `dongViPhamGiaSanKhiSoan`: tên KHÔNG hậu tố luôn là bản dùng cho dữ liệu từ API, tên CÓ hậu
+ * tố `KhiSoan` là bản dùng trong form. Lần sửa trước tôi tách ở tầng dưới nhưng để tầng này
+ * giữ nguyên tên cũ mà gọi vào bản form, nên luồng chuyển trạng thái vẫn áp khuyến mãi thêm
+ * lần nữa và chi tiết HD-00022 báo "16.000.000 < sàn 14.000.000" — một câu tự mâu thuẫn, vì
+ * 16 triệu vốn lớn hơn sàn 14 triệu.
+ */
+export function canhBaoGiaSan(dong: readonly DongHopDong[]): LyDoChan | null {
+  return lyDoGiaSan(dongViPhamGiaSan(dong));
+}
+
+/**
+ * Như trên, nhưng cho DÒNG ĐANG SOẠN trong form — `donGia` chưa áp khuyến mãi toàn hợp đồng,
+ * nên phải xét thêm nó: giảm 20% trên một dòng đã sát sàn là đủ để thủng.
+ */
+export function canhBaoGiaSanKhiSoan(
+  dong: readonly DongHopDong[],
+  khuyenMai?: KhuyenMaiApDung,
+): LyDoChan | null {
+  return lyDoGiaSan(dongViPhamGiaSanKhiSoan(dong, khuyenMai));
 }
 
 // Máy trạng thái
@@ -312,7 +333,8 @@ export function viSaoKhongChuyenDuoc(
     }
     /* Chặn tại đây thay vì lúc phát hành: sửa báo giá còn dễ, sửa hợp đồng
        đã thu tiền thì phải hoàn tiền. */
-    const canhBao = canhBaoGiaSan(hd.dong, hd.khuyenMai);
+    /* `hd.dong` đến từ API: donGia đã là giá bán cuối, KHÔNG áp khuyến mãi lần nữa. */
+    const canhBao = canhBaoGiaSan(hd.dong);
     if (canhBao) return canhBao;
   }
 
