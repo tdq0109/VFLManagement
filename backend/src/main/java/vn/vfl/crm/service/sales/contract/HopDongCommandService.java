@@ -61,6 +61,7 @@ public class HopDongCommandService {
     private final AuditService auditService;
     private final vn.vfl.crm.service.sales.OrderService orderService;
     private final vn.vfl.crm.repository.OperationRequestRepository operationRequestRepository;
+    private final vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan;
 
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
@@ -324,7 +325,7 @@ public class HopDongCommandService {
         actor.setId(principal.getUserId());
         OffsetDateTime luc = OffsetDateTime.now();
 
-        paymentRepository.save(Payment.builder()
+        Payment phieu = paymentRepository.save(Payment.builder()
                 .tenant(c.getTenant())
                 .receiptNo(soPhieuThu(principal.getActiveTenantId()))
                 .order(o)
@@ -338,6 +339,11 @@ public class HopDongCommandService {
                 .idempotencyKey(key)
                 .notes(in.ghiChu())
                 .build());
+
+        /* Chia phiếu xuống các dòng đơn. Thiếu bước này thì tiền đã về vẫn không đẩy được gói
+           qua ngưỡng kích hoạt — phần kích hoạt đọc `payment_allocations`, không đọc
+           `payments`. Xem PhanBoThanhToan. */
+        phanBoThanhToan.phanBo(phieu, o);
 
         auditService.log("Payment", o.getId(), "RECORD", null, soTien.toPlainString());
         return queryService.detail(contractId);

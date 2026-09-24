@@ -10,6 +10,9 @@ import java.util.List;
 
 public interface PaymentAllocationRepository extends JpaRepository<PaymentAllocation, Long> {
 
+    /** Allocation đã ghi cho một phiếu — dùng để không phân bổ hai lần khi lệnh bị bấm lại. */
+    List<PaymentAllocation> findByPaymentId(Long paymentId);
+
     /**
      * Allocations that actually count as collected for an order item (BE-06).
      *

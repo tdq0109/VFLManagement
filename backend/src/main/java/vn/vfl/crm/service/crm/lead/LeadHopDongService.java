@@ -97,13 +97,16 @@ public class LeadHopDongService {
     private final LeadEventLog events;
 
     private final PromotionEligibilityService eligibility;
+    private final vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan;
 
     public LeadHopDongService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
-                              PromotionEligibilityService eligibility) {
+                              PromotionEligibilityService eligibility,
+                              vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan) {
         this.actors = actors;
         this.query = query;
         this.events = events;
         this.eligibility = eligibility;
+        this.phanBoThanhToan = phanBoThanhToan;
     }
 
     /**
@@ -456,6 +459,10 @@ public class LeadHopDongService {
                 .notes(trimToNull(in.ghiChu()))
                 .build();
         em.persist(p);
+        /* Phiếu do luồng Lead ghi cũng phải được chia xuống dòng đơn: phần kích hoạt gói đọc
+           payment_allocations, không đọc payments. Xem PhanBoThanhToan. */
+        em.flush();
+        phanBoThanhToan.phanBo(p, order);
         events.write(actor, lead, "hop-dong",
                 duocXacMinh ? "lead.sk.thuTien" : "lead.sk.thuTienChoXacMinh",
                 Map.<String, Object>of("phieu", p.getReceiptNo(), "tien", tienChu(in.soTien())), null);

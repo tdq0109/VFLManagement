@@ -32,6 +32,7 @@ public class PaymentService {
     private final OrderRepository orderRepository;
     private final LeadService leadService;
     private final AuditService auditService;
+    private final PhanBoThanhToan phanBoThanhToan;
 
     @Transactional
     /* Lập phiếu thu và XÁC MINH phiếu thu là hai quyền khác nhau (V7).
@@ -77,6 +78,9 @@ public class PaymentService {
                 .build();
 
         payment = paymentRepository.save(payment);
+        /* Xem PhanBoThanhToan: phần kích hoạt gói đọc payment_allocations chứ không đọc
+           payments, nên một phiếu không được chia sẽ không bao giờ đẩy gói qua ngưỡng. */
+        phanBoThanhToan.phanBo(payment, order);
         auditService.log("Payment", payment.getId(), "RECORD", null, req);
         return toResponse(payment);
     }
