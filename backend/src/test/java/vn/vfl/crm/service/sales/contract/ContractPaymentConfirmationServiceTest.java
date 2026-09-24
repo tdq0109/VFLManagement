@@ -115,7 +115,9 @@ class ContractPaymentConfirmationServiceTest {
                 .status("draft").workflowStatus(ContractWorkflow.DRAFT)
                 .build();
 
-        given(contractRepository.findById(CONTRACT)).willReturn(Optional.of(contract));
+        /* Lệnh nạp hợp đồng KÈM khoá ghi, không phải findById: chống lặp của nó dựa vào việc
+           đọc workflow_status, và phép đọc ấy chỉ đúng khi hai lời gọi không chạy song song. */
+        given(contractRepository.khoaDeGhi(TENANT, CONTRACT)).willReturn(Optional.of(contract));
         given(contractRepository.save(any())).willAnswer(i -> i.getArgument(0));
         given(paymentRepository.save(any())).willAnswer(i -> i.getArgument(0));
         given(grantService.grant(any())).willReturn(
@@ -198,6 +200,126 @@ class ContractPaymentConfirmationServiceTest {
                 .instanceCount(1).idempotentReplay(false).build());
         given(membershipRepository.findById(membershipId))
                 .willReturn(Optional.of(goiVuaCap(membershipId)));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // outcome — một giá trị thay cho việc FE tự ghép ba cờ
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("thu đủ, gói sống ngay → ACTIVATED")
+    void ketCucActivated() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        capGoiTraVe(511L);
+        given(activationService.kichHoatSauThanhToan(any(), any())).willReturn(null);
+
+        assertThat(service.xacNhanDaThanhToan(CONTRACT, "k1").outcome())
+                .isEqualTo(ContractPaymentConfirmationService.KetCuc.ACTIVATED);
+    }
+
+    @Test
+    @DisplayName("thu một phần → PARTIAL, KHÔNG phải AWAITING_ACTIVATION")
+    void ketCucPartial() {
+        /* Hai tình huống này cùng cho daHoanTat = false, nên chúng trông giống hệt nhau với
+           bất cứ ai chỉ đọc cờ đó — chính là lý do outcome tồn tại. */
+        donHang("10000000.00", List.of(receipt("pending", "4000000.00")));
+
+        assertThat(service.xacNhanDaThanhToan(CONTRACT, "k1").outcome())
+                .isEqualTo(ContractPaymentConfirmationService.KetCuc.PARTIAL);
+    }
+
+    @Test
+    @DisplayName("thu đủ nhưng gói chưa kích hoạt được → AWAITING_ACTIVATION")
+    void ketCucAwaitingActivation() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        capGoiTraVe(512L);
+        given(activationService.kichHoatSauThanhToan(any(), any()))
+                .willReturn("Gói chưa có quyền lợi nào.");
+
+        assertThat(service.xacNhanDaThanhToan(CONTRACT, "k1").outcome())
+                .isEqualTo(ContractPaymentConfirmationService.KetCuc.AWAITING_ACTIVATION);
+    }
+
+    @Test
+    @DisplayName("gói sống nhưng hiệu lực từ ngày sau → SCHEDULED, không phải ACTIVATED")
+    void ketCucScheduled() {
+        /* Khách chưa vào cửa được hôm nay, nên màn không được nói "Đang hiệu lực" trống không.
+           Đọc validFrom THẬT của gói, chứ không suy từ chính sách P02. */
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        var goi = goiVuaCap(513L);
+        goi.setStatus("active");
+        goi.setValidFrom(java.time.OffsetDateTime.now().plusDays(30));
+        given(grantService.grant(any())).willReturn(GrantResponse.builder()
+                .memberships(List.of(vn.vfl.crm.dto.membership.MembershipResponse.builder()
+                        .id("513").build()))
+                .instanceCount(1).idempotentReplay(false).build());
+        given(membershipRepository.findById(513L)).willReturn(Optional.of(goi));
+        given(membershipRepository.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(anyLong(), anyLong()))
+                .willReturn(List.of(goi));
+        given(activationService.kichHoatSauThanhToan(any(), any())).willReturn(null);
+
+        assertThat(service.xacNhanDaThanhToan(CONTRACT, "k1").outcome())
+                .isEqualTo(ContractPaymentConfirmationService.KetCuc.SCHEDULED);
+    }
+
+    @Test
+    @DisplayName("bấm lại trên hợp đồng đã hoàn tất → REPLAY, đứng trước mọi kết cục khác")
+    void ketCucReplay() {
+        donHang("10000000.00", List.of());
+        contract.setWorkflowStatus(ContractWorkflow.COMPLETED);
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.outcome()).isEqualTo(ContractPaymentConfirmationService.KetCuc.REPLAY);
+        assertThat(res.idempotentReplay()).isTrue();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Chống chạy song song
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("lệnh nạp hợp đồng KÈM khoá ghi, không phải findById")
+    void napKemKhoaGhi() {
+        /* Nếu nạp bằng findById thì hai lần bấm song song cùng đọc `signed`, cùng kết luận
+           "chưa hoàn tất", và cùng đi tiếp: hai mốc Won, hai dòng audit. */
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+
+        service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        verify(contractRepository).khoaDeGhi(TENANT, CONTRACT);
+        verify(contractRepository, org.mockito.Mockito.never()).findById(any());
+    }
+
+    @Test
+    @DisplayName("expectedVersion cũ thì từ chối — hợp đồng đã đổi từ lần client đọc")
+    void expectedVersionCu() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        contract.setUpdatedAt(java.time.OffsetDateTime.parse("2026-09-24T10:00:00+07:00"));
+
+        assertThatThrownBy(() -> service.xacNhanDaThanhToan(CONTRACT, "k1",
+                java.time.OffsetDateTime.parse("2026-09-24T09:00:00+07:00")))
+                .isInstanceOf(vn.vfl.crm.exception.StaleVersionException.class);
+        verify(paymentRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("expectedVersion khớp thì chạy bình thường")
+    void expectedVersionKhop() {
+        var luc = java.time.OffsetDateTime.parse("2026-09-24T10:00:00+07:00");
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        contract.setUpdatedAt(luc);
+
+        assertThat(service.xacNhanDaThanhToan(CONTRACT, "k1", luc).daHoanTat()).isTrue();
+    }
+
+    @Test
+    @DisplayName("không truyền expectedVersion thì bỏ kiểm — quy ước first-writer-wins")
+    void khongTruyenExpectedVersion() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        contract.setUpdatedAt(java.time.OffsetDateTime.now().minusDays(1));
+
+        assertThat(service.xacNhanDaThanhToan(CONTRACT, "k1", null).daHoanTat()).isTrue();
     }
 
     @Test

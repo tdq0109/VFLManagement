@@ -26,20 +26,37 @@ public class ContractPaymentController {
     private final ContractPaymentConfirmationService service;
 
     /**
+     * Thân yêu cầu — TUỲ CHỌN.
+     *
+     * <p>{@code expectedVersion} là {@code updatedAt} mà client vừa đọc. Vắng mặt =
+     * first-writer-wins, đúng quy ước của {@code VersionCheck} và của các lệnh hội viên. Giữ
+     * nó tuỳ chọn để client cũ — vốn POST không thân — không hỏng.
+     */
+    public record Than(java.time.OffsetDateTime expectedVersion) {}
+
+    /**
      * POST /api/v1/contracts/{id}/confirm-payment
      *
      * <p>{@code Idempotency-Key} do client sinh và giữ nguyên khi bấm lại. Bấm hai lần không
-     * cấp gói hai lần: hợp đồng đã {@code completed} trả lại kết quả cũ kèm
-     * {@code idempotentReplay = true}.
+     * cấp gói hai lần: lệnh khoá ghi dòng hợp đồng nên lời gọi thứ hai xếp hàng, rồi đọc được
+     * {@code completed} và trả lại kết quả cũ kèm {@code idempotentReplay = true} và
+     * {@code outcome = REPLAY}.
      *
-     * <p>Lỗi: 403 thiếu quyền tại CLB, 404 hợp đồng ngoài tenant, 409 hợp đồng đã huỷ,
-     * 400 chưa có phiếu thu nào để xác nhận.
+     * <p>{@code outcome} là thứ nên rẽ nhánh theo: {@code PARTIAL} (thu chưa đủ),
+     * {@code ACTIVATED} (gói đang sống), {@code SCHEDULED} (gói sống nhưng hiệu lực từ ngày
+     * sau), {@code AWAITING_ACTIVATION} (đã thu đủ, gói chưa kích hoạt được — lý do ở
+     * {@code vuongMacKichHoat}), {@code REPLAY}.
+     *
+     * <p>Lỗi: 403 thiếu quyền tại CLB, 404 hợp đồng ngoài tenant, 409 hợp đồng đã huỷ hoặc
+     * {@code expectedVersion} đã cũ, 400 chưa có phiếu thu nào để xác nhận.
      */
     @PostMapping("/{id}/confirm-payment")
     public ResponseEntity<ApiResponse<KetQua>> confirmPayment(
             @PathVariable Long id,
             @RequestHeader(value = "Idempotency-Key", required = false)
-            @Size(max = 150) String idempotencyKey) {
-        return ResponseEntity.ok(ApiResponse.ok(service.xacNhanDaThanhToan(id, idempotencyKey)));
+            @Size(max = 150) String idempotencyKey,
+            @RequestBody(required = false) Than than) {
+        return ResponseEntity.ok(ApiResponse.ok(service.xacNhanDaThanhToan(
+                id, idempotencyKey, than == null ? null : than.expectedVersion())));
     }
 }

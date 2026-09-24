@@ -1,6 +1,8 @@
 package vn.vfl.crm.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import vn.vfl.crm.entity.sales.Contract;
@@ -16,6 +18,30 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
     List<Contract> findByTenantIdAndOrderId(Long tenantId, Long orderId);
 
     Optional<Contract> findByTenantIdAndId(Long tenantId, Long id);
+
+    /**
+     * Nạp hợp đồng và GIỮ khoá ghi trên dòng đó tới hết transaction.
+     *
+     * <h2>Vì sao lệnh xác nhận thanh toán phải khoá</h2>
+     *
+     * Chống lặp của lệnh ấy dựa vào việc đọc {@code workflow_status}: đã {@code completed} thì
+     * trả lại kết quả cũ thay vì cấp gói lần hai. Phép đọc đó chỉ đúng khi hai lời gọi KHÔNG
+     * chạy song song. Hai lần bấm cách nhau vài trăm mili giây — chuyện thường gặp khi mạng
+     * chậm và người dùng bấm lại — cho hai transaction cùng đọc {@code signed}, cùng kết luận
+     * "chưa hoàn tất", và cùng đi tiếp. Khoá tự nhiên
+     * {@code (tenant, order_item, instance)} của {@code MembershipGrantService} chặn được việc
+     * cấp trùng gói, nhưng không chặn phần còn lại: hai lần đặt mốc Won, hai dòng audit, và
+     * quan trọng nhất là hai lượt phân bổ tiền nếu sau này có thêm phiếu.
+     *
+     * <p>{@code PESSIMISTIC_WRITE} biến chuyện đó thành xếp hàng: lời gọi thứ hai chờ, rồi đọc
+     * được {@code completed} mà lời gọi thứ nhất vừa ghi, và đi đúng đường replay.
+     *
+     * <p>Khoá theo HỢP ĐỒNG chứ không theo đơn: hợp đồng là thứ lệnh này sửa, và mọi đường vào
+     * ({@code confirm-payment}, {@code COMPLETE} của bảng chuyển trạng thái) đều đi qua đây.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Contract c WHERE c.tenant.id = :tenantId AND c.id = :id")
+    Optional<Contract> khoaDeGhi(@Param("tenantId") Long tenantId, @Param("id") Long id);
 
     /** Chỉ lấy cột số hợp đồng: cấp số không cần tải cả bản ghi. */
     @Query("SELECT c.contractNo FROM Contract c WHERE c.tenant.id = :tenantId")

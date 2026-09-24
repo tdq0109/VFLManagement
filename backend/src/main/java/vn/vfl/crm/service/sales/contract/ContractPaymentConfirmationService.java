@@ -78,6 +78,42 @@ public class ContractPaymentConfirmationService {
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
 
+    /**
+     * Chuyện gì đã xảy ra — một giá trị, để FE rẽ nhánh theo nó thay vì suy từ ba cờ.
+     *
+     * <h2>Vì sao thêm, khi đã có daHoanTat / idempotentReplay / vuongMacKichHoat</h2>
+     *
+     * Ba trường ấy mô tả ĐÚNG, nhưng FE phải tự ghép chúng lại mới biết phải vẽ gì:
+     * {@code !daHoanTat && vuongMac rỗng} là thu một phần, {@code !daHoanTat && vuongMac có
+     * phần tử} là đã thu đủ nhưng gói chưa sống. Hai tình huống khác hẳn nhau mà trông giống
+     * nhau ở cờ đầu tiên, nên bất cứ ai chỉ đọc {@code daHoanTat} sẽ vẽ sai một trong hai.
+     *
+     * <p>Ba trường cũ được GIỮ NGUYÊN, không thay thế: chúng đang được FE đọc, và đổi hợp đồng
+     * dây cùng lúc với việc thêm ý nghĩa mới là cách chắc chắn để không biết cái nào hỏng.
+     */
+    public enum KetCuc {
+        /** Tiền đã vào sổ nhưng chưa đủ; gói chưa cấp, hợp đồng ở {@code awaiting_payment}. */
+        PARTIAL,
+        /** Đã thu đủ, gói đã cấp và đang sống ngay; hợp đồng {@code completed}. */
+        ACTIVATED,
+        /**
+         * Đã thu đủ, gói đã kích hoạt nhưng hiệu lực bắt đầu ở TƯƠNG LAI.
+         *
+         * <p>Khác {@link #ACTIVATED} ở chỗ khách chưa vào cửa được hôm nay, nên màn không được
+         * nói "Đang hiệu lực" trống không. Phát sinh khi P02 đặt
+         * {@code startDateRule = REQUESTED_DATE} và có ngày bắt đầu sau.
+         */
+        SCHEDULED,
+        /**
+         * Đã thu đủ và đã cấp gói, nhưng có gói chưa kích hoạt được.
+         *
+         * <p>Hợp đồng dừng ở {@code signed}. Lý do nằm ở {@code vuongMacKichHoat}.
+         */
+        AWAITING_ACTIVATION,
+        /** Lệnh đã chạy trước đó; đây là kết quả cũ đọc lại, không có gì mới được ghi. */
+        REPLAY
+    }
+
     /** Kết quả cho màn hợp đồng vẽ lại ngay, không phải gọi thêm lượt nào. */
     public record KetQua(
             Long contractId,
@@ -97,7 +133,10 @@ public class ContractPaymentConfirmationService {
              * hoạt. Hợp đồng khi đó dừng ở {@code signed}, KHÔNG phải {@code completed}: màn
              * không được báo "Đang hiệu lực" cho một hợp đồng mà gói của nó chưa sống.
              */
-            List<String> vuongMacKichHoat) {
+            List<String> vuongMacKichHoat,
+
+            /** Một giá trị thay cho việc ghép ba cờ trên — xem {@link KetCuc}. */
+            KetCuc outcome) {
     }
 
     /**
@@ -109,12 +148,32 @@ public class ContractPaymentConfirmationService {
      */
     @Transactional
     public KetQua xacNhanDaThanhToan(Long contractId, String idempotencyKey) {
+        return xacNhanDaThanhToan(contractId, idempotencyKey, null);
+    }
+
+    /**
+     * @param expectedVersion {@code updated_at} mà client đã nhìn thấy; {@code null} = bỏ kiểm
+     *                        (first-writer-wins), khớp quy ước của các lệnh khác
+     * @throws vn.vfl.crm.exception.StaleVersionException hợp đồng đã đổi từ lần client đọc
+     */
+    @Transactional
+    public KetQua xacNhanDaThanhToan(Long contractId, String idempotencyKey,
+                                     OffsetDateTime expectedVersion) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         Long tenantId = principal.getActiveTenantId();
 
-        Contract contract = contractRepository.findById(contractId)
-                .filter(c -> c.getTenant().getId().equals(tenantId))
+        /* Khoá ghi ngay từ lượt đọc đầu, TRƯỚC mọi phép kiểm.
+
+           Toàn bộ tính chống lặp của lệnh này nằm ở phép đọc `workflow_status` vài dòng dưới:
+           đã `completed` thì trả kết quả cũ. Phép đọc ấy chỉ đúng nếu hai lời gọi không chạy
+           song song — mà hai lần bấm cách nhau vài trăm mili giây thì chúng chạy song song.
+           Xem ContractRepository.khoaDeGhi. */
+        Contract contract = contractRepository.khoaDeGhi(tenantId, contractId)
                 .orElseThrow(() -> new ResourceNotFoundException("Contract", contractId));
+
+        /* Kiểm phiên bản SAU khi đã khoá, không phải trước: kiểm trước khoá thì giữa hai bước
+           vẫn còn khe cho một lệnh khác chen vào, và client nhận 200 cho một hợp đồng đã đổi. */
+        vn.vfl.crm.util.VersionCheck.assertNotStale(contract.getUpdatedAt(), expectedVersion);
 
         Order order = contract.getOrder();
         if (order == null || order.getBranch() == null) {
@@ -306,7 +365,35 @@ public class ContractPaymentConfirmationService {
                 order.getCustomer() == null ? null : order.getCustomer().getId(),
                 hoanTat,
                 replay,
-                vuongMac);
+                vuongMac,
+                ketCuc(hoanTat, replay, vuongMac, ids));
+    }
+
+    /**
+     * Rút một giá trị từ đúng những gì đã xảy ra.
+     *
+     * <p>Suy ở MỘT chỗ, từ cùng bộ dữ liệu mà ba cờ cũ dựng lên, nên không có đường nào để
+     * {@code outcome} và ba cờ nói khác nhau.
+     */
+    private KetCuc ketCuc(boolean hoanTat, boolean replay, List<String> vuongMac,
+                          List<Long> membershipIds) {
+        /* REPLAY đứng trước mọi thứ: lệnh không ghi gì lần này, nên mọi câu khác đều là mô tả
+           một việc đã xảy ra ở lượt trước chứ không phải ở lượt này. */
+        if (replay) return KetCuc.REPLAY;
+        if (!vuongMac.isEmpty()) return KetCuc.AWAITING_ACTIVATION;
+        if (!hoanTat) return KetCuc.PARTIAL;
+
+        /* Gói đã sống nhưng hiệu lực bắt đầu ở tương lai thì khách chưa vào cửa được hôm nay.
+           Đọc validFrom thật chứ không suy từ chính sách: P02 nói cái gì ĐƯỢC PHÉP, còn gói
+           thì nói cái gì ĐÃ XẢY RA, và chỉ cái sau mới là thứ màn cần vẽ. */
+        OffsetDateTime bayGio = OffsetDateTime.now();
+        for (Long mid : membershipIds) {
+            var m = membershipRepository.findById(mid).orElse(null);
+            if (m != null && m.getValidFrom() != null && m.getValidFrom().isAfter(bayGio)) {
+                return KetCuc.SCHEDULED;
+            }
+        }
+        return KetCuc.ACTIVATED;
     }
 
     /** Tổng phải thu của đơn = tổng gross các dòng (đã trừ giảm giá, đã gồm thuế). */
