@@ -13,6 +13,7 @@ import vn.vfl.crm.entity.product.ProductVersion;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
+import vn.vfl.crm.service.catalog.ProductReadinessService;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.Breakdown;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource;
@@ -54,11 +55,14 @@ public class ContractPricingService {
 
     private final PermissionEvaluator permissionEvaluator;
     private final PromotionEligibilityService eligibility;
+    private final ProductReadinessService productReadiness;
 
     public ContractPricingService(PermissionEvaluator permissionEvaluator,
-                                  PromotionEligibilityService eligibility) {
+                                  PromotionEligibilityService eligibility,
+                                  ProductReadinessService productReadiness) {
         this.permissionEvaluator = permissionEvaluator;
         this.eligibility = eligibility;
+        this.productReadiness = productReadiness;
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +96,10 @@ public class ContractPricingService {
         List<ContractPricing.Line> lines = new ArrayList<>();
         List<ProductVersion> versions = new ArrayList<>();
         ProblemException.Errors errors = new ProblemException.Errors();
+
+        // Đọc một lần cho cả đơn: mức độ không thể đổi giữa hai dòng của cùng một lần báo giá.
+        boolean dangChan = productReadiness.dangChan(tenantId);
+        List<String> ghiChuSanPham = new ArrayList<>();
 
         List<LineRequest> yeuCau = req.lines();
         for (int i = 0; i < yeuCau.size(); i++) {
@@ -136,6 +144,28 @@ public class ContractPricingService {
             BigDecimal donGia = tien(l.unitPriceGross(), o, errors);
             if (donGia == null) donGia = niemYet;
 
+            /* ════════════════════════════════════════════════════════════
+               Sản phẩm đã đủ điều kiện bán chưa
+               ════════════════════════════════════════════════════════════
+
+               Thời hạn, chính sách quota, tỷ lệ kích hoạt, CLB sử dụng và quyền lợi đều đã
+               được kiểm ở đâu đó — nhưng ở CUỐI luồng, sau khi khách đã ký và đã trả tiền. Ở
+               đó, từ chối nghĩa là hệ thống đang cầm tiền mà không giao được gói.
+
+               Preview là chỗ sớm nhất một dòng hàng lộ diện, nên bộ kiểm chạy ở đây và ở
+               `OrderService.createOrder` — cùng một hàm, để báo giá và lệnh ghi không nói hai
+               điều khác nhau.
+
+               Mức độ do tenant quyết định (xem ProductReadinessService): chưa bật thì vi phạm
+               đi vào `notes`, bật rồi thì thành lỗi 422 của chính dòng đó. */
+            for (var vp : productReadiness.kiem(tenantId, v, branchId, bayGio)) {
+                if (dangChan) {
+                    errors.add(o, vp.chiTiet());
+                } else {
+                    ghiChuSanPham.add("lines[" + i + "] " + ProductReadinessService.motDong(vp));
+                }
+            }
+
             versions.add(v);
             lines.add(new ContractPricing.Line(
                     v.getProduct().getId(), v.getId(), l.quantity(),
@@ -169,14 +199,15 @@ public class ContractPricingService {
                 permissionEvaluator.hasPermission(principal, "PRODUCT_SET_FLOOR", branchId));
 
         Breakdown bd = ContractPricingCalculator.tinh(pricingReq, program);
-        return dich(bd, versions);
+        return dich(bd, versions, ghiChuSanPham);
     }
 
     // ════════════════════════════════════════════════════════════════════
     // Dịch sang hợp đồng dây: ID là chuỗi, tiền là chuỗi thập phân
     // ════════════════════════════════════════════════════════════════════
 
-    private PreviewResponse dich(Breakdown bd, List<ProductVersion> versions) {
+    private PreviewResponse dich(Breakdown bd, List<ProductVersion> versions,
+                                 List<String> ghiChuSanPham) {
         List<LineBreakdownResponse> lines = new ArrayList<>(bd.lines().size());
         for (LineBreakdown l : bd.lines()) {
             ProductVersion v = versions.get(l.lineNo() - 1);
@@ -198,6 +229,12 @@ public class ContractPricingService {
 
         BigDecimal conLai = bd.capAmount().subtract(bd.discountAmount());
         if (conLai.signum() < 0) conLai = BigDecimal.ZERO.setScale(2);
+
+        /* `notes` của calculator nói về khoản giảm; ghi chú sản phẩm nói về danh mục. Hai loại
+           đi chung một trường vì FE chỉ có một chỗ hiển thị, và cả hai đều là "vì sao kết quả
+           này trông như vậy". Vi phạm danh mục đứng SAU để phần giải thích giá đọc liền mạch. */
+        List<String> notes = new ArrayList<>(bd.notes());
+        notes.addAll(ghiChuSanPham);
 
         return new PreviewResponse(
                 CURRENCY,
@@ -222,7 +259,7 @@ public class ContractPricingService {
                 money(bd.totalNet()),
                 lines,
                 bd.fingerprint(),
-                bd.notes().isEmpty() ? null : bd.notes());
+                notes.isEmpty() ? null : List.copyOf(notes));
     }
 
     private static String money(BigDecimal v) {

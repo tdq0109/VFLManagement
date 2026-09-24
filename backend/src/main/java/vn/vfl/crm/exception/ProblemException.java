@@ -72,8 +72,22 @@ public class ProblemException extends RuntimeException {
     public static final class Errors {
         private final Map<String, List<String>> map = new LinkedHashMap<>();
 
+        /**
+         * Thêm một lỗi cho một field.
+         *
+         * <p>Nhiều lỗi trên CÙNG một field thì được giữ hết, không phải chỉ cái đầu tiên. Bản
+         * cũ dùng {@code putIfAbsent(field, List.of(message))} nên cái thứ hai trở đi bị nuốt —
+         * điều không ai để ý khi mỗi field chỉ sinh ra một lỗi, nhưng
+         * {@code ProductReadinessService} thì trả về cả một danh sách vi phạm cho cùng một dòng
+         * hàng ("chưa khai quyền lợi" + "chưa khai CLB" + "thiếu thời hạn"). Báo một cái rồi
+         * bắt người dùng sửa và thử lại để gặp cái tiếp theo là cách chắc chắn nhất để họ nghĩ
+         * mình vừa gây ra một lỗi mới.
+         *
+         * <p>Kiểu của map vốn đã là {@code List<String>} cho đúng chuyện này; chỉ có phần ghi
+         * là chưa dùng tới.
+         */
         public Errors add(String field, String message) {
-            map.putIfAbsent(field, List.of(message));
+            map.computeIfAbsent(field, k -> new java.util.ArrayList<>()).add(message);
             return this;
         }
 

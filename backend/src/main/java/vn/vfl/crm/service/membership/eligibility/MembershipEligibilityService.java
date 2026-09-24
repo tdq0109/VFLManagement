@@ -109,6 +109,9 @@ public class MembershipEligibilityService {
         // 2. Duration must be usable, or validUntil cannot be computed.
         conditions.add(durationCondition(membership));
 
+        // 2b. A package with no entitlement grants nothing once it is live.
+        conditions.add(benefitsReadyCondition(tenantId, membership));
+
         OrderItem orderItem = membership.getOrderItem();
 
         // 3. A zero-price package must not be activated through this path at all.
@@ -155,6 +158,36 @@ public class MembershipEligibilityService {
                 resolved.startDateRule() == ActivationPolicy.StartDateRule.REQUESTED_DATE
                         ? "Ngày hiệu lực theo ngày được chỉ định"
                         : "Ngày hiệu lực tính từ thời điểm kích hoạt"));
+    }
+
+    /**
+     * Gói phải có ít nhất một quyền lợi trước khi được cho sống.
+     *
+     * <h2>Vì sao là điều kiện chặn, không phải cảnh báo</h2>
+     *
+     * Kích hoạt một gói 0 quyền lợi cho ra một hợp đồng <em>trông như</em> đã hoàn tất: hợp
+     * đồng {@code completed}, gói {@code active}, tiền đã thu đủ — và khách đến cửa thì mọi
+     * phép kiểm sử dụng dừng ở {@code QUOTA_AVAILABLE} với "Không tìm thấy quyền lợi". Sai sót
+     * lộ ra ở quầy lễ tân chứ không ở chỗ gây ra nó.
+     *
+     * <p>Chặn ở đây thì hợp đồng dừng lại ở {@code signed}/"Chờ kích hoạt" với lý do đọc được,
+     * tiền không bị hoàn, và người khai danh mục có chỗ để sửa rồi thử lại (HV — retry).
+     *
+     * <h2>Nguyên nhân gốc nằm ở danh mục</h2>
+     *
+     * Entitlement được chụp từ {@code plan_benefits} lúc cấp gói. Rỗng ở đây nghĩa là phiên bản
+     * sản phẩm rỗng lúc bán — thứ mà {@code ProductReadinessService} chặn ở đầu luồng. Điều
+     * kiện này là lưới thứ hai, cho những gói đã bán trước khi lưới thứ nhất có mặt.
+     */
+    private EligibilityResponse.Condition benefitsReadyCondition(Long tenantId,
+                                                                 Membership membership) {
+        int soQuyenLoi = entitlementRepository
+                .countByTenantIdAndMembershipId(tenantId, membership.getId());
+        return condition(ConditionCode.BENEFITS_READY, soQuyenLoi > 0,
+                soQuyenLoi > 0
+                        ? "Gói có " + soQuyenLoi + " quyền lợi"
+                        : "Gói chưa có quyền lợi nào. Phiên bản sản phẩm chưa khai plan_benefits "
+                          + "nên gói cấp ra không cho sử dụng dịch vụ nào.");
     }
 
     /**

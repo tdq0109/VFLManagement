@@ -16,6 +16,14 @@ public interface MembershipEntitlementRepository extends JpaRepository<Membershi
     List<MembershipEntitlement> findByTenantIdAndMembershipId(Long tenantId, Long membershipId);
 
     /**
+     * Gói này có quyền lợi nào không — điều kiện {@code BENEFITS_READY} lúc kích hoạt.
+     *
+     * <p>Đếm chứ không nạp: câu hỏi là "có hay không", và nó được hỏi mỗi lần màn Hội viên dựng
+     * danh sách điều kiện.
+     */
+    int countByTenantIdAndMembershipId(Long tenantId, Long membershipId);
+
+    /**
      * Entitlements a participant could draw on right now (BE-11).
      *
      * <p>Narrowed to active packages inside their validity window whose entitlement is either

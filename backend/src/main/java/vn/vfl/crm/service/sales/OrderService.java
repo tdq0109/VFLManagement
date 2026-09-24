@@ -1,6 +1,7 @@
 package vn.vfl.crm.service.sales;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,6 +29,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrderService {
 
     private final OrderRepository orderRepository;
@@ -38,6 +40,7 @@ public class OrderService {
     private final vn.vfl.crm.service.sales.contract.ContractDiscountService contractDiscountService;
     private final vn.vfl.crm.security.authorization.PermissionEvaluator permissionEvaluator;
     private final vn.vfl.crm.repository.PromotionRepository promotionRepository;
+    private final vn.vfl.crm.service.catalog.ProductReadinessService productReadiness;
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
@@ -84,10 +87,13 @@ public class OrderService {
 
         // Create order items with price snapshot
         List<OrderItem> items = new ArrayList<>();
+        // Đọc một lần cho cả đơn: mức độ không được đổi giữa hai dòng của cùng một lệnh ghi.
+        boolean dangChanSanPham = productReadiness.dangChan(tenantId);
         int lineNo = 0;
         for (OrderItemRequest itemReq : req.getItems()) {
             lineNo++;
             ProductVersion pv = phienBanBanDuoc(tenant.getId(), itemReq.getProductVersionId(), lineNo - 1);
+            kiemSanPhamDuDieuKien(tenantId, pv, req.getBranchId(), dangChanSanPham, lineNo - 1);
 
             int qty = itemReq.getQuantity() != null ? itemReq.getQuantity() : 1;
             BigDecimal unitPrice = pv.getListPriceGross();
@@ -276,6 +282,47 @@ public class OrderService {
                             + ". Chọn phiên bản đang áp dụng.");
         }
         return pv;
+    }
+
+    /**
+     * Sản phẩm đã đủ điều kiện bán chưa — cùng bộ kiểm mà preview dùng.
+     *
+     * <h2>Vì sao lệnh ghi phải kiểm lại</h2>
+     *
+     * Preview là thứ người dùng đã NHÌN thấy, không phải thứ được ghi: không có gì buộc client
+     * phải gọi preview trước, và giữa hai lần gọi thì danh mục có thể đã đổi. Cùng lý do mà
+     * bảng tiền được tính lại ở đây chứ không nhận từ FE.
+     *
+     * <h2>Chạy thử thì GHI LOG, không im lặng</h2>
+     *
+     * Lệnh ghi không có chỗ trả ghi chú như preview. Bỏ qua lặng lẽ sẽ khiến chế độ chạy thử
+     * không để lại dấu vết nào ngoài màn báo giá — mà màn ấy thì không ai lưu. Ghi ở mức
+     * {@code warn} để danh sách sản phẩm sẽ bị chặn đọc được từ log của chính các đơn đã bán,
+     * chứ không chỉ từ báo cáo chạy tay.
+     */
+    private void kiemSanPhamDuDieuKien(Long tenantId, ProductVersion pv, Long branchId,
+                                       boolean dangChan, int chiSoDong) {
+        var viPham = productReadiness.kiem(tenantId, pv, branchId, OffsetDateTime.now());
+        if (viPham.isEmpty()) return;
+
+        if (!dangChan) {
+            for (var vp : viPham) {
+                log.warn("Bán sản phẩm chưa đủ điều kiện (chạy thử): tenant={} productVersion={} "
+                                + "branch={} {}",
+                        tenantId, pv.getId(), branchId,
+                        vn.vfl.crm.service.catalog.ProductReadinessService.motDong(vp));
+            }
+            return;
+        }
+
+        /* Báo HẾT vi phạm của dòng trong một lần, không dừng ở cái đầu tiên: người sửa danh mục
+           cần biết trọn danh sách để sửa một lượt, thay vì bán lại rồi vấp cái tiếp theo. */
+        var errors = new vn.vfl.crm.exception.ProblemException.Errors();
+        String truong = "items[" + chiSoDong + "].productVersionId";
+        for (var vp : viPham) {
+            errors.add(truong, vp.chiTiet());
+        }
+        errors.throwIfAny("Sản phẩm chưa đủ điều kiện bán.");
     }
 
     private KhoanGiamHopDong tinhGiamCapHopDong(CreateOrderRequest req, Tenant tenant, Branch branch) {

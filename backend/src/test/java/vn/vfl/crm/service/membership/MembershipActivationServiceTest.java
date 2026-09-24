@@ -151,10 +151,23 @@ class MembershipActivationServiceTest {
                 new ActivationPolicy(null, contractRequired, debtBlocks, rule)));
     }
 
+    /**
+     * Gói đã có quyền lợi — điều kiện {@code BENEFITS_READY}.
+     *
+     * <p>Mock đếm mặc định trả 0, tức "gói không cho làm gì", nên mọi ca mô tả một gói BÌNH
+     * THƯỜNG phải nói ra điều này. Không đặt mặc định 1 trong {@code setUp}: cái mặc định ấy sẽ
+     * khiến ca kiểm chính điều kiện này không bao giờ chạy đúng nhánh của nó.
+     */
+    private void coQuyenLoi(int soLuong) {
+        given(entitlementRepository.countByTenantIdAndMembershipId(TENANT, MEMBERSHIP))
+                .willReturn(soLuong);
+    }
+
     private void ready() {
         given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
                 .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
         collected("5000000");
+        coQuyenLoi(2);
         p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
     }
 
@@ -196,6 +209,31 @@ class MembershipActivationServiceTest {
         // The ratio is computable from the sold snapshot, so it is NOT policy-blocked.
         assertThat(find(response, ConditionCode.PAYMENT_RATIO).getPolicyBlocked()).isNull();
         assertThat(find(response, ConditionCode.PAYMENT_RATIO).isMet()).isTrue();
+    }
+
+    @Test
+    @DisplayName("gói 0 quyền lợi KHÔNG được kích hoạt — nếu không, hợp đồng 'hoàn tất' mà khách "
+            + "đến cửa thì không vào được")
+    void goiKhongQuyenLoiThiKhongKichHoat() {
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
+                .willReturn(Optional.of(membership("pending", new BigDecimal("10000000"), 12)));
+        collected("10000000");
+        coQuyenLoi(0);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        EligibilityResponse response = service.checkEligibility(MEMBERSHIP);
+
+        assertThat(response.isEligible()).isFalse();
+        assertThat(find(response, ConditionCode.BENEFITS_READY).isMet()).isFalse();
+        /* Lý do phải chỉ được về nguyên nhân gốc — plan_benefits của phiên bản sản phẩm — chứ
+           không dừng ở "gói thiếu quyền lợi", thứ nghe như phải sửa trên chính gói. */
+        assertThat(find(response, ConditionCode.BENEFITS_READY).getDetail())
+                .contains("plan_benefits");
+
+        assertThatThrownBy(() -> service.activate(MEMBERSHIP, null))
+                .isInstanceOf(PolicyViolationException.class)
+                .hasMessageContaining(ConditionCode.BENEFITS_READY);
+        verify(membershipRepository, never()).save(any());
     }
 
     @Test
@@ -386,6 +424,7 @@ class MembershipActivationServiceTest {
         m.getOrderItem().setBonusDays(5);
         given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
         collected("5000000");
+        coQuyenLoi(2);
         p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
 
         service.activate(MEMBERSHIP, null);
@@ -416,6 +455,7 @@ class MembershipActivationServiceTest {
         Membership m = membership("pending", new BigDecimal("10000000"), 12);
         given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
         collected("5000000");
+        coQuyenLoi(2);
         p02Configured(false, false, ActivationPolicy.StartDateRule.REQUESTED_DATE);
 
         OffsetDateTime future = OffsetDateTime.now().plusDays(30);

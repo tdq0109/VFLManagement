@@ -23,6 +23,18 @@ public final class ConditionCode {
     public static final String START_DATE = "START_DATE";
     /** Plan duration is usable (not null/zero), so validUntil can be computed. */
     public static final String DURATION_DEFINED = "DURATION_DEFINED";
+    /**
+     * Gói có ít nhất một quyền lợi ({@code membership_entitlements}).
+     *
+     * <p>Không có dòng nào thì gói kích hoạt xong vẫn không cho khách làm gì: mọi phép kiểm sử
+     * dụng đều dừng ở {@code QUOTA_AVAILABLE} với "Không tìm thấy quyền lợi". Trước 24/09
+     * không chỗ nào chặn, nên MEM-000001…006 đều được cấp với 0 entitlement.
+     *
+     * <p>Nguyên nhân gốc nằm ở danh mục, không ở gói: phiên bản sản phẩm chưa khai
+     * {@code plan_benefits}, và {@code MembershipGrantService} chụp đúng cái rỗng đó. Điều kiện
+     * này là lưới chắn cuối; lưới đầu là {@code ProductReadinessService} ở lúc bán.
+     */
+    public static final String BENEFITS_READY = "BENEFITS_READY";
 
     // ── Shared ──────────────────────────────────────────────────────
     /** The member profile is not blocked/archived. */

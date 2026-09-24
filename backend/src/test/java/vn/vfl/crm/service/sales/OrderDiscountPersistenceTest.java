@@ -71,6 +71,10 @@ class OrderDiscountPersistenceTest {
     @Mock private ContractDiscountService contractDiscountService;
     @Mock private PermissionEvaluator permissionEvaluator;
     @Mock private PromotionRepository promotionRepository;
+    /* Bộ kiểm điều kiện bán. Mock mặc định trả danh sách rỗng = "sản phẩm đủ điều kiện", nên
+       các ca dưới đây vẫn nói đúng về khoản giảm chứ không bị một vi phạm danh mục cắt ngang.
+       Chính bộ kiểm có bài test riêng ở OrderProductReadinessTest. */
+    @Mock private vn.vfl.crm.service.catalog.ProductReadinessService productReadiness;
 
     @InjectMocks private OrderService service;
 
