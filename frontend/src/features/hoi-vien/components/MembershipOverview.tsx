@@ -1,11 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { Play } from 'lucide-react';
+import { Play, RotateCw, TriangleAlert } from 'lucide-react';
 import { Button, ConfirmDialog, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime } from '@/lib/format';
-import { useActivateMembership, newMembershipCommandKey } from '../hooks/useMembershipMutations';
+import {
+  useActivateMembership,
+  useRetryMembershipActivation,
+  newMembershipCommandKey,
+} from '../hooks/useMembershipMutations';
 import type { MembershipEligibility, MembershipPackage } from '../types';
 import { MembershipStatusPill } from './MembershipStatusPill';
 
@@ -35,6 +39,7 @@ export function MembershipOverview({
 }: Props) {
   const t = useT();
   const activate = useActivateMembership();
+  const thuLai = useRetryMembershipActivation();
   const [confirming, setConfirming] = useState(false);
   const [commandKey, setCommandKey] = useState(() => newMembershipCommandKey('activate'));
   const activation = eligibility?.allowedActions.activate;
@@ -59,6 +64,39 @@ export function MembershipOverview({
           </Button>
         ) : null}
       </div>
+
+      {membership.activationBlockCode ? (
+        /* Vì sao gói này chưa sống — đọc từ chính bản ghi, không tính lại tại chỗ.
+        
+           Danh sách điều kiện phía dưới nói tình trạng HIỆN TẠI; khối này nói lần thử GẦN
+           NHẤT đã vướng gì và vào lúc nào. Hai câu hỏi khác nhau: sau khi ai đó khai
+           `plan_benefits`, điều kiện bên dưới đã xanh trong khi gói vẫn `pending` vì chưa ai
+           thử lại — và chỉ khối này nói ra điều đó. */
+        <div className="flex items-start gap-3 rounded-md border border-bad/30 bg-bad/5 p-3">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-bad" aria-hidden />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-semibold text-ink">
+              {t('membership.blocked.title')}
+            </p>
+            <p className="text-sm text-ink">{membership.activationBlockDetail}</p>
+            <p className="text-xs text-muted">
+              {t('membership.blocked.lastAttempt', {
+                luc: fmtDateTime(membership.lastActivationAttemptAt),
+                ma: membership.activationBlockCode,
+              })}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={thuLai.isPending}
+            onClick={() => thuLai.mutate({ id: membership.id })}
+          >
+            <RotateCw className="h-4 w-4" />
+            {t('membership.action.retryActivation')}
+          </Button>
+        </div>
+      ) : null}
 
       <div className="divide-y divide-line">
         <Row label={t('membership.field.product')}>{membership.productName}</Row>

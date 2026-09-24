@@ -158,6 +158,22 @@ export interface MembershipPackage {
   createdAt: string;
   /** Required by stale-safe commands, but BE-07 currently omits it. */
   updatedAt?: string;
+
+  /**
+   * Vì sao lần thử kích hoạt gần nhất không thành — mã ổn định, hoặc vắng khi không vướng.
+   *
+   * Rẽ nhánh theo mã này, không theo `activationBlockDetail`: câu tiếng Việt là để người đọc.
+   */
+  activationBlockCode?: string;
+  /** Lý do đọc được của `activationBlockCode`. */
+  activationBlockDetail?: string;
+  /**
+   * Lần thử kích hoạt gần nhất; vắng = chưa ai thử.
+   *
+   * Cần để phân biệt "chưa ai thử" với "đã thử và vẫn vướng" — hai tình huống cùng để gói ở
+   * `pending`, nhưng màn phải nói hai câu khác nhau.
+   */
+  lastActivationAttemptAt?: string;
 }
 
 export interface MembershipParticipant {

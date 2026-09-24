@@ -57,6 +57,41 @@ export function useActivateMembership() {
   });
 }
 
+/**
+ * Thử kích hoạt lại một gói đã mắc.
+ *
+ * Không dùng `useMembershipMutation`: cái đó báo thành công cho mọi lời gọi không ném lỗi, còn
+ * ở đây một lượt thử KHÔNG ném lỗi vẫn có thể là "vẫn chưa kích hoạt được". Backend trả 200
+ * kèm `activationBlockCode` mới, và thông báo phải đọc từ đó — nếu không, người bấm sẽ tin là
+ * gói đã sống trong khi nó vẫn đứng nguyên.
+ */
+export function useRetryMembershipActivation() {
+  const qc = useQueryClient();
+  const t = useT();
+  const onError = useBaoLoiGhi();
+
+  return useMotLuot(
+    useMutation({
+      mutationFn: (variables: { id: string }) => hoiVienApi.retryActivation(variables.id),
+      onSuccess: async (goi) => {
+        await qc.invalidateQueries({ queryKey: keys.hoiVien.all });
+        if (goi.status === 'active') {
+          toast.ok(t('membership.toast.activated'));
+        } else {
+          toast(
+            t('membership.toast.retryStillBlocked', {
+              lyDo: goi.activationBlockDetail ?? goi.activationBlockCode ?? '',
+            }),
+            'bad',
+            10000,
+          );
+        }
+      },
+      onError,
+    }),
+  );
+}
+
 export function useAdjustMembershipUsage() {
   return useMembershipMutation({
     mutationFn: (variables: { id: string; command: UsageAdjustmentCommand }) =>

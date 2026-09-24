@@ -98,6 +98,9 @@ interface MembershipWire {
   notes?: string | null;
   createdAt: string;
   updatedAt?: string | null;
+  activationBlockCode?: string | null;
+  activationBlockDetail?: string | null;
+  lastActivationAttemptAt?: string | null;
 }
 
 interface ParticipantWire {
@@ -387,6 +390,9 @@ export function mapMembershipPackage(wire: MembershipWire): MembershipPackage {
     notes: wire.notes ?? undefined,
     createdAt: wire.createdAt,
     updatedAt: wire.updatedAt ?? undefined,
+    activationBlockCode: wire.activationBlockCode ?? undefined,
+    activationBlockDetail: wire.activationBlockDetail ?? undefined,
+    lastActivationAttemptAt: wire.lastActivationAttemptAt ?? undefined,
   };
 }
 
@@ -587,6 +593,24 @@ export const hoiVienApi = {
   },
   async activate(id: string, command: { expectedVersion?: string; idempotencyKey: string }): Promise<MembershipPackage> {
     const wire = unwrap(await api.post<ApiEnvelope<MembershipWire>>(`${PACKAGE_BASE}/${id}/activate`, command, { headers: commandHeaders(command.idempotencyKey) }));
+    return mapMembershipPackage(wire);
+  },
+  /**
+   * Thử kích hoạt lại một gói đã mắc.
+   *
+   * KHÔNG bỏ qua điều kiện nào — chạy lại đúng bộ kiểm mà `activate` dùng. Trả 200 kể cả khi
+   * vẫn vướng: "vẫn chưa được" là câu trả lời hợp lệ cho "thử lại xem sao", và gói trả về đã
+   * mang `activationBlockCode` / `lastActivationAttemptAt` của chính lượt thử vừa rồi. Chỗ gọi
+   * phải đọc kết quả để biết thành hay không, chứ không suy từ việc lệnh không ném lỗi.
+   *
+   * Không gửi `Idempotency-Key`: thử lại là việc CỐ Ý lặp, và lượt sau phải thật sự chạy lại.
+   *
+   * Quyền `MEMBERSHIP_ACTIVATION_RETRY` — chưa cấp cho vai trò nào, nên mặc định trả 403.
+   */
+  async retryActivation(id: string): Promise<MembershipPackage> {
+    const wire = unwrap(
+      await api.post<ApiEnvelope<MembershipWire>>(`${PACKAGE_BASE}/${id}/retry-activation`, undefined),
+    );
     return mapMembershipPackage(wire);
   },
   async adjustUsage(id: string, command: UsageAdjustmentCommand): Promise<UsageLedgerEntry> {
