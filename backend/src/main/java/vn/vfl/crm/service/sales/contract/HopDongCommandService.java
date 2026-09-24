@@ -183,7 +183,7 @@ public class HopDongCommandService {
         }
 
         // Quyền theo từng lệnh, tại CLB bán.
-        permissionEvaluator.requirePermission(principal, quyenCho(lenh), branchId);
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, quyenCho(lenh), branchId);
 
         String hienTai = c.getWorkflowStatus();
         String ke = ContractWorkflow.next(hienTai, lenh);
@@ -364,14 +364,24 @@ public class HopDongCommandService {
         return c;
     }
 
-    /** Mỗi lệnh một quyền: bốn việc khác nhau với bốn hậu quả khác nhau. */
-    private static String quyenCho(Command lenh) {
+    /**
+     * Mỗi lệnh một quyền: năm việc khác nhau với năm hậu quả khác nhau.
+     *
+     * <p>Trả về DANH SÁCH mã chứ không một mã: từ V14 mỗi việc có mã riêng của hợp đồng, và
+     * mã cũ vẫn được chấp nhận cho tới khi người dùng được cấp mã mới. Xem {@link QuyenHopDong}.
+     *
+     * <p>{@code ISSUE} và {@code COMPLETE} giữ nguyên một mã: chúng không mượn mã của việc
+     * khác mà vốn đã là mã đúng của chính việc đó — phát hành gắn với việc tiền đã về
+     * ({@code PAYMENT_CONFIRM}), hoàn tất gắn với việc cấp gói ({@code MEMBER_MANAGE}).
+     */
+    private static java.util.List<String> quyenCho(Command lenh) {
         return switch (lenh) {
-            case CONFIRM_SALE, UPDATE -> "ORDER_CREATE";
-            case ISSUE -> "PAYMENT_CONFIRM";
-            case SIGN -> "SALES_WRITE";
-            case COMPLETE -> "MEMBER_MANAGE";
-            case VOID_CONTRACT -> "SALES_WRITE";
+            case CONFIRM_SALE -> QuyenHopDong.CHOT;
+            case UPDATE -> QuyenHopDong.TAO;
+            case ISSUE -> java.util.List.of("PAYMENT_CONFIRM");
+            case SIGN -> QuyenHopDong.CHOT;
+            case COMPLETE -> java.util.List.of("MEMBER_MANAGE");
+            case VOID_CONTRACT -> QuyenHopDong.CHOT;
         };
     }
 

@@ -564,8 +564,20 @@ class MembershipGrantServiceTest {
         assertThat(response.isIdempotentReplay()).isTrue();
         assertThat(response.getMemberships()).hasSize(1);
         assertThat(response.getMemberships().get(0).getMembershipNo()).isEqualTo("MEM-000042");
+
+        /* KHÔNG bảng nào được ghi thêm — cả năm.
+        
+           Bản cũ chỉ kiểm `memberships` và `usage_ledger`. Đó là chỗ tiêu chí nghiệm thu §20
+           dòng 8 chỉ ra: một lượt replay ghi thêm một participant hoặc một entitlement thì
+           gói sẽ có hai người sử dụng, hoặc quyền lợi gấp đôi — và không ca nào bắt được.
+           Danh sách này là TOÀN BỘ các bảng mà `createInstance` ghi vào. */
         verify(membershipRepository, never()).save(any());
         verify(usageLedgerRepository, never()).save(any());
+        verify(participantRepository, never()).save(any());
+        verify(entitlementRepository, never()).save(any());
+        verify(branchAccessRepository, never()).save(any());
+        // Hồ sơ hội viên cũng không được dựng lại: nó là một output của lượt cấp đầu tiên.
+        verify(memberProvisioningService, never()).ensureMemberForCustomer(anyLong(), anyLong());
     }
 
     @Test

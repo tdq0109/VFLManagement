@@ -590,6 +590,57 @@ class MembershipActivationServiceTest {
     }
 
     @Test
+    @DisplayName("hiệu lực tương lai cho ra `scheduled`, KHÔNG phải `active`")
+    void hieuLucTuongLaiThiScheduled() {
+        /* Bản cũ đặt thẳng `active` với valid_from ở tương lai, nên mọi chỗ hỏi "gói sống
+           chưa" bằng status = 'active' đều trả lời sai: màn báo "Đang hiệu lực" cho một gói
+           khách chưa dùng được, và báo cáo đếm gói đang chạy bị thổi lên. */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("5000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.REQUESTED_DATE);
+
+        OffsetDateTime sau = OffsetDateTime.now().plusDays(30);
+        service.activate(MEMBERSHIP, ActivateRequest.builder().requestedStartAt(sau).build());
+
+        assertThat(m.getStatus()).isEqualTo("scheduled");
+        assertThat(m.getScheduledActivationAt()).isEqualTo(sau);
+        // activated_at vẫn ghi: nó là "lúc quyết định xong", không phải "lúc khách dùng được".
+        assertThat(m.getActivatedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("bắt đầu ĐÚNG lúc này thì sống ngay — nửa mở [validFrom, validUntil)")
+    void batDauNgayLucNayThiActive() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("5000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        service.activate(MEMBERSHIP, null);
+
+        assertThat(m.getStatus()).isEqualTo("active");
+        // ck_memberships_scheduled_at đòi mốc hẹn vắng mặt khi không phải `scheduled`.
+        assertThat(m.getScheduledActivationAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("bấm lại trên gói đã `scheduled` không chạy lại và không cộng thêm thời hạn")
+    void bamLaiTrenGoiDaHen() {
+        Membership m = membership("scheduled", new BigDecimal("10000000"), 12);
+        var hanCu = OffsetDateTime.now().plusMonths(13);
+        m.setValidUntil(hanCu);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+
+        service.activate(MEMBERSHIP, null);
+
+        assertThat(m.getValidUntil()).isEqualTo(hanCu);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("a future start is honoured when policy allows a requested date")
     void futureStartAllowedByPolicy() {
         Membership m = membership("pending", new BigDecimal("10000000"), 12);

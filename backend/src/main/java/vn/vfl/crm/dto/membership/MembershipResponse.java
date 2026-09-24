@@ -57,4 +57,12 @@ public class MembershipResponse {
      * để gói ở {@code pending} nhưng cần hai câu khác nhau trên màn.
      */
     private OffsetDateTime lastActivationAttemptAt;
+
+    /**
+     * Thời điểm gói {@code scheduled} bắt đầu có hiệu lực; {@code null} với mọi trạng thái khác.
+     *
+     * <p>Màn dùng nó để nói "bắt đầu từ ngày …" thay vì "Đang hiệu lực" — khách chưa vào cửa
+     * được hôm nay.
+     */
+    private OffsetDateTime scheduledActivationAt;
 }

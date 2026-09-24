@@ -241,14 +241,19 @@ class ContractPaymentConfirmationServiceTest {
     }
 
     @Test
-    @DisplayName("gói sống nhưng hiệu lực từ ngày sau → SCHEDULED, không phải ACTIVATED")
+    @DisplayName("gói hẹn ngày sau → SCHEDULED, không phải ACTIVATED")
     void ketCucScheduled() {
         /* Khách chưa vào cửa được hôm nay, nên màn không được nói "Đang hiệu lực" trống không.
-           Đọc validFrom THẬT của gói, chứ không suy từ chính sách P02. */
+        
+           Đọc TRẠNG THÁI thật của gói. Bản đầu của ca này dựng `status = "active"` kèm
+           validFrom tương lai — đó là hình dạng TRƯỚC V12, và chính hình dạng ấy là lý do V12
+           ra đời: mọi chỗ hỏi "gói sống chưa" bằng status = 'active' đều trả lời sai. Từ V12
+           gói hẹn trước mang hẳn status `scheduled`. */
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
         var goi = goiVuaCap(513L);
-        goi.setStatus("active");
+        goi.setStatus("scheduled");
         goi.setValidFrom(java.time.OffsetDateTime.now().plusDays(30));
+        goi.setScheduledActivationAt(goi.getValidFrom());
         given(grantService.grant(any())).willReturn(GrantResponse.builder()
                 .memberships(List.of(vn.vfl.crm.dto.membership.MembershipResponse.builder()
                         .id("513").build()))

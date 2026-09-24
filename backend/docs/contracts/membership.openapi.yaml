@@ -1250,7 +1250,11 @@ components:
 
     MembershipStatus:
       type: string
-      enum: [pending, active, frozen, expired, cancelled, exhausted]
+      enum: [pending, scheduled, active, frozen, expired, cancelled, exhausted]
+      description: >-
+        `scheduled` means the package is fully decided but its validity starts in the future —
+        the member cannot check in yet. A job moves it to `active` when the date arrives.
+        Callers that ask "is this package live" must compare against `active` alone.
 
     ChangeRequestType:
       type: string
@@ -1422,6 +1426,13 @@ components:
             [CURRENT] When activation was last attempted; null if nobody has tried. Needed to
             tell "nobody tried yet" apart from "tried and still blocked" — both leave the
             package at status pending.
+        scheduledActivationAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            [CURRENT] When a `scheduled` package starts. Present exactly when status is
+            `scheduled` (enforced by ck_memberships_scheduled_at).
 
     MembershipDetailResponse:
       type: object

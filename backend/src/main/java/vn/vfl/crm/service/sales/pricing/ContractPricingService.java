@@ -44,9 +44,15 @@ import java.util.List;
 @Service
 public class ContractPricingService {
 
-    /** Quyền tối thiểu để xem giá một hợp đồng: người lập được hợp đồng thì xem được giá. */
-    private static final String PERM_PREVIEW_A = "ORDER_CREATE";
-    private static final String PERM_PREVIEW_B = "SALES_WRITE";
+    /**
+     * Quyền tối thiểu để xem giá một hợp đồng: người lập được hợp đồng thì xem được giá.
+     *
+     * <p>Mã chính là {@code CONTRACT_CREATE} (V14); {@code ORDER_CREATE} và {@code SALES_WRITE}
+     * là mã CŨ còn được chấp nhận trong giai đoạn chuyển đổi. Xem
+     * {@link vn.vfl.crm.service.sales.contract.QuyenHopDong}.
+     */
+    private static final java.util.List<String> PERM_PREVIEW = java.util.List.of(
+            "CONTRACT_CREATE", "CONTRACT_VIEW", "ORDER_CREATE", "SALES_WRITE");
 
     private static final String CURRENCY = "VND";
 
@@ -73,8 +79,8 @@ public class ContractPricingService {
 
         /* Quyền kiểm TẠI CLB được yêu cầu, không phải "có quyền ở đâu đó trong tenant".
            Có quyền ở CLB A không cho xem giá của CLB B. */
-        boolean duocXem = permissionEvaluator.hasPermission(principal, PERM_PREVIEW_A, branchId)
-                || permissionEvaluator.hasPermission(principal, PERM_PREVIEW_B, branchId);
+        boolean duocXem = vn.vfl.crm.service.sales.contract.QuyenHopDong.co(
+                permissionEvaluator, principal, PERM_PREVIEW, branchId);
         if (!duocXem) {
             throw new ProblemException(403, "Không có quyền lập hợp đồng tại CLB này.");
         }

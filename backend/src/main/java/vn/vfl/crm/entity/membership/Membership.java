@@ -115,6 +115,21 @@ public class Membership {
     @Column(name = "last_activation_attempt_at")
     private OffsetDateTime lastActivationAttemptAt;
 
+    /**
+     * Thời điểm gói hẹn bắt đầu có hiệu lực — chỉ có giá trị khi {@code status = "scheduled"}.
+     *
+     * <p>Hiện luôn bằng {@link #validFrom}, nhưng là hai khái niệm khác nhau và sẽ tách khi có
+     * nghiệp vụ dời ngày bắt đầu: {@code validFrom} là thứ tính hạn dùng, còn cột này là thứ
+     * {@code MembershipScheduleService} quét. Tách sẵn để job khỏi phải đoán ý của
+     * {@code validFrom}.
+     *
+     * <p>{@code ck_memberships_scheduled_at} buộc nó có mặt đúng khi trạng thái là
+     * {@code scheduled}: một gói đã {@code active} còn mang mốc hẹn cũ sẽ bị job quét lại và
+     * kích hoạt lần hai.
+     */
+    @Column(name = "scheduled_activation_at")
+    private OffsetDateTime scheduledActivationAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

@@ -120,6 +120,25 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
     Set<Long> findCustomerIdsHoldingPackage(@Param("tenantId") Long tenantId,
                                             @Param("customerIds") Collection<Long> customerIds);
 
+    /**
+     * Gói đã hẹn ngày và đã tới hạn — đầu vào của {@code MembershipScheduleService}.
+     *
+     * <p>{@code <=} chứ không {@code <}: hẹn đúng thời điểm này thì đã tới hạn, khớp quy ước
+     * nửa mở {@code [validFrom, validUntil)} dùng khắp nơi.
+     *
+     * <p>Lọc cả {@code status} lẫn mốc hẹn dù {@code ck_memberships_scheduled_at} đã buộc hai
+     * thứ đi cùng nhau: ràng buộc DB bảo vệ dữ liệu ghi mới, còn truy vấn này chạy trên dữ
+     * liệu có sẵn từ trước khi có ràng buộc.
+     */
+    @Query("SELECT m FROM Membership m "
+            + "WHERE m.tenant.id = :tenantId "
+            + "  AND m.status = 'scheduled' "
+            + "  AND m.scheduledActivationAt IS NOT NULL "
+            + "  AND m.scheduledActivationAt <= :tai "
+            + "ORDER BY m.scheduledActivationAt ASC")
+    List<Membership> scheduledDenHan(@Param("tenantId") Long tenantId,
+                                     @Param("tai") java.time.OffsetDateTime tai);
+
     /** {@code SELECT ... FOR UPDATE} on the package, for the apply path (BE-10A). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Membership m WHERE m.tenant.id = :tenantId AND m.id = :id")

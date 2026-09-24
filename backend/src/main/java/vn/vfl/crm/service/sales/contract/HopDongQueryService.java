@@ -43,8 +43,14 @@ import java.util.*;
 @RequiredArgsConstructor
 public class HopDongQueryService {
 
-    /** Ai được nhìn thấy hợp đồng. */
-    private static final Set<String> QUYEN_DOC = Set.of("ORDER_CREATE", "SALES_WRITE");
+    /**
+     * Ai được nhìn thấy hợp đồng.
+     *
+     * <p>Mã chính là {@code CONTRACT_VIEW} (V14); {@code ORDER_CREATE} và {@code SALES_WRITE}
+     * là hai mã CŨ được chấp nhận trong giai đoạn chuyển đổi, vì V14 không cấp mã mới cho ai
+     * và đòi mã mới ngay sẽ tắt màn Hợp đồng cho tất cả mọi người. Xem {@link QuyenHopDong}.
+     */
+    private static final Set<String> QUYEN_DOC = Set.copyOf(QuyenHopDong.XEM);
     /** Ai được nhìn thấy tiền trên hợp đồng. */
     private static final Set<String> QUYEN_TIEN =
             Set.of("FINANCE_WRITE", "MEMBER_FINANCE_READ", "PAYMENT_COLLECT", "PAYMENT_CONFIRM");
@@ -126,8 +132,14 @@ public class HopDongQueryService {
         List<vn.vfl.crm.entity.membership.Membership> goi = items.stream()
                 .flatMap(i -> membershipRepository.findByOrderItemId(i.getId()).stream())
                 .toList();
+        /* `scheduled` KHÔNG phải đang chờ kích hoạt: nó đã được quyết định xong, chỉ chưa tới
+           ngày. Xếp nó vào "chờ kích hoạt" sẽ giữ hợp đồng ở "Chờ kích hoạt" suốt cho tới ngày
+           bắt đầu — trong khi thực tế không còn gì cho ai làm, và người bán sẽ đi tìm một nút
+           không tồn tại. */
         boolean coGoiChoKichHoat = goi.stream()
-                .anyMatch(m -> !"active".equals(m.getStatus()) && !"cancelled".equals(m.getStatus()));
+                .anyMatch(m -> !"active".equals(m.getStatus())
+                        && !"scheduled".equals(m.getStatus())
+                        && !"cancelled".equals(m.getStatus()));
         List<HopDongViews.GoiDaCap> goiDaCap = goi.stream()
                 .map(m -> new HopDongViews.GoiDaCap(
                         String.valueOf(m.getId()), m.getMembershipNo(), m.getStatus()))

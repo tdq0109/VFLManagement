@@ -383,13 +383,15 @@ public class ContractPaymentConfirmationService {
         if (!vuongMac.isEmpty()) return KetCuc.AWAITING_ACTIVATION;
         if (!hoanTat) return KetCuc.PARTIAL;
 
-        /* Gói đã sống nhưng hiệu lực bắt đầu ở tương lai thì khách chưa vào cửa được hôm nay.
-           Đọc validFrom thật chứ không suy từ chính sách: P02 nói cái gì ĐƯỢC PHÉP, còn gói
-           thì nói cái gì ĐÃ XẢY RA, và chỉ cái sau mới là thứ màn cần vẽ. */
-        OffsetDateTime bayGio = OffsetDateTime.now();
+        /* Gói đã chốt nhưng hiệu lực bắt đầu ở tương lai thì khách chưa vào cửa được hôm nay.
+           Đọc TRẠNG THÁI thật của gói chứ không suy từ chính sách: P02 nói cái gì ĐƯỢC PHÉP,
+           còn gói thì nói cái gì ĐÃ XẢY RA, và chỉ cái sau mới là thứ màn cần vẽ.
+
+           Từ V12, gói hẹn trước mang hẳn status `scheduled`, nên câu hỏi này trả lời được
+           bằng một cột thay vì bằng phép so ngày — cùng lý do `scheduled` ra đời. */
         for (Long mid : membershipIds) {
             var m = membershipRepository.findById(mid).orElse(null);
-            if (m != null && m.getValidFrom() != null && m.getValidFrom().isAfter(bayGio)) {
+            if (m != null && "scheduled".equals(m.getStatus())) {
                 return KetCuc.SCHEDULED;
             }
         }

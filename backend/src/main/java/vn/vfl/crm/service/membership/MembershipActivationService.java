@@ -143,10 +143,11 @@ public class MembershipActivationService {
         Membership membership = load(principal, membershipId);
         permissionEvaluator.requirePermission(principal, PERM_ACTIVATE, sellingBranchId(membership));
 
-        // Idempotent replay: already active means the work is done. Returning early here is
+        // Idempotent replay: already decided means the work is done. Returning early here is
         // what keeps a repeated call from adding the duration a second time.
-        if ("active".equals(membership.getStatus())) {
-            log.debug("Activation replay for membership {}: already active", membershipId);
+        if (daChot(membership)) {
+            log.debug("Activation replay for membership {}: already {}",
+                    membershipId, membership.getStatus());
             return mapper.toResponse(membership);
         }
 
@@ -190,7 +191,7 @@ public class MembershipActivationService {
         Membership membership = load(principal, membershipId);
         permissionEvaluator.requirePermission(principal, PERM_RETRY, sellingBranchId(membership));
 
-        if ("active".equals(membership.getStatus())) {
+        if (daChot(membership)) {
             return mapper.toResponse(membership);
         }
 
@@ -222,8 +223,21 @@ public class MembershipActivationService {
      */
     @Transactional
     public String kichHoatSauThanhToan(TenantUserPrincipal principal, Membership membership) {
-        if ("active".equals(membership.getStatus())) return null;
+        if (daChot(membership)) return null;
         return kichHoat(principal, membership, new ActivateRequest());
+    }
+
+    /**
+     * Việc kích hoạt đã xong với gói này chưa.
+     *
+     * <p>{@code scheduled} tính là XONG, không phải "đang chờ": quyết định đã đầy đủ, thứ duy
+     * nhất còn thiếu là thời gian trôi qua, và {@code MembershipScheduleService} lo phần đó.
+     * Nếu chỉ so với {@code active} thì mỗi lần bấm lại nút xác nhận sẽ chạy lại toàn bộ phép
+     * kiểm trên một gói đã hẹn — và cộng thời hạn lần nữa.
+     */
+    private static boolean daChot(Membership membership) {
+        return "active".equals(membership.getStatus())
+                || "scheduled".equals(membership.getStatus());
     }
 
     /**
@@ -267,11 +281,28 @@ public class MembershipActivationService {
         }
         ActivationPolicy policy = policyOpt.get();
 
-        OffsetDateTime validFrom = resolveStart(policy, command);
+        OffsetDateTime luc = OffsetDateTime.now();
+        OffsetDateTime validFrom = resolveStart(policy, command, luc);
         OffsetDateTime validUntil = computeValidUntil(membership, validFrom);
 
-        membership.setStatus("active");
-        membership.setActivatedAt(OffsetDateTime.now());
+        /* ════════════════════════════════════════════════════════════════
+           Hiệu lực tương lai → `scheduled`, KHÔNG phải `active`
+           ════════════════════════════════════════════════════════════════
+
+           Bản cũ đặt thẳng `active` với `valid_from` ở tương lai. Mọi truy vấn hỏi "gói này
+           sống chưa" bằng `status = 'active'` liền trả lời sai: màn Hội viên báo "Đang hiệu
+           lực" cho một gói khách chưa dùng được, và báo cáo đếm gói đang chạy bị thổi lên.
+           Check-in và booking thì đúng, nhưng đúng vì chúng kèm `valid_from <= now` — và việc
+           đó che mất cái sai của những chỗ còn lại.
+
+           Ngưỡng là `isAfter(luc)`: bắt đầu ĐÚNG lúc này thì sống ngay, khớp quy ước nửa mở
+           [validFrom, validUntil) dùng khắp nơi. */
+        boolean henTruoc = validFrom.isAfter(luc);
+        membership.setStatus(henTruoc ? "scheduled" : "active");
+        membership.setScheduledActivationAt(henTruoc ? validFrom : null);
+        /* `activated_at` vẫn ghi cho cả hai: nó là "lúc quyết định đã xong", không phải "lúc
+           khách bắt đầu dùng được" — và `ck_membership_active_dates` đòi nó cho `scheduled`. */
+        membership.setActivatedAt(luc);
         membership.setValidFrom(validFrom);
         membership.setValidUntil(validUntil);
         // Kích hoạt được rồi thì xoá vướng mắc cũ: để lại sẽ thành một lời tố cáo sai về một
@@ -280,8 +311,9 @@ public class MembershipActivationService {
         membership.setActivationBlockDetail(null);
         membershipRepository.save(membership);
 
-        auditService.log("Membership", membership.getId(), "ACTIVATE", "pending",
-                Map.of("status", "active",
+        auditService.log("Membership", membership.getId(),
+                henTruoc ? "SCHEDULE" : "ACTIVATE", "pending",
+                Map.of("status", membership.getStatus(),
                         "validFrom", String.valueOf(validFrom),
                         "validUntil", String.valueOf(validUntil),
                         "idempotencyKey", String.valueOf(command.getIdempotencyKey())),
@@ -307,17 +339,25 @@ public class MembershipActivationService {
      * Where the validity window opens. A future start is allowed only when policy says so —
      * otherwise a supplied date is a field error rather than being quietly dropped.
      */
-    private OffsetDateTime resolveStart(ActivationPolicy policy, ActivateRequest command) {
+    private OffsetDateTime resolveStart(ActivationPolicy policy, ActivateRequest command,
+                                        OffsetDateTime luc) {
+        /* `luc` được TRUYỀN VÀO, không gọi now() lần nữa ở đây.
+        
+           Bên gọi so `validFrom.isAfter(luc)` để quyết định `scheduled` hay `active`. Hai lời
+           gọi `now()` riêng biệt lệch nhau vài nano giây là đủ để phép so ấy luôn đúng, và
+           MỌI lần kích hoạt tức thì sẽ ra `scheduled` — gói không bao giờ sống. Lỗi này đã
+           xuất hiện dưới dạng một bài test chập chờn (windowIsHalfOpenAndIncludesBonus) chứ
+           không phải một bài test đỏ hẳn, vì đôi khi hai lời gọi rơi vào cùng một khoảnh khắc.
+        
+           Một phép đọc đồng hồ cho cả quyết định. */
         if (policy.startDateRule() == ActivationPolicy.StartDateRule.REQUESTED_DATE) {
-            return command.getRequestedStartAt() != null
-                    ? command.getRequestedStartAt()
-                    : OffsetDateTime.now();
+            return command.getRequestedStartAt() != null ? command.getRequestedStartAt() : luc;
         }
         if (command.getRequestedStartAt() != null) {
             throw new FieldValidationException("requestedStartAt",
                     "Chính sách hiện tại tính hiệu lực từ thời điểm kích hoạt, không nhận ngày chỉ định");
         }
-        return OffsetDateTime.now();
+        return luc;
     }
 
     /**
