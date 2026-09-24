@@ -142,6 +142,48 @@ public class MembershipActivationService {
         // The client's own last-read value; never now().
         VersionCheck.assertNotStale(membership.getUpdatedAt(), command.getExpectedVersion());
 
+        String vuong = kichHoat(principal, membership, command);
+        if (vuong != null) {
+            /* Đường NGƯỜI DÙNG bấm: chưa đủ điều kiện thì ném lỗi, vì người bấm cần biết ngay
+               vì sao. Đường tự động sau khi xác nhận tiền thì KHÔNG ném — xem kichHoatSauThanhToan. */
+            throw new PolicyViolationException(
+                    vuong.startsWith(POLICY_CHUA_CAU_HINH) ? "POLICY_NOT_CONFIGURED" : "NOT_READY",
+                    vuong);
+        }
+        return mapper.toResponse(membership);
+    }
+
+    static final String POLICY_CHUA_CAU_HINH = "Chưa kích hoạt được: chính sách P02";
+
+    /**
+     * Kích hoạt gói ngay sau khi hợp đồng đã thu đủ — KHÔNG kiểm quyền của người thao tác.
+     *
+     * <h3>Vì sao không kiểm quyền ở đây</h3>
+     *
+     * Từ quyết định nghiệp vụ 24/09, kích hoạt là HỆ QUẢ của việc xác nhận đã thu đủ tiền, không
+     * phải một quyết định riêng của con người. Người xác nhận tiền có {@code PAYMENT_CONFIRM};
+     * đòi thêm {@code MEMBER_MANAGE} sẽ biến "bấm một nút" thành "bấm một nút rồi đi tìm người
+     * khác bấm nút thứ hai" — đúng cái đang phải sửa.
+     *
+     * <p>Thẩm quyền của lệnh này là {@code PAYMENT_CONFIRM} đã được kiểm ở
+     * {@code ContractPaymentConfirmationService}. Điều kiện P02 vẫn được kiểm đầy đủ; chỉ phần
+     * "ai được bấm" là do lệnh gọi quyết định.
+     *
+     * @return {@code null} khi đã kích hoạt xong; ngược lại là lý do chưa kích hoạt được
+     */
+    @Transactional
+    public String kichHoatSauThanhToan(TenantUserPrincipal principal, Membership membership) {
+        if ("active".equals(membership.getStatus())) return null;
+        return kichHoat(principal, membership, new ActivateRequest());
+    }
+
+    /**
+     * Phần lõi dùng chung: kiểm điều kiện rồi ghi. Trả lý do thay vì ném, để bên gọi tự chọn
+     * cách phản ứng — người bấm nút thì cần lỗi, còn luồng tự động thì cần giữ tiền đã ghi
+     * nhận và báo lại vì sao gói chưa sống.
+     */
+    private String kichHoat(TenantUserPrincipal principal, Membership membership,
+                            ActivateRequest command) {
         // Recheck next to the write, not from whatever the GET reported earlier.
         var result = eligibilityService.evaluate(
                 principal, membership, EligibilityContext.ACTIVATION, null);
@@ -149,17 +191,17 @@ public class MembershipActivationService {
         if (!result.eligible()) {
             List<String> failed = result.failedCodes();
             if (result.blockedByPolicy()) {
-                throw new PolicyViolationException("POLICY_NOT_CONFIGURED",
-                        "Chưa kích hoạt được: chính sách P02 chưa được duyệt/cấu hình. "
-                                + "Điều kiện chưa xác định: " + String.join(", ", failed));
+                return POLICY_CHUA_CAU_HINH + " chưa được duyệt/cấu hình. "
+                        + "Điều kiện chưa xác định: " + String.join(", ", failed);
             }
-            throw new PolicyViolationException("NOT_READY",
-                    "Chưa đủ điều kiện kích hoạt: " + String.join(", ", failed));
+            return "Chưa đủ điều kiện kích hoạt: " + String.join(", ", failed);
         }
 
-        ActivationPolicy policy = activationPolicyProvider.forTenant(principal.getActiveTenantId())
-                .orElseThrow(() -> new PolicyViolationException("POLICY_NOT_CONFIGURED",
-                        "Chưa cấu hình chính sách kích hoạt (P02)"));
+        var policyOpt = activationPolicyProvider.forTenant(principal.getActiveTenantId());
+        if (policyOpt.isEmpty()) {
+            return POLICY_CHUA_CAU_HINH + " chưa được cấu hình.";
+        }
+        ActivationPolicy policy = policyOpt.get();
 
         OffsetDateTime validFrom = resolveStart(policy, command);
         OffsetDateTime validUntil = computeValidUntil(membership, validFrom);
@@ -176,8 +218,7 @@ public class MembershipActivationService {
                         "validUntil", String.valueOf(validUntil),
                         "idempotencyKey", String.valueOf(command.getIdempotencyKey())),
                 sellingBranchId(membership));
-
-        return mapper.toResponse(membership);
+        return null;
     }
 
     /**

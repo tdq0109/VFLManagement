@@ -73,6 +73,7 @@ public class ContractPaymentConfirmationService {
     private final PaymentRepository paymentRepository;
     private final vn.vfl.crm.repository.MembershipRepository membershipRepository;
     private final MembershipGrantService grantService;
+    private final vn.vfl.crm.service.membership.MembershipActivationService activationService;
     private final LeadService leadService;
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
@@ -88,7 +89,15 @@ public class ContractPaymentConfirmationService {
             List<Long> membershipIds,
             Long memberId,
             boolean daHoanTat,
-            boolean idempotentReplay) {
+            boolean idempotentReplay,
+            /**
+             * Vì sao gói chưa kích hoạt được — rỗng khi mọi gói đã sống.
+             *
+             * <p>Có phần tử nghĩa là tiền đã thu đủ và gói đã cấp, nhưng P02 chưa cho kích
+             * hoạt. Hợp đồng khi đó dừng ở {@code signed}, KHÔNG phải {@code completed}: màn
+             * không được báo "Đang hiệu lực" cho một hợp đồng mà gói của nó chưa sống.
+             */
+            List<String> vuongMacKichHoat) {
     }
 
     /**
@@ -184,21 +193,13 @@ public class ContractPaymentConfirmationService {
             }
         }
 
-        for (OrderItem item : orderItemRepository.findByOrderId(order.getId())) {
-            GrantRequest req = new GrantRequest();
-            req.setOrderItemId(item.getId());
-            /* Khoá chống lặp ổn định theo dòng đơn: bấm lại nút không cấp gói lần hai, và
-               MembershipGrantService còn có khoá tự nhiên (tenant, order_item, instance). */
-            req.setIdempotencyKey(khoaCapGoi(idempotencyKey, item.getId()));
-            grantService.grant(req);
-        }
+        /* ── 4a. Ghi bằng chứng ký TRƯỚC khi cấp gói ─────────────────────────────
 
-        contract.setWorkflowStatus(ContractWorkflow.COMPLETED);
-        contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.COMPLETED));
-        contract.setCompletedAt(luc);
-        contract.setCompletedBy(principal.getUserId());
-        contract.setUpdatedBy(principal.getUserId());
-        /* ck_contracts_signed_evidence đòi đã ký thì có signed_at + signature_mode +
+           Thứ tự này không tuỳ tiện. Điều kiện kích hoạt CONTRACT_SIGNED (P02
+           `contractRequired`) đọc chính hợp đồng này; nếu ghi chữ ký sau bước kích hoạt thì
+           kích hoạt luôn thấy một hợp đồng chưa ký và luôn từ chối.
+
+           ck_contracts_signed_evidence đòi đã ký thì có signed_at + signature_mode +
            content_hash. Luồng một nút này coi việc xác nhận thanh toán là bằng chứng chốt:
            ghi rõ mode 'paper' và thời điểm, không bịa ra một chữ ký điện tử nào. */
         if (contract.getSignedAt() == null) {
@@ -210,12 +211,72 @@ public class ContractPaymentConfirmationService {
         if (contract.getContentHash() == null) {
             contract.setContentHash(bamNoiDung(contract, tong));
         }
+        contract.setWorkflowStatus(ContractWorkflow.SIGNED);
+        contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.SIGNED));
+        contract.setUpdatedBy(principal.getUserId());
+        contractRepository.save(contract);
+        contractRepository.flush();
+
+        // ── 4b. Cấp gói ─────────────────────────────────────────────────────────
+        List<Long> daCap = new java.util.ArrayList<>();
+        for (OrderItem item : orderItemRepository.findByOrderId(order.getId())) {
+            GrantRequest req = new GrantRequest();
+            req.setOrderItemId(item.getId());
+            /* Khoá chống lặp ổn định theo dòng đơn: bấm lại nút không cấp gói lần hai, và
+               MembershipGrantService còn có khoá tự nhiên (tenant, order_item, instance). */
+            req.setIdempotencyKey(khoaCapGoi(idempotencyKey, item.getId()));
+            var ra = grantService.grant(req);
+            /* Một dòng đơn có thể sinh NHIỀU gói (instanceCount > 1 khi bán nhiều suất), nên
+               gom hết chứ không lấy một. */
+            if (ra != null && ra.getMemberships() != null) {
+                for (var m : ra.getMemberships()) {
+                    // DTO trả id dạng chuỗi (quy ước wire của nhóm hội viên).
+                    if (m.getId() != null) daCap.add(Long.valueOf(m.getId()));
+                }
+            }
+        }
+
+        /* ── 4c. Kích hoạt ngay ───────────────────────────────────────────────────
+
+           Quyết định nghiệp vụ 24/09: "Done hợp đồng = kích hoạt gói luôn". Trước đây bước
+           này không tồn tại — gói ra đời ở `pending` và chờ ai đó sang màn Hội viên bấm
+           "Kích hoạt". Kết quả là hợp đồng báo "Đang hiệu lực" trong khi gói vẫn "Chờ kích
+           hoạt": hai màn nói hai chuyện về cùng một sự việc.
+
+           Không kiểm thêm quyền: thẩm quyền của lệnh này là PAYMENT_CONFIRM đã kiểm ở đầu
+           phương thức. Xem MembershipActivationService.kichHoatSauThanhToan. */
+        List<String> vuongMac = new java.util.ArrayList<>();
+        for (Long mid : daCap) {
+            membershipRepository.findById(mid).ifPresent(m -> {
+                String lyDo = activationService.kichHoatSauThanhToan(principal, m);
+                if (lyDo != null) vuongMac.add(m.getMembershipNo() + ": " + lyDo);
+            });
+        }
+
+        if (!vuongMac.isEmpty()) {
+            /* Có gói chưa kích hoạt được thì hợp đồng KHÔNG được mang trạng thái hoàn tất.
+               "completed" phải đồng nghĩa với "gói đã sống" — chính chỗ lệch này là thứ gây
+               hiểu nhầm. Hợp đồng dừng ở `signed`; frontend suy ra "Chờ kích hoạt" từ
+               signed + có gói pending (xem TrangThaiHopDong).
+
+               Tiền đã ghi nhận và gói đã cấp thì KHÔNG cuộn lại: tiền là có thật, và huỷ một
+               khoản đã thu vì gói chưa kích hoạt được là sai hơn nhiều. */
+            auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_AWAITING_ACTIVATION",
+                    null, String.join(" | ", vuongMac));
+            return ketQua(contract, order, false, false, vuongMac);
+        }
+
+        contract.setWorkflowStatus(ContractWorkflow.COMPLETED);
+        contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.COMPLETED));
+        contract.setCompletedAt(luc);
+        contract.setCompletedBy(principal.getUserId());
+        contract.setUpdatedBy(principal.getUserId());
         contractRepository.save(contract);
 
         auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_COMPLETE",
                 null, "orderId=" + order.getId());
 
-        return ketQua(contract, order, true, false);
+        return ketQua(contract, order, true, false, List.of());
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -223,9 +284,16 @@ public class ContractPaymentConfirmationService {
     // ════════════════════════════════════════════════════════════════════
 
     private KetQua ketQua(Contract contract, Order order, boolean hoanTat, boolean replay) {
+        return ketQua(contract, order, hoanTat, replay, List.of());
+    }
+
+    private KetQua ketQua(Contract contract, Order order, boolean hoanTat, boolean replay,
+                          List<String> vuongMac) {
         BigDecimal tong = tongHopDong(order.getId());
         BigDecimal daThu = tongDaThu(order.getId());
-        List<Long> ids = hoanTat
+        /* Gói đã cấp thì trả về, kể cả khi hợp đồng chưa hoàn tất vì còn vướng kích hoạt —
+           màn cần trỏ được người dùng tới đúng gói đang mắc. */
+        List<Long> ids = (hoanTat || !vuongMac.isEmpty())
                 ? membershipIdsCuaDon(order.getTenant().getId(), order.getId())
                 : List.of();
         return new KetQua(
@@ -237,7 +305,8 @@ public class ContractPaymentConfirmationService {
                 ids,
                 order.getCustomer() == null ? null : order.getCustomer().getId(),
                 hoanTat,
-                replay);
+                replay,
+                vuongMac);
     }
 
     /** Tổng phải thu của đơn = tổng gross các dòng (đã trừ giảm giá, đã gồm thuế). */

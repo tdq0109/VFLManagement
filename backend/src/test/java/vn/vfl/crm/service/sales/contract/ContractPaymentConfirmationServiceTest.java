@@ -74,6 +74,7 @@ class ContractPaymentConfirmationServiceTest {
     @Mock private PaymentRepository paymentRepository;
     @Mock private MembershipRepository membershipRepository;
     @Mock private MembershipGrantService grantService;
+    @Mock private vn.vfl.crm.service.membership.MembershipActivationService activationService;
     @Mock private LeadService leadService;
     @Mock private PermissionEvaluator permissionEvaluator;
     @Mock private AuditService auditService;
@@ -179,6 +180,79 @@ class ContractPaymentConfirmationServiceTest {
                 .isInstanceOf(FieldValidationException.class);
 
         verify(grantService, never()).grant(any());
+    }
+
+    /** Gói vừa cấp, ở trạng thái pending — thứ luồng mới sẽ cố kích hoạt ngay. */
+    private vn.vfl.crm.entity.membership.Membership goiVuaCap(long id) {
+        var m = new vn.vfl.crm.entity.membership.Membership();
+        m.setId(id);
+        m.setMembershipNo("MEM-%06d".formatted(id));
+        m.setStatus("pending");
+        return m;
+    }
+
+    private void capGoiTraVe(long membershipId) {
+        given(grantService.grant(any())).willReturn(GrantResponse.builder()
+                .memberships(List.of(vn.vfl.crm.dto.membership.MembershipResponse.builder()
+                        .id(String.valueOf(membershipId)).build()))
+                .instanceCount(1).idempotentReplay(false).build());
+        given(membershipRepository.findById(membershipId))
+                .willReturn(Optional.of(goiVuaCap(membershipId)));
+    }
+
+    @Test
+    @DisplayName("thu đủ + kích hoạt được: gói SỐNG ngay, hợp đồng mới completed")
+    void thuDuThiKichHoatLuon() {
+        /* Quyết định nghiệp vụ 24/09: "Done hợp đồng = kích hoạt gói luôn". Trước đó gói ra
+           đời ở pending và chờ người dùng sang màn Hội viên bấm nút thứ hai. */
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        capGoiTraVe(501L);
+        given(activationService.kichHoatSauThanhToan(any(), any())).willReturn(null);
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        verify(activationService).kichHoatSauThanhToan(any(), any());
+        assertThat(res.daHoanTat()).isTrue();
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.COMPLETED);
+        assertThat(res.vuongMacKichHoat()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("thu đủ nhưng P02 chặn: hợp đồng DỪNG ở signed, KHÔNG báo hoàn tất")
+    void chuaKichHoatDuocThiKhongHoanTat() {
+        /* Chỗ gây hiểu nhầm đang phải sửa: hợp đồng báo "Đang hiệu lực" trong khi gói vẫn
+           "Chờ kích hoạt". `completed` phải đồng nghĩa với "gói đã sống". */
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        capGoiTraVe(502L);
+        given(activationService.kichHoatSauThanhToan(any(), any()))
+                .willReturn("Chưa kích hoạt được: chính sách P02 chưa được cấu hình.");
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.daHoanTat()).isFalse();
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.SIGNED);
+        assertThat(contract.getCompletedAt()).isNull();
+        assertThat(res.vuongMacKichHoat()).hasSize(1);
+        assertThat(res.vuongMacKichHoat().get(0)).contains("P02");
+    }
+
+    @Test
+    @DisplayName("P02 chặn KHÔNG cuộn lại tiền: phiếu vẫn confirmed, gói vẫn được cấp")
+    void chanKichHoatKhongCuonLaiTien() {
+        /* Tiền là có thật. Huỷ một khoản đã thu vì gói chưa kích hoạt được thì sai hơn nhiều
+           so với việc để hợp đồng chờ. */
+        var phieu = receipt("pending", "10000000.00");
+        donHang("10000000.00", List.of(phieu));
+        capGoiTraVe(503L);
+        given(activationService.kichHoatSauThanhToan(any(), any())).willReturn("Chưa đủ điều kiện");
+
+        service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(phieu.getStatus()).isEqualTo("confirmed");
+        verify(grantService).grant(any());
+        // Bằng chứng ký vẫn được ghi — nếu không, lần bấm sau sẽ lại thấy hợp đồng chưa ký.
+        assertThat(contract.getSignedAt()).isNotNull();
+        assertThat(contract.getSignatureMode()).isEqualTo("paper");
     }
 
     @Test

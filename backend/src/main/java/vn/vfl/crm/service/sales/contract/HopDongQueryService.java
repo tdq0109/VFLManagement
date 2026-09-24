@@ -59,6 +59,7 @@ public class HopDongQueryService {
     private final PaymentRepository paymentRepository;
     private final ContractDiscountRepository discountRepository;
     private final MemberRepository memberRepository;
+    private final vn.vfl.crm.repository.MembershipRepository membershipRepository;
     private final PermissionEvaluator permissionEvaluator;
 
     @Transactional(readOnly = true)
@@ -118,6 +119,12 @@ public class HopDongQueryService {
         boolean coPhieuChoXacMinh = payments.stream()
                 .anyMatch(p -> "pending".equals(p.getStatus()) && "receipt".equals(p.getDirection()));
 
+        /* Hợp đồng đã cấp gói nhưng còn gói chưa sống → frontend hiện "Chờ kích hoạt" thay vì
+           "Đã ký". Xem TrangThaiHopDong.choFrontend. */
+        boolean coGoiChoKichHoat = items.stream()
+                .flatMap(i -> membershipRepository.findByOrderItemId(i.getId()).stream())
+                .anyMatch(m -> !"active".equals(m.getStatus()) && !"cancelled".equals(m.getStatus()));
+
         Customer khach = o == null ? null : o.getCustomer();
         String hoiVienId = khach == null ? null
                 : memberRepository.findByTenantIdAndCustomerId(c.getTenant().getId(), khach.getId())
@@ -149,7 +156,8 @@ public class HopDongQueryService {
                 giam == null ? null : giam.getPricingFingerprint(),
                 // Không có quyền tiền: danh sách phiếu thu là RỖNG, không phải bị ẩn ở client.
                 thayTien ? payments.stream().map(this::thanhToan).toList() : List.of(),
-                TrangThaiHopDong.choFrontend(c.getWorkflowStatus(), coPhieuChoXacMinh),
+                TrangThaiHopDong.choFrontend(c.getWorkflowStatus(), coPhieuChoXacMinh,
+                        coGoiChoKichHoat),
                 iso(c.getCreatedAt()),
                 null,
                 null,

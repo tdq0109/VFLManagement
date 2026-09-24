@@ -38,6 +38,7 @@ public final class TrangThaiHopDong {
     public static final String CHO_XAC_MINH = "cho-xac-minh";
     public static final String DA_PHAT_HANH = "da-phat-hanh";
     public static final String DA_KY = "da-ky";
+    public static final String CHO_KICH_HOAT = "cho-kich-hoat";
     public static final String DANG_HIEU_LUC = "dang-hieu-luc";
     public static final String DA_HUY = "da-huy";
     public static final String TAM_DUNG = "tam-dung";
@@ -52,13 +53,31 @@ public final class TrangThaiHopDong {
      * @param coPhieuChoXacMinh có phiếu thu nào đang {@code pending} không
      */
     public static String choFrontend(String workflowStatus, boolean coPhieuChoXacMinh) {
+        return choFrontend(workflowStatus, coPhieuChoXacMinh, false);
+    }
+
+    /**
+     * @param coGoiChoKichHoat hợp đồng đã cấp gói nhưng còn gói nào chưa {@code active}
+     */
+    public static String choFrontend(String workflowStatus, boolean coPhieuChoXacMinh,
+                                     boolean coGoiChoKichHoat) {
         return switch (workflowStatus == null ? ContractWorkflow.DRAFT : workflowStatus) {
             case ContractWorkflow.DRAFT -> BAO_GIA;
             // Cùng một workflow_status, hai cách hiển thị — khác nhau ở chỗ tiền đã được ghi
             // nhận chưa. Người thu ngân cần thấy sự khác biệt đó trên danh sách.
             case ContractWorkflow.AWAITING_PAYMENT -> coPhieuChoXacMinh ? CHO_XAC_MINH : CHO_THU_TIEN;
             case ContractWorkflow.ISSUED -> DA_PHAT_HANH;
-            case ContractWorkflow.SIGNED -> DA_KY;
+            /* `signed` mang HAI nghĩa, phân biệt bằng việc đã cấp gói hay chưa:
+                 · đã ký, chưa thu đủ / chưa cấp gói        → "Đã ký"
+                 · đã thu đủ, đã cấp gói, gói chưa sống     → "Chờ kích hoạt"
+               Nghĩa thứ hai ra đời từ quyết định 24/09 "Done hợp đồng = kích hoạt gói luôn":
+               khi P02 chưa cho kích hoạt, hợp đồng dừng ở đây thay vì nhảy sang `completed`.
+               Trước đó nó báo "Đang hiệu lực" trong khi gói vẫn "Chờ kích hoạt" — hai màn nói
+               hai chuyện về cùng một sự việc.
+
+               SUY RA, không lưu cột: cùng lý do với `cho-xac-minh`. Một trạng thái vừa được
+               lưu vừa được suy là hai nguồn sự thật cho cùng một câu hỏi. */
+            case ContractWorkflow.SIGNED -> coGoiChoKichHoat ? CHO_KICH_HOAT : DA_KY;
             case ContractWorkflow.COMPLETED -> DANG_HIEU_LUC;
             case ContractWorkflow.VOID -> DA_HUY;
             default -> BAO_GIA;
@@ -79,7 +98,7 @@ public final class TrangThaiHopDong {
         }
         return switch (den.trim()) {
             case CHO_THU_TIEN -> Command.CONFIRM_SALE;
-            case CHO_XAC_MINH -> null;
+            case CHO_XAC_MINH, CHO_KICH_HOAT -> null;
             case DA_PHAT_HANH -> Command.ISSUE;
             case DA_KY -> Command.SIGN;
             case DANG_HIEU_LUC -> Command.COMPLETE;
