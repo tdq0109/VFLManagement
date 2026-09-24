@@ -244,7 +244,8 @@ public class SanPhamQueryService {
                 "select p.id, p.code, p.name, p.product_type, p.description, p.training_mode, p.pt_group, "
                 + "p.is_active, to_char(p.created_at at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD'), "
                 + "v.id, v.list_price_gross, v.floor_price_gross, v.tax_rate, v.max_discount_rate, "
-                + "v.duration_months, v.duration_days, v.max_participants, v.purchase_limit_per_customer "
+                + "v.duration_months, v.duration_days, v.max_participants, v.purchase_limit_per_customer, "
+                + "(v.valid_from is null or v.valid_from <= now()) and (v.valid_to is null or v.valid_to > now()) as con_hieu_luc "
                 + "from products p join lateral ("
                 + "  select vv.* from product_versions vv "
                 + "  where vv.tenant_id = p.tenant_id and vv.product_id = p.id "
@@ -283,6 +284,12 @@ public class SanPhamQueryService {
                     duong(buoi.get(versionId)),
                     duong(intg(r[16]) != null && intg(r[16]) > 1 ? intg(r[16]) : null),
                     duong(intg(r[17])),
+                    /* So sánh làm TRONG SQL, không mang timestamp về Java rồi đoán kiểu.
+                       Bản đầu kiểm `instanceof java.sql.Timestamp` và trả true khi không khớp
+                       — fail-open, nên gói đã hết hạn vẫn báo còn hiệu lực. Hibernate trả
+                       timestamptz của native query dưới kiểu nào là chuyện của nó; điều kiện
+                       này thì không phụ thuộc vào đó. */
+                    Boolean.TRUE.equals(r[18]),
                     ds.stream().map(x -> x[0]).toList(),
                     ds.stream().map(x -> x[1]).toList(),
                     Boolean.TRUE.equals(r[7]) ? DANG_BAN : NGUNG_BAN,

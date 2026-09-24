@@ -45,6 +45,18 @@ public final class SanPhamViews {
             Integer soBuoi,
             Integer soNguoi,
             Integer gioiHanMoiNguoi,
+            /**
+             * Phiên bản giá kèm theo có ĐANG trong thời gian hiệu lực không.
+             *
+             * <p>Truy vấn danh mục cố ý trả về version mới nhất KỂ CẢ khi đã đóng, để màn Sản
+             * phẩm vẫn hiện được giá cuối cùng của hàng ngừng bán. Nhưng form hợp đồng cần
+             * biết "bán được ngay bây giờ không" — hai câu hỏi khác nhau trên cùng một bản ghi.
+             *
+             * <p>Thiếu cờ này (bản trước 24/09) thì sản phẩm hết hiệu lực vẫn nằm trong ô chọn
+             * của form hợp đồng, preview cũ còn trả 200, và người dùng chỉ biết mình chọn sai
+             * lúc bấm Lưu.
+             */
+            boolean phienBanConHieuLuc,
             /* Rỗng = bán ở mọi CLB. */
             List<String> locationIds,
             List<String> locationNames,
