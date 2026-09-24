@@ -73,6 +73,14 @@ export const keys = {
        quét hết khi có ai đó sửa vai trò. */
     vaiTro: ['tai-khoan', 'vai-tro'] as const,
   },
+  /* Đối soát vận hành. `all` nằm trên cả bảng và chi tiết, để một lượt chạy tay
+     kích hoạt gói đã hẹn làm mới cả hai cùng lúc — con số và danh sách nói về
+     cùng một sự việc, lệch nhau thì người dùng không biết tin cái nào. */
+  doiSoat: {
+    all: ['doi-soat'] as const,
+    bang: ['doi-soat', 'bang'] as const,
+    chiTiet: (ma: string) => ['doi-soat', 'chi-tiet', ma] as const,
+  },
   sanPham: {
     all: ['san-pham'] as const,
     list: (params: object) => ['san-pham', 'list', params] as const,

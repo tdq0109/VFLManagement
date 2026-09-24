@@ -101,6 +101,7 @@ interface MembershipWire {
   activationBlockCode?: string | null;
   activationBlockDetail?: string | null;
   lastActivationAttemptAt?: string | null;
+  scheduledActivationAt?: string | null;
 }
 
 interface ParticipantWire {
@@ -365,6 +366,7 @@ function mapProfilePage(wire: HoiVienPageWire): Paged<HoiVien> {
 function mapPackageStatus(status: string | null | undefined): MembershipStatus {
   if (
     status === 'pending' ||
+    status === 'scheduled' ||
     status === 'active' ||
     status === 'expired' ||
     status === 'frozen' ||
@@ -393,6 +395,7 @@ export function mapMembershipPackage(wire: MembershipWire): MembershipPackage {
     activationBlockCode: wire.activationBlockCode ?? undefined,
     activationBlockDetail: wire.activationBlockDetail ?? undefined,
     lastActivationAttemptAt: wire.lastActivationAttemptAt ?? undefined,
+    scheduledActivationAt: wire.scheduledActivationAt ?? undefined,
   };
 }
 

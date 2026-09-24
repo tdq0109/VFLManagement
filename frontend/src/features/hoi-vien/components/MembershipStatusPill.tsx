@@ -6,6 +6,7 @@ type Status = MembershipStatus | MembershipChangeStatus | MembershipFreeze['stat
 
 const LABELS: Record<Status, string> = {
   pending: 'membership.status.pending',
+  scheduled: 'membership.status.scheduled',
   active: 'membership.status.active',
   expired: 'membership.status.expired',
   frozen: 'membership.status.frozen',
@@ -19,6 +20,8 @@ const LABELS: Record<Status, string> = {
 
 function tone(status: Status): 'default' | 'ok' | 'warn' | 'bad' {
   if (status === 'active' || status === 'approved' || status === 'applied') return 'ok';
+  /* `scheduled` là tông trung tính, không phải `ok`: gói chưa dùng được hôm nay, nên một chấm
+     xanh sẽ nói sai. Cũng không phải `warn`: không có gì cần ai xử lý. */
   if (status === 'pending' || status === 'requested' || status === 'frozen') return 'warn';
   if (status === 'cancelled' || status === 'rejected') return 'bad';
   return 'default';

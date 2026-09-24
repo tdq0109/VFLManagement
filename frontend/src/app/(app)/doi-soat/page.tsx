@@ -1,0 +1,18 @@
+import { PageHeader } from '@/components/ui';
+import { tTrenServer } from '@/lib/i18n/ngonNguServer';
+import { DoiSoatScreen } from '@/features/doi-soat';
+
+/* Server component mỏng: chỉ dựng khung, màn thật nằm trong features/.
+
+   Không chặn quyền ở đây. Màn client tự từ chối khi thiếu SETTINGS_MANAGE, và backend từ chối
+   mọi lời gọi — một `redirect()` ở tầng này chỉ giấu màn đi, và giấu luôn lý do vì sao. */
+export default async function Page() {
+  const t = await tTrenServer();
+
+  return (
+    <div className="space-y-4 p-6">
+      <PageHeader title={t('nav.doiSoat')} description={t('trang.doiSoatMoTa')} />
+      <DoiSoatScreen />
+    </div>
+  );
+}

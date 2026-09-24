@@ -71,7 +71,20 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.hopDong',
     href: '/ban-hang/hop-dong',
-    permissionAny: ['ORDER_CREATE', 'SALES_WRITE'],
+    /* Ba mã CONTRACT_* là mã chính (V14); ORDER_CREATE và SALES_WRITE là mã CŨ còn được
+       backend chấp nhận trong giai đoạn chuyển đổi. Danh sách này khớp
+       `HopDongQueryService.QUYEN_DOC`, tức đúng điều kiện backend dùng để cho đọc hợp đồng. */
+    permissionAny: ['CONTRACT_VIEW', 'ORDER_CREATE', 'SALES_WRITE'],
+  },
+  /* Màn Đối soát vận hành: sáu tín hiệu, mỗi tín hiệu là một lỗi đã xảy ra thật.
+
+     Quyền cấp ĐƠN VỊ, không cấp CLB — số liệu gộp tiền và hợp đồng của toàn đơn vị, nên một
+     trưởng CLB xem được là xem được doanh thu CLB khác. Khớp `requirePermission(..., null)`
+     ở DoiSoatService. */
+  {
+    labelKey: 'nav.doiSoat',
+    href: '/doi-soat',
+    permissionTenantAny: ['SETTINGS_MANAGE'],
   },
 ];
 

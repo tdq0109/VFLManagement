@@ -136,6 +136,13 @@ export interface HoiVienPermissionState {
 
 export type MembershipStatus =
   | 'pending'
+  /**
+   * Gói đã chốt xong nhưng hiệu lực bắt đầu ở ngày sau — khách chưa vào cửa được hôm nay.
+   *
+   * KHÔNG gộp với `active`: mọi chỗ hỏi "gói này sống chưa" phải so với `active` một mình.
+   * Một job backend đưa nó sang `active` khi tới ngày.
+   */
+  | 'scheduled'
   | 'active'
   | 'expired'
   | 'frozen'
@@ -174,6 +181,8 @@ export interface MembershipPackage {
    * `pending`, nhưng màn phải nói hai câu khác nhau.
    */
   lastActivationAttemptAt?: string;
+  /** Ngày gói `scheduled` bắt đầu có hiệu lực; vắng ở mọi trạng thái khác. */
+  scheduledActivationAt?: string;
 }
 
 export interface MembershipParticipant {
