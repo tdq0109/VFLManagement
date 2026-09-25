@@ -3,6 +3,8 @@ package vn.vfl.crm.entity.customer;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Generated;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.generator.EventType;
 import vn.vfl.crm.entity.tenant.Tenant;
 
@@ -98,6 +100,11 @@ public class Customer {
     @Column(name = "notes", columnDefinition = "text")
     private String notes;
 
+    /** Hồ sơ mở rộng theo bước (Progressive Profile): khoá → giá trị, "_na" = ô Không áp dụng. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "profile_data", nullable = false, columnDefinition = "jsonb")
+    private String profileData;
+
     @Column(name = "archived_at")
     private OffsetDateTime archivedAt;
 
@@ -111,6 +118,7 @@ public class Customer {
     protected void onCreate() {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
+        if (profileData == null) profileData = "{}";
     }
 
     @PreUpdate

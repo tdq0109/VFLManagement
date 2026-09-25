@@ -42,7 +42,34 @@ public final class LeadCommands {
             String nguonChiTietId,
             /* customers.notes — bỏ trống/không gửi thì giữ nguyên ghi chú cũ
                (khác nhuCau: nhuCau ghi đè toàn phần). */
-            String ghiChuKhach) {}
+            String ghiChuKhach,
+            /* customers.email — bỏ trống = xoá email */
+            String email,
+            /* CLB khách muốn tập; chỉ đổi được khi lead chưa chốt. Trống = kho chung. */
+            String locationId,
+            /* mã Quan tâm / Mục tiêu theo danh mục (GET /lead/danh-muc); null = giữ nguyên */
+            List<String> quanTam,
+            List<String> mucTieu,
+            /* ngân sách / tháng, VND; null hoặc 0 = xoá */
+            Long nganSachThang,
+            /* hồ sơ mở rộng theo bước — chỉ các ô đổi; null = không đụng tới */
+            HoSoMoRong hoSoMoRong) {}
+
+    /**
+     * Hồ sơ mở rộng theo bước (Progressive Profile). Chỉ gửi các ô đổi:
+     * giaTri[key] = giá trị mới (null / "" = xoá); ô đồng ý (consent) gửi true/false.
+     * khongApDung[key] = lý do "Không áp dụng" (null / "" = gỡ đánh dấu).
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record HoSoMoRong(java.util.Map<String, Object> giaTri, java.util.Map<String, String> khongApDung) {}
+
+    /** Việc cần làm mới của lead. nguoiLamId trống = người đang thao tác. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TaoViec(String tieuDe, String hanLuc, String nguoiLamId, String ghiChu) {}
+
+    /** Sửa việc: chỉ ô nào gửi mới đổi. trangThai: open | done | cancelled. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CapNhatViec(String trangThai, String tieuDe, String hanLuc, String nguoiLamId, String ghiChu) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GiaoSale(List<String> leadIds, String saleId, String lyDo) {}
@@ -86,8 +113,10 @@ public final class LeadCommands {
             /* hai-long | can-nhac | khong-phu-hop */
             String ketQua) {}
 
-    /** Một dòng sản phẩm khi lập hợp đồng. {@code donGia} là giá bán MỘT đơn vị,
-        CHƯA VAT; bỏ trống thì lấy giá niêm yết. */
+    /** Một dòng sản phẩm khi lập hợp đồng. {@code donGia} KHÔNG CÒN DÙNG (từ
+        26/09/2026): hệ thống chỉ bán một mức giá nên đơn giá luôn là giá niêm yết
+        của bản giá đang hiệu lực; field giữ lại để client cũ gửi lên không lỗi,
+        server bỏ qua giá trị. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DongHopDong(String sanPhamId, Integer soLuong, Long donGia) {}
 
@@ -104,8 +133,6 @@ public final class LeadCommands {
             String locationId,
             List<DongHopDong> dong,
             String ghiChu,
-            /* Bán dưới giá sàn: phải bật cờ này VÀ người bấm là Giám đốc trở lên */
-            Boolean duyetPhaSan,
             ThuTien thuTien) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)

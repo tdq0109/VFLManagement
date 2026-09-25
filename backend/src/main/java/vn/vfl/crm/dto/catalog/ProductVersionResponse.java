@@ -25,7 +25,6 @@ public class ProductVersionResponse {
     private Boolean deductLateCancel;
     private Boolean deductNoShow;
     private String terms;
-    private BigDecimal maxDiscountRate;
     private Integer sessionMinutes;
     private Integer purchaseLimitPerCustomer;
     private String eligibilityNote;

@@ -20,7 +20,7 @@ import java.util.List;
  * theo đúng {@code CRM-VFL/src/features/san-pham/api.ts}.
  *
  * Danh sách trả mảng trần (không phân trang): số chương trình đang chạy của một
- * chuỗi CLB đếm bằng chục, và màn cần đủ để tính giá tốt nhất cho từng dòng
+ * chuỗi CLB đếm bằng chục, và màn cần đủ để hiện khuyến mãi áp cho từng dòng
  * bảng giá.
  */
 @RestController

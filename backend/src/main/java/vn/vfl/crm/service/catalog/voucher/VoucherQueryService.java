@@ -28,6 +28,9 @@ import static vn.vfl.crm.service.catalog.voucher.VoucherFlow.*;
  * bao nhiêu. Cả endpoint kiểm mã (chỉ đọc) lẫn endpoint tiêu mã (ghi) đều gọi
  * nó, nên màn xem trước thấy gì thì lúc bấm tiêu ra đúng thứ đó — không có hai
  * bộ luật song song lệch nhau.
+ *
+ * Hệ thống chỉ bán một mức giá niêm yết (từ 26/09/2026): voucher giảm trên giá
+ * đó và không còn so với giá sàn / cần duyệt nữa.
  */
 @Service
 public class VoucherQueryService {
@@ -94,7 +97,6 @@ public class VoucherQueryService {
                 ngay(c.getStartsOn()), ngay(c.getEndsOn()),
                 c.getMinOrderAmount() == null ? null : vnd(c.getMinOrderAmount()),
                 gioiHanTong, c.getUsageLimitPerCustomer(),
-                Boolean.TRUE.equals(c.getAllowBelowFloor()),
                 Boolean.TRUE.equals(c.getIsActive()),
                 sanPhamIds.isEmpty() ? null : sanPhamIds,
                 daPhat, daDung,
@@ -197,8 +199,7 @@ public class VoucherQueryService {
     public record DanhGia(
             boolean hopLe, String lyDo,
             VoucherCampaign dot, Voucher ma,
-            long tienGiam, Integer buoi, Integer thang, Integer ngay,
-            boolean duoiGiaSan, boolean canDuyet) {}
+            long tienGiam, Integer buoi, Integer thang, Integer ngay) {}
 
     @Transactional(readOnly = true)
     @PreAuthorize(CHECK)
@@ -214,8 +215,7 @@ public class VoucherQueryService {
                 d.hopLe(), d.lyDo(),
                 d.dot() == null ? null : dotView(d.dot(), List.of(), 0, 0),
                 d.ma() == null ? null : str(d.ma().getId()),
-                d.tienGiam(), d.buoi(), d.thang(), d.ngay(),
-                d.duoiGiaSan(), d.canDuyet());
+                d.tienGiam(), d.buoi(), d.thang(), d.ngay());
     }
 
     /**
@@ -282,22 +282,12 @@ public class VoucherQueryService {
         long giam = tienGiam(dot.getBenefitKind(), dot.getDiscountAmount(), dot.getDiscountRate(),
                 dot.getMaxDiscountAmount(), soTien);
 
-        boolean duoiSan = false;
-        if (sanPhamId != null && giam > 0) {
-            Long san = giaSanCua(tenantId, sanPhamId);
-            duoiSan = san != null && (soTien - giam) < san;
-        }
-        if (duoiSan && !Boolean.TRUE.equals(dot.getAllowBelowFloor())) {
-            return tuChoi(dot, voucher, "Mức sau giảm xuống dưới giá sàn.");
-        }
-
         return new DanhGia(true, null, dot, voucher, giam,
-                duong(dot.getBonusSessions()), duong(dot.getBonusMonths()), duong(dot.getBonusDays()),
-                duoiSan, duoiSan);
+                duong(dot.getBonusSessions()), duong(dot.getBonusMonths()), duong(dot.getBonusDays()));
     }
 
     private static DanhGia tuChoi(VoucherCampaign dot, Voucher ma, String lyDo) {
-        return new DanhGia(false, lyDo, dot, ma, 0, null, null, null, false, false);
+        return new DanhGia(false, lyDo, dot, ma, 0, null, null, null);
     }
 
     private boolean apChoSanPham(Long tenantId, Long dotId, Long sanPhamId) {
@@ -318,19 +308,6 @@ public class VoucherQueryService {
         var q = em.createQuery(jpql, Long.class).setParameter("t", tenantId).setParameter("d", dotId);
         if (khachHangId != null) q.setParameter("kh", khachHangId);
         return q.getSingleResult();
-    }
-
-    /** Giá sàn của version đang hiệu lực; null = sản phẩm chưa đặt ngưỡng. */
-    private Long giaSanCua(Long tenantId, Long sanPhamId) {
-        List<java.math.BigDecimal> ds = em.createQuery(
-                        "select v.floorPriceGross from ProductVersion v "
-                        + "where v.tenant.id = :t and v.product.id = :p "
-                        + "order by case when v.validTo is null then 0 else 1 end, v.versionNo desc",
-                        java.math.BigDecimal.class)
-                .setParameter("t", tenantId).setParameter("p", sanPhamId)
-                .setMaxResults(1).getResultList();
-        if (ds.isEmpty() || ds.get(0) == null) return null;
-        return vnd(ds.get(0));
     }
 
     /** Dùng chung cho lệnh ghi: tra đợt trong tenant. */

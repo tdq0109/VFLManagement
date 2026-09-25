@@ -15,8 +15,8 @@ public final class SanPhamCommands {
 
     private SanPhamCommands() {}
 
-    /** POST /san-pham và PUT /san-pham/{id}. Giá sàn KHÔNG nằm ở đây — đặt qua
-        endpoint riêng vì cần quyền cao hơn. */
+    /** POST /san-pham và PUT /san-pham/{id}. Chỉ có một mức giá niêm yết; client
+        cũ còn gửi {@code uuDaiToiDa} thì bị bỏ qua (ignoreUnknown). */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record SanPhamInput(
             String ten,
@@ -24,7 +24,6 @@ public final class SanPhamCommands {
             String moTa,
             Long giaNiemYet,
             Double thueSuat,
-            Double uuDaiToiDa,
             String loaiHinh,
             String nhomPt,
             Integer soThang,
@@ -33,12 +32,6 @@ public final class SanPhamCommands {
             Integer soNguoi,
             Integer gioiHanMoiNguoi,
             List<String> locationIds) {}
-
-    /** Đặt ngưỡng bán thấp nhất. Gửi tiền, gửi phần trăm, hay gửi cả hai đều
-        được — gửi cả hai thì TIỀN thắng, phần trăm tính lại từ tiền. Không gửi
-        gì (hoặc giá sàn 0) = xoá ngưỡng. */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record DatGiaSan(Long giaSan, Double uuDaiToiDa) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiTrangThai(String trangThai) {}

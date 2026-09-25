@@ -9,6 +9,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+/**
+ * Điều khoản lương theo thời gian. Màn Nhân sự dùng base_amount = LƯƠNG TỔNG P1+P2 / tháng
+ * (cơ chế 3P, calculation_policy = 'vfl_3p'); dòng đang hiệu lực có valid_until = null.
+ */
 @Entity
 @Table(name = "compensation_terms",
     uniqueConstraints = {

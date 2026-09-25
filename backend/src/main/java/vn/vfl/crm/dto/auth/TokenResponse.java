@@ -41,6 +41,15 @@ public class TokenResponse {
         private List<LocationInfo> locations;
         /** true = toàn hệ thống (Admin/Giám đốc). */
         private Boolean allLocations;
+
+        /* ----- Doanh nghiệp đang đăng nhập ----- */
+        private String tenantName;
+        /** Doanh nghiệp dùng thử (dải nhắc trên đầu màn). */
+        private Boolean tenantTrial;
+        /** Hạn dùng thử, ISO-8601; null = không giới hạn. */
+        private String trialEndsAt;
+        /** Quản trị nền tảng — thấy màn Quản trị doanh nghiệp. */
+        private Boolean platformAdmin;
     }
 
     @Getter @Setter

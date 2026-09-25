@@ -11,7 +11,11 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-/** Ánh xạ bảng product_versions. version_no do server tự tăng. */
+/**
+ * Ánh xạ bảng product_versions. version_no do server tự tăng.
+ * Chỉ một mức giá niêm yết: không nhận chiết khấu tối đa / giá sàn nữa (bỏ từ
+ * 26/09/2026) — client cũ còn gửi thì bị bỏ qua (ignoreUnknown).
+ */
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class CreateVersionRequest {
@@ -31,8 +35,6 @@ public class CreateVersionRequest {
     private Boolean deductLateCancel;                                        // default false
     private Boolean deductNoShow;                                            // default false
     private String terms;
-    /** CHECK 0..1, numeric(5,4) */
-    @DecimalMin("0") @DecimalMax("1") private BigDecimal maxDiscountRate;
     /** CHECK > 0 */
     @Positive private Integer sessionMinutes;
     /** CHECK > 0 */

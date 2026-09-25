@@ -48,7 +48,7 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.trimToNull;
  * {@link LeadCommandService#chotDangKy} đang đọc, không thêm bảng/cột mới:
  * <ul>
  *   <li>{@code orders} — xương sống của hợp đồng, gắn luôn customer + lead;</li>
- *   <li>{@code order_items} — mỗi dòng chụp lại giá niêm yết, giá bán, VAT;</li>
+ *   <li>{@code order_items} — mỗi dòng chụp lại giá niêm yết và VAT;</li>
  *   <li>{@code contracts} — số hợp đồng HD-xxxxx, để mã hiện trên màn là số hợp
  *       đồng chứ không phải số đơn hàng;</li>
  *   <li>{@code payments} — phiếu thu; {@code chotDangKy} đòi ít nhất một phiếu
@@ -57,6 +57,10 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.trimToNull;
  *
  * GIÁ Ở ĐÂY LUÔN CHƯA VAT (giống toàn hệ thống). VAT chỉ cộng vào lúc hiển thị
  * và lưu riêng ở {@code order_items.tax_amount}.
+ *
+ * MỘT MỨC GIÁ (từ 26/09/2026): đơn giá bán luôn là giá niêm yết của bản giá
+ * đang hiệu lực. {@code donGia} client gửi lên bị bỏ qua; không còn giá sàn
+ * hay duyệt bán dưới sàn, dòng hợp đồng không có chiết khấu.
  */
 @Service
 public class LeadHopDongService {
@@ -141,7 +145,6 @@ public class LeadHopDongService {
                     p.getName(),
                     SanPhamFlow.loaiCuaProductType(p.getProductType()),
                     vnd(v.getListPriceGross()),
-                    v.getFloorPriceGross() == null ? null : vnd(v.getFloorPriceGross()),
                     v.getTaxRate() == null ? 0d : v.getTaxRate().doubleValue(),
                     v.getDurationMonths() == null ? 0 : v.getDurationMonths(),
                     v.getDurationDays() == null ? 0 : v.getDurationDays()));
@@ -165,8 +168,6 @@ public class LeadHopDongService {
             throw ProblemException.field(400, "Hợp đồng chưa có sản phẩm.", "dong", "Chọn ít nhất một sản phẩm.");
         }
         Branch branch = clbChot(actor, lead, in == null ? null : in.locationId());
-        boolean duyetPhaSan = in != null && Boolean.TRUE.equals(in.duyetPhaSan());
-        boolean laGiamDoc = TenantContext.hasRole("ADMIN") || TenantContext.hasRole("DIRECTOR");
         /* Khách đã là hội viên thì đây là hợp đồng gia hạn, không phải bán mới. */
         boolean giaHan = laHoiVien(actor.tenantId(), lead);
 
@@ -202,33 +203,13 @@ public class LeadHopDongService {
                 errors.add(oDong, "Số lượng phải từ 1.");
                 continue;
             }
-            long niemYet = vnd(v.getListPriceGross());
-            long donGia = d.donGia() == null ? niemYet : d.donGia();
+            /* Một mức giá: đơn giá LUÔN là giá niêm yết, bỏ qua d.donGia() client gửi. */
+            long donGia = vnd(v.getListPriceGross());
             if (donGia <= 0) {
-                errors.add(oDong, "Đơn giá phải lớn hơn 0.");
+                errors.add(oDong, "Sản phẩm chưa có giá niêm yết.");
                 continue;
             }
-            Long san = v.getFloorPriceGross() == null ? null : vnd(v.getFloorPriceGross());
-            String lyDoGiam = null;
-            if (san != null && donGia < san) {
-                /* Cùng luật với lượt tiêu voucher: phá sàn phải có người chịu trách nhiệm. */
-                if (!duyetPhaSan) {
-                    errors.add(oDong, "Giá này dưới giá sàn " + san + ", cần Giám đốc duyệt.");
-                    continue;
-                }
-                if (!laGiamDoc) {
-                    throw new ProblemException(403, "Chỉ Giám đốc trở lên duyệt được mức bán dưới giá sàn.");
-                }
-                lyDoGiam = "Bán dưới giá sàn (" + san + "), duyệt bởi " + actor.displayName() + ".";
-            }
-
-            /* Bán trên giá niêm yết thì chính đơn giá là giá gốc của dòng — để
-               discount_amount âm là cách nhanh nhất làm hỏng mọi báo cáo doanh thu. */
-            long goc = Math.max(niemYet, donGia);
-            BigDecimal donGiaGoc = BigDecimal.valueOf(goc).setScale(2, RoundingMode.UNNECESSARY);
-            BigDecimal giamTien = BigDecimal.valueOf((goc - donGia) * (long) soLuong).setScale(2, RoundingMode.UNNECESSARY);
-            BigDecimal giamTyLe = goc == 0 ? BigDecimal.ZERO
-                    : BigDecimal.valueOf(goc - donGia).divide(BigDecimal.valueOf(goc), 6, RoundingMode.HALF_UP);
+            BigDecimal donGiaGoc = BigDecimal.valueOf(donGia).setScale(2, RoundingMode.UNNECESSARY);
             BigDecimal thanhTien = BigDecimal.valueOf(donGia * (long) soLuong).setScale(2, RoundingMode.UNNECESSARY);
             BigDecimal thueSuat = v.getTaxRate() == null ? BigDecimal.ZERO : v.getTaxRate();
             BigDecimal thue = thanhTien.multiply(thueSuat).setScale(2, RoundingMode.HALF_UP);
@@ -242,9 +223,9 @@ public class LeadHopDongService {
                     .descriptionSnapshot(catNgan(v.getProduct().getName(), 255))
                     .quantity(soLuong)
                     .unitPriceGross(donGiaGoc)
-                    .discountRate(giamTyLe)
-                    .discountAmount(giamTien)
-                    .discountReason(lyDoGiam)
+                    .discountRate(BigDecimal.ZERO)
+                    .discountAmount(BigDecimal.ZERO.setScale(2))
+                    .discountReason(null)
                     .taxRate(thueSuat)
                     .grossAmount(thanhTien)
                     .taxAmount(thue)

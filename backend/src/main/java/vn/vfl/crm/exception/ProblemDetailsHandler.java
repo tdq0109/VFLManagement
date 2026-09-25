@@ -12,7 +12,15 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import vn.vfl.crm.controller.catalog.KhuyenMaiController;
+import vn.vfl.crm.controller.catalog.SanPhamController;
+import vn.vfl.crm.controller.catalog.VoucherController;
+import vn.vfl.crm.controller.crm.LeadBaoCaoController;
 import vn.vfl.crm.controller.crm.LeadFlowController;
+import vn.vfl.crm.controller.crm.LeadHoSoController;
+import vn.vfl.crm.controller.hr.NhanSuController;
+import vn.vfl.crm.controller.hr.NhanVienController;
+import vn.vfl.crm.controller.quantri.TenantAdminController;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,20 +33,41 @@ import java.util.Map;
  */
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {LeadFlowController.class})
+@RestControllerAdvice(assignableTypes = {
+        LeadFlowController.class,
+        LeadBaoCaoController.class,
+        LeadHoSoController.class,
+        NhanVienController.class,
+        NhanSuController.class,
+        TenantAdminController.class,
+        /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,
+           nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */
+        SanPhamController.class,
+        KhuyenMaiController.class,
+        VoucherController.class})
 public class ProblemDetailsHandler {
 
     private static final MediaType PROBLEM_JSON = MediaType.valueOf("application/problem+json");
 
     /** Tên unique index/constraint của DB → thông điệp cho người dùng. */
-    private static final Map<String, String> CONSTRAINT_MESSAGES = Map.of(
-            "ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác.",
-            "ux_customers_tenant_facebook_psid", "Facebook đã thuộc khách khác.",
-            "ux_leads_one_open_per_customer", "Khách đang có lead mở cùng loại tại CLB này.",
-            "ux_bookings_lead_trial_session", "Lead đã có buổi tập thử với số thứ tự này.",
-            "ck_leads_stage", "Bước không hợp lệ.",
-            "uk2u0a4ecstqej75baypvu132qe", "Khách đã là hội viên.",
-            "ukexhy659kogli54ykh6bpt67qv", "Mã hội viên bị trùng, vui lòng thử lại."
+    private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
+            Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
+            Map.entry("ux_departments_name", "Bộ phận này đã có."),
+            Map.entry("ukaye4nalvpsbxpjq0vt2ulaiqi", "Mã doanh nghiệp này đã có."),
+            Map.entry("ck_tenants_code", "Mã doanh nghiệp chỉ gồm chữ in hoa, số, - hoặc _."),
+            Map.entry("ux_staff_pro_skills", "Người này đã có hồ sơ Pro Skill."),
+            Map.entry("uk2gwiuehrsiwv49iou2lp6ohor", "Người này đã có phiếu lương trong kỳ."),
+            Map.entry("uk995i7395kpftdb70vcxjkryvn", "Đã có mốc lương cùng ngày."),
+            Map.entry("ux_customers_tenant_facebook_psid", "Facebook đã thuộc khách khác."),
+            Map.entry("ux_leads_one_open_per_customer", "Khách đang có lead mở cùng loại tại CLB này."),
+            Map.entry("ux_bookings_lead_trial_session", "Lead đã có buổi tập thử với số thứ tự này."),
+            Map.entry("ck_leads_stage", "Bước không hợp lệ."),
+            Map.entry("uk2u0a4ecstqej75baypvu132qe", "Khách đã là hội viên."),
+            Map.entry("ukexhy659kogli54ykh6bpt67qv", "Mã hội viên bị trùng, vui lòng thử lại."),
+            Map.entry("ukboqobpvlyyrs1tam2ghqke28a", "Email đăng nhập đã có người dùng."),
+            Map.entry("ukjh1g1l6vf9s93qghoipn51uo9", "Mã nhân viên bị trùng, vui lòng thử lại."),
+            Map.entry("ux_kpi_targets_employee_metric_period", "Chỉ tiêu tháng này vừa được người khác đặt, vui lòng tải lại."),
+            Map.entry("ukadbwgkpsson78e1jirex6rhos", "Nguồn này đã có chi tiết cùng mã.")
     );
 
     @ExceptionHandler(ProblemException.class)
@@ -90,7 +119,7 @@ public class ProblemDetailsHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleOther(Exception ex) {
-        log.error("Unhandled error in lead API", ex);
+        log.error("Unhandled error in vfl-web API", ex);
         return problem(500, "Có lỗi xảy ra, vui lòng thử lại.", null);
     }
 

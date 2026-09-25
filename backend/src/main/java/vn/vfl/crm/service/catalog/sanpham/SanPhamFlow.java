@@ -1,6 +1,5 @@
 package vn.vfl.crm.service.catalog.sanpham;
 
-import vn.vfl.crm.dto.sanpham.SanPhamViews;
 import vn.vfl.crm.exception.ProblemException;
 
 import java.math.BigDecimal;
@@ -15,13 +14,11 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Luật dùng chung của màn Sản phẩm: ánh xạ mã DB ↔ mã frontend, và bốn cảnh báo
- * của danh mục.
+ * Luật dùng chung của màn Sản phẩm: ánh xạ mã DB ↔ mã frontend.
  *
- * Cảnh báo phải khớp từng chữ với {@code canhBaoSanPham()} trong
- * {@code CRM-VFL/src/features/san-pham/gia.ts} (và {@code canhBaoCua} của
- * tools/mock-dotnet.mjs): màn tô lại trên từng dòng, máy chủ đếm và lọc. Hai
- * nơi cùng luật — sửa một bên thì sửa nốt bên kia.
+ * Hệ thống chỉ bán MỘT mức giá niêm yết (quyết định 26/09/2026): bộ cảnh báo
+ * giá sàn / biên / khuyến mãi xuống dưới ngưỡng và phép quy đổi ngưỡng ↔ phần
+ * trăm đã bỏ hẳn cùng khái niệm giá sàn.
  */
 public final class SanPhamFlow {
 
@@ -94,19 +91,7 @@ public final class SanPhamFlow {
     public static final String DANG_BAN = "dang-ban";
     public static final String NGUNG_BAN = "ngung-ban";
 
-    /* ───────── Cảnh báo ───────── */
-
-    public static final String CB_CHUA_GIA_SAN = "chua-gia-san";
-    public static final String CB_BIEN_MONG = "bien-mong";
-    public static final String CB_KM_PHA_SAN = "km-pha-san";
-    public static final String CB_NGUNG_BAN = "ngung-ban";
-
-    public static final List<String> CANH_BAO_ORDER =
-            List.of(CB_CHUA_GIA_SAN, CB_KM_PHA_SAN, CB_BIEN_MONG, CB_NGUNG_BAN);
-
-    /** Dưới ngưỡng này thì một nhịp giảm giá là chạm sàn. Cùng số với BIEN_MONG
-        của frontend và mock. */
-    public static final double BIEN_MONG = 0.15;
+    /* ───────── Khuyến mãi đang chạy ───────── */
 
     /** Khuyến mãi đã lọc "đang chạy", kèm tập sản phẩm nó áp (rỗng = mọi sản phẩm). */
     public record KmDangChay(long id, String kind, BigDecimal value, java.util.Set<Long> productIds) {
@@ -122,56 +107,6 @@ public final class SanPhamFlow {
                     : value.setScale(0, RoundingMode.HALF_UP).longValue();
             return Math.max(0, giaGoc - giam);
         }
-    }
-
-    /**
-     * Danh sách mã cảnh báo của một sản phẩm. Chỉ xét GIÁ và TRẠNG THÁI BÁN:
-     * doanh số thuộc màn Báo cáo & thống kê, không phải màn này.
-     */
-    public static List<String> canhBaoCua(SanPhamViews.SanPham sp, List<KmDangChay> kmDangChay) {
-        /* Hàng ngừng bán không xét giá nữa — nhắc cũng không sửa gì. */
-        if (NGUNG_BAN.equals(sp.trangThai())) return List.of(CB_NGUNG_BAN);
-
-        java.util.List<String> ra = new java.util.ArrayList<>(2);
-        long niemYet = sp.giaNiemYet();
-        long san = sp.giaSan();
-        if (san <= 0) {
-            ra.add(CB_CHUA_GIA_SAN);
-        } else if (niemYet > 0 && (double) (niemYet - san) / niemYet < BIEN_MONG) {
-            ra.add(CB_BIEN_MONG);
-        }
-        if (san > 0) {
-            long id = Long.parseLong(sp.id());
-            for (KmDangChay km : kmDangChay) {
-                if (km.apCho(id) && km.giaSauGiam(niemYet) < san) {
-                    ra.add(CB_KM_PHA_SAN);
-                    break;
-                }
-            }
-        }
-        return ra;
-    }
-
-    /* ───────── Ngưỡng bán thấp nhất: tiền ↔ phần trăm ─────────
-
-       Giá sàn và trần ưu đãi là MỘT ngưỡng, hai đơn vị (quyết định 19/09): cột
-       giá sàn là giá ưu đãi thấp nhất, nhìn vào đó là biết bán thấp nhất bao
-       nhiêu. Người dùng nhập ô nào cũng được, ô kia suy ra — nhưng TIỀN là bản
-       gốc, vì phần trăm chỉ lưu được 4 chữ số thập phân (numeric(5,4)). */
-
-    /** Giá sàn suy từ trần ưu đãi: niêm yết × (1 − u), làm tròn tới đồng. */
-    public static BigDecimal giaSanTu(long giaNiemYet, BigDecimal uuDai) {
-        if (uuDai == null) return null;
-        return BigDecimal.valueOf(giaNiemYet)
-                .multiply(BigDecimal.ONE.subtract(uuDai))
-                .setScale(0, RoundingMode.HALF_UP);
-    }
-
-    /** Trần ưu đãi suy từ giá sàn: (niêm yết − sàn) / niêm yết. */
-    public static BigDecimal uuDaiTu(long giaNiemYet, BigDecimal giaSan) {
-        if (giaSan == null || giaNiemYet <= 0) return null;
-        return BigDecimal.valueOf(giaNiemYet).subtract(giaSan)
-                .divide(BigDecimal.valueOf(giaNiemYet), 4, RoundingMode.HALF_UP);
     }
 
     /* ───────── Tiện ích ───────── */

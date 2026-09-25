@@ -28,7 +28,8 @@ public final class LeadViews {
             String facebookPsid,
             boolean coSo,
             /* customers.notes — ghi chú theo khách, dùng chung mọi màn. */
-            String ghiChu) {}
+            String ghiChu,
+            String email) {}
 
     /** lead_sources */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -99,7 +100,8 @@ public final class LeadViews {
      * lập hợp đồng ngay trong màn Lead.
      *
      * Mọi giá đều CHƯA VAT, giống phần còn lại của hệ thống; {@code thueSuat} để
-     * màn tự cộng VAT lúc hiển thị. {@code giaSan} null = chưa đặt giá sàn.
+     * màn tự cộng VAT lúc hiển thị. Hệ thống chỉ bán một mức giá: giá bán chính
+     * là {@code giaNiemYet} (không còn giá sàn — bỏ từ 26/09/2026).
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SanPhamBan(
@@ -110,7 +112,6 @@ public final class LeadViews {
             /* mbs | pt | ban-le */
             String loai,
             long giaNiemYet,
-            Long giaSan,
             double thueSuat,
             int thoiHanThang,
             int thoiHanNgay) {}
@@ -130,6 +131,9 @@ public final class LeadViews {
             NguonLead nguon,
             NguonChiTiet nguonChiTiet,
             String nhuCau,
+            List<String> quanTam,
+            List<String> mucTieu,
+            Long nganSachThang,
             String dichVuQuanTamId,
             String dichVuQuanTamTen,
             String saleId,
@@ -164,9 +168,40 @@ public final class LeadViews {
             String moTaKhoa,
             Map<String, Object> moTaThamSo) {}
 
-    /** LeadChiTiet = LeadTomTat + suKien (JSON phẳng như `extends` bên TS). */
+    /** Hồ sơ mở rộng theo bước: giá trị từng ô + các ô đánh dấu "Không áp dụng" (kèm lý do). */
+    public record HoSoMoRong(Map<String, Object> giaTri, Map<String, String> khongApDung) {}
+
+    /** LeadChiTiet = LeadTomTat + suKien + hồ sơ mở rộng (JSON phẳng như `extends` bên TS). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LeadChiTiet(@JsonUnwrapped LeadTomTat lead, List<SuKienLead> suKien) {}
+    public record LeadChiTiet(@JsonUnwrapped LeadTomTat lead, List<SuKienLead> suKien, HoSoMoRong hoSoMoRong) {}
+
+    /** Một mục trong danh mục Quan tâm / Mục tiêu. */
+    public record MucDanhMuc(String ma, String ten) {}
+
+    /** lead_tasks */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ViecLead(
+            String id,
+            String leadId,
+            String khachTen,
+            String tieuDe,
+            String ghiChu,
+            String hanLuc,
+            String nguoiLamId,
+            String nguoiLamTen,
+            /* open | done | cancelled */
+            String trangThai,
+            boolean quaHan,
+            String xongLuc,
+            String nguoiTaoTen,
+            String taoLuc) {}
+
+    /** GET /lead/viec/cua-toi — việc đang mở của người gọi. */
+    public record ViecCuaToi(List<ViecLead> quaHan, List<ViecLead> homNay, List<ViecLead> sapToi) {}
+
+    /** Một ô hồ sơ đổi giá trị: ai, lúc nào, từ gì sang gì (giá trị đã đọc được, không phải id). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ThayDoiTruong(String id, String luc, String nguoiThucHien, String truong, String cu, String moi) {}
 
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
 
@@ -184,7 +219,9 @@ public final class LeadViews {
             List<NhanVienRutGon> sale,
             List<NhanVienRutGon> hlv,
             List<DichVu> dichVu,
-            List<String> lyDoKhongDangKy) {}
+            List<String> lyDoKhongDangKy,
+            List<MucDanhMuc> quanTam,
+            List<MucDanhMuc> mucTieu) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record LeadDangMo(String id, String stage, String locationTen) {}

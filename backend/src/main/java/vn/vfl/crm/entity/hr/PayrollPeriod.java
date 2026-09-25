@@ -8,6 +8,7 @@ import vn.vfl.crm.entity.tenant.Tenant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+/** Kỳ lương theo tháng — period_code 'YYYY-MM'. */
 @Entity
 @Table(name = "payroll_periods",
     uniqueConstraints = {

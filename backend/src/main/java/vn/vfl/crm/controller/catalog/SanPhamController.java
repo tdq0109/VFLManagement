@@ -24,6 +24,9 @@ import vn.vfl.crm.service.catalog.sanpham.SanPhamQueryService;
  * Bộ lọc nhiều giá trị nhận dạng danh sách ngăn bởi dấu phẩy ({@code ?loai=mbs,pt}),
  * không lặp lại tham số.
  *
+ * Hệ thống chỉ bán một mức giá niêm yết: không còn endpoint giá sàn
+ * ({@code PATCH /{id}/gia-san}) hay bộ lọc cảnh báo ({@code canhBao}) — bỏ từ 26/09/2026.
+ *
  * {@code GET /san-pham/thong-ke} (doanh số theo sản phẩm) thuộc màn Báo cáo &
  * thống kê, chưa làm — màn Sản phẩm không gọi tới nó.
  */
@@ -52,11 +55,10 @@ public class SanPhamController {
             @RequestParam(required = false) String nhomPt,
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String locationIds,
-            @RequestParam(required = false) String canhBao,
             @RequestParam(required = false) String sort) {
         return queries.list(new SanPhamQueryService.ListParams(
                 page, pageSize, search, loai, trangThai, loaiHinh, nhomPt,
-                locationId, locationIds, canhBao, sort));
+                locationId, locationIds, sort));
     }
 
     /**
@@ -89,13 +91,6 @@ public class SanPhamController {
     public SanPhamViews.SanPham update(@PathVariable String id,
                                        @RequestBody SanPhamCommands.SanPhamInput input) {
         return commands.update(id, input);
-    }
-
-    /** Chỉ Giám đốc trở lên — frontend đã ẩn ô nhập, nhưng luật nằm ở service. */
-    @PatchMapping("/{id}/gia-san")
-    public SanPhamViews.SanPham datGiaSan(@PathVariable String id,
-                                          @RequestBody SanPhamCommands.DatGiaSan input) {
-        return commands.datGiaSan(id, input);
     }
 
     @PatchMapping("/{id}/trang-thai")

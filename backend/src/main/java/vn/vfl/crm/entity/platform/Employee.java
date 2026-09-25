@@ -2,6 +2,7 @@ package vn.vfl.crm.entity.platform;
 
 import jakarta.persistence.*;
 import lombok.*;
+import vn.vfl.crm.entity.hr.Department;
 import vn.vfl.crm.entity.tenant.Tenant;
 
 import java.time.LocalDate;
@@ -77,6 +78,18 @@ public class Employee {
 
     @Column(name = "employment_status", nullable = false, length = 20)
     private String employmentStatus;
+
+    @Column(name = "notes", columnDefinition = "text")
+    private String notes;
+
+    /** Bộ phận (departments) — null = chưa gán. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private Department department;
+
+    /** Ngày OFF mặc định trong tuần: 0 = Chủ nhật, 1..6 = Thứ 2..Thứ 7. */
+    @Column(name = "default_off_dow")
+    private Short defaultOffDow;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

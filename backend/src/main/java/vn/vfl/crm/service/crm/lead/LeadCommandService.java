@@ -33,7 +33,9 @@ import vn.vfl.crm.exception.ProblemException;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -79,11 +81,18 @@ public class LeadCommandService {
     private final LeadActorResolver actors;
     private final LeadQueryService query;
     private final LeadEventLog events;
+    private final LeadDanhMucHoSo danhMucHoSo;
+    private final LeadLichSu lichSu;
+    private final LeadHoSoMoRong hoSoMoRong;
 
-    public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events) {
+    public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
+                              LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu, LeadHoSoMoRong hoSoMoRong) {
         this.actors = actors;
         this.query = query;
         this.events = events;
+        this.danhMucHoSo = danhMucHoSo;
+        this.lichSu = lichSu;
+        this.hoSoMoRong = hoSoMoRong;
     }
 
     /* ════════════════════════ Tạo lead & hồ sơ ════════════════════════ */
@@ -205,6 +214,7 @@ public class LeadCommandService {
         String hoTen = trimToNull(in.hoTen());
         String sdt = LeadFlow.chuanHoaSdt(in.soDienThoai());
         String fb = trimToNull(in.facebookUrl());
+        String email = trimToNull(in.email()) == null ? null : in.email().trim().toLowerCase(Locale.ROOT);
 
         ProblemException.Errors errors = new ProblemException.Errors();
         if (hoTen == null) errors.add("hoTen", "Nhập họ tên khách.");
@@ -215,29 +225,102 @@ public class LeadCommandService {
             errors.add("soDienThoai", MSG_CAN_LIEN_HE);
         }
         if (fb != null && fb.length() > 500) errors.add("facebookUrl", "Link Facebook quá dài.");
+        if (email != null && (email.length() > 254 || !EMAIL.matcher(email).matches())) {
+            errors.add("email", "Email chưa đúng định dạng.");
+        }
+        if (in.nganSachThang() != null && (in.nganSachThang() < 0 || in.nganSachThang() > NGAN_SACH_TOI_DA)) {
+            errors.add("nganSachThang", "Ngân sách không hợp lệ.");
+        }
         errors.throwIfAny(MSG_KHONG_HOP_LE);
         kiemTraTrungKhach(actor, sdt, null, khach.getId());
+
+        // Quan tâm / Mục tiêu: null = giữ nguyên; mã phải có trong danh mục.
+        List<LeadViews.MucDanhMuc> dmQuanTam = danhMucHoSo.quanTam(actor.tenantId());
+        List<LeadViews.MucDanhMuc> dmMucTieu = danhMucHoSo.mucTieu(actor.tenantId());
+        List<String> quanTamCu = danhMucHoSo.doc(lead.getInterests());
+        List<String> mucTieuCu = danhMucHoSo.doc(lead.getGoals());
+        List<String> quanTam = danhMucHoSo.kiemMa(in.quanTam(), dmQuanTam, quanTamCu, "quanTam");
+        List<String> mucTieu = danhMucHoSo.kiemMa(in.mucTieu(), dmMucTieu, mucTieuCu, "mucTieu");
+        Long nganSach = in.nganSachThang() == null || in.nganSachThang() == 0 ? null : in.nganSachThang();
+
+        LeadSource nguon = trimToNull(in.nguonId()) != null ? source(actor, in.nguonId()) : lead.getSource();
+        SourceDetail nguonChiTiet = sourceDetail(actor, in.nguonChiTietId(), nguon);
+        ServiceType dichVu = serviceType(actor, in.dichVuQuanTamId());
+        // CLB chỉ đổi khi lead chưa chốt — sau khi chốt, CLB là CLB của hợp đồng.
+        boolean doiClb = !"won".equals(lead.getStage());
+        Branch clb = !doiClb ? lead.getBranch()
+                : trimToNull(in.locationId()) == null ? null : branch(actor, in.locationId());
+        String ghiChuKhach = trimToNull(in.ghiChuKhach());
+
+        // Lịch sử: so giá trị đọc được trước khi ghi.
+        Map<String, String[]> doi = new LinkedHashMap<>();
+        LeadLichSu.so(doi, "hoTen", khach.getFullName(), hoTen);
+        LeadLichSu.so(doi, "soDienThoai", khach.getPhone(), sdt);
+        LeadLichSu.so(doi, "email", khach.getEmail(), email);
+        LeadLichSu.so(doi, "facebookUrl", khach.getFacebookUrl(), fb);
+        LeadLichSu.so(doi, "clb", tenClbHoacNull(lead.getBranch()), tenClbHoacNull(clb));
+        LeadLichSu.so(doi, "quanTam", danhMucHoSo.tenCua(quanTamCu, dmQuanTam), danhMucHoSo.tenCua(quanTam, dmQuanTam));
+        LeadLichSu.so(doi, "mucTieu", danhMucHoSo.tenCua(mucTieuCu, dmMucTieu), danhMucHoSo.tenCua(mucTieu, dmMucTieu));
+        LeadLichSu.so(doi, "nganSachThang", tien(lead.getMonthlyBudget()), tien(nganSach == null ? null : java.math.BigDecimal.valueOf(nganSach)));
+        LeadLichSu.so(doi, "nhuCau", lead.getNeedNote(), trimToNull(in.nhuCau()));
+        if (ghiChuKhach != null) LeadLichSu.so(doi, "ghiChuKhach", khach.getNotes(), ghiChuKhach);
+        LeadLichSu.so(doi, "dichVuQuanTam",
+                lead.getInterestedService() == null ? null : lead.getInterestedService().getName(),
+                dichVu == null ? null : dichVu.getName());
+        LeadLichSu.so(doi, "nguon", lead.getSource() == null ? null : lead.getSource().getName(),
+                nguon == null ? null : nguon.getName());
+        LeadLichSu.so(doi, "nguonChiTiet", lead.getSourceDetail() == null ? null : lead.getSourceDetail().getName(),
+                nguonChiTiet == null ? null : nguonChiTiet.getName());
 
         boolean coSoTruoc = khach.getPhone() != null && !khach.getPhone().isBlank();
         khach.setFullName(hoTen);
         khach.setPhone(sdt);
+        khach.setEmail(email);
         khach.setFacebookUrl(fb);
         // Ghi chú khách: bỏ trống = giữ nguyên. Ghi chú này còn do nguồn khác
         // ghi (tool đổ khách, màn Khách hàng) nên form Lead không xoá nó.
-        String ghiChuKhach = trimToNull(in.ghiChuKhach());
         if (ghiChuKhach != null) khach.setNotes(ghiChuKhach);
 
         lead.setNeedNote(trimToNull(in.nhuCau()));
-        lead.setInterestedService(serviceType(actor, in.dichVuQuanTamId()));
-        if (trimToNull(in.nguonId()) != null) {
-            lead.setSource(source(actor, in.nguonId()));
+        lead.setInterestedService(dichVu);
+        lead.setSource(nguon);
+        lead.setSourceDetail(nguonChiTiet);
+        lead.setInterests(danhMucHoSo.ghi(quanTam));
+        lead.setGoals(danhMucHoSo.ghi(mucTieu));
+        lead.setMonthlyBudget(nganSach == null ? null : java.math.BigDecimal.valueOf(nganSach));
+        if (doiClb && !Objects.equals(idCua(lead.getBranch()), idCua(clb))) {
+            lead.setBranch(clb);
+            if (clb != null) ensureCustomerBranch(actor, khach, clb);
         }
-        lead.setSourceDetail(sourceDetail(actor, in.nguonChiTietId(), lead.getSource()));
+        // Hồ sơ mở rộng lưu cùng lần bấm "Lưu hồ sơ": chung transaction, chung một
+        // dòng lịch sử. Lỗi ô nào (400) gắn đúng khoá ô đó.
+        if (in.hoSoMoRong() != null) {
+            doi.putAll(hoSoMoRong.ap(khach, in.hoSoMoRong().giaTri(), in.hoSoMoRong().khongApDung()));
+        }
         lead.setUpdatedAt(now());
 
-        events.write(actor, lead, "ho-so",
-                !coSoTruoc && sdt != null ? "lead.sk.boSungSo" : "lead.sk.suaHoSo", null, null);
+        if (!doi.isEmpty()) {
+            lichSu.ghi(actor, lead, "lead.hoSo", doi);
+            events.write(actor, lead, "ho-so",
+                    !coSoTruoc && sdt != null ? "lead.sk.boSungSo" : "lead.sk.suaHoSo", null, null);
+        }
         return xong(actor, lead);
+    }
+
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    /** Chặn số vô lý (lỗi gõ), không phải luật nghiệp vụ: 100 tỷ / tháng. */
+    private static final long NGAN_SACH_TOI_DA = 100_000_000_000L;
+
+    private static String tenClbHoacNull(Branch b) {
+        return b == null ? null : b.getName();
+    }
+
+    private static Long idCua(Branch b) {
+        return b == null ? null : b.getId();
+    }
+
+    private static String tien(java.math.BigDecimal v) {
+        return v == null ? null : String.format(Locale.forLanguageTag("vi-VN"), "%,d đ", v.longValue());
     }
 
     /* ════════════════════════ Giao sale & hoạt động ════════════════════════ */
