@@ -35,13 +35,18 @@ import java.util.List;
 public class DoiSoatService {
 
     /**
-     * Quyền xem bảng đối soát.
+     * Quyền xem bảng đối soát, ở cấp TENANT.
      *
-     * <p>Dữ liệu ở đây gộp tiền, hợp đồng và gói của TOÀN tenant, nên nó là quyền cấp tenant
-     * chứ không cấp CLB: một trưởng CLB nhìn thấy số liệu này là nhìn thấy doanh thu của các
-     * CLB khác. {@code SETTINGS_MANAGE} đã là mã cấp tenant và đã được cấp cho ban giám đốc.
+     * <p>Dữ liệu ở đây gộp tiền, hợp đồng và gói của TOÀN tenant, nên một trưởng CLB nhìn thấy
+     * số liệu này là nhìn thấy doanh thu của các CLB khác.
+     *
+     * <p>Bản đầu dùng {@code SETTINGS_MANAGE} kèm một câu khẳng định rằng mã ấy "đã được cấp
+     * cho ban giám đốc". Khẳng định đó sai — mã ấy không có trong catalog, nên màn Đối soát
+     * KHÔNG THỂ mở cho ai, kể cả tài khoản giữ đủ 44/44 mã. Kiểm thử UI 25/09 phát hiện.
+     * {@code RECONCILIATION_VIEW} được khai ở V15 và cấp qua
+     * {@code tools/grant_reconciliation_view.sql}.
      */
-    private static final String PERM_VIEW = "SETTINGS_MANAGE";
+    private static final String PERM_VIEW = "RECONCILIATION_VIEW";
 
     @PersistenceContext
     private EntityManager em;

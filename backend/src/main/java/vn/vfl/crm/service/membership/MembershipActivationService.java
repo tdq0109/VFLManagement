@@ -63,6 +63,9 @@ public class MembershipActivationService {
     private final PermissionEvaluator permissionEvaluator;
     private final MembershipDtoMapper mapper;
     private final AuditService auditService;
+    /* Đóng hợp đồng sau một lượt thử lại thành công. Lớp này chỉ phụ thuộc repository nên
+       không sinh vòng phụ thuộc bean với ContractPaymentConfirmationService. */
+    private final vn.vfl.crm.service.sales.contract.ContractCompletionService contractCompletionService;
 
     // ═══════════════════════════════════════════════════════════════
     // Read-only eligibility
@@ -198,6 +201,20 @@ public class MembershipActivationService {
         String vuong = kichHoat(principal, membership, new ActivateRequest());
         if (vuong != null) {
             log.info("Thử kích hoạt lại gói {} vẫn vướng: {}", membershipId, vuong);
+        } else {
+            /* Gói đã sống thì hợp đồng phải theo.
+            
+               Trước đây bước này không có: sau một lượt thử lại thành công, gói sang `active`
+               nhưng hợp đồng đứng lại ở `signed` với `completed_at` rỗng, và nút "Hoàn tất hợp
+               đồng" thì bị khoá — hợp đồng mắc ở đó vĩnh viễn, không đường nào gỡ từ giao diện
+               (F-06, kiểm thử UI 25/09).
+            
+               Gọi qua `ContractCompletionService` chứ không tự ghi: định nghĩa "hoàn tất" phải
+               nằm ở một nơi, nếu không hai đường sẽ trôi khỏi nhau — và lần trôi đầu tiên chính
+               là lỗi này. */
+            contractCompletionService.dongNeuMoiGoiDaQuyetDinh(
+                    principal.getActiveTenantId(), membership.getOrderItem(),
+                    principal.getUserId());
         }
         /* Trả về bản ghi đã cập nhật dù thành công hay không: màn đọc `activationBlockCode`,
            `activationBlockDetail` và `lastActivationAttemptAt` từ chính đối tượng này, nên nó
@@ -282,7 +299,35 @@ public class MembershipActivationService {
         ActivationPolicy policy = policyOpt.get();
 
         OffsetDateTime luc = OffsetDateTime.now();
-        OffsetDateTime validFrom = resolveStart(policy, command, luc);
+
+        /* Ngày hẹn có hai nguồn, và thứ tự ưu tiên không tuỳ ý.
+        
+           `command` là ý của NGƯỜI ĐANG BẤM (đường activate thủ công). Snapshot trên dòng đơn
+           là ý của NGƯỜI BÁN, đã hẹn với khách từ lúc ký — nó là thứ đường tự động sau khi thu
+           tiền phải tôn trọng, vì đường ấy không có ai để hỏi.
+        
+           Trước V16 không có nguồn thứ hai: `kichHoatSauThanhToan` truyền một
+           `ActivateRequest` rỗng, nên ô "Ngày bắt đầu hiệu lực" trên form không tới được đây và
+           mọi gói đều sống ngay (F-04, kiểm thử UI 25/09). */
+        OffsetDateTime ngayHenTrenDon = ngayHenCuaDon(membership);
+        OffsetDateTime ngayHen = command.getRequestedStartAt() != null
+                ? command.getRequestedStartAt()
+                : ngayHenTrenDon;
+
+        /* Bán một hợp đồng hẹn ngày dưới chính sách không cho hẹn ngày là một sự lệch giữa lúc
+           bán và lúc kích hoạt. KHÔNG ném ngoại lệ ở đây: đường tự động phải giữ tiền đã ghi
+           nhận. Trả lý do để gói dừng ở `pending` với mã đọc được, và người vận hành hoặc sửa
+           chính sách hoặc kích hoạt tay. */
+        if (policy.startDateRule() != ActivationPolicy.StartDateRule.REQUESTED_DATE
+                && command.getRequestedStartAt() == null
+                && ngayHenTrenDon != null) {
+            return ghiVuongMac(membership, ConditionCode.START_DATE,
+                    "Hợp đồng hẹn hiệu lực từ " + ngayHenTrenDon + " nhưng chính sách P02 hiện "
+                            + "tính hiệu lực từ thời điểm kích hoạt. Sửa chính sách "
+                            + "(startDateRule = REQUESTED_DATE) hoặc kích hoạt tay.");
+        }
+
+        OffsetDateTime validFrom = resolveStart(policy, command, ngayHen, luc);
         OffsetDateTime validUntil = computeValidUntil(membership, validFrom);
 
         /* ════════════════════════════════════════════════════════════════
@@ -340,7 +385,7 @@ public class MembershipActivationService {
      * otherwise a supplied date is a field error rather than being quietly dropped.
      */
     private OffsetDateTime resolveStart(ActivationPolicy policy, ActivateRequest command,
-                                        OffsetDateTime luc) {
+                                        OffsetDateTime ngayHen, OffsetDateTime luc) {
         /* `luc` được TRUYỀN VÀO, không gọi now() lần nữa ở đây.
         
            Bên gọi so `validFrom.isAfter(luc)` để quyết định `scheduled` hay `active`. Hai lời
@@ -351,13 +396,22 @@ public class MembershipActivationService {
         
            Một phép đọc đồng hồ cho cả quyết định. */
         if (policy.startDateRule() == ActivationPolicy.StartDateRule.REQUESTED_DATE) {
-            return command.getRequestedStartAt() != null ? command.getRequestedStartAt() : luc;
+            return ngayHen != null ? ngayHen : luc;
         }
+        /* Người bấm gửi kèm ngày trong khi chính sách không nhận: đây là lỗi của LỆNH, nên ném
+           để người bấm biết ngay. Khác hẳn trường hợp ngày tới từ snapshot dòng đơn — bên gọi
+           đã xử lý trước khi vào đây, bằng một vướng mắc chứ không phải một ngoại lệ. */
         if (command.getRequestedStartAt() != null) {
             throw new FieldValidationException("requestedStartAt",
                     "Chính sách hiện tại tính hiệu lực từ thời điểm kích hoạt, không nhận ngày chỉ định");
         }
         return luc;
+    }
+
+    /** Ngày hẹn đã chụp trên dòng đơn lúc bán; {@code null} = không hẹn. */
+    private static OffsetDateTime ngayHenCuaDon(Membership membership) {
+        OrderItem oi = membership.getOrderItem();
+        return oi == null ? null : oi.getRequestedStartAt();
     }
 
     /**

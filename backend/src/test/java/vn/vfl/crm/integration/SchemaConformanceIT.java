@@ -272,7 +272,7 @@ class SchemaConformanceIT {
             // V6 bù schema nhánh tdq0109, V7 bổ sung catalog quyền, V8 thêm nguồn giảm giá
             // cấp hợp đồng và phạm vi chương trình, V10 thêm catalog quyền tài khoản.
             assertThat(versions).containsExactly(
-                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
         }
 
         @Test
@@ -320,6 +320,112 @@ class SchemaConformanceIT {
                     .as("a migration must not grant permissions; that belongs in a data script "
                             + "the project owner runs deliberately")
                     .isEmpty();
+        }
+
+        @Test
+        @DisplayName("mọi mã quyền mã nguồn ĐANG đòi đều có trong catalog — quét từ source")
+        void moiMaQuyenDangDoiDeuCoTrongCatalog() throws Exception {
+            /* Vì sao bài test này tồn tại, khi đã có catalogCoversWhatTheCodeChecks() ngay dưới.
+
+               Bài test dưới so catalog với một danh sách VIẾT TAY. Danh sách viết tay chỉ biết
+               những mã mà ai đó nhớ thêm vào nó. Khi `DoiSoatService` (25/09) bắt đầu đòi
+               `SETTINGS_MANAGE` — một mã không migration nào khai — bài test ấy vẫn xanh, và
+               lỗi chỉ lộ ra ở lượt kiểm thử UI: một tài khoản giữ đủ 44/44 mã vẫn không mở
+               được màn Đối soát.
+
+               Bài test này SUY danh sách từ chính mã nguồn, nên nó đỏ ngay lần biên dịch đầu
+               sau khi có ai đó đòi một mã chưa khai. Đây là lớp chặn thật; danh sách viết tay
+               ở dưới giữ vai trò khác — nó ghi lại những mã mà dự án CAM KẾT phải có, kể cả
+               khi tạm thời chưa chỗ nào gọi tới.
+
+               Một mã không tồn tại trong catalog KHÔNG phải "bị hạn chế" mà là KHÔNG THỂ mở cho
+               ai: không có dòng `permissions` thì không có gì để `app_role_permissions` trỏ tới. */
+            java.util.Set<String> doiHoi = maQuyenTrongSource();
+            assertThat(doiHoi)
+                    .as("không quét được mã quyền nào từ source — regex đã hỏng, và một bài "
+                            + "test luôn xanh vì không tìm thấy gì thì tệ hơn không có")
+                    .hasSizeGreaterThan(20);
+
+            java.util.Set<String> coTrongCatalog = new java.util.HashSet<>(
+                    jdbcTemplate.queryForList("SELECT code FROM permissions", String.class));
+
+            java.util.List<String> thieu = doiHoi.stream()
+                    .filter(ma -> !coTrongCatalog.contains(ma))
+                    .sorted()
+                    .toList();
+
+            assertThat(thieu)
+                    .as("mã nguồn đòi những mã quyền này nhưng không migration nào khai chúng, "
+                            + "nên hành động tương ứng không thể mở cho bất cứ ai")
+                    .isEmpty();
+        }
+
+        /**
+         * Quét mã quyền từ {@code src/main/java}.
+         *
+         * <p>Bốn hình dạng gọi, vì mã quyền vào phép kiểm theo bốn đường khác nhau:
+         *
+         * <ul>
+         *   <li>{@code hasAuthority('X')} trong {@code @PreAuthorize}</li>
+         *   <li>{@code requirePermission(..., "X", ...)} và {@code hasPermission(..., "X", ...)}</li>
+         *   <li>hằng số {@code PERM_*} / {@code QUYEN_*}</li>
+         *   <li>danh sách {@code List.of("A", "B")} gán cho một hằng số {@code PERM_*}/{@code QUYEN*}
+         *       — hình dạng mà {@code QuyenHopDong} dùng, và đúng hình dạng mà bản đầu của bài
+         *       test này bỏ sót</li>
+         * </ul>
+         */
+        private static java.util.Set<String> maQuyenTrongSource() throws java.io.IOException {
+            java.util.Set<String> ra = new java.util.TreeSet<>();
+            java.nio.file.Path root = java.nio.file.Path.of("src/main/java");
+            assertThat(java.nio.file.Files.isDirectory(root)).isTrue();
+
+            /* Chỉ nhận mã nằm TRONG dấu nháy. Bản đầu quét mọi định danh chữ hoa của biểu thức
+               bên phải dấu `=`, nên nó bắt cả `PERM_APPLY` ở
+               `PERM_APPLY = ChangeRequestService.PERM_APPLY;` — một TÊN hằng Java, không phải
+               một mã quyền. Mã quyền thật luôn xuất hiện dưới dạng chuỗi ở đâu đó. */
+            java.util.regex.Pattern MA =
+                    java.util.regex.Pattern.compile("\"([A-Z][A-Z0-9_]{2,})\"");
+            java.util.List<java.util.regex.Pattern> khuon = java.util.List.of(
+                    java.util.regex.Pattern.compile("hasAuthority\\('([A-Z][A-Z0-9_]{2,})'\\)"),
+                    java.util.regex.Pattern.compile(
+                            "(?:require|has)Permission\\([^;]*?\"([A-Z][A-Z0-9_]{2,})\""),
+                    java.util.regex.Pattern.compile(
+                            "(?:PERM|QUYEN)[A-Za-z_]*\\s*=\\s*([^;]*);",
+                            java.util.regex.Pattern.DOTALL));
+
+            try (var files = java.nio.file.Files.walk(root)) {
+                for (java.nio.file.Path f : files.filter(x -> x.toString().endsWith(".java")).toList()) {
+                    // Bỏ chú thích: các file này bàn về mã quyền rất nhiều, kể cả mã đã bỏ.
+                    String src = java.nio.file.Files.readString(f)
+                            .replaceAll("(?s)/\\*.*?\\*/", " ")
+                            .replaceAll("(?m)//.*$", " ");
+                    /* Hai khuôn đầu bắt ĐÚNG một mã ở nhóm 1 — lấy thẳng.
+
+                       Khuôn thứ ba bắt cả biểu thức bên phải dấu `=`, có thể là một chuỗi đơn
+                       hoặc một `List.of("A", "B")`, nên phải quét chuỗi bên trong nó. Quét theo
+                       MA (đòi dấu nháy) chứ không theo mọi định danh chữ hoa: bản đầu làm thế
+                       và bắt cả `PERM_APPLY` ở `PERM_APPLY = ChangeRequestService.PERM_APPLY;`. */
+                    for (int i = 0; i < khuon.size(); i++) {
+                        var m = khuon.get(i).matcher(src);
+                        while (m.find()) {
+                            if (i < 2) {
+                                ra.add(m.group(1));
+                            } else {
+                                var trong = MA.matcher(m.group(1));
+                                while (trong.find()) {
+                                    ra.add(trong.group(1));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            /* Mã KHÔNG phải quyền nhưng khớp hình dạng, loại ra tường minh. `TENANT`/`BRANCH` là
+               ScopeLevel; `NOT_READY`/`POLICY_NOT_CONFIGURED` là mã lỗi. Danh sách này phải
+               ngắn — dài ra là dấu hiệu regex đang bắt quá rộng. */
+            ra.removeAll(java.util.Set.of("TENANT", "BRANCH", "NOT_READY",
+                    "POLICY_NOT_CONFIGURED", "MANUAL_MEMBERSHIP_DISABLED"));
+            return ra;
         }
 
         @Test

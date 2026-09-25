@@ -48,6 +48,7 @@ public class MembershipDtoMapper {
                 .activationBlockDetail(m.getActivationBlockDetail())
                 .lastActivationAttemptAt(m.getLastActivationAttemptAt())
                 .scheduledActivationAt(m.getScheduledActivationAt())
+                .updatedAt(m.getUpdatedAt())
                 .build();
     }
 

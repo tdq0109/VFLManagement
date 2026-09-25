@@ -15,6 +15,19 @@ public class CreateOrderRequest {
     private String notes;
 
     /**
+     * Loại hợp đồng: {@code new} | {@code renew} | {@code upgrade} | {@code extension}.
+     *
+     * <p>Bỏ trống = {@code new}. {@code ck_contracts_1} nhận đúng bốn giá trị đó.
+     *
+     * <p>Trước đây {@code HopDongCommandService} ghi cứng {@code "new"} — kèm một chú thích nói
+     * rằng khách đã có hồ sơ hội viên thì đây là hợp đồng tái tục, điều mà mã không làm. Kết
+     * quả: HD-00001…00007 của lượt kiểm thử 25/09 đều là {@code new}, và cột
+     * {@code contract_type} cùng phạm vi chương trình theo loại hợp đồng (D10) trở thành trang
+     * trí (TYPE-05).
+     */
+    private String contractType;
+
+    /**
      * Dòng hàng. Ít nhất một.
      *
      * <p>{@code @NotNull} một mình cho qua {@code items: []}, và một hợp đồng không dòng nào

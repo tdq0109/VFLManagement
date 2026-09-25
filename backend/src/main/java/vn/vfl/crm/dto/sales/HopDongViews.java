@@ -101,6 +101,13 @@ public final class HopDongViews {
     public record HopDong(
             String id,
             String maHopDong,
+            /**
+             * {@code new} | {@code renew} | {@code upgrade} | {@code extension}.
+             *
+             * <p>Trả về để màn sửa hợp đồng giữ đúng loại thay vì lùi về {@code new}, và để
+             * preview lọc phạm vi chương trình theo cùng giá trị mà lệnh lưu dùng (D10).
+             */
+            String loaiHopDong,
             /** ID hồ sơ hội viên; null khi khách chưa là hội viên. */
             String hoiVienId,
             /** ID khách hàng — thứ đơn hàng thực sự gắn vào. KHÔNG thay cho hoiVienId. */

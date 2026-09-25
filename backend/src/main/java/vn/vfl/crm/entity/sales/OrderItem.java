@@ -87,6 +87,16 @@ public class OrderItem {
     @Column(name = "bonus_months", nullable = false)
     private Integer bonusMonths;
 
+    /**
+     * Ngày bắt đầu hiệu lực người bán hẹn với khách; {@code null} = từ thời điểm kích hoạt.
+     *
+     * <p>Đọc lúc kích hoạt để quyết định gói sống ngay ({@code active}) hay hẹn trước
+     * ({@code scheduled}). Trước V16 ô "Ngày bắt đầu hiệu lực" trên form nhận giá trị rồi bỏ
+     * đi — không cột nào lưu, nên trạng thái {@code scheduled} không thể đạt tới từ giao diện.
+     */
+    @Column(name = "requested_start_at")
+    private OffsetDateTime requestedStartAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

@@ -160,6 +160,9 @@ public class OrderService {
                     .bonusSessions(itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0)
                     .bonusDays(itemReq.getBonusDays() != null ? itemReq.getBonusDays() : 0)
                     .bonusMonths(itemReq.getBonusMonths() != null ? itemReq.getBonusMonths() : 0)
+                    /* Ngày hẹn được CHỤP xuống dòng đơn, để lúc kích hoạt (có thể nhiều ngày
+                       sau) còn đọc được thứ đã hẹn với khách. */
+                    .requestedStartAt(itemReq.getRequestedStartAt())
                     .build();
 
             items.add(orderItemRepository.save(item));

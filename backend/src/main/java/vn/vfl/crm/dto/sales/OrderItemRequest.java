@@ -24,4 +24,13 @@ public class OrderItemRequest {
     @Min(0) private Integer bonusSessions;
     @Min(0) private Integer bonusDays;
     @Min(0) private Integer bonusMonths;
+
+    /**
+     * Ngày bắt đầu hiệu lực khách yêu cầu; {@code null} = từ thời điểm kích hoạt.
+     *
+     * <p>Được CHỤP xuống {@code order_items} lúc bán và đọc lại lúc kích hoạt, không truyền
+     * trực tiếp vào lệnh kích hoạt: giữa hai thời điểm ấy có thể là nhiều ngày, và ngày đã hẹn
+     * với khách là một phần của thứ đã bán.
+     */
+    private java.time.OffsetDateTime requestedStartAt;
 }

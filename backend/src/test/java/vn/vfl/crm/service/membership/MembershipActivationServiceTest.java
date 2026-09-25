@@ -70,6 +70,7 @@ class MembershipActivationServiceTest {
     @Mock private ActivationPolicyProvider activationPolicyProvider;
     @Mock private PermissionEvaluator permissionEvaluator;
     @Mock private AuditService auditService;
+    @Mock private vn.vfl.crm.service.sales.contract.ContractCompletionService contractCompletionService;
 
     private MembershipEligibilityService eligibilityService;
     private MembershipActivationService service;
@@ -82,7 +83,8 @@ class MembershipActivationServiceTest {
                 entitlementRepository, usageLedgerRepository, activationPolicyProvider,
                 permissionEvaluator);
         service = new MembershipActivationService(membershipRepository, eligibilityService,
-                activationPolicyProvider, permissionEvaluator, new MembershipDtoMapper(), auditService);
+                activationPolicyProvider, permissionEvaluator, new MembershipDtoMapper(),
+                auditService, contractCompletionService);
 
         TenantUserPrincipal principal = new TenantUserPrincipal(
                 99L, "leader@vfl.vn", "x", true,
@@ -608,6 +610,105 @@ class MembershipActivationServiceTest {
         assertThat(m.getScheduledActivationAt()).isEqualTo(sau);
         // activated_at vẫn ghi: nó là "lúc quyết định xong", không phải "lúc khách dùng được".
         assertThat(m.getActivatedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("ngày hẹn CHỤP trên dòng đơn đi vào kích hoạt tự động (F-04)")
+    void ngayHenTrenDonDiVaoKichHoat() {
+        /* Đường tự động sau khi thu tiền không có ai để hỏi ngày, nên nó phải đọc thứ người bán
+           đã hẹn lúc ký. Trước V16 nó truyền một ActivateRequest rỗng, nên ô "Ngày bắt đầu hiệu
+           lực" trên form không tới được đây và mọi gói đều sống ngay. */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        OffsetDateTime hen = OffsetDateTime.now().plusDays(7);
+        m.getOrderItem().setRequestedStartAt(hen);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.REQUESTED_DATE);
+
+        var principal = (TenantUserPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getPrincipal();
+        assertThat(service.kichHoatSauThanhToan(principal, m)).isNull();
+
+        assertThat(m.getStatus()).isEqualTo("scheduled");
+        assertThat(m.getValidFrom()).isEqualTo(hen);
+        assertThat(m.getScheduledActivationAt()).isEqualTo(hen);
+    }
+
+    @Test
+    @DisplayName("lệnh gửi ngày thì ngày của LỆNH thắng ngày trên dòng đơn")
+    void ngayCuaLenhThangNgayTrenDon() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        m.getOrderItem().setRequestedStartAt(OffsetDateTime.now().plusDays(7));
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.REQUESTED_DATE);
+
+        OffsetDateTime cuaLenh = OffsetDateTime.now().plusDays(30);
+        service.activate(MEMBERSHIP, ActivateRequest.builder().requestedStartAt(cuaLenh).build());
+
+        assertThat(m.getValidFrom()).isEqualTo(cuaLenh);
+    }
+
+    @Test
+    @DisplayName("bán hẹn ngày dưới chính sách KHÔNG cho hẹn: vướng mắc, KHÔNG ném — tiền phải giữ")
+    void banHenNgayDuoiChinhSachKhongChoHen() {
+        /* Đây là một sự lệch giữa lúc bán và lúc kích hoạt. Ném ngoại lệ ở đường tự động sẽ
+           cuộn lại cả khoản tiền đã ghi nhận, mà tiền là có thật. */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        m.getOrderItem().setRequestedStartAt(OffsetDateTime.now().plusDays(7));
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        var principal = (TenantUserPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getPrincipal();
+        String vuong = service.kichHoatSauThanhToan(principal, m);
+
+        assertThat(vuong).contains("chính sách P02");
+        assertThat(m.getStatus()).isEqualTo("pending");
+        assertThat(m.getActivationBlockCode()).isEqualTo(ConditionCode.START_DATE);
+    }
+
+    @Test
+    @DisplayName("thử lại thành công thì ĐÓNG hợp đồng (F-06)")
+    void thuLaiThanhCongThiDongHopDong() {
+        /* Trước đây bước này không có: gói sang `active` nhưng hợp đồng đứng ở `signed` với
+           completed_at rỗng, và nút "Hoàn tất hợp đồng" bị khoá — hợp đồng mắc vĩnh viễn. */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        m.setActivationBlockCode(ConditionCode.MEMBER_ACTIVE);
+        m.setActivationBlockDetail("Hồ sơ hội viên đang bị khoá.");
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        given(permissionEvaluator.hasPermission(any(), eq("MEMBERSHIP_ACTIVATION_RETRY"), any()))
+                .willReturn(true);
+        collected("10000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        service.thuKichHoatLai(MEMBERSHIP);
+
+        assertThat(m.getStatus()).isEqualTo("active");
+        verify(contractCompletionService)
+                .dongNeuMoiGoiDaQuyetDinh(eq(TENANT), eq(m.getOrderItem()), anyLong());
+    }
+
+    @Test
+    @DisplayName("thử lại VẪN vướng thì KHÔNG đụng tới hợp đồng")
+    void thuLaiVanVuongThiKhongDongHopDong() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        given(permissionEvaluator.hasPermission(any(), eq("MEMBERSHIP_ACTIVATION_RETRY"), any()))
+                .willReturn(true);
+        collected("10000000");
+        coQuyenLoi(0);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        service.thuKichHoatLai(MEMBERSHIP);
+
+        verify(contractCompletionService, never())
+                .dongNeuMoiGoiDaQuyetDinh(any(), any(), any());
     }
 
     @Test

@@ -157,6 +157,7 @@ public class HopDongQueryService {
         return new HopDongViews.HopDong(
                 String.valueOf(c.getId()),
                 c.getContractNo(),
+                c.getContractType(),
                 hoiVienId,
                 khach == null ? null : String.valueOf(khach.getId()),
                 khach == null ? null : khach.getFullName(),

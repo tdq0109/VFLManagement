@@ -1433,6 +1433,13 @@ components:
           description: >-
             [CURRENT] When a `scheduled` package starts. Present exactly when status is
             `scheduled` (enforced by ck_memberships_scheduled_at).
+        updatedAt:
+          type: string
+          format: date-time
+          description: >-
+            [CURRENT] Version sentinel. Send it back as `expectedVersion` on any command that
+            changes this package. Without it the change-request commands cannot be submitted at
+            all, since they require expectedVersion — see F-05 of the 25/09 UI test.
 
     MembershipDetailResponse:
       type: object

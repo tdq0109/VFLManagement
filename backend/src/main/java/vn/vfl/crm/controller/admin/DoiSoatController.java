@@ -18,7 +18,7 @@ import java.util.Map;
  * <p>Sáu tín hiệu, mỗi tín hiệu là một lỗi ĐÃ XẢY RA THẬT trong đợt này. Xem
  * {@link DoiSoatService}.
  *
- * <p>Quyền {@code SETTINGS_MANAGE} ở cấp TENANT, không cấp CLB: dữ liệu ở đây gộp tiền, hợp
+ * <p>Quyền {@code RECONCILIATION_VIEW} ở cấp TENANT, không cấp CLB: dữ liệu ở đây gộp tiền, hợp
  * đồng và gói của toàn tenant, nên một trưởng CLB xem được là xem được số liệu CLB khác.
  */
 @RestController

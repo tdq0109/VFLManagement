@@ -132,9 +132,7 @@ public class HopDongCommandService {
                 .tenant(o.getTenant())
                 .contractNo(soHopDong(principal.getActiveTenantId()))
                 .order(o)
-                /* Khách đã có hồ sơ hội viên thì đây là hợp đồng tái tục, không phải bán mới.
-                   ck_contracts_1 chỉ nhận new|renew|upgrade|extension. */
-                .contractType("new")
+                .contractType(loaiHopDong(req.getContractType()))
                 .status("draft")
                 .workflowStatus(ContractWorkflow.DRAFT)
                 .createdBy(principal.getUserId())
@@ -362,6 +360,28 @@ public class HopDongCommandService {
                     "Hợp đồng chưa gắn đơn hàng hoặc CLB bán.");
         }
         return c;
+    }
+
+    /** Bốn loại {@code ck_contracts_1} nhận. */
+    private static final java.util.Set<String> LOAI_HOP_DONG =
+            java.util.Set.of("new", "renew", "upgrade", "extension");
+
+    /**
+     * Loại hợp đồng, mặc định {@code new}.
+     *
+     * <p>Giá trị lạ bị TỪ CHỐI, không lặng lẽ thành {@code new}: gõ sai "renewal" mà được lưu
+     * thành hợp đồng bán mới là một hợp đồng sai loại không ai biết, và phạm vi chương trình
+     * theo loại hợp đồng (D10) sẽ áp sai từ đó trở đi.
+     */
+    private static String loaiHopDong(String raw) {
+        if (raw == null || raw.isBlank()) return "new";
+        String v = raw.trim().toLowerCase();
+        if (!LOAI_HOP_DONG.contains(v)) {
+            throw new FieldValidationException("contractType",
+                    "Loại hợp đồng không hợp lệ: " + raw + ". Chỉ nhận "
+                            + String.join(", ", new java.util.TreeSet<>(LOAI_HOP_DONG)) + ".");
+        }
+        return v;
     }
 
     /**

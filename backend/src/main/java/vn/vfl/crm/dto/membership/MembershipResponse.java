@@ -65,4 +65,22 @@ public class MembershipResponse {
      * được hôm nay.
      */
     private OffsetDateTime scheduledActivationAt;
+
+    /**
+     * Mốc phiên bản của bản ghi, để client gửi lại làm {@code expectedVersion}.
+     *
+     * <h3>Vì sao thiếu nó làm tắt cả một luồng nghiệp vụ</h3>
+     *
+     * {@code VersionCheck} coi {@code expectedVersion == null} là "bỏ kiểm, first-writer-wins".
+     * Mọi lệnh thay đổi gói ({@code ChangeRequestSubmitCommand}) lại đòi trường ấy
+     * {@code @NotNull}. Không có {@code updatedAt} trong phản hồi thì client không có gì để
+     * gửi, nên màn Hội viên KHÓA nút Gửi và hiện "API chi tiết gói chưa trả updatedAt" — toàn
+     * bộ gia hạn, chuyển nhượng, nâng cấp và huỷ gói không gửi được. Kiểm thử UI 25/09 phát
+     * hiện (F-05).
+     *
+     * <p>{@code MembershipChangeRequest} và {@code Member} đều đã trả trường này; chỉ gói là
+     * bỏ sót, và javadoc của FE đã ghi "BE-07 currently omits it" như một hạn chế đã biết —
+     * hạn chế ấy chính là cái chặn.
+     */
+    private OffsetDateTime updatedAt;
 }
