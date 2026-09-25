@@ -35,6 +35,21 @@ const BASE_GIA = BASE;
  * Giữ ở đây, cạnh nơi gọi API, chứ không rải trong component: đây là chỗ duy nhất biết
  * backend mong đợi gì.
  */
+/**
+ * `yyyy-MM-dd` → mốc ISO đầu ngày theo múi giờ trình duyệt.
+ *
+ * Không ghép `'T00:00:00Z'`: đó là đầu ngày theo UTC, tức 07:00 sáng giờ Việt Nam của cùng
+ * ngày — hoặc, với các múi giờ âm, ngày HÔM TRƯỚC. Người bán chọn ngày trên lịch của họ và phải
+ * nhận lại đúng ngày đó.
+ */
+function dauNgay(ngay: string): string {
+  const [nam, thang, ngayTrongThang] = ngay.split('-').map(Number);
+  if (!nam || !thang || !ngayTrongThang) {
+    throw new Error(`Ngày bắt đầu '${ngay}' không hợp lệ.`);
+  }
+  return new Date(nam, thang - 1, ngayTrongThang, 0, 0, 0, 0).toISOString();
+}
+
 function sangDonHang(input: HopDongInput): Record<string, unknown> {
   if (!input.customerId) {
     throw new Error(
@@ -45,6 +60,9 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
     branchId: Number(input.locationId),
     customerId: Number(input.customerId),
     channel: 'contract',
+    /* Loại hợp đồng. Backend nhận new|renew|upgrade|extension và TỪ CHỐI giá trị lạ — gõ sai mà
+       được lưu thành `new` là một hợp đồng sai loại không ai biết. */
+    contractType: input.loaiHopDong ?? 'new',
     notes: input.ghiChu,
     items: input.dong.map((d) => {
       if (!d.phienBanId) {
@@ -77,6 +95,19 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
         quantity: d.soLuong,
         saleType: 'new',
         ...(chenh > 0 ? { discountAmount: chenh } : {}),
+        /* Ngày bắt đầu hiệu lực đi kèm TỪNG DÒNG, vì mỗi dòng sinh ra một gói và ngày bắt đầu
+           là thuộc tính của gói (`order_items.requested_start_at`, V16).
+
+           Form hiện chỉ có MỘT ô nên mọi dòng nhận cùng giá trị — giới hạn của giao diện, không
+           phải của dữ liệu.
+
+           Trước đây ô này nhận giá trị rồi bỏ đi: không trường nào trong payload mang nó, nên
+           gói luôn kích hoạt ngay hôm nay và trạng thái `scheduled` không thể đạt tới từ giao
+           diện (F-02/F-04, kiểm thử UI 25/09).
+
+           `ngayBatDau` là ngày (yyyy-MM-dd); backend nhận OffsetDateTime, nên gửi mốc đầu ngày
+           theo múi giờ của trình duyệt — cùng múi giờ mà người bán vừa nhìn thấy trên lịch. */
+        ...(input.ngayBatDau ? { requestedStartAt: dauNgay(input.ngayBatDau) } : {}),
       };
     }),
     /* Nguồn giảm đi thẳng lên backend; backend TÍNH LẠI rồi so quoteDigest. Con số tiền ở
@@ -106,7 +137,11 @@ function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
     /* Mốc của LẦN MỞ FORM. Thiếu nó thì hai hợp đồng giống hệt nhau — việc có thật khi một
        khách mua hai gói như nhau — dùng chung khoá và cái thứ hai chỉ nhận lại cái thứ nhất. */
     phien ?? '',
-    input.hoiVienId ?? '',
+    /* Theo customerId, không theo hoiVienId: khách chưa có hồ sơ hội viên thì hoiVienId rỗng,
+       và hai khách mới khác nhau sẽ cho ra CÙNG một khoá — hợp đồng thứ hai chỉ nhận lại hợp
+       đồng thứ nhất. */
+    input.customerId ?? '',
+    input.loaiHopDong ?? 'new',
     input.locationId ?? '',
     dong,
     input.discountSource ?? '',

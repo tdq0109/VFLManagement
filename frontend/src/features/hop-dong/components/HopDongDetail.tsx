@@ -238,8 +238,16 @@ export function HopDongDetail({
           <ul className="space-y-1 text-sm">
             {hopDong.goiDaCap!.map((g) => (
               <li key={g.id} className="flex items-center justify-between gap-2">
+                {/* Mang theo CẢ hoiVienId: màn Hội viên mở hồ sơ theo id hồ sơ, không tra
+                    ngược được từ id gói. Bản cũ chỉ gửi `?goi=` nên màn chỉ hiện danh sách và
+                    người dùng phải tự tìm lại hội viên rồi bấm sang tab Gói (F-03).
+
+                    Không có hoiVienId (khách chưa có hồ sơ) thì vẫn cho bấm — màn sẽ mở danh
+                    sách, và đó là nơi gần nhất có ích. */}
                 <a
-                  href={`/hoi-vien?goi=${g.id}`}
+                  href={hopDong.hoiVienId
+                    ? `/hoi-vien?hoiVien=${hopDong.hoiVienId}&goi=${g.id}`
+                    : `/hoi-vien?goi=${g.id}`}
                   className="font-medium text-brand-ink underline underline-offset-2"
                 >
                   {g.maGoi}

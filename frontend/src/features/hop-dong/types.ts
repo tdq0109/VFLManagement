@@ -1,3 +1,4 @@
+import type { LoaiHopDong } from './giaHopDong';
 import type { IsoDateTime } from '@/features/dat-lich/types';
 import type { PhuongThuc } from '@/features/ban-hang-quay/types';
 import type { IsoDate, Vnd } from '@/lib/api/types';
@@ -151,6 +152,8 @@ export interface GoiDaCap {
 export interface HopDong {
   id: string;
   maHopDong: string;
+  /** Loại hợp đồng đã lưu. Form sửa dùng nó để giữ đúng loại thay vì lùi về `new`. */
+  loaiHopDong?: LoaiHopDong;
   hoiVienId: string;
   /** Khách hàng đứng sau hồ sơ hội viên; cần khi sửa để không đổi nhầm người mua. */
   customerId?: string;
@@ -196,15 +199,30 @@ export interface HopDongListParams {
 
 /** Dữ liệu lập / sửa hợp đồng. Chỉ sửa được khi còn ở `bao-gia`. */
 export interface HopDongInput {
-  /** ID HỒ SƠ hội viên được chọn trên form. */
-  hoiVienId: string;
   /**
-   * ID KHÁCH HÀNG đứng sau hồ sơ đó — thứ đơn hàng thực sự gắn vào.
+   * ID KHÁCH HÀNG — thứ đơn hàng gắn vào, và thứ form thực sự chọn.
    *
-   * Hai ID khác nhau. `orders.customer_id` cần cái này, không phải `hoiVienId`.
+   * BẮT BUỘC. Trước đây form chọn HỒ SƠ HỘI VIÊN rồi suy ra customerId từ hồ sơ đó, nên một
+   * khách chưa có hồ sơ hội viên không xuất hiện trong danh sách — và vì lối tạo hội viên thủ
+   * công đã bị gỡ, KHÔNG còn đường nào bán hợp đồng đầu tiên cho một khách mới. Kiểm thử UI
+   * 25/09 phát hiện (F-02). Hồ sơ hội viên là KẾT QUẢ của hợp đồng, không phải điều kiện.
    */
-  customerId?: string;
+  customerId: string;
+  /**
+   * ID hồ sơ hội viên, nếu khách đã có.
+   *
+   * Chỉ để hiển thị và để liên kết sang màn Hội viên; không lệnh nào của backend cần nó.
+   */
+  hoiVienId?: string;
   locationId: string;
+  /**
+   * Loại hợp đồng. Bỏ trống = `new`.
+   *
+   * Quyết định hai thứ: giá trị `contracts.contract_type`, và phạm vi chương trình khuyến mãi
+   * áp được (D10) — nên nó phải đi cùng CẢ preview và lệnh lưu, nếu không hai bên tính ra hai
+   * tổng khác nhau và lệnh lưu bị từ chối vì digest lệch.
+   */
+  loaiHopDong?: LoaiHopDong;
   dong: DongHopDong[];
   khuyenMai?: KhuyenMaiApDung;
   discountSource?: 'none' | 'program' | 'manual';

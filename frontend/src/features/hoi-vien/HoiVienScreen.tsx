@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Settings2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Drawer, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -26,7 +26,7 @@ const PAGE_SIZE = 20;
 
 type Panel =
   | { mode: 'closed' }
-  | { mode: 'detail'; id: string }
+  | { mode: 'detail'; id: string; tab?: 'profile' | 'packages' }
   | { mode: 'edit'; id: string };
 
 function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
@@ -40,7 +40,19 @@ export function HoiVienScreen() {
   const [filters, setFilters] = useState<HoiVienFilterValue>({ search: '' });
   /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
   const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
-  const [panel, setPanel] = useState<Panel>({ mode: 'closed' });
+  /* Deep-link từ chi tiết hợp đồng: `/hoi-vien?hoiVien=<id>&goi=<id>`.
+
+     Trước đây liên kết chỉ mang `?goi=` và màn bỏ qua hoàn toàn — người bấm vào mã gói chỉ thấy
+     danh sách, phải tự tìm lại hội viên rồi bấm sang tab Gói (F-03, kiểm thử UI 25/09). Mở
+     đúng hồ sơ ở đúng tab là cả việc mà liên kết ấy hứa.
+
+     Đọc ở HÀM KHỞI TẠO state, không trong một effect: đây là trạng thái ban đầu, và một effect
+     gọi setState sẽ mở lại drawer mỗi lần effect chạy — kể cả sau khi người dùng vừa đóng nó. */
+  const searchParams = useSearchParams();
+  const [panel, setPanel] = useState<Panel>(() => {
+    const id = searchParams.get('hoiVien');
+    return id ? { mode: 'detail', id, tab: 'packages' } : { mode: 'closed' };
+  });
 
   const debouncedSearch = useDebouncedValue(filters.search.trim(), 300);
 
@@ -171,6 +183,7 @@ export function HoiVienScreen() {
                 })
               }
               onEdit={() => setPanel({ mode: 'edit', id: hv.id })}
+              tabMacDinh={panel.tab}
             />
           ) : null}
         </QueryState>

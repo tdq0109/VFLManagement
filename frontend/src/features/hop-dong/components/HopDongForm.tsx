@@ -3,7 +3,7 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { Button, FormField } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
-import type { HoiVien } from '@/features/hoi-vien';
+import type { KhachHang } from '@/features/khach-hang/types';
 import type { KhuyenMai, SanPham } from '@/features/san-pham';
 import { ApiError } from '@/lib/api';
 import type { Location } from '@/lib/api/types';
@@ -11,6 +11,7 @@ import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { DongHopDong, HopDong, HopDongInput, KhuyenMaiApDung } from '../types';
 import { inputPreview, usePreviewGia } from '../hooks/usePreviewGia';
+import { LOAI_HOP_DONG, type LoaiHopDong } from '../giaHopDong';
 import { BangGiaBackend, BangPhanBoDong } from './BangGiaBackend';
 import { DongSanPham } from './DongSanPham';
 import { NguonGiamPanel, type ChonNguonGiam } from './NguonGiamPanel';
@@ -22,7 +23,13 @@ interface Props {
   defaultValue?: HopDong;
   hoiVienSearch: string;
   onHoiVienSearchChange: (value: string) => void;
-  hoiVienOptions: HoiVien[];
+  /**
+   * KHÁCH HÀNG để chọn, không phải hồ sơ hội viên.
+   *
+   * Hồ sơ hội viên là kết quả của hợp đồng; đòi nó trước khi lập hợp đồng khiến khách mới
+   * không mua được gì (F-02).
+   */
+  khachHangOptions: KhachHang[];
   sanPham: SanPham[];
   khuyenMai: KhuyenMai[];
   locations: Location[];
@@ -51,7 +58,7 @@ export function HopDongForm({
   defaultValue,
   hoiVienSearch,
   onHoiVienSearchChange,
-  hoiVienOptions,
+  khachHangOptions,
   sanPham,
   khuyenMai,
   locations,
@@ -94,7 +101,10 @@ export function HopDongForm({
   }
 
   const loiChung = docLoi(loiLuu);
-  const [hoiVienId, setHoiVienId] = useState(defaultValue?.hoiVienId ?? '');
+  const [khachHangId, setKhachHangId] = useState(defaultValue?.customerId ?? '');
+  const [loaiHopDong, setLoaiHopDong] = useState<LoaiHopDong>(
+    defaultValue?.loaiHopDong ?? 'new',
+  );
   const [locationId, setLocationId] = useState(
     defaultValue?.locationId ?? locations[0]?.id ?? '',
   );
@@ -131,43 +141,46 @@ export function HopDongForm({
     if (lines.length !== dong.length) return null;
     return inputPreview({
       branchId: locationId,
+      /* Loại hợp đồng phải đi CẢ vào preview: nó lọc phạm vi chương trình (D10), nên preview
+         không biết loại sẽ tính ra một tổng khác với lệnh lưu và digest lệch. */
+      contractType: loaiHopDong,
       lines,
       discountSource: gia.nguon,
       promotionId: gia.khuyenMaiId,
       manualAmount: gia.soTienGiam,
       manualReason: gia.lyDoGiam,
     });
-  }, [dong, gia, locationId, sanPham]);
+  }, [dong, gia, locationId, loaiHopDong, sanPham]);
   const preview = usePreviewGia(previewInput);
   /* Khai sau `preview` — nó đọc `preview.error`. */
   const loiPreview = preview.isError ? docLoi(preview.error) : [];
 
-  /* Hội viên đã chọn có thể không nằm trong kết quả tìm hiện tại (sửa hợp đồng
-     cũ) — giữ lại một dòng để select không nhảy về rỗng. */
-  const dsHoiVien =
-    defaultValue && !hoiVienOptions.some((h) => h.id === defaultValue.hoiVienId)
+  /* Khách đã chọn có thể không nằm trong kết quả tìm hiện tại (sửa hợp đồng cũ) — giữ lại một
+     dòng để select không nhảy về rỗng. */
+  const dsKhach: { id: string; hoTen: string; soDienThoai: string | null }[] =
+    defaultValue?.customerId
+    && !khachHangOptions.some((k) => k.id === defaultValue.customerId)
       ? [
           {
-            id: defaultValue.hoiVienId,
+            id: defaultValue.customerId,
             hoTen: defaultValue.hoiVienTen,
-            soDienThoai: defaultValue.hoiVienSdt ?? '',
+            soDienThoai: defaultValue.hoiVienSdt ?? null,
           },
-          ...hoiVienOptions,
+          ...khachHangOptions,
         ]
-      : hoiVienOptions;
+      : khachHangOptions;
 
   const ngaySai = ngayBatDau !== '' && ngayKetThuc !== '' && ngayBatDau > ngayKetThuc;
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     onSubmit({
-      hoiVienId,
-      /* Đơn hàng gắn vào KHÁCH HÀNG, không gắn vào hồ sơ hội viên. Lấy customerId từ chính
-         hồ sơ đã chọn thay vì gửi hoiVienId sang chỗ customerId — hai id khác nhau, và gửi
-         nhầm là một lỗi dữ liệu im lặng. */
-      customerId: hoiVienOptions.find((h) => h.id === hoiVienId)?.customerId
-        ?? defaultValue?.customerId,
+      /* Đơn hàng gắn vào KHÁCH HÀNG. Form chọn thẳng khách, không đi qua hồ sơ hội viên —
+         hồ sơ ấy là kết quả của hợp đồng, không phải điều kiện của nó. */
+      customerId: khachHangId,
+      hoiVienId: defaultValue?.hoiVienId,
       locationId,
+      loaiHopDong,
       dong,
       khuyenMai: gia.nguon === 'program' ? km : undefined,
       discountSource: gia.nguon,
@@ -182,7 +195,7 @@ export function HopDongForm({
   }
 
   const chanLuu =
-    hoiVienId === '' ||
+    khachHangId === '' ||
     locationId === '' ||
     dong.length === 0 ||
     ngaySai ||
@@ -193,7 +206,7 @@ export function HopDongForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-      <FormField label={t('hopDong.timHoiVien')} htmlFor={`${uid}-tim`}>
+      <FormField label={t('hopDong.timKhachHang')} htmlFor={`${uid}-tim`}>
         <input
           id={`${uid}-tim`}
           type="search"
@@ -205,21 +218,47 @@ export function HopDongForm({
       </FormField>
 
       <FormField
-        label={t('chung.hoiVien')}
-        htmlFor={`${uid}-hv`}
-        error={fieldErrors.hoiVienId}
+        label={t('chung.khachHang')}
+        htmlFor={`${uid}-kh`}
+        error={fieldErrors.customerId ?? fieldErrors.hoiVienId}
         required
       >
         <select
-          id={`${uid}-hv`}
+          id={`${uid}-kh`}
           className="field"
-          value={hoiVienId}
-          onChange={(e) => setHoiVienId(e.target.value)}
+          value={khachHangId}
+          onChange={(e) => setKhachHangId(e.target.value)}
         >
-          <option value="">{t('hopDong.chonHoiVien')}</option>
-          {dsHoiVien.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.hoTen} · {h.soDienThoai}
+          <option value="">{t('hopDong.chonKhachHang')}</option>
+          {dsKhach.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.hoTen}
+              {k.soDienThoai ? ` · ${k.soDienThoai}` : ''}
+            </option>
+          ))}
+        </select>
+      </FormField>
+
+      {/* Loại hợp đồng.
+
+          Trước đây form không có bộ chọn nào và backend ghi cứng `new`, nên cột
+          `contracts.contract_type` cùng phạm vi chương trình theo loại hợp đồng (D10) đều thành
+          trang trí — bảy hợp đồng của lượt kiểm thử 25/09 đều là `new` (TYPE-05). */}
+      <FormField
+        label={t('hopDong.loaiHopDong')}
+        htmlFor={`${uid}-loai`}
+        error={fieldErrors.contractType}
+        required
+      >
+        <select
+          id={`${uid}-loai`}
+          className="field"
+          value={loaiHopDong}
+          onChange={(e) => setLoaiHopDong(e.target.value as LoaiHopDong)}
+        >
+          {LOAI_HOP_DONG.map((l) => (
+            <option key={l} value={l}>
+              {t(`hopDong.loai.${l}`)}
             </option>
           ))}
         </select>

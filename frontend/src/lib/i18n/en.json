@@ -1535,5 +1535,13 @@
   "doiSoat.tinHieu.GOI_HEN_QUA_HAN": "Scheduled package past its start date",
   "doiSoat.tinHieuMoTa.GOI_HEN_QUA_HAN": "The automatic sweep did not run. Use \"Activate packages that are due\" to handle it now.",
   "doiSoat.tinHieu.GOI_MAC_KICH_HOAT": "Packages blocked from activating",
-  "doiSoat.tinHieuMoTa.GOI_MAC_KICH_HOAT": "A to-do list, not a system fault: fix the cause, then retry from the Membership screen."
+  "doiSoat.tinHieuMoTa.GOI_MAC_KICH_HOAT": "A to-do list, not a system fault: fix the cause, then retry from the Membership screen.",
+  "hopDong.chonKhachHang": "Select a customer",
+  "hopDong.timKhachHang": "Find a customer",
+  "chung.khachHang": "Customer",
+  "hopDong.loaiHopDong": "Contract type",
+  "hopDong.loai.new": "New sale",
+  "hopDong.loai.renew": "Renewal",
+  "hopDong.loai.upgrade": "Upgrade",
+  "hopDong.loai.extension": "Extension"
 }

@@ -20,8 +20,15 @@ export type TienChuoi = string;
 /** Nguồn giảm giá. D09: một hợp đồng chọn ĐÚNG MỘT, không cộng dồn. */
 export type NguonGiam = 'none' | 'program' | 'manual';
 
-/** Loại hợp đồng — quyết định chương trình nào áp được (D10). */
-export type LoaiHopDong = 'new' | 'renew' | 'extension';
+/**
+ * Loại hợp đồng — quyết định chương trình nào áp được (D10), khớp `ck_contracts_1` của backend.
+ *
+ * Bản cũ thiếu `upgrade`, và form thì không có bộ chọn nào nên backend luôn lưu `new` (TYPE-05).
+ */
+export type LoaiHopDong = 'new' | 'renew' | 'upgrade' | 'extension';
+
+/** Thứ tự hiển thị trên bộ chọn. `new` đứng đầu vì là trường hợp thường gặp nhất. */
+export const LOAI_HOP_DONG: readonly LoaiHopDong[] = ['new', 'renew', 'upgrade', 'extension'];
 
 export interface DongPreviewInput {
   /** ID phiên bản sản phẩm, chuỗi thập phân. */

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { hoiVienApi } from '@/features/hoi-vien';
+import { khachHangApi } from '@/features/khach-hang/api';
 import { sanPhamApi, trangThaiKhuyenMai } from '@/features/san-pham';
 import { useSession } from '@/components/auth/SessionProvider';
 import { keys } from '@/lib/query/keys';
@@ -14,25 +14,31 @@ const SP_PAGE_SIZE = 100;
 /* `enabled` để ba truy vấn này chỉ chạy khi form soạn thảo đang mở — danh sách
    sản phẩm và khuyến mãi vô ích với người chỉ vào xem hợp đồng. */
 
-/** Tìm hội viên để gắn vào hợp đồng. Chuỗi tìm đã được debounce ở màn. */
-export function useHoiVienChon(search: string, locationId: string | undefined, enabled: boolean) {
+/**
+ * Tìm KHÁCH HÀNG để gắn vào hợp đồng. Chuỗi tìm đã được debounce ở màn.
+ *
+ * Trước đây hàm này gọi `hoiVienApi.list` — danh sách HỒ SƠ HỘI VIÊN. Một khách đã có trong
+ * `customers` nhưng chưa có hồ sơ hội viên không xuất hiện, nên không cách nào chọn được.
+ * Cộng với việc lối tạo hội viên thủ công đã bị gỡ (quyết định "hội viên chỉ sinh từ hợp
+ * đồng"), kết quả là KHÔNG còn đường nào bán hợp đồng đầu tiên cho một khách mới — đúng thứ
+ * mà quyết định ấy cần hoạt động được. Kiểm thử UI 25/09 phát hiện (F-02).
+ *
+ * Hồ sơ hội viên là KẾT QUẢ của hợp đồng. Điều kiện để lập hợp đồng là có khách hàng.
+ *
+ * Không lọc theo CLB: khách hàng thuộc về đơn vị, không thuộc về một CLB — chỉ hồ sơ hội viên
+ * mới có CLB. Lọc đi thì một khách của CLB khác sẽ không mua được hàng ở đây.
+ */
+export function useKhachHangChon(search: string, enabled: boolean) {
   const user = useSession();
-  const params = {
-    page: 1,
-    pageSize: HV_PAGE_SIZE,
-    search: search || undefined,
-    trangThai: undefined,
-    locationId,
-  };
+  const params = { page: 1, pageSize: HV_PAGE_SIZE, search: search || undefined };
   const scope = {
     tenantId: user.activeTenantId ?? 'none',
     userId: user.id,
-    locationScope: locationId ?? 'all',
     permissionScope: 'hop-dong-source',
   };
   return useQuery({
-    queryKey: keys.hoiVien.list(params, scope),
-    queryFn: () => hoiVienApi.list(params),
+    queryKey: keys.khachHang.list(params, scope),
+    queryFn: () => khachHangApi.list(params),
     enabled,
   });
 }

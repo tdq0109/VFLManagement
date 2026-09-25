@@ -24,6 +24,11 @@ interface Props {
   permissions: HoiVienPermissionState;
   onDoiTrangThai: (status: HoiVienProfileStatus, reason?: string) => void;
   onEdit: () => void;
+  /**
+   * Tab mở sẵn. Dùng khi tới từ deep-link của hợp đồng: người bấm vào mã gói muốn xem GÓI, mở
+   * ra tab hồ sơ rồi bắt họ bấm thêm một lần là một bước vô ích (F-03).
+   */
+  tabMacDinh?: 'profile' | 'packages';
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -79,10 +84,11 @@ export function HoiVienDetail({
   permissions,
   onDoiTrangThai,
   onEdit,
+  tabMacDinh,
 }: Props) {
   const t = useT();
   const [pendingStatus, setPendingStatus] = useState<StatusAction | null>(null);
-  const [tab, setTab] = useState<'profile' | 'packages'>('profile');
+  const [tab, setTab] = useState<'profile' | 'packages'>(tabMacDinh ?? 'profile');
   const [reason, setReason] = useState('');
   const reasonRequired = pendingStatus?.status === 'bi-khoa' || pendingStatus?.status === 'luu-tru';
   const reasonReady = !reasonRequired || reason.trim().length > 0;

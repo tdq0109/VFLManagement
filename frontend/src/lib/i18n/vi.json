@@ -1535,5 +1535,13 @@
   "doiSoat.tinHieu.GOI_HEN_QUA_HAN": "Gói đã hẹn mà quá hạn chưa kích hoạt",
   "doiSoat.tinHieuMoTa.GOI_HEN_QUA_HAN": "Lượt quét tự động đã không chạy. Bấm \"Kích hoạt gói đã đến hạn\" để xử lý ngay.",
   "doiSoat.tinHieu.GOI_MAC_KICH_HOAT": "Gói đang mắc kích hoạt",
-  "doiSoat.tinHieuMoTa.GOI_MAC_KICH_HOAT": "Việc cần làm, không phải lỗi hệ thống: sửa nguyên nhân rồi bấm thử lại ở màn Hội viên."
+  "doiSoat.tinHieuMoTa.GOI_MAC_KICH_HOAT": "Việc cần làm, không phải lỗi hệ thống: sửa nguyên nhân rồi bấm thử lại ở màn Hội viên.",
+  "hopDong.chonKhachHang": "Chọn khách hàng",
+  "hopDong.timKhachHang": "Tìm khách hàng",
+  "chung.khachHang": "Khách hàng",
+  "hopDong.loaiHopDong": "Loại hợp đồng",
+  "hopDong.loai.new": "Bán mới",
+  "hopDong.loai.renew": "Tái tục",
+  "hopDong.loai.upgrade": "Nâng cấp",
+  "hopDong.loai.extension": "Gia hạn"
 }
