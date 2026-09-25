@@ -720,7 +720,7 @@ public class LeadCommandService {
             throw ProblemException.conflict("Hợp đồng đã gắn với lead khác.");
         }
         Payment phieu = em.createQuery("select p from Payment p where p.order.id = :o and p.status = 'confirmed' "
-                        + "and p.direction = 'inbound' and p.amount > 0 order by p.paidAt, p.id", Payment.class)
+                        + "and p.direction = 'receipt' and p.amount > 0 order by p.paidAt, p.id", Payment.class)
                 .setParameter("o", order.getId())
                 .setMaxResults(1)
                 .getResultStream().findFirst().orElse(null);

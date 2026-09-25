@@ -448,7 +448,7 @@ public class BangLuongService {
 
     /** employee_id → doanh số đã xác minh (VND) trong tháng. */
     Map<Long, Long> doanhSo(Long tenantId, YearMonth ym) {
-        String sql = "with p as (select p.order_id, sum(case when p.direction = 'inbound' then p.amount else -p.amount end) as tien "
+        String sql = "with p as (select p.order_id, sum(case when p.direction = 'receipt' then p.amount else -p.amount end) as tien "
                 + "  from payments p join orders o on o.id = p.order_id "
                 + "  where p.tenant_id = :t and p.status = 'confirmed' and o.status <> 'cancelled' "
                 + "  and p.paid_at >= :tu and p.paid_at < :den group by p.order_id), "

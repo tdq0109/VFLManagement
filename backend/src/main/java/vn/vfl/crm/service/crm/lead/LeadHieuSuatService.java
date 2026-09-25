@@ -376,8 +376,8 @@ public class LeadHieuSuatService {
             + "  and a.activity_type in ('call','message','meeting')) as co_lien_he "
             + "from leads l where l.id in (%s)";
 
-    /** Số tiền có dấu của một phiếu: thu dương, chi âm. */
-    private static final String TIEN_CO_DAU = "case when p.direction = 'inbound' then p.amount else -p.amount end";
+    /** Số tiền có dấu của một phiếu: thu (receipt) dương, hoàn (refund) âm — từ vựng của V0 / V25. */
+    private static final String TIEN_CO_DAU = "case when p.direction = 'receipt' then p.amount else -p.amount end";
 
     /** Người được ghi doanh số của một hợp đồng gắn lead. */
     private static final String NGUOI_GHI_DOANH_SO = "coalesce(l.assigned_sale_id, u.employee_id)";
