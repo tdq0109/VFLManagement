@@ -324,6 +324,11 @@ public class LeadHopDongService {
                    ck_contracts_2 cho phép draft|signed|terminated|void — "active" thì không. */
                 .contractType(giaHan ? "renew" : "new")
                 .status("signed")
+                /* Tiến trình vận hành (FL07): hợp đồng từ Lead đã ký tại quầy, còn lại là thu đủ và
+                   xác nhận. Để mặc định `draft` thì màn Hợp đồng hiện "Báo giá" cho một hợp đồng
+                   đã ký, đã thu tiền. Xác nhận thanh toán (ContractPaymentConfirmationService) đi
+                   tiếp từ đây: thu đủ → cấp gói → completed. */
+                .workflowStatus(vn.vfl.crm.service.sales.contract.ContractWorkflow.AWAITING_PAYMENT)
                 .signedAt(now())
                 .signedByCustomer(lead.getCustomer())
                 .signedByEmployee(actor.employee())
