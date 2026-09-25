@@ -187,6 +187,53 @@ class ContractNewCustomerIT {
 
     // ═══════════════════════════════════════════════════════════════
 
+    @Test
+    @DisplayName("lập từ Lead: đơn gắn đúng lead; lead chưa có CLB nhận CLB bán")
+    void lapTuLeadGanLeadVaClb() throws Exception {
+        var dau = commandService.tao(yeuCau("Khách Lead", "0911111111"), null);
+        long customerId = Long.parseLong(dau.customerId());
+        long leadId;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            leadId = mot(st, "SELECT id FROM leads WHERE customer_id = " + customerId);
+            /* tdq0109: lead mới có thể chưa gắn CLB (kho chung) — V23 bỏ NOT NULL. */
+            st.executeUpdate("UPDATE leads SET branch_id = NULL WHERE id = " + leadId);
+        }
+
+        var hd = commandService.tao(yeuCauChoKhach(customerId, leadId), null);
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT lead_id FROM orders WHERE id = (SELECT order_id FROM contracts WHERE id = "
+                    + hd.id() + ")")).isEqualTo(String.valueOf(leadId));
+            assertThat(chuoi(st, "SELECT branch_id FROM leads WHERE id = " + leadId))
+                    .as("lead nhận CLB bán — lead Won bắt buộc có CLB")
+                    .isEqualTo(String.valueOf(world.branch1(TENANT)));
+        }
+    }
+
+    @Test
+    @DisplayName("lập từ Lead: leadId của KHÁCH KHÁC bị từ chối, không gắn bừa")
+    void leadCuaKhachKhacBiTuChoi() throws Exception {
+        var a = commandService.tao(yeuCau("Khách A", "0922222222"), null);
+        var b = commandService.tao(yeuCau("Khách B", "0933333333"), null);
+        long leadA;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            leadA = mot(st, "SELECT id FROM leads WHERE customer_id = " + a.customerId());
+        }
+        long khachB = Long.parseLong(b.customerId());
+
+        assertThatThrownBy(() -> commandService.tao(yeuCauChoKhach(khachB, leadA), null))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class)
+                .hasMessageContaining("Lead không thuộc khách");
+    }
+
+    private CreateOrderRequest yeuCauChoKhach(long customerId, long leadId) {
+        CreateOrderRequest req = yeuCau(null, null);
+        req.setNewCustomer(null);
+        req.setCustomerId(customerId);
+        req.setLeadId(leadId);
+        return req;
+    }
+
     private CreateOrderRequest yeuCau(String ten, String sdt) {
         CreateOrderRequest req = new CreateOrderRequest();
         req.setBranchId(world.branch1(TENANT));

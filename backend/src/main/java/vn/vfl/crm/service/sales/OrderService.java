@@ -48,6 +48,7 @@ public class OrderService {
     private final vn.vfl.crm.repository.PromotionRepository promotionRepository;
     private final vn.vfl.crm.service.catalog.ProductReadinessService productReadiness;
     private final ContractDiscountRepository contractDiscountRepository;
+    private final vn.vfl.crm.repository.LeadRepository leadRepository;
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
@@ -82,9 +83,7 @@ public class OrderService {
                 .build();
 
         if (req.getLeadId() != null) {
-            Lead lead = new Lead();
-            lead.setId(req.getLeadId());
-            order.setLead(lead);
+            order.setLead(leadChoDon(tenantId, req.getLeadId(), req.getCustomerId(), req.getBranchId()));
         }
 
         order = orderRepository.save(order);
@@ -133,12 +132,11 @@ public class OrderService {
         customer.setId(req.getCustomerId());
         order.setBranch(branch);
         order.setCustomer(customer);
+        /* Không gửi leadId = giữ liên kết cũ. Form sửa báo giá không mang leadId, nên bản trước
+           (đặt null) làm mọi hợp đồng lập từ Lead mất lead ngay lần sửa đầu tiên — mốc Won khi
+           xác nhận thanh toán không còn lead nào để gắn. */
         if (req.getLeadId() != null) {
-            Lead lead = new Lead();
-            lead.setId(req.getLeadId());
-            order.setLead(lead);
-        } else {
-            order.setLead(null);
+            order.setLead(leadChoDon(tenantId, req.getLeadId(), req.getCustomerId(), req.getBranchId()));
         }
         order.setChannel(kenhHopLe(req.getChannel()));
         order.setNotes(req.getNotes());
@@ -312,6 +310,32 @@ public class OrderService {
     // ═══════════════════════════════════════════════════════════════
 
     /** {@code ck_orders_1 CHECK (channel IN ('contract','pos'))}. */
+    /**
+     * Lead mà đơn này chốt. Gắn bừa id như bản trước thì một hợp đồng có thể trỏ vào lead của
+     * KHÁCH KHÁC, hoặc vào lead đã đóng — rồi lúc xác nhận thanh toán, markWon ghi đè kết quả
+     * của lead đó.
+     *
+     * <p>Lead chưa gắn CLB (tdq0109 cho phép) nhận CLB bán ở đây: lead Won bắt buộc có CLB
+     * (ck_leads_won_has_branch), và CLB bán chính là nơi lead được chốt.
+     */
+    private Lead leadChoDon(Long tenantId, Long leadId, Long customerId, Long branchId) {
+        Lead lead = leadRepository.findByTenantIdAndId(tenantId, leadId)
+                .orElseThrow(() -> new FieldValidationException("leadId", "Không tìm thấy lead."));
+        if (lead.getCustomer() == null || !lead.getCustomer().getId().equals(customerId)) {
+            throw new FieldValidationException("leadId", "Lead không thuộc khách của hợp đồng này.");
+        }
+        if ("won".equals(lead.getStage()) || "lost".equals(lead.getStage())) {
+            throw new vn.vfl.crm.exception.StateConflictException("LEAD_CLOSED",
+                    "Lead đã đóng, không lập hợp đồng cho lead này được nữa.");
+        }
+        if (lead.getBranch() == null && branchId != null) {
+            Branch b = new Branch();
+            b.setId(branchId);
+            lead.setBranch(b);
+        }
+        return lead;
+    }
+
     private static String kenhHopLe(String kenh) {
         return "pos".equals(kenh) ? "pos" : "contract";
     }
