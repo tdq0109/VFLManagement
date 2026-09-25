@@ -22,6 +22,7 @@ export function newMembershipCommandKey(prefix: string): string {
 function useMembershipMutation<TData, TVariables>(options: {
   mutationFn: (variables: TVariables) => Promise<TData>;
   successKey: string;
+  invalidateAddenda?: boolean;
 }) {
   const qc = useQueryClient();
   const t = useT();
@@ -32,6 +33,9 @@ function useMembershipMutation<TData, TVariables>(options: {
       mutationFn: options.mutationFn,
       onSuccess: async () => {
         await qc.invalidateQueries({ queryKey: keys.hoiVien.all });
+        if (options.invalidateAddenda) {
+          await qc.invalidateQueries({ queryKey: ['phu-luc'] });
+        }
         toast.ok(t(options.successKey));
       },
       onError,
@@ -131,6 +135,7 @@ export function useDecideMembershipChange() {
       command: ChangeDecisionCommand;
     }) => hoiVienApi.decideChange(variables.id, variables.action, variables.command),
     successKey: 'membership.toast.changeDecided',
+    invalidateAddenda: true,
   });
 }
 
@@ -138,6 +143,7 @@ export function useApplyMembershipChange() {
   return useMembershipMutation({
     mutationFn: (id: string) => hoiVienApi.applyChange(id),
     successKey: 'membership.toast.changeApplied',
+    invalidateAddenda: true,
   });
 }
 

@@ -183,6 +183,8 @@ interface ChangeRequestWire {
   newCustomerId?: string | number | null;
   oldParticipantId?: string | number | null;
   targetProductVersionId?: string | number | null;
+  transferFeeAmount?: string | number | null;
+  transferFeeReason?: string | null;
   decidedByName?: string | null;
   decidedAt?: string | null;
   decisionReason?: string | null;
@@ -508,6 +510,8 @@ function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
     newCustomerId: wire.newCustomerId == null ? undefined : String(wire.newCustomerId),
     oldParticipantId: wire.oldParticipantId == null ? undefined : String(wire.oldParticipantId),
     targetProductVersionId: wire.targetProductVersionId == null ? undefined : String(wire.targetProductVersionId),
+    transferFeeAmount: wire.transferFeeAmount == null ? undefined : String(wire.transferFeeAmount),
+    transferFeeReason: wire.transferFeeReason ?? undefined,
     decidedByName: wire.decidedByName ?? undefined,
     decidedAt: wire.decidedAt ?? undefined,
     decisionReason: wire.decisionReason ?? undefined,

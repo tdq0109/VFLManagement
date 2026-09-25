@@ -128,6 +128,7 @@ export interface HoiVienPermissionState {
   canApplyChange: (locationId?: string) => boolean;
   canReadCustomers: (locationId?: string) => boolean;
   canWriteCustomers: (locationId?: string) => boolean;
+  canCreateCustomers: (locationId?: string) => boolean;
   canManageCatalog: (locationId?: string) => boolean;
   canReadCatalog: (locationId?: string) => boolean;
   cacheScope: string;
@@ -299,6 +300,8 @@ export interface MembershipChangeRequest {
   newCustomerId?: string;
   oldParticipantId?: string;
   targetProductVersionId?: string;
+  transferFeeAmount?: string;
+  transferFeeReason?: string;
   decidedByName?: string;
   decidedAt?: string;
   decisionReason?: string;
@@ -388,8 +391,12 @@ export interface ChangeRequestSubmitCommand {
   effectiveAt?: string;
   proposedValidUntil?: string;
   newCustomerId?: string;
+  /** Người nhận chuyển nhượng CHƯA có hồ sơ — gửi thay cho `newCustomerId`; backend tạo hồ sơ. */
+  newRecipient?: { fullName: string; phone?: string; dateOfBirth?: string; gender?: string };
   oldParticipantId?: string;
   targetProductVersionId?: string;
+  transferFeeAmount?: string;
+  transferFeeReason?: string;
 }
 
 export interface ChangeDecisionCommand {

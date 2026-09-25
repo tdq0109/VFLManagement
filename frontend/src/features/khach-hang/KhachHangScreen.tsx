@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Card, Drawer, PageHeader, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { useLocationScope } from '@/components/shell/LocationProvider';
+import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { ApiError } from '@/lib/api';
 import { KhachHangDetail } from './components/KhachHangDetail';
 import { KhachHangForm } from './components/KhachHangForm';
@@ -27,10 +27,22 @@ function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
 
 export function KhachHangScreen() {
   const t = useT();
-  const { current: locationScope } = useLocationScope();
+  const { current: locationScope, options: locationOptions } = useLocationScope();
   const permissions = useHoiVienPermissions(locationScope);
   const canRead = permissions.canReadCustomers(locationScope);
   const canWrite = permissions.canWriteCustomers(locationScope);
+  /* CLB được tạo khách: lọc theo CUSTOMER_CREATE từng CLB. Đang lọc một CLB cụ thể thì chỉ
+     CLB đó; "Tất cả CLB" (admin) thì mọi CLB được phép — đây là chỗ admin chọn CLB tiếp nhận. */
+  const clbTaoDuoc = useMemo(
+    () =>
+      locationOptions.filter(
+        (l) =>
+          (locationScope === ALL_LOCATIONS || l.id === locationScope) &&
+          permissions.canCreateCustomers(l.id),
+      ),
+    [locationOptions, locationScope, permissions],
+  );
+  const canCreate = clbTaoDuoc.length > 0;
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -81,7 +93,7 @@ export function KhachHangScreen() {
       <PageHeader
         title={t('khachHang.tieuDe')}
         description={t('khachHang.moTa')}
-        actions={canWrite ? <Button onClick={() => setDangTao(true)}>{t('khachHang.them')}</Button> : null}
+        actions={canCreate ? <Button onClick={() => setDangTao(true)}>{t('khachHang.them')}</Button> : null}
       />
 
       <form onSubmit={timKiem} className="flex gap-2">
@@ -124,6 +136,7 @@ export function KhachHangScreen() {
           fieldErrors={fieldErrorsOf(createMut.error)}
           submitting={createMut.isPending}
           submitLabelKhoa="action.them"
+          locations={clbTaoDuoc}
           onSubmit={taoMoi}
           onCancel={() => setDangTao(false)}
         />

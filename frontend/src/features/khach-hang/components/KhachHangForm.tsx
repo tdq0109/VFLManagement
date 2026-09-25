@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { Button, FormField } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import type { Location } from '@/lib/api/types';
 import type { KhachHangInput } from '../types';
 
 /* Form thêm / sửa khách hàng. State nhập giữ tại chỗ; khi gửi gọi `onSubmit`
@@ -14,6 +15,11 @@ interface Props {
   submitting?: boolean;
   /** KHOÁ i18n của nhãn nút gửi, không phải chữ hiển thị. */
   submitLabelKhoa?: string;
+  /**
+   * CLB được phép tạo khách (đã lọc theo quyền CUSTOMER_CREATE). Có truyền = form TẠO, hiện ô
+   * chọn CLB tiếp nhận; bỏ trống = form SỬA, CLB không đổi ở đây.
+   */
+  locations?: Location[];
   onSubmit: (input: KhachHangInput) => void;
   onCancel: () => void;
 }
@@ -23,12 +29,14 @@ export function KhachHangForm({
   fieldErrors = {},
   submitting = false,
   submitLabelKhoa = 'action.luu',
+  locations,
   onSubmit,
   onCancel,
 }: Props) {
   const t = useT();
   const uid = useId();
   const [v, setV] = useState<KhachHangInput>({
+    locationId: defaultValue?.locationId ?? (locations?.length === 1 ? locations[0]?.id : '') ?? '',
     hoTen: defaultValue?.hoTen ?? '',
     soDienThoai: defaultValue?.soDienThoai ?? '',
     email: defaultValue?.email ?? '',
@@ -45,6 +53,7 @@ export function KhachHangForm({
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     onSubmit({
+      locationId: locations ? v.locationId || undefined : undefined,
       hoTen: v.hoTen.trim(),
       soDienThoai: v.soDienThoai.trim(),
       email: v.email?.trim() || undefined,
@@ -57,6 +66,30 @@ export function KhachHangForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      {locations ? (
+        <FormField
+          label={t('chung.cauLacBo')}
+          htmlFor={`${uid}-clb`}
+          error={fieldErrors.branchId ?? fieldErrors.locationId}
+          hint={t('khachHang.clbTiepNhanGoiY')}
+          required
+        >
+          <select
+            id={`${uid}-clb`}
+            className="field"
+            value={v.locationId ?? ''}
+            onChange={(e) => set('locationId', e.target.value)}
+          >
+            <option value="">{t('khachHang.chonClb')}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      ) : null}
+
       <FormField
         label={t('chung.hoTen')}
         htmlFor={`${uid}-hoTen`}
@@ -152,7 +185,7 @@ export function KhachHangForm({
         <Button type="button" variant="ghost" onClick={onCancel}>
           {t('action.huy')}
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || (!!locations && !v.locationId)}>
           {t(submitLabelKhoa)}
         </Button>
       </div>

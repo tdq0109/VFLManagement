@@ -360,8 +360,12 @@ export function viSaoKhongChuyenDuoc(
     return { khoa: 'hopDong.chan.tuXacMinh' };
   }
 
-  if (den === 'dang-hieu-luc' && !hd.ngayBatDau) {
-    return { khoa: 'hopDong.chan.chuaCoNgayBatDau' };
+  /* Hiệu lực SINH RA lúc hoàn tất (gói kích hoạt cùng lúc, ngày bắt đầu = ngày hoàn tất), nên
+     không đòi ngày bắt đầu trước khi hoàn tất. Bản cũ đòi `ngayBatDau` — trường mà backend chưa
+     từng trả — nên nút Hoàn tất bị khoá vĩnh viễn với mọi hợp đồng dừng ở "Đã ký". Điều kiện
+     thật là đã thu đủ; backend kiểm lại. */
+  if (den === 'dang-hieu-luc' && !daThuDu(hd)) {
+    return { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } };
   }
 
   return null;

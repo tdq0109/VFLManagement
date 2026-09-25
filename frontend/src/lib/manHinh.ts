@@ -120,3 +120,9 @@ export function apiCoThat(duongDan: string): boolean {
 export function manMacDinh(tatCa: readonly string[]): string {
   return tatCa.find(manDaNoiApi) ?? MAN_CO_API[0] ?? '/lead';
 }
+
+/** Như `manMacDinh` nhưng KHÔNG rơi về màn ngoài danh sách: `undefined` khi trong danh sách
+    (thường là menu đã lọc theo quyền) không có màn nào đã nối API. */
+export function manMacDinhTrong(tatCa: readonly string[]): string | undefined {
+  return tatCa.find(manDaNoiApi);
+}

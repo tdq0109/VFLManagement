@@ -53,12 +53,12 @@ function requestId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `req-${Date.now()}-${Math.random()}`;
 }
 
-async function request<T>(
+async function send(
   method: string,
   path: string,
   body: unknown,
   options: RequestOptions,
-): Promise<T> {
+): Promise<Response> {
   const url = buildUrl(path, options.query);
   const isAuthCall = path.startsWith('/auth/');
 
@@ -87,7 +87,16 @@ async function request<T>(
   if (!res.ok) {
     throw await ApiError.fromResponse(res);
   }
+  return res;
+}
 
+async function request<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  options: RequestOptions,
+): Promise<T> {
+  const res = await send(method, path, body, options);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   if (!text) return undefined as T;
@@ -107,4 +116,8 @@ export const api = {
     request<T>('PATCH', path, body, options),
   delete: <T>(path: string, options: RequestOptions = {}): Promise<T> =>
     request<T>('DELETE', path, undefined, options),
+  /** GET trả tệp nhị phân (PDF...). Đi cùng đường refresh 401 như mọi request khác —
+      một thẻ <a href> trần thì không, và phiên hết hạn sẽ mở ra trang lỗi JSON. */
+  getBlob: async (path: string, options: RequestOptions = {}): Promise<Blob> =>
+    (await send('GET', path, undefined, options)).blob(),
 };

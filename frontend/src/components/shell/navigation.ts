@@ -1,7 +1,7 @@
 import type { Role } from '@/lib/auth/permissions';
 import { hasMinRole } from '@/lib/auth/permissions';
 import type { UserProfile } from '@/lib/auth/types';
-import { manMacDinh } from '@/lib/manHinh';
+import { manMacDinh, manMacDinhTrong } from '@/lib/manHinh';
 
 /* Menu là dữ liệu, không phải JSX: thêm màn là thêm một dòng, quyền tự lọc.
    minRole là mức tối thiểu để thấy mục menu. */
@@ -25,7 +25,11 @@ export interface NavItem {
 
 export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.tongQuan', href: '/tong-quan' },
-  { labelKey: 'nav.lead', href: '/lead' },
+  /* Gác bằng LEAD_VIEW (cả CLB) hoặc LEAD_VIEW_ASSIGNED (lead giao cho mình) — đúng hai mã
+     LeadQueryService kiểm cho danh sách, phễu và danh mục.
+     Không gác thì tài khoản không có quyền Lead (sale mới cấp quyền bán hàng) thấy mục menu,
+     và — vì đây từng là trang mặc định — vừa đăng nhập đã nhận ba lần 403. */
+  { labelKey: 'nav.lead', href: '/lead', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
   {
     labelKey: 'nav.khachHang',
@@ -91,8 +95,18 @@ export const NAV: readonly NavItem[] = [
 /** href của mọi màn trong menu. */
 export const NAV_HREFS: readonly string[] = NAV.map((item) => item.href);
 
-/** Màn mở khi vào `/` — màn đã nối API thật, xem lib/manHinh.ts. */
+/** Màn mở khi vào `/` — màn đã nối API thật, xem lib/manHinh.ts. Không theo người dùng;
+    trang gốc dùng `trangMacDinhCua` khi đã biết ai đang đăng nhập. */
 export const TRANG_MAC_DINH = manMacDinh(NAV_HREFS);
+
+/** Màn mở khi vào `/` cho ĐÚNG người này: màn đã nối API đầu tiên mà họ thấy trong menu.
+    Không màn nào thì rơi về mặc định chung — màn đích tự hiện trạng thái thiếu quyền. */
+export function trangMacDinhCua(
+  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>,
+): string {
+  const thay = visibleNav(user).map((item) => item.href);
+  return thay.length > 0 ? manMacDinhTrong(thay) ?? TRANG_MAC_DINH : TRANG_MAC_DINH;
+}
 
 /* Lọc theo quyền THẬT, không chỉ theo vai trò: nhánh tdq0109 bỏ phần lọc quyền
    để mọi màn đều hiện khi còn chạy dữ liệu mẫu. Sau tích hợp, các màn hội viên

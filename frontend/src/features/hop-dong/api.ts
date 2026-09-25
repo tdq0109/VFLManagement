@@ -5,6 +5,8 @@ import type {
   HopDong,
   HopDongInput,
   HopDongListParams,
+  PhuLucHopDong,
+  TaiLieuHopDong,
   ThanhToanInput,
 } from './types';
 import type { KetQuaXacNhanThanhToan, PreviewGia, PreviewGiaInput } from './giaHopDong';
@@ -51,14 +53,30 @@ function dauNgay(ngay: string): string {
 }
 
 function sangDonHang(input: HopDongInput): Record<string, unknown> {
-  if (!input.customerId) {
+  const moi = input.khachMoi;
+  if (!input.customerId && !moi) {
     throw new Error(
       'Thiếu customerId của hội viên. Hợp đồng gắn vào khách hàng, không gắn vào hồ sơ hội viên.',
     );
   }
   return {
     branchId: Number(input.locationId),
-    customerId: Number(input.customerId),
+    /* Khách mới: KHÔNG gửi customerId — backend tạo khách + lead trong cùng transaction với
+       hợp đồng rồi tự điền. */
+    ...(moi
+      ? {
+          newCustomer: {
+            fullName: moi.hoTen,
+            phone: moi.soDienThoai,
+            email: moi.email || undefined,
+            gender: moi.gioiTinh || undefined,
+            dateOfBirth: moi.ngaySinh || undefined,
+            address: moi.diaChi || undefined,
+            sourceId: moi.nguonId,
+            sourceDetailId: moi.nguonChiTietId || undefined,
+          },
+        }
+      : { customerId: Number(input.customerId) }),
     channel: 'contract',
     /* Loại hợp đồng. Backend nhận new|renew|upgrade|extension và TỪ CHỐI giá trị lạ — gõ sai mà
        được lưu thành `new` là một hợp đồng sai loại không ai biết. */
@@ -94,6 +112,31 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
         productVersionId: Number(d.phienBanId),
         quantity: d.soLuong,
         saleType: 'new',
+        ...(d.soNguoiToiDa && d.soNguoiToiDa > 1
+          ? {
+              /* Người mua là chỗ ngồi đầu. Khách mới chưa có id: chỉ gửi người đi kèm, backend
+                 thêm người mua vào đầu sau khi tạo khách. */
+              participants: [
+                ...(moi ? [] : [{ customerId: input.customerId }]),
+                ...(d.nguoiThamGia ?? [])
+                  .filter((n) => n.customerId !== input.customerId)
+                  .map((n) =>
+                    /* Người mới: gửi thông tin để backend tạo hồ sơ, KHÔNG gửi id tạm. */
+                    n.moi
+                      ? {
+                          newCustomer: {
+                            fullName: n.hoTen,
+                            phone: n.soDienThoai || undefined,
+                            dateOfBirth: n.moi.ngaySinh || undefined,
+                            gender: n.moi.gioiTinh || undefined,
+                          },
+                          relationshipLabel: n.relationshipLabel,
+                        }
+                      : { customerId: n.customerId, relationshipLabel: n.relationshipLabel },
+                  ),
+              ],
+            }
+          : {}),
         ...(chenh > 0 ? { discountAmount: chenh } : {}),
         /* Ngày bắt đầu hiệu lực đi kèm TỪNG DÒNG, vì mỗi dòng sinh ra một gói và ngày bắt đầu
            là thuộc tính của gói (`order_items.requested_start_at`, V16).
@@ -131,7 +174,12 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
    vân tay. Ghi chú không nằm trong đó: sửa ghi chú rồi bấm lại vẫn là cùng một hợp đồng. */
 function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
   const dong = (input.dong ?? [])
-    .map((d) => [d.phienBanId ?? d.sanPhamId, d.soLuong, d.donGia].join(':'))
+    .map((d) => [
+      d.phienBanId ?? d.sanPhamId,
+      d.soLuong,
+      d.donGia,
+      (d.nguoiThamGia ?? []).map((n) => n.customerId).join(','),
+    ].join(':'))
     .join(';');
   const phan = [
     /* Mốc của LẦN MỞ FORM. Thiếu nó thì hai hợp đồng giống hệt nhau — việc có thật khi một
@@ -141,6 +189,9 @@ function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
        và hai khách mới khác nhau sẽ cho ra CÙNG một khoá — hợp đồng thứ hai chỉ nhận lại hợp
        đồng thứ nhất. */
     input.customerId ?? '',
+    /* Khách mới chưa có id: phân biệt bằng SĐT + tên, nếu không hai khách mới khác nhau trong
+       cùng một phiên form sẽ trùng khoá. */
+    input.khachMoi ? `moi:${input.khachMoi.soDienThoai}:${input.khachMoi.hoTen}` : '',
     input.loaiHopDong ?? 'new',
     input.locationId ?? '',
     dong,
@@ -174,6 +225,37 @@ export const hopDongApi = {
 
   detail(id: string): Promise<HopDong> {
     return api.get<HopDong>(`${BASE}/${id}`);
+  },
+
+  /** PDF đã lưu. Bỏ `loai` = bản mới nhất (đã ký nếu có). */
+  taiLieu(id: string, loai?: TaiLieuHopDong['loai']): Promise<Blob> {
+    return api.getBlob(`${BASE}/${id}/document`, { query: { loai } });
+  },
+
+  /** Tạo và LƯU các bản PDF còn thiếu (bấm "Xem hợp đồng" lần đầu); trả hợp đồng với
+      `taiLieu` mới. Bản đã có giữ nguyên, gọi lại không sinh thêm. */
+  taoPdf(id: string): Promise<HopDong> {
+    return api.post<HopDong>(`${BASE}/${id}/document`);
+  },
+
+  /** Phụ lục của một hợp đồng hoặc của một yêu cầu thay đổi gói. */
+  phuLuc(q: { contractId?: string; changeRequestId?: string }): Promise<PhuLucHopDong[]> {
+    return api.get<PhuLucHopDong[]>('/v1/contract-addenda', { query: q });
+  },
+
+  /** Ký phụ lục đã duyệt: `chuKy` = ảnh PNG base64, null = ký giấy. */
+  kyPhuLuc(id: string, chuKy: string | null): Promise<PhuLucHopDong> {
+    return api.post<PhuLucHopDong>(`/v1/contract-addenda/${id}/sign`, { chuKy });
+  },
+
+  /** PDF phụ lục: bản đã ký (tạo + lưu ở lần xem đầu) hoặc bản xem trước khi chưa ký. */
+  pdfPhuLuc(id: string): Promise<Blob> {
+    return api.getBlob(`/v1/contract-addenda/${id}/document`);
+  },
+
+  /** PDF in thử từ dữ liệu hiện tại, có chữ chìm "BẢN XEM TRƯỚC". Không lưu gì. */
+  xemTruocPdf(id: string): Promise<Blob> {
+    return api.getBlob(`${BASE}/${id}/document/preview`);
   },
 
   /**
@@ -217,14 +299,14 @@ export const hopDongApi = {
   },
 
   /**
-   * Sửa báo giá.
+   * Sửa báo giá — chỉ ở bước `bao-gia` (workflow `draft`).
    *
-   * ⚠️ `PUT /api/v1/contracts/{id}` **chưa có**: sửa nội dung sau khi đã chốt bán bị máy
-   * trạng thái cấm (FL07), nên endpoint này chỉ có nghĩa ở bước `bao-gia` và chưa được viết.
-   * Tạo mới thì dùng `create()`.
+   * Backend thay toàn bộ dòng và TÍNH LẠI tiền như lệnh tạo, kể cả so `quoteDigest`. Sau chốt
+   * bán máy trạng thái cấm sửa (FL07) → 409 `INVALID_TRANSITION`; đã có phiếu thu → 409
+   * `BLOCK_WHILE_OPEN`. Không tạo khách mua mới: hợp đồng nháp đã gắn vào một khách.
    */
   update(id: string, input: HopDongInput): Promise<HopDong> {
-    return api.put<HopDong>(`/v1/orders/${id}`, sangDonHang(input));
+    return api.put<HopDong>(`${BASE}/${id}`, sangDonHang(input));
   },
 
   /** Một cửa duy nhất cho MỌI bước của máy trạng thái. Backend kiểm lại bảng

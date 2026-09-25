@@ -8,6 +8,7 @@ import { fmtDateTime, money } from '@/lib/format';
 import { useApplyMembershipChange, useDecideMembershipChange } from '../hooks/useMembershipMutations';
 import type { MembershipChangeRequest } from '../types';
 import { MembershipStatusPill } from './MembershipStatusPill';
+import { PhuLucPanel } from '@/features/hop-dong/components/PhuLucPanel';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid grid-cols-[7rem_1fr] gap-2 py-1.5 text-sm"><span className="text-muted">{label}</span><span className="text-ink">{children}</span></div>;
@@ -32,9 +33,17 @@ export function ChangeRequestDetail({ request, onDone }: { request: MembershipCh
         <Row label={t('membership.management.requestedAt')}>{fmtDateTime(request.requestedAt)}</Row>
         <Row label={t('membership.management.effectiveAt')}>{fmtDateTime(request.effectiveAt)}</Row>
         <Row label={t('membership.field.reason')}>{request.reason}</Row>
+        {request.requestType === 'transfer' ? <Row label={t('membership.change.transferFeeAmount')}>{request.transferFeeAmount === undefined ? '—' : money(Number(request.transferFeeAmount))}</Row> : null}
+        {request.transferFeeReason ? <Row label={t('membership.change.transferFeeReason')}>{request.transferFeeReason}</Row> : null}
         <Row label={t('membership.management.decision')}>{request.decidedByName ? `${request.decidedByName} · ${fmtDateTime(request.decidedAt)}` : '—'}</Row>
         <Row label={t('membership.management.result')}>{request.appliedAt ? fmtDateTime(request.appliedAt) : t('membership.management.notApplied')}</Row>
       </div>
+
+      {/* Gia hạn / chuyển nhượng gói bán qua hợp đồng có phụ lục: ký ở đây, sau khi duyệt và
+          trước khi áp dụng (backend chặn áp dụng khi phụ lục chưa ký). */}
+      {request.requestType === 'transfer' || request.requestType === 'extension' ? (
+        <PhuLucPanel changeRequestId={request.id} />
+      ) : null}
 
       {request.preview ? (
         <div className="space-y-2 border-t border-line pt-4">

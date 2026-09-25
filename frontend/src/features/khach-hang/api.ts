@@ -121,7 +121,12 @@ export const khachHangApi = {
 
   create(input: KhachHangInput): Promise<KhachHang> {
     return api
-      .post<ApiEnvelope<CustomerWire>>(BASE, toWire(input))
+      .post<ApiEnvelope<CustomerWire>>(BASE, {
+        ...toWire(input),
+        /* Backend BẮT BUỘC CLB tiếp nhận: khách không gắn CLB nào nằm ngoài phạm vi của mọi
+           người. Bản trước không gửi trường này nên mọi lần tạo đều bị từ chối. */
+        branchId: input.locationId ? Number(input.locationId) : undefined,
+      })
       .then(unwrap)
       .then(mapKhachHang);
   },

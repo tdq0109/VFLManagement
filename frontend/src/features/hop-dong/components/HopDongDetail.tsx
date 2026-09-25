@@ -29,6 +29,8 @@ import {
 import { BangTongTien } from './BangTongTien';
 import { KyHopDongForm } from './KyHopDongForm';
 import { StepHopDong } from './StepHopDong';
+import { TaiLieuHopDongPanel } from './TaiLieuHopDongPanel';
+import { PhuLucPanel } from './PhuLucPanel';
 import { ThuTienForm } from './ThuTienForm';
 import { TrangThaiPill } from './TrangThaiPill';
 
@@ -139,7 +141,14 @@ export function HopDongDetail({
         <tbody>
           {hopDong.dong.map((d) => (
             <tr key={d.sanPhamId}>
-              <Td>{d.ten}</Td>
+              <Td>
+                <div>{d.ten}</div>
+                {d.nguoiThamGia && d.nguoiThamGia.length > 0 ? (
+                  <div className="mt-1 text-xs text-muted">
+                    {t('hopDong.nguoiThamGia')}: {d.nguoiThamGia.map((n) => n.hoTen).join(', ')}
+                  </div>
+                ) : null}
+              </Td>
               <Td align="right">{money(d.donGia)}</Td>
               <Td align="right">{d.soLuong}</Td>
               <Td align="right" className="font-semibold">
@@ -226,6 +235,10 @@ export function HopDongDetail({
       {hopDong.ghiChu ? (
         <p className="rounded-control bg-brand-tint px-3 py-2 text-sm text-ink">{hopDong.ghiChu}</p>
       ) : null}
+
+      <TaiLieuHopDongPanel hopDong={hopDong} />
+
+      <PhuLucPanel contractId={hopDong.id} />
 
       {/* Link sang gói đã sinh (§16.1).
 

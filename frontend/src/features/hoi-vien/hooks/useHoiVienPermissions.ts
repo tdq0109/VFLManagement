@@ -16,8 +16,12 @@ const USAGE_ADJUST = ['MEMBERSHIP_USAGE_ADJUST'];
 const FINANCE_READ = ['MEMBER_FINANCE_READ'];
 const CHANGE_APPROVE = ['MEMBERSHIP_CHANGE_APPROVE'];
 const CHANGE_APPLY = ['MEMBERSHIP_CHANGE_APPLY'];
-const CUSTOMER_READ = ['CUSTOMER_READ'];
-const CUSTOMER_WRITE = ['CUSTOMER_WRITE'];
+/* Khớp CustomerScopeResolver ở backend: đọc/sửa có hai tầm — cả CLB (READ/WRITE) hoặc chỉ khách
+   được phân công cho mình (…_ASSIGNED). Bản trước chỉ nhận tầm CLB, nên nhân viên sale chỉ giữ
+   quyền theo phân công bị chặn cả màn dù backend sẵn sàng trả đúng khách của họ. */
+const CUSTOMER_READ = ['CUSTOMER_READ', 'CUSTOMER_READ_ASSIGNED'];
+const CUSTOMER_WRITE = ['CUSTOMER_WRITE', 'CUSTOMER_WRITE_ASSIGNED'];
+const CUSTOMER_CREATE = ['CUSTOMER_CREATE'];
 const CATALOG_MANAGE = ['CATALOG_MANAGE'];
 const CATALOG_READ = ['CATALOG_VIEW', 'PRODUCT_VIEW', 'CATALOG_MANAGE'];
 const ALL_RELEVANT = [
@@ -33,6 +37,7 @@ const ALL_RELEVANT = [
   ...CHANGE_APPLY,
   ...CUSTOMER_READ,
   ...CUSTOMER_WRITE,
+  ...CUSTOMER_CREATE,
   ...CATALOG_MANAGE,
   ...CATALOG_READ,
 ];
@@ -100,6 +105,9 @@ function buildState(
     canApplyChange: (locationId) => has(CHANGE_APPLY, locationId),
     canReadCustomers: (locationId) => has(CUSTOMER_READ, locationId) || has(CUSTOMER_WRITE, locationId),
     canWriteCustomers: (locationId) => has(CUSTOMER_WRITE, locationId),
+    /* Tạo xét theo CLB tiếp nhận (backend: requireCreateAtBranch). Truyền id CLB cụ thể; với
+       "Tất cả CLB" thì hỏi từng CLB để lọc danh sách chọn. */
+    canCreateCustomers: (locationId) => has(CUSTOMER_CREATE, locationId),
     canManageCatalog: (locationId) => has(CATALOG_MANAGE, locationId),
     canReadCatalog: (locationId) => has(CATALOG_READ, locationId),
     cacheScope: `${source}:${permissionsDigest(branchPermissions)}`,

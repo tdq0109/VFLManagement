@@ -32,6 +32,8 @@ export interface CanhBaoTrung {
 }
 
 export interface KhachHangInput {
+  /** CLB tiếp nhận — bắt buộc khi TẠO (backend: branchId), bỏ qua khi sửa. */
+  locationId?: string;
   hoTen: string;
   soDienThoai: string;
   email?: string;

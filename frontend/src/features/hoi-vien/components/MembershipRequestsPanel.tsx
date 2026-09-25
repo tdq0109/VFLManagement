@@ -77,6 +77,13 @@ export function MembershipRequestsPanel({
   const [proposedValidUntil, setProposedValidUntil] = useState('');
   const [oldParticipantId, setOldParticipantId] = useState('');
   const [newCustomerId, setNewCustomerId] = useState('');
+  /* P05 (25/09): người nhận có thể là NGƯỜI MỚI chưa có hồ sơ, hoặc hội viên đã hết hạn gói. */
+  const [nguoiNhanMoi, setNguoiNhanMoi] = useState(false);
+  const [moiHoTen, setMoiHoTen] = useState('');
+  const [moiSdt, setMoiSdt] = useState('');
+  const [moiNgaySinh, setMoiNgaySinh] = useState('');
+  const [transferFeeAmount, setTransferFeeAmount] = useState('');
+  const [transferFeeReason, setTransferFeeReason] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
   const [targetProductVersionId, setTargetProductVersionId] = useState('');
   const [changeKey, setChangeKey] = useState(() => newMembershipCommandKey('change'));
@@ -98,7 +105,9 @@ export function MembershipRequestsPanel({
   const hasVersion = membership.updatedAt !== undefined;
   const typeReady =
     changeType === 'extension' ? proposedValidUntil !== '' :
-      changeType === 'transfer' ? oldParticipantId !== '' && newCustomerId !== '' :
+      changeType === 'transfer' ? oldParticipantId !== ''
+        && (nguoiNhanMoi ? moiHoTen.trim() !== '' : newCustomerId !== '')
+        && (Number(transferFeeAmount || '0') === 0 || transferFeeReason.trim() !== '') :
         changeType === 'upgrade' ? targetProductVersionId.trim() !== '' : true;
   const changeReady = hasVersion && reason.trim() !== '' && typeReady && changeAllowed?.allowed === true;
 
@@ -122,6 +131,12 @@ export function MembershipRequestsPanel({
     setProposedValidUntil('');
     setOldParticipantId('');
     setNewCustomerId('');
+    setNguoiNhanMoi(false);
+    setMoiHoTen('');
+    setMoiSdt('');
+    setMoiNgaySinh('');
+    setTransferFeeAmount('');
+    setTransferFeeReason('');
     setCustomerSearch('');
     setTargetProductVersionId('');
     setChangeKey(newMembershipCommandKey('change'));
@@ -202,8 +217,21 @@ export function MembershipRequestsPanel({
             {changeType === 'extension' ? <FormField label={t('membership.change.proposedValidUntil')} htmlFor="change-valid-until" error={changeFields.proposedValidUntil} required><input id="change-valid-until" type="datetime-local" className="field" value={proposedValidUntil} onChange={(event) => { setProposedValidUntil(event.target.value); changePayloadChanged(); }} /></FormField> : null}
             {changeType === 'transfer' ? <>
               <FormField label={t('membership.change.oldParticipant')} htmlFor="change-old-participant" error={changeFields.oldParticipantId} required><select id="change-old-participant" className="field" value={oldParticipantId} onChange={(event) => { setOldParticipantId(event.target.value); changePayloadChanged(); }}><option value="">{t('membership.change.chooseParticipant')}</option>{participants.map((participant) => <option key={participant.id} value={participant.id}>{participant.customerName}</option>)}</select></FormField>
-              <FormField label={t('membership.change.findCustomer')} htmlFor="change-customer-search"><input id="change-customer-search" className="field" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} /></FormField>
-              <QueryState isLoading={customerOptions.isLoading} isError={customerOptions.isError} error={customerOptions.error} onRetry={() => customerOptions.refetch()}><FormField label={t('membership.change.newCustomer')} htmlFor="change-new-customer" error={changeFields.newCustomerId} required><select id="change-new-customer" className="field" value={newCustomerId} onChange={(event) => { setNewCustomerId(event.target.value); changePayloadChanged(); }}><option value="">{t('membership.change.chooseCustomer')}</option>{(customerOptions.data ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.customerCode} · {customer.fullName}</option>)}</select></FormField></QueryState>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={nguoiNhanMoi} onChange={(event) => { setNguoiNhanMoi(event.target.checked); changePayloadChanged(); }} />
+                {t('membership.change.nguoiNhanMoi')}
+              </label>
+              <p className="text-xs text-muted">{t('membership.change.nguoiNhanLuat')}</p>
+              {nguoiNhanMoi ? <>
+                <FormField label={t('chung.hoTen')} htmlFor="change-moi-ten" error={changeFields['newRecipient.fullName']} required><input id="change-moi-ten" className="field" value={moiHoTen} onChange={(event) => { setMoiHoTen(event.target.value); changePayloadChanged(); }} /></FormField>
+                <FormField label={t('chung.dienThoai')} htmlFor="change-moi-sdt" error={changeFields['newRecipient.phone']}><input id="change-moi-sdt" className="field" inputMode="tel" value={moiSdt} onChange={(event) => { setMoiSdt(event.target.value); changePayloadChanged(); }} /></FormField>
+                <FormField label={t('chung.ngaySinh')} htmlFor="change-moi-ns"><input id="change-moi-ns" type="date" className="field" value={moiNgaySinh} onChange={(event) => { setMoiNgaySinh(event.target.value); changePayloadChanged(); }} /></FormField>
+              </> : <>
+                <FormField label={t('membership.change.findCustomer')} htmlFor="change-customer-search"><input id="change-customer-search" className="field" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} /></FormField>
+                <QueryState isLoading={customerOptions.isLoading} isError={customerOptions.isError} error={customerOptions.error} onRetry={() => customerOptions.refetch()}><FormField label={t('membership.change.newCustomer')} htmlFor="change-new-customer" error={changeFields.newCustomerId} required><select id="change-new-customer" className="field" value={newCustomerId} onChange={(event) => { setNewCustomerId(event.target.value); changePayloadChanged(); }}><option value="">{t('membership.change.chooseCustomer')}</option>{(customerOptions.data ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.customerCode} · {customer.fullName}</option>)}</select></FormField></QueryState>
+              </>}
+              <FormField label={t('membership.change.transferFeeAmount')} htmlFor="change-transfer-fee" error={changeFields.transferFeeAmount} hint={t('membership.change.transferFeeHint')}><input id="change-transfer-fee" type="number" min="0" step="1000" className="field" value={transferFeeAmount} onChange={(event) => { setTransferFeeAmount(event.target.value); changePayloadChanged(); }} /></FormField>
+              {Number(transferFeeAmount || '0') > 0 ? <FormField label={t('membership.change.transferFeeReason')} htmlFor="change-transfer-fee-reason" error={changeFields.transferFeeReason} required><input id="change-transfer-fee-reason" className="field" value={transferFeeReason} onChange={(event) => { setTransferFeeReason(event.target.value); changePayloadChanged(); }} /></FormField> : null}
             </> : null}
             {changeType === 'upgrade' ? <FormField label={t('membership.change.targetProductVersion')} htmlFor="change-target-version" error={changeFields.targetProductVersionId} hint={t('membership.change.targetProductVersionHint')} required><input id="change-target-version" inputMode="numeric" className="field" value={targetProductVersionId} onChange={(event) => { setTargetProductVersionId(event.target.value); changePayloadChanged(); }} /></FormField> : null}
             <FormField label={t('membership.change.effectiveAt')} htmlFor="change-effective"><input id="change-effective" type="datetime-local" className="field" value={effectiveAt} onChange={(event) => { setEffectiveAt(event.target.value); changePayloadChanged(); }} /></FormField>
@@ -212,7 +240,7 @@ export function MembershipRequestsPanel({
             {changeAllowed && !changeAllowed.allowed ? <p className="text-xs text-warn">{t(`membership.reason.${changeAllowed.reason ?? 'NOT_ELIGIBLE'}`)}</p> : null}
             <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={resetChange}>{t('action.huy')}</Button><Button size="sm" disabled={!changeReady || changeMut.isPending} onClick={() => {
               if (!membership.updatedAt) return;
-              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: toIsoOffset(effectiveAt), proposedValidUntil: toIsoOffset(proposedValidUntil), newCustomerId: newCustomerId || undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: targetProductVersionId.trim() || undefined }, { onSuccess: resetChange });
+              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: toIsoOffset(effectiveAt), proposedValidUntil: toIsoOffset(proposedValidUntil), newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: targetProductVersionId.trim() || undefined, transferFeeAmount: changeType === 'transfer' && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
             }}><Send className="h-4 w-4" />{t('action.gui')}</Button></div>
           </div>
         ) : null}

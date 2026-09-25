@@ -173,3 +173,15 @@ export function useXacNhanDaThanhToan() {
     }),
   );
 }
+
+/** Tạo PDF còn thiếu khi bấm "Xem hợp đồng". Chỉ làm mới chi tiết hợp đồng — không đụng
+    tiền hay gói, nên không phát banHopDong. Lỗi do màn tự hiện cạnh nút. */
+export function useTaoTaiLieu() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => hopDongApi.taoPdf(id),
+    onSuccess: (hd: HopDong) => {
+      qc.setQueryData(keys.hopDong.detail(hd.id), hd);
+    },
+  });
+}

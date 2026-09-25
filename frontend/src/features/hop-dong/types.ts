@@ -87,6 +87,23 @@ export interface DongHopDong {
   /** Giá bán thực tế do sales nhập. Không được dưới `giaSan`. */
   donGia: Vnd;
   soLuong: number;
+  /** Sức chứa của một gói; > 1 là Family. */
+  soNguoiToiDa?: number;
+  /** Danh sách được chốt trên hợp đồng và sẽ cùng tham gia một gói. */
+  nguoiThamGia?: NguoiThamGiaHopDong[];
+}
+
+export interface NguoiThamGiaHopDong {
+  /** Id khách; người MỚI (chưa có hồ sơ) mang id tạm bắt đầu bằng `moi:` — xem `moi`. */
+  customerId: string;
+  hoTen: string;
+  soDienThoai?: string | null;
+  relationshipLabel?: string;
+  /**
+   * Người đi kèm CHƯA có hồ sơ (gia đình tập lần đầu). Backend tạo hồ sơ khách cho họ cùng
+   * transaction với hợp đồng; FE không gọi tạo khách riêng.
+   */
+  moi?: { ngaySinh?: string; gioiTinh?: string };
 }
 
 /** Khuyến mãi áp cho cả hợp đồng — chụp lại để về sau sửa khuyến mãi gốc không
@@ -149,6 +166,17 @@ export interface GoiDaCap {
   trangThai: string;
 }
 
+/** Một bản PDF đã lưu. `loai` cũng là giá trị `?loai=` khi tải. */
+export interface TaiLieuHopDong {
+  loai: 'phat-hanh' | 'da-ky';
+  tenTep: string;
+  kichThuoc: number;
+  sha256: string;
+  luc: IsoDate;
+  /** In sau thời điểm phát hành/ký của nó — tệp mang dòng "BẢN IN BÙ". */
+  inBu: boolean;
+}
+
 export interface HopDong {
   id: string;
   maHopDong: string;
@@ -187,6 +215,8 @@ export interface HopDong {
   lichSu: MocHopDong[];
   /** Gói sinh từ hợp đồng này; rỗng khi chưa cấp. Dùng để link sang màn Hội viên. */
   goiDaCap?: GoiDaCap[];
+  /** Bản PDF in lúc phát hành / lúc ký; rỗng khi chưa phát hành. */
+  taiLieu?: TaiLieuHopDong[];
 }
 
 export interface HopDongListParams {
@@ -198,6 +228,19 @@ export interface HopDongListParams {
 }
 
 /** Dữ liệu lập / sửa hợp đồng. Chỉ sửa được khi còn ở `bao-gia`. */
+/** Thông tin khách mới nhập ngay trên form hợp đồng. */
+export interface KhachMoiInput {
+  hoTen: string;
+  soDienThoai: string;
+  email?: string;
+  gioiTinh?: string;
+  ngaySinh?: string;
+  diaChi?: string;
+  /** Nguồn khách (lead) — bắt buộc, lead luôn có nguồn. */
+  nguonId: string;
+  nguonChiTietId?: string;
+}
+
 export interface HopDongInput {
   /**
    * ID KHÁCH HÀNG — thứ đơn hàng gắn vào, và thứ form thực sự chọn.
@@ -208,6 +251,13 @@ export interface HopDongInput {
    * 25/09 phát hiện (F-02). Hồ sơ hội viên là KẾT QUẢ của hợp đồng, không phải điều kiện.
    */
   customerId: string;
+  /**
+   * Khách MỚI (FN03): có trường này thì `customerId` để trống, và backend tạo khách + lead
+   * nguồn bán trực tiếp + đơn + hợp đồng trong MỘT lần lưu — lỗi bước nào lùi cả. FE không tự
+   * gọi tạo khách rồi tạo lead rồi tạo hợp đồng: ba request rời thì hỏng giữa chừng sẽ để lại
+   * khách/lead mồ côi.
+   */
+  khachMoi?: KhachMoiInput;
   /**
    * ID hồ sơ hội viên, nếu khách đã có.
    *
@@ -258,4 +308,26 @@ export interface LyDoChan {
   khoa: string;
   thamSo?: Record<string, string | number>;
   dongViPham?: readonly DongHopDong[];
+}
+
+/** Phụ lục hợp đồng (gia hạn / chuyển nhượng) — sinh khi gửi yêu cầu thay đổi gói. */
+export interface PhuLucHopDong {
+  id: string;
+  soPhuLuc: string;
+  loai: 'gia-han' | 'chuyen-nhuong';
+  trangThai: 'requested' | 'approved' | 'rejected' | 'signed' | 'completed' | 'void';
+  contractId: string;
+  soHopDong: string;
+  membershipId: string;
+  changeRequestId?: string;
+  benChuyenTen?: string;
+  benNhanTen?: string;
+  hanCu?: string;
+  hanMoi?: string;
+  phi: number;
+  cheDoKy?: 'paper' | 'on_screen';
+  kyLuc?: string;
+  /** Đã có bản PDF đã ký được lưu. */
+  coTep: boolean;
+  taoLuc?: string;
 }
