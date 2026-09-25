@@ -70,6 +70,24 @@ JOIN (VALUES
     ('COACH',      'CUSTOMER_READ_ASSIGNED'),
 
     -- ════════════════════════════════════════════════════════════════
+    -- Khách tiềm năng (Lead) — mã từ V7, LEAD_VIEW_ASSIGNED từ V19
+    -- ════════════════════════════════════════════════════════════════
+    --
+    -- Sale thấy lead GIAO CHO MÌNH (và khách của lead đó, qua phân công tự động khi giao);
+    -- trưởng nhóm / giám đốc thấy cả CLB và giao lead cho sale. Sale tạo lead thì lead tự
+    -- giao cho chính họ. LEAD_CREATE một mình KHÔNG cho thấy lead của người khác.
+    ('STAFF',      'LEAD_CREATE'),
+    ('STAFF',      'LEAD_VIEW_ASSIGNED'),
+
+    ('LEADER',     'LEAD_CREATE'),
+    ('LEADER',     'LEAD_VIEW'),
+    ('LEADER',     'LEAD_ASSIGN'),
+
+    ('DIRECTOR',   'LEAD_CREATE'),
+    ('DIRECTOR',   'LEAD_VIEW'),
+    ('DIRECTOR',   'LEAD_ASSIGN'),
+
+    -- ════════════════════════════════════════════════════════════════
     -- Xác nhận thanh toán: Sale và PT được CHỦ ĐỘNG xác nhận
     -- ════════════════════════════════════════════════════════════════
     --

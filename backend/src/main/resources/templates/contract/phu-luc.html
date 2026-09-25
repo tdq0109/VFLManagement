@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<!--
+  Mẫu PDF phụ lục hợp đồng hội viên: GIA HẠN hoặc CHUYỂN NHƯỢNG (rẽ nhánh theo pl.loai()).
+  Cùng quy ước với hop-dong.html: XML hợp lệ, không có hai dấu gạch dưới liền nhau trong th:*,
+  accessor record gọi bằng ngoặc, chỉ th:text. Không dùng mũi tên hay ô tích Unicode (phông
+  Noto Sans không có) — ô tích vẽ bằng CSS.
+  Điều khoản dưới đây là khung theo Phần II mục 3 của hợp đồng mẫu Tầng 1; chờ luật sư rà soát
+  cùng mẫu hợp đồng.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head>
+  <meta charset="UTF-8"/>
+  <title th:text="${pl.soPhuLuc()}">Phụ lục</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm 14mm 16mm 14mm;
+      @bottom-left { content: element(chanTrang); }
+      @bottom-right {
+        content: "Trang " counter(page) "/" counter(pages);
+        font-family: HopDong; font-size: 7.5pt; color: #888;
+      }
+    }
+    body { font-family: HopDong; color: #0f2733; font-size: 9.5pt; line-height: 1.5; }
+    .chan-trang { position: running(chanTrang); font-size: 7pt; color: #888; }
+    .hd { width: 100%; border-bottom: 2pt solid #0e7490; }
+    .hd td { vertical-align: middle; padding-bottom: 3mm; }
+    .hd .brand { font-weight: bold; font-size: 18pt; color: #0e7490; }
+    .hd .co { text-align: right; font-size: 9pt; color: #555; }
+    h1 { font-size: 14pt; text-align: center; margin: 5mm 0 1mm 0; }
+    .sub { text-align: center; color: #666; font-size: 9.5pt; margin-bottom: 4mm; }
+    h3 { font-size: 10.5pt; color: #0e7490; margin: 4mm 0 1.5mm 0; border-bottom: 0.5pt solid #eee; padding-bottom: 0.8mm; }
+    table { width: 100%; border-collapse: collapse; }
+    table.ben td { vertical-align: top; padding: 0.6mm 0; }
+    table.ben td.nhan { width: 42mm; color: #444; }
+    table.luoi th, table.luoi td { border: 0.5pt solid #d5d5d5; padding: 1.5mm 2mm; font-size: 9pt; }
+    table.luoi th { background: #f3f9fc; text-align: left; width: 45mm; }
+    .draft { background: #FFF7ED; border: 0.6pt solid #D98A1F; padding: 2mm 3mm; font-size: 8.5pt; margin: 4mm 0; }
+    .dk { margin: 0; padding-left: 5mm; }
+    .dk li { margin-bottom: 1mm; text-align: justify; }
+    table.sigs { margin-top: 6mm; border-collapse: separate; border-spacing: 1.5mm 0; table-layout: fixed; page-break-inside: avoid; }
+    table.sigs td { border: 0.5pt solid #e5e5e5; text-align: center; vertical-align: bottom; padding: 2mm; }
+    .o-ky { height: 22mm; }
+    .o-ky .gach { width: 70%; margin: 0 auto; border-bottom: 0.5pt solid #ccc; }
+    .o-ky img { max-height: 20mm; max-width: 55mm; }
+    .vai { font-size: 8.5pt; font-weight: bold; }
+    .luc { font-size: 7.5pt; color: #999; }
+    .da-ky { color: #0e7490; font-weight: bold; }
+    .dau-nuoc {
+      position: fixed; top: 120mm; left: 0; width: 100%;
+      text-align: center; font-size: 40pt; font-weight: bold; color: #d33;
+      opacity: 0.16; transform: rotate(-30deg);
+    }
+  </style>
+</head>
+<body>
+
+<div class="dau-nuoc" th:if="${dauNuoc != null}" th:text="${dauNuoc}">BẢN XEM TRƯỚC</div>
+<div class="chan-trang" th:text="${pl.soPhuLuc()} + ' · Phụ lục của hợp đồng số ' + ${pl.soHopDong()}">Phụ lục</div>
+
+<table class="hd">
+  <tr>
+    <td class="brand" th:text="${pl.benA().thuongHieu()}">The A Fitness</td>
+    <td class="co">
+      <b th:text="${pl.benA().tenPhapNhan()}">Công ty</b>
+      <th:block th:if="${pl.benA().tenClb() != null}"><br/><span th:text="${pl.benA().tenClb()}"></span></th:block>
+      <th:block th:if="${pl.benA().maSoThue() != null}"><br/><span th:text="'MST: ' + ${pl.benA().maSoThue()}"></span></th:block>
+    </td>
+  </tr>
+</table>
+
+<h1 th:text="${pl.tieuDe()}">PHỤ LỤC HỢP ĐỒNG</h1>
+<div class="sub" th:text="'Số: ' + ${pl.soPhuLuc()} + ' · Ngày lập: ' + ${pl.ngayLap()}">Số</div>
+
+<p>
+  Căn cứ Hợp đồng dịch vụ hội viên số <b th:text="${pl.soHopDong()}">HD</b>
+  <span th:if="${pl.ngayHopDong() != null}" th:text="'ký ngày ' + ${pl.ngayHopDong()}"></span>
+  và yêu cầu của khách hàng, các bên thống nhất lập phụ lục này với nội dung sau.
+  Phụ lục là một phần không tách rời của Hợp đồng; các điều khoản không nêu tại đây giữ nguyên.
+</p>
+
+<h3>ĐIỀU 1. GÓI DỊCH VỤ LIÊN QUAN</h3>
+<table class="luoi">
+  <tr><th>Mã gói</th><td th:text="${pl.goi().maGoi()}"></td></tr>
+  <tr><th>Tên gói</th><td th:text="${pl.goi().tenGoi()}"></td></tr>
+  <tr><th>Hiệu lực hiện tại</th>
+    <td th:text="${(pl.goi().hieuLucTu() != null ? pl.goi().hieuLucTu() : '—') + ' đến ' + (pl.goi().hieuLucDen() != null ? pl.goi().hieuLucDen() : '—')}"></td></tr>
+</table>
+
+<!-- ═══ Gia hạn ═══ -->
+<th:block th:if="${pl.loai() == 'gia-han'}">
+  <h3>ĐIỀU 2. NỘI DUNG GIA HẠN</h3>
+  <table class="luoi">
+    <tr><th>Hạn cũ</th><td th:text="${pl.giaHan().hanCu() != null ? pl.giaHan().hanCu() : '—'}"></td></tr>
+    <tr><th>Hạn mới</th><td><b th:text="${pl.giaHan().hanMoi()}"></b></td></tr>
+    <tr><th>Hiệu lực phụ lục</th><td th:text="${pl.ngayHieuLuc()}"></td></tr>
+  </table>
+  <ol class="dk">
+    <li>Thời hạn sử dụng gói được kéo dài đến ngày ghi tại "Hạn mới"; quyền lợi, số buổi và các điều kiện khác của gói giữ nguyên như Hợp đồng.</li>
+    <li>Phụ lục chỉ có hiệu lực khi đã được Bên A duyệt, các bên ký và phí (nếu có) đã được thanh toán.</li>
+  </ol>
+</th:block>
+
+<!-- ═══ Chuyển nhượng ═══ -->
+<th:block th:if="${pl.loai() == 'chuyen-nhuong'}">
+  <h3>ĐIỀU 2. CÁC BÊN CHUYỂN NHƯỢNG</h3>
+  <table class="luoi">
+    <tr><th>Bên chuyển nhượng</th>
+      <td>
+        <b th:text="${pl.chuyenNhuong().benChuyen().hoTen()}"></b>
+        <span th:if="${pl.chuyenNhuong().benChuyen().maKhachHang() != null}" th:text="' · ' + ${pl.chuyenNhuong().benChuyen().maKhachHang()}"></span>
+        <span th:if="${pl.chuyenNhuong().benChuyen().dienThoai() != null}" th:text="' · ĐT: ' + ${pl.chuyenNhuong().benChuyen().dienThoai()}"></span>
+      </td></tr>
+    <tr><th>Bên nhận chuyển nhượng</th>
+      <td>
+        <b th:text="${pl.chuyenNhuong().benNhan().hoTen()}"></b>
+        <span th:if="${pl.chuyenNhuong().benNhan().maKhachHang() != null}" th:text="' · ' + ${pl.chuyenNhuong().benNhan().maKhachHang()}"></span>
+        <span th:if="${pl.chuyenNhuong().benNhan().dienThoai() != null}" th:text="' · ĐT: ' + ${pl.chuyenNhuong().benNhan().dienThoai()}"></span>
+        <span th:if="${pl.chuyenNhuong().benNhan().ngaySinh() != null}" th:text="' · Ngày sinh: ' + ${pl.chuyenNhuong().benNhan().ngaySinh()}"></span>
+        <br/>CCCD: ________________________ <span class="luc">(điền tay tại quầy)</span>
+      </td></tr>
+    <tr th:if="${pl.chuyenNhuong().quanHe() != null}"><th>Quan hệ trong gói</th><td th:text="${pl.chuyenNhuong().quanHe()}"></td></tr>
+    <tr><th>Ngày chuyển nhượng</th><td th:text="${pl.ngayHieuLuc()}"></td></tr>
+  </table>
+  <h3>ĐIỀU 3. NỘI DUNG CHUYỂN NHƯỢNG</h3>
+  <ol class="dk">
+    <li>Bên chuyển nhượng chuyển cho Bên nhận chuyển nhượng quyền sử dụng phần còn lại của gói nêu tại Điều 1, tính từ ngày chuyển nhượng đến hết hạn gói. Thời hạn gói không thay đổi.</li>
+    <li>Kể từ ngày chuyển nhượng, Bên chuyển nhượng chấm dứt quyền sử dụng gói; thẻ và mã vào cửa của Bên chuyển nhượng bị thu hồi. Lịch sử tập luyện đã phát sinh vẫn thuộc Bên chuyển nhượng.</li>
+    <li>Các lượt đặt lịch còn lại của Bên chuyển nhượng không tự chuyển sang Bên nhận; các bên liên hệ CLB để huỷ hoặc đặt lại.</li>
+    <li>Bên nhận chuyển nhượng xác nhận đã đọc, hiểu và cam kết tuân thủ Hợp đồng, Nội quy CLB (Phụ lục 01), Chính sách dữ liệu cá nhân (Phụ lục 02) và hoàn thành Bản khai sức khỏe (Phụ lục 03).</li>
+    <li>Chuyển nhượng thực hiện theo Điều khoản Hội viên, Phần II mục 3 của Hợp đồng; phí chuyển nhượng đã nộp không hoàn lại.</li>
+  </ol>
+</th:block>
+
+<h3 th:text="${pl.loai() == 'gia-han' ? 'ĐIỀU 3. PHÍ' : 'ĐIỀU 4. PHÍ'}">PHÍ</h3>
+<p>
+  Phí: <b th:text="${pl.phi()}">0 đ</b>
+  <span th:if="${pl.phiBangChu() != null}" th:text="' (' + ${pl.phiBangChu()} + ')'"></span>.
+  <span th:if="${pl.lyDoPhi() != null}" th:text="'Nội dung: ' + ${pl.lyDoPhi()} + '.'"></span>
+</p>
+<p th:if="${pl.lyDo() != null}" th:text="'Lý do: ' + ${pl.lyDo()}"></p>
+
+<div class="draft" th:if="${pl.banNhapNoiBo()}">
+  <b>BẢN NHÁP NỘI BỘ</b> — mẫu phụ lục chờ luật sư Việt Nam rà soát trước khi ban hành chính thức.
+</div>
+
+<table class="sigs">
+  <tr>
+    <td class="o-ky"><div class="gach"></div></td>
+    <td class="o-ky" th:if="${pl.loai() == 'chuyen-nhuong'}"><div class="gach"></div></td>
+    <td class="o-ky">
+      <img th:if="${chuKy != null and chuKy.anhChuKy() != null}" th:src="${chuKy.anhChuKy()}" alt="Chữ ký"/>
+      <div class="da-ky" th:if="${chuKy != null and chuKy.anhChuKy() == null}">ĐÃ KÝ</div>
+      <div class="gach" th:if="${chuKy == null}"></div>
+    </td>
+  </tr>
+  <tr>
+    <td style="vertical-align: top;"><div class="vai">ĐẠI DIỆN CLB (Bên A)</div>
+      <div class="luc" th:text="${pl.benA().nguoiDaiDien()}"></div></td>
+    <td style="vertical-align: top;" th:if="${pl.loai() == 'chuyen-nhuong'}"><div class="vai">BÊN CHUYỂN NHƯỢNG</div>
+      <div class="luc" th:text="${pl.chuyenNhuong().benChuyen().hoTen()}"></div></td>
+    <td style="vertical-align: top;">
+      <div class="vai" th:text="${pl.loai() == 'chuyen-nhuong' ? 'BÊN NHẬN CHUYỂN NHƯỢNG' : 'HỘI VIÊN (Bên B)'}">HỘI VIÊN</div>
+      <div class="luc" th:text="${pl.loai() == 'chuyen-nhuong' ? pl.chuyenNhuong().benNhan().hoTen() : pl.tenBenB()}"></div>
+      <div class="luc" th:if="${chuKy != null}" th:text="${chuKy.hinhThuc()} + ' · ' + ${chuKy.luc()}"></div>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

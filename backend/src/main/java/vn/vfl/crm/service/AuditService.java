@@ -38,6 +38,29 @@ public class AuditService {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Audit cho việc do HỆ THỐNG làm (job theo lịch): không có người đăng nhập, nên tenant lấy
+     * từ tham số và người thực hiện để trống ({@code actor_user_id} cho phép null).
+     */
+    public void logHeThong(Long tenantId, String entityType, Long entityId, String action,
+                           Object beforeState, Object afterState) {
+        try {
+            Tenant tenant = new Tenant();
+            tenant.setId(tenantId);
+            auditLogRepository.save(AuditLog.builder()
+                    .tenant(tenant)
+                    .entityType(entityType)
+                    .entityId(entityId)
+                    .action(action)
+                    .beforeData(maskAndSerialize(beforeState))
+                    .afterData(maskAndSerialize(afterState))
+                    .build());
+        } catch (Exception e) {
+            log.error("Failed to write system audit log: entity={}, id={}, action={}",
+                    entityType, entityId, action, e);
+        }
+    }
+
     public void log(String entityType, Long entityId, String action,
                     Object beforeState, Object afterState) {
         log(entityType, entityId, action, beforeState, afterState, null);

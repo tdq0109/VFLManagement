@@ -62,9 +62,18 @@ public class TenantContextAspect {
      * itself, from the principal it is handed, so RLS is enforced with the same values this
      * aspect would have used. See UserProfileService.datNgetCanh().
      */
+    /*
+     * MembershipScheduleJob / MembershipScheduleService are excluded for the same reason: the job
+     * runs on the scheduler thread with no SecurityContext at all, so this aspect refused every
+     * run ("Tenant context required ... MembershipScheduleJob.chay()" every 5 minutes) and
+     * scheduled packages never went live. Isolation is kept: the job loops over tenants and the
+     * service sets crm.tenant_id itself from the tenantId it is handed, before touching data.
+     */
     @Around("@annotation(org.springframework.transaction.annotation.Transactional) " +
             "&& !within(vn.vfl.crm.service.auth.AuthService) " +
-            "&& !within(vn.vfl.crm.service.auth.UserProfileService)")
+            "&& !within(vn.vfl.crm.service.auth.UserProfileService) " +
+            "&& !within(vn.vfl.crm.service.membership.MembershipScheduleJob) " +
+            "&& !within(vn.vfl.crm.service.membership.MembershipScheduleService)")
     public Object setTenantContext(ProceedingJoinPoint joinPoint) throws Throwable {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 

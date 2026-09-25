@@ -62,6 +62,9 @@ public class HopDongCommandService {
     private final vn.vfl.crm.service.sales.OrderService orderService;
     private final vn.vfl.crm.repository.OperationRequestRepository operationRequestRepository;
     private final vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan;
+    private final vn.vfl.crm.service.sales.contract.pdf.HopDongPdfService pdfService;
+    private final vn.vfl.crm.service.customer.CustomerService customerService;
+    private final vn.vfl.crm.service.crm.lead.LeadCommandService leadCommandService;
 
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
@@ -122,6 +125,11 @@ public class HopDongCommandService {
             }
         }
 
+        if (req.getNewCustomer() != null) {
+            taoKhachVaLeadMoi(req);
+        }
+        taoNguoiThamGiaMoi(req);
+
         var orderRes = orderService.createOrder(req);
 
         Order o = orderRepository
@@ -152,6 +160,67 @@ public class HopDongCommandService {
 
         auditService.log("Contract", c.getId(), "CREATE", null, c.getContractNo());
         return queryService.detail(c.getId());
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // Sửa báo giá
+    // ════════════════════════════════════════════════════════════════════
+
+    /**
+     * Sửa hợp đồng NHÁP (báo giá): thay toàn bộ dòng, người tham gia và nguồn giảm.
+     *
+     * <p>Chỉ ở {@code draft} — FL07 cấm sửa nội dung sau chốt bán, và luật đó sống trong
+     * {@link ContractWorkflow} ({@code UPDATE}), không phải một câu {@code if} ở đây. Quyền
+     * {@link QuyenHopDong#TAO} kiểm tại CLB bán hiện tại VÀ CLB mới nếu đổi CLB: chuyển hợp
+     * đồng sang một CLB mình không được lập là lập hộ ở đó.
+     *
+     * <p>Tiền tính lại từ đầu qua đúng đường của lệnh tạo ({@code OrderService.thayDong}), kể
+     * cả so {@code quoteDigest}. Người đi kèm mới được tạo hồ sơ như lúc tạo; khách mua mới
+     * ({@code newCustomer} cấp đơn) thì không — hợp đồng nháp đã gắn vào một khách.
+     *
+     * <p>Chặn khi đã có phiếu thu, kể cả phiếu chờ xác minh: phiếu đã được chia xuống từng dòng
+     * ({@code payment_allocations}), và thay dòng là cắt tiền khỏi thứ nó đã trả cho.
+     */
+    @Transactional
+    public HopDongViews.HopDong capNhat(Long contractId, vn.vfl.crm.dto.sales.CreateOrderRequest req) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        Order o = c.getOrder();
+        Long branchCu = o.getBranch().getId();
+
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, quyenCho(Command.UPDATE), branchCu);
+        String hienTai = c.getWorkflowStatus();
+        ContractWorkflow.next(hienTai, Command.UPDATE);
+
+        if (req.getBranchId() == null) {
+            throw new FieldValidationException("branchId", "Chọn CLB bán.");
+        }
+        if (!req.getBranchId().equals(branchCu)) {
+            QuyenHopDong.doiHoi(permissionEvaluator, principal, quyenCho(Command.UPDATE), req.getBranchId());
+        }
+        if (req.getNewCustomer() != null) {
+            throw new FieldValidationException("newCustomer",
+                    "Sửa hợp đồng không tạo khách mua mới. Chọn khách có sẵn.");
+        }
+        if (!paymentRepository.findByOrderId(o.getId()).isEmpty()) {
+            throw new StateConflictException("BLOCK_WHILE_OPEN",
+                    "Hợp đồng đã có phiếu thu; không sửa được dòng gói.");
+        }
+
+        String loai = loaiHopDong(req.getContractType());
+        taoNguoiThamGiaMoi(req);
+
+        Long orderId = o.getId();
+        orderService.thayDong(orderId, req);
+
+        // thayDong dọn persistence context: nạp lại chứ không dùng bản đã tách khỏi phiên.
+        c = nap(contractId, principal);
+        c.setContractType(loai);
+        c.setUpdatedBy(principal.getUserId());
+        contractRepository.save(c);
+
+        auditService.log("Contract", contractId, "UPDATE", hienTai, hienTai);
+        return queryService.detail(contractId);
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -208,9 +277,10 @@ public class HopDongCommandService {
                                     + "/" + tong.toPlainString() + ".");
                 }
                 c.setIssuedAt(luc);
-                if (c.getContentHash() == null) {
-                    c.setContentHash(bam(c, tong));
-                }
+                /* In bản phát hành ngay trong lệnh: content_hash = SHA-256 của tệp PDF, nên
+                   "chữ ký gắn đúng content hash" (FN08) trỏ về một tệp tải về được. In lỗi thì
+                   cả lệnh lùi lại — không có hợp đồng đã phát hành mà thiếu chứng từ. */
+                pdfService.phatHanh(c, principal.getUserId());
             }
             case SIGN -> {
                 c.setSignedAt(luc);
@@ -222,9 +292,9 @@ public class HopDongCommandService {
                     // Ký giấy: ghi loại ký và ngày, KHÔNG mô phỏng một chữ ký điện tử.
                     c.setSignatureMode("paper");
                 }
-                if (c.getContentHash() == null) {
-                    c.setContentHash(bam(c, tongHopDong(o.getId())));
-                }
+                /* Bản đã ký in lại từ snapshot bản phát hành cộng khối chữ ký; nó cũng đặt
+                   content_hash nếu hợp đồng phát hành trước khi có PDF. */
+                pdfService.kyXong(c, principal.getUserId());
             }
             case COMPLETE -> {
                 /* Hoàn tất = cấp gói + Won + đóng hợp đồng, nguyên tử. Dùng lại đúng service
@@ -264,6 +334,35 @@ public class HopDongCommandService {
     // ════════════════════════════════════════════════════════════════════
     // Ghi phiếu thu
     // ════════════════════════════════════════════════════════════════════
+
+    /**
+     * Tạo PDF còn thiếu khi người dùng bấm "Xem hợp đồng" — xem
+     * {@code HopDongPdfService.taoConThieu}. Bản đã có giữ nguyên.
+     *
+     * <p>Chỉ từ {@code issued} trở đi (kể cả hợp đồng ký một bước, đang ở {@code signed} /
+     * {@code completed}): trước đó chưa có nội dung nào được khoá, và màn đã có "Xem trước". Hợp đồng huỷ không in: tệp mang tên "hợp đồng" cho một chứng từ đã huỷ là
+     * mời người ta dùng nhầm. Quyền: như chốt/ký, tại CLB bán.
+     */
+    @Transactional
+    public HopDongViews.HopDong taoTaiLieu(Long contractId) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.CHOT, c.getOrder().getBranch().getId());
+
+        String wf = c.getWorkflowStatus();
+        boolean daQuaPhatHanh = ContractWorkflow.ISSUED.equals(wf) || ContractWorkflow.SIGNED.equals(wf)
+                || ContractWorkflow.COMPLETED.equals(wf);
+        if (!daQuaPhatHanh) {
+            throw new StateConflictException("INVALID_TRANSITION",
+                    "Chỉ tạo PDF cho hợp đồng đã phát hành, đã ký hoặc đang hiệu lực (hiện: " + wf + ").");
+        }
+        int soBan = pdfService.taoConThieu(c, principal.getUserId());
+        if (soBan > 0) {
+            c.setUpdatedBy(principal.getUserId());
+            contractRepository.save(c);
+        }
+        return queryService.detail(contractId);
+    }
 
     /**
      * Ghi một phiếu thu cho hợp đồng.
@@ -350,6 +449,106 @@ public class HopDongCommandService {
     // ════════════════════════════════════════════════════════════════════
     // Trợ giúp
     // ════════════════════════════════════════════════════════════════════
+
+    /**
+     * Khách mới (FN03 / FL02): tạo khách + lead nguồn bán trực tiếp, rồi điền
+     * {@code customerId}/{@code leadId} vào {@code req} cho bước tạo đơn phía sau.
+     *
+     * <p>Chạy TRONG transaction của {@link #tao}: đơn hay hợp đồng hỏng thì khách và lead vừa
+     * tạo lùi theo — thiết kế cấm để FE tự ghép ba request rồi gọi đó là một lần lưu.
+     *
+     * <p>Tạo qua {@code LeadCommandService.create} chứ không tự viết lại: nó đã chuẩn hoá SĐT,
+     * CHẶN SĐT đã thuộc khách khác (409, trả mã khách để người bán chọn lại khách cũ thay vì
+     * sinh bản trùng), gắn khách vào CLB và ghi lịch sử stage. Quyền: {@code CUSTOMER_CREATE}
+     * tại CLB bán, cộng {@code LEAD_CREATE} của chính lệnh tạo lead.
+     */
+    private void taoKhachVaLeadMoi(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
+        var moi = req.getNewCustomer();
+        if (req.getCustomerId() != null || req.getLeadId() != null) {
+            throw new FieldValidationException("newCustomer",
+                    "Chọn khách có sẵn HOẶC nhập khách mới, không gửi cả hai.");
+        }
+        if (req.getBranchId() == null) {
+            throw new FieldValidationException("branchId", "Chọn CLB bán.");
+        }
+        if (moi.getSourceId() == null || moi.getSourceId().isBlank()) {
+            throw new FieldValidationException("newCustomer.sourceId", "Chọn nguồn khách.");
+        }
+        customerService.requireCreateAt(req.getBranchId());
+
+        var lead = leadCommandService.create(new vn.vfl.crm.dto.lead.LeadCommands.TaoLead(
+                moi.getFullName(), moi.getPhone(), null, null,
+                moi.getSourceId(), moi.getSourceDetailId(),
+                "Lập hợp đồng trực tiếp", null,
+                String.valueOf(req.getBranchId()), null, false, null)).lead();
+        Long customerId = Long.valueOf(lead.khachHang().id());
+
+        customerService.completeNewCustomer(customerId, req.getBranchId(), moi.getEmail(),
+                moi.getDateOfBirth(), moi.getGender(), moi.getAddress(), moi.getNotes());
+
+        req.setCustomerId(customerId);
+        req.setLeadId(Long.valueOf(lead.id()));
+
+        /* Gói Family: người mua luôn là chỗ ngồi đầu tiên, nhưng lúc gửi form khách mới chưa có
+           id — FE gửi danh sách participants CHỈ gồm người đi kèm (có thể rỗng) cho dòng nhiều
+           người. Thêm người mua vào đầu ở đây. Dòng không gửi participants (gói một người) giữ
+           nguyên. */
+        if (req.getItems() != null) {
+            for (var item : req.getItems()) {
+                var ds = item.getParticipants();
+                if (ds == null) continue;
+                boolean coNguoiMua = ds.stream().anyMatch(p -> customerId.equals(p.getCustomerId()));
+                if (!coNguoiMua) {
+                    var moiDs = new java.util.ArrayList<vn.vfl.crm.dto.sales.OrderItemParticipantRequest>();
+                    moiDs.add(new vn.vfl.crm.dto.sales.OrderItemParticipantRequest(customerId, null));
+                    moiDs.addAll(ds);
+                    item.setParticipants(moiDs);
+                }
+            }
+        }
+    }
+
+    /**
+     * Người đi kèm CHƯA có hồ sơ trong gói Family: tạo hồ sơ khách cho từng người rồi điền
+     * {@code customerId}, trong cùng transaction với hợp đồng — lỗi ở đâu thì lùi hết, không để
+     * lại hồ sơ mồ côi.
+     *
+     * <p>Qua {@code CustomerService.create} tại CLB bán: kiểm {@code CUSTOMER_CREATE} ở CLB đó,
+     * gắn khách vào CLB và giao người lập phụ trách. Không tạo lead: họ là người sử dụng gói,
+     * không phải người mua. SĐT trùng chỉ là cảnh báo (trẻ em hay dùng số của bố mẹ).
+     */
+    private void taoNguoiThamGiaMoi(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
+        if (req.getItems() == null) return;
+        for (int i = 0; i < req.getItems().size(); i++) {
+            var ds = req.getItems().get(i).getParticipants();
+            if (ds == null) continue;
+            for (int j = 0; j < ds.size(); j++) {
+                var p = ds.get(j);
+                var moi = p.getNewCustomer();
+                if (moi == null) continue;
+                if (p.getCustomerId() != null) {
+                    throw new FieldValidationException("items[" + i + "].participants[" + j + "]",
+                            "Chọn khách có sẵn HOẶC nhập người mới, không gửi cả hai.");
+                }
+                if (moi.getFullName() == null || moi.getFullName().isBlank()) {
+                    throw new FieldValidationException(
+                            "items[" + i + "].participants[" + j + "].newCustomer.fullName",
+                            "Nhập họ tên người sử dụng gói.");
+                }
+                var kh = customerService.create(new vn.vfl.crm.dto.customer.CreateCustomerRequest(
+                        moi.getFullName().trim(),
+                        moi.getPhone() == null || moi.getPhone().isBlank() ? null : moi.getPhone().trim(),
+                        null, moi.getDateOfBirth(),
+                        moi.getGender() == null || moi.getGender().isBlank() ? null : moi.getGender(),
+                        null, null, null, null, null, null,
+                        "Người sử dụng gói Family" + (p.getRelationshipLabel() == null ? ""
+                                : " (" + p.getRelationshipLabel() + ")"),
+                        req.getBranchId()));
+                p.setCustomerId(kh.getId());
+                p.setNewCustomer(null);
+            }
+        }
+    }
 
     private Contract nap(Long contractId, TenantUserPrincipal principal) {
         Contract c = contractRepository
@@ -470,6 +669,14 @@ public class HopDongCommandService {
                   .append(it.getSaleType()).append(';');
             }
         }
+        /* Khách mới đi vào dấu vân tay: gửi lại cùng khoá với một khách khác thì phải là
+           IDEMPOTENCY_CONFLICT, không phải trả về hợp đồng của người trước. */
+        var moi = req.getNewCustomer();
+        if (moi != null) {
+            sb.append("|moi:").append(moi.getFullName()).append(':').append(moi.getPhone())
+              .append(':').append(moi.getEmail()).append(':').append(moi.getDateOfBirth())
+              .append(':').append(moi.getSourceId());
+        }
         sb.append('|').append(req.getDiscountSource())
           .append('|').append(req.getPromotionId())
           .append('|').append(req.getManualAmount());
@@ -514,16 +721,5 @@ public class HopDongCommandService {
     private String soPhieuThu(Long tenantId) {
         paymentRepository.lockReceiptNo(tenantId);
         return soKeTiep(paymentRepository.findReceiptNosByTenant(tenantId), "PT-%05d");
-    }
-
-    private static String bam(Contract c, BigDecimal tong) {
-        String nguon = c.getContractNo() + "|" + c.getContractType() + "|" + tong.toPlainString();
-        try {
-            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(nguon.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(h);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 không khả dụng", e);
-        }
     }
 }

@@ -8,6 +8,7 @@ import vn.vfl.crm.entity.customer.Customer;
 import vn.vfl.crm.entity.membership.Membership;
 import vn.vfl.crm.entity.membership.MembershipChangeRequest;
 import vn.vfl.crm.entity.membership.MembershipFreeze;
+import vn.vfl.crm.entity.membership.MembershipParticipant;
 import vn.vfl.crm.entity.platform.Employee;
 import vn.vfl.crm.entity.platform.User;
 import vn.vfl.crm.entity.sales.OrderItem;
@@ -77,6 +78,7 @@ public class MembershipDtoMapper {
         }
         Membership membership = cr.getMembership();
         Customer newCustomer = cr.getNewCustomer();
+        MembershipParticipant oldParticipant = cr.getOldParticipant();
         return ChangeRequestResponse.builder()
                 .id(id(cr.getId()))
                 .membershipId(membership != null ? id(membership.getId()) : null)
@@ -88,9 +90,10 @@ public class MembershipDtoMapper {
                 .effectiveAt(cr.getEffectiveAt())
                 .proposedValidUntil(cr.getProposedValidUntil())
                 .newCustomerId(newCustomer != null ? id(newCustomer.getId()) : null)
-                // oldParticipantId / targetProductVersionId have no column yet — see DTO javadoc.
-                .oldParticipantId(null)
+                .oldParticipantId(oldParticipant != null ? id(oldParticipant.getId()) : null)
                 .targetProductVersionId(null)
+                .transferFeeAmount(cr.getTransferFeeAmount())
+                .transferFeeReason(cr.getTransferFeeReason())
                 .decidedByName(displayName(cr.getDecidedBy()))
                 .decidedAt(cr.getDecidedAt())
                 .decisionReason(cr.getDecisionReason())

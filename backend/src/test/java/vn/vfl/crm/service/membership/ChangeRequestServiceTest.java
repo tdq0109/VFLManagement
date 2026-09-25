@@ -32,6 +32,7 @@ import vn.vfl.crm.security.authorization.EffectiveGrant;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.security.authorization.ScopeLevel;
 import vn.vfl.crm.service.AuditService;
+import vn.vfl.crm.service.membership.apply.ChangeRequestApplyHandler;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -74,12 +75,26 @@ class ChangeRequestServiceTest {
 
     private ChangeRequestService service;
 
+    @org.mockito.Mock private vn.vfl.crm.service.membership.transfer.TransferPolicyProvider transferPolicyProvider;
+    @org.mockito.Mock private vn.vfl.crm.service.membership.transfer.NguoiNhanChuyenNhuong nguoiNhan;
+    @org.mockito.Mock private vn.vfl.crm.service.customer.CustomerService customerService;
+    @org.mockito.Mock private vn.vfl.crm.service.sales.contract.phuluc.ContractAddendumService addendumService;
+    @org.mockito.Mock private ChangeRequestApplyHandler applyHandler;
+
     @BeforeEach
     void setUp() {
         service = new ChangeRequestService(changeRequestRepository, membershipRepository,
                 participantRepository, customerRepository, productVersionRepository,
                 userRepository, permissionEvaluator, auditService,
-                new MembershipDtoMapper(), new ObjectMapper());
+                new MembershipDtoMapper(), new ObjectMapper(),
+                transferPolicyProvider, nguoiNhan, customerService, addendumService,
+                List.of(applyHandler));
+        /* P05 đã cấu hình, không thu phí — mặc định cho các ca chuyển nhượng; ca nào cần khác
+           thì tự stub lại. */
+        org.mockito.Mockito.lenient().when(transferPolicyProvider.forTenant(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Optional.of(new vn.vfl.crm.service.membership.transfer.TransferPolicy(
+                        false, vn.vfl.crm.service.membership.transfer.TransferPolicy.FutureBookingHandling.LEAVE_WITH_OUTGOING,
+                        false)));
 
         authenticate(REQUESTER);
         given(permissionEvaluator.hasPermission(any(), anyString(), any())).willReturn(true);
@@ -100,6 +115,7 @@ class ChangeRequestServiceTest {
         });
         given(userRepository.getReferenceById(anyLong()))
                 .willAnswer(i -> User.builder().id(i.getArgument(0)).build());
+        given(applyHandler.requestType()).willReturn("transfer");
     }
 
     @AfterEach
@@ -187,6 +203,71 @@ class ChangeRequestServiceTest {
         verify(changeRequestRepository, never()).save(any());
     }
 
+    private ChangeRequestSubmitCommand transferCommand() {
+        ChangeRequestSubmitCommand cmd = extensionCommand();
+        cmd.setRequestType("transfer");
+        cmd.setProposedValidUntil(null);
+        cmd.setOldParticipantId(2001L);
+        given(participantRepository.findByTenantIdAndMembershipId(TENANT, MEMBERSHIP))
+                .willReturn(List.of(MembershipParticipant.builder().id(2001L).build()));
+        return cmd;
+    }
+
+    @Test
+    @DisplayName("P05 có thu phí: gửi chuyển nhượng thiếu phí bị từ chối NGAY lúc gửi")
+    void coThuPhiThiBatBuocNhapPhi() {
+        given(transferPolicyProvider.forTenant(any())).willReturn(Optional.of(
+                new vn.vfl.crm.service.membership.transfer.TransferPolicy(false,
+                        vn.vfl.crm.service.membership.transfer.TransferPolicy.FutureBookingHandling.LEAVE_WITH_OUTGOING,
+                        true)));
+        ChangeRequestSubmitCommand cmd = transferCommand();
+        cmd.setNewCustomerId(901L);
+
+        assertThatThrownBy(() -> service.submit(cmd))
+                .isInstanceOf(FieldValidationException.class)
+                .hasMessageContaining("nhập phí");
+        verify(changeRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("người nhận MỚI: tạo hồ sơ khách tại CLB bán rồi gắn vào yêu cầu")
+    void nguoiNhanMoiDuocTaoHoSo() {
+        ChangeRequestSubmitCommand cmd = transferCommand();
+        cmd.setNewRecipient(new ChangeRequestSubmitCommand.NguoiNhanMoi("Người Nhận Mới", "0915000001", null, null));
+        var taoRa = new vn.vfl.crm.dto.customer.CustomerResponse();
+        taoRa.setId(902L);
+        given(customerService.create(any())).willReturn(taoRa);
+        given(customerRepository.findByTenantIdAndId(TENANT, 902L))
+                .willReturn(Optional.of(Customer.builder().id(902L).fullName("Người Nhận Mới").build()));
+
+        service.submit(cmd);
+
+        ArgumentCaptor<vn.vfl.crm.dto.customer.CreateCustomerRequest> tao =
+                ArgumentCaptor.forClass(vn.vfl.crm.dto.customer.CreateCustomerRequest.class);
+        verify(customerService).create(tao.capture());
+        assertThat(tao.getValue().getFullName()).isEqualTo("Người Nhận Mới");
+        assertThat(tao.getValue().getBranchId()).as("CLB bán gói").isNotNull();
+        ArgumentCaptor<MembershipChangeRequest> saved = ArgumentCaptor.forClass(MembershipChangeRequest.class);
+        verify(changeRequestRepository).save(saved.capture());
+        assertThat(saved.getValue().getNewCustomer().getId()).isEqualTo(902L);
+    }
+
+    @Test
+    @DisplayName("người nhận đang có gói còn hiệu lực: bị từ chối lúc gửi")
+    void nguoiNhanConGoiBiTuChoi() {
+        ChangeRequestSubmitCommand cmd = transferCommand();
+        cmd.setNewCustomerId(901L);
+        given(customerRepository.findByTenantIdAndId(TENANT, 901L))
+                .willReturn(Optional.of(Customer.builder().id(901L).fullName("Dang tap").build()));
+        org.mockito.Mockito.doThrow(new vn.vfl.crm.exception.PolicyViolationException(
+                        "TRANSFER_RECIPIENT_HAS_ACTIVE_PACKAGE", "Người nhận đang có gói còn hiệu lực"))
+                .when(nguoiNhan).kiemDuDieuKien(eq(TENANT), eq(901L), any());
+
+        assertThatThrownBy(() -> service.submit(cmd))
+                .hasMessageContaining("gói còn hiệu lực");
+        verify(changeRequestRepository, never()).save(any());
+    }
+
     @Test
     @DisplayName("transfer stores oldParticipantId in proposal and maps it back out")
     void transferRoundTripsOldParticipant() {
@@ -195,6 +276,8 @@ class ChangeRequestServiceTest {
         cmd.setProposedValidUntil(null);
         cmd.setNewCustomerId(901L);
         cmd.setOldParticipantId(2001L);
+        cmd.setTransferFeeAmount(new java.math.BigDecimal("150000"));
+        cmd.setTransferFeeReason("Phí chuyển nhượng nhập tay");
 
         given(customerRepository.findByTenantIdAndId(TENANT, 901L))
                 .willReturn(Optional.of(Customer.builder().id(901L).fullName("Nguoi nhan").build()));
@@ -209,6 +292,9 @@ class ChangeRequestServiceTest {
         // The column does not exist, so it lives in the JSONB payload...
         assertThat(saved.getValue().getProposal()).contains("oldParticipantId").contains("2001");
         assertThat(saved.getValue().getNewCustomer().getId()).isEqualTo(901L);
+        assertThat(saved.getValue().getOldParticipant().getId()).isEqualTo(2001L);
+        assertThat(saved.getValue().getTransferFeeAmount()).isEqualByComparingTo("150000.00");
+        assertThat(saved.getValue().getTransferFeeReason()).isEqualTo("Phí chuyển nhượng nhập tay");
         // ...and is read back out, closing the gap BE-02 had to report as always-null.
         assertThat(response.getOldParticipantId()).isEqualTo("2001");
     }
@@ -567,16 +653,45 @@ class ChangeRequestServiceTest {
     }
 
     @Test
-    @DisplayName("allowedActions marks apply as not implemented rather than available")
-    void applyIsNeverOffered() {
+    @DisplayName("preview chuyển nhượng không báo thiếu P05 khi policy đã cấu hình")
+    void transferPreviewReflectsConfiguredPolicy() {
+        MembershipChangeRequest transfer = request("requested", REQUESTER);
+        transfer.setRequestType("transfer");
         given(changeRequestRepository.findByTenantIdAndId(TENANT, REQUEST))
-                .willReturn(Optional.of(request("approved", REQUESTER)));
+                .willReturn(Optional.of(transfer));
+
+        var preview = service.getById(REQUEST).getPreview();
+
+        assertThat(preview.getImpactPolicyBlocked()).isFalse();
+    }
+
+    @Test
+    @DisplayName("allowedActions offers apply for an approved type with a registered handler")
+    void applyIsOfferedForSupportedApprovedType() {
+        MembershipChangeRequest approved = request("approved", REQUESTER);
+        approved.setRequestType("transfer");
+        given(changeRequestRepository.findByTenantIdAndId(TENANT, REQUEST))
+                .willReturn(Optional.of(approved));
 
         var actions = service.getById(REQUEST).getAllowedActions();
 
-        assertThat(actions.get("apply").isAllowed()).isFalse();
-        assertThat(actions.get("apply").getReason()).isEqualTo("NOT_IMPLEMENTED");
+        assertThat(actions.get("apply").isAllowed()).isTrue();
+        assertThat(actions.get("apply").getReason()).isNull();
         actions.values().forEach(a -> assertThat(a.isAllowed() || a.getReason() != null).isTrue());
+    }
+
+    @Test
+    @DisplayName("allowedActions keeps apply unavailable when no handler owns the request type")
+    void applyIsNotOfferedForUnsupportedType() {
+        MembershipChangeRequest approved = request("approved", REQUESTER);
+        approved.setRequestType("upgrade");
+        given(changeRequestRepository.findByTenantIdAndId(TENANT, REQUEST))
+                .willReturn(Optional.of(approved));
+
+        var action = service.getById(REQUEST).getAllowedActions().get("apply");
+
+        assertThat(action.isAllowed()).isFalse();
+        assertThat(action.getReason()).isEqualTo("NOT_IMPLEMENTED");
     }
 
     @Test

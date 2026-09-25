@@ -17,6 +17,7 @@ import vn.vfl.crm.entity.platform.User;
 import vn.vfl.crm.entity.product.ProductVersion;
 import vn.vfl.crm.entity.sales.Order;
 import vn.vfl.crm.entity.sales.OrderItem;
+import vn.vfl.crm.entity.sales.OrderItemParticipant;
 import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.repository.*;
 import vn.vfl.crm.service.AuditService;
@@ -25,7 +26,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -34,6 +37,9 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final OrderItemParticipantRepository orderItemParticipantRepository;
+    private final vn.vfl.crm.service.membership.eligibility.ActivationPolicyProvider activationPolicyProvider;
+    private final CustomerRepository customerRepository;
     private final ProductVersionRepository productVersionRepository;
     private final AuditService auditService;
     private final vn.vfl.crm.service.sales.pricing.PromotionEligibilityService promotionEligibility;
@@ -41,6 +47,7 @@ public class OrderService {
     private final vn.vfl.crm.security.authorization.PermissionEvaluator permissionEvaluator;
     private final vn.vfl.crm.repository.PromotionRepository promotionRepository;
     private final vn.vfl.crm.service.catalog.ProductReadinessService productReadiness;
+    private final ContractDiscountRepository contractDiscountRepository;
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
@@ -54,6 +61,9 @@ public class OrderService {
         int nextSeq = (maxSeq != null ? maxSeq : 0) + 1;
         String orderNo = String.format("ORD-%05d", nextSeq);
 
+        if (req.getCustomerId() == null) {
+            throw new vn.vfl.crm.exception.FieldValidationException("customerId", "Chọn khách hàng.");
+        }
         Branch branch = new Branch();
         branch.setId(req.getBranchId());
         Customer customer = new Customer();
@@ -78,6 +88,74 @@ public class OrderService {
         }
 
         order = orderRepository.save(order);
+
+        List<OrderItem> items = ghiDong(order, req, tenant, branch);
+
+        auditService.log("Order", order.getId(), "CREATE", null, req, req.getBranchId());
+        return toResponse(order, items);
+    }
+
+    /**
+     * Sửa đơn của một hợp đồng NHÁP: thay toàn bộ dòng, người tham gia và nguồn giảm.
+     *
+     * <h3>Thay, không vá</h3>
+     *
+     * Dòng hàng mang tiền đã tính (gross/tax/net, phần phân bổ khoản giảm cấp hợp đồng) và bộ
+     * tính chạy trên CẢ đơn: đổi một dòng là đổi phân bổ của mọi dòng khác và có thể đổi trần
+     * 30%. Vá từng dòng sẽ phải tái hiện lại đúng phép tính đó; xoá rồi ghi lại bằng
+     * {@link #ghiDong} là đi qua ĐÚNG đường mà lệnh tạo đi qua — cùng kiểm phiên bản giá, điều
+     * kiện bán, ngày hẹn, trần giảm và {@code quoteDigest}.
+     *
+     * <p>Bên gọi chịu trách nhiệm chỉ gọi khi hợp đồng còn ở {@code draft} và CHƯA có phiếu thu
+     * nào ({@code payment_allocations} trỏ vào dòng đơn). Hàm này không biết tới hợp đồng.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
+    public OrderResponse thayDong(Long orderId, CreateOrderRequest req) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        if (req.getCustomerId() == null) {
+            throw new FieldValidationException("customerId", "Chọn khách hàng.");
+        }
+
+        /* Xoá trước khi nạp: các lệnh xoá hàng loạt dọn persistence context, nên thực thể nạp
+           trước đó sẽ tách khỏi phiên. Thứ tự theo khoá ngoại. */
+        orderItemParticipantRepository.deleteByTenantIdAndOrderId(tenantId, orderId);
+        contractDiscountRepository.deleteByTenantIdAndOrderId(tenantId, orderId);
+        orderItemRepository.deleteByTenantIdAndOrderId(tenantId, orderId);
+
+        Order order = orderRepository.findByTenantIdAndId(tenantId, orderId)
+                .orElseThrow(() -> new vn.vfl.crm.exception.ResourceNotFoundException("Order", orderId));
+        Tenant tenant = order.getTenant();
+
+        Branch branch = new Branch();
+        branch.setId(req.getBranchId());
+        Customer customer = new Customer();
+        customer.setId(req.getCustomerId());
+        order.setBranch(branch);
+        order.setCustomer(customer);
+        if (req.getLeadId() != null) {
+            Lead lead = new Lead();
+            lead.setId(req.getLeadId());
+            order.setLead(lead);
+        } else {
+            order.setLead(null);
+        }
+        order.setChannel(kenhHopLe(req.getChannel()));
+        order.setNotes(req.getNotes());
+        order = orderRepository.save(order);
+
+        List<OrderItem> items = ghiDong(order, req, tenant, branch);
+
+        auditService.log("Order", order.getId(), "UPDATE", null, req, req.getBranchId());
+        return toResponse(order, items);
+    }
+
+    /**
+     * Ghi dòng hàng, người tham gia và nguồn giảm cho một đơn đã lưu — phần chung của tạo và
+     * sửa.
+     */
+    private List<OrderItem> ghiDong(Order order, CreateOrderRequest req, Tenant tenant, Branch branch) {
+        Long tenantId = tenant.getId();
 
         /* Khoản giảm CẤP HỢP ĐỒNG được tính trước, bằng CÙNG bộ tính mà preview dùng.
            Kết quả cho ra phần phân bổ xuống từng dòng, cộng vào discount_amount của dòng đó.
@@ -141,6 +219,8 @@ public class OrderService {
             // Derived by subtraction so gross = net + tax holds exactly, with no rounding drift.
             BigDecimal netAmount = grossAfterDisc.subtract(taxAmount);
 
+            kiemNgayHen(tenantId, itemReq.getRequestedStartAt(), lineNo - 1);
+
             OrderItem item = OrderItem.builder()
                     .tenant(tenant).order(order).lineNo(lineNo)
                     .productVersion(pv)
@@ -165,16 +245,66 @@ public class OrderService {
                     .requestedStartAt(itemReq.getRequestedStartAt())
                     .build();
 
-            items.add(orderItemRepository.save(item));
+            item = orderItemRepository.save(item);
+            luuNguoiThamGia(tenant, item, itemReq, pv, lineNo - 1, qty);
+            items.add(item);
         }
 
         /* Ghi nguồn giảm SAU khi các dòng đã có: unique index (tenant, order) là chỗ luật
            "một nguồn giảm mỗi hợp đồng" được thi hành, và bản ghi này là thứ chứng từ đọc lại
            chứ không tính ngược từ tiền. */
         giamHopDong.luu(order, TenantContext.getCurrentUserId(), contractDiscountService);
+        return items;
+    }
 
-        auditService.log("Order", order.getId(), "CREATE", null, req, req.getBranchId());
-        return toResponse(order, items);
+    private void luuNguoiThamGia(Tenant tenant, OrderItem item, OrderItemRequest req,
+                                 ProductVersion pv, int lineIndex, int quantity) {
+        List<OrderItemParticipantRequest> participants = req.getParticipants();
+        if (participants == null || participants.isEmpty()) return;
+
+        int max = pv.getMaxParticipants() == null ? 1 : pv.getMaxParticipants();
+        if (max <= 1 && participants.size() > 1) {
+            throw new FieldValidationException("items[" + lineIndex + "].participants",
+                    "Sản phẩm này không phải gói nhiều người");
+        }
+        if (participants.size() > max) {
+            throw new FieldValidationException("items[" + lineIndex + "].participants",
+                    "Gói chỉ cho phép tối đa " + max + " người");
+        }
+        if (quantity != 1) {
+            throw new FieldValidationException("items[" + lineIndex + "].quantity",
+                    "Dòng có danh sách người tham gia phải có số lượng bằng 1");
+        }
+
+        Set<Long> seen = new HashSet<>();
+        int seat = 0;
+        for (OrderItemParticipantRequest participant : participants) {
+            seat++;
+            int participantIndex = seat - 1;
+            Long customerId = participant.getCustomerId();
+            if (customerId == null) {
+                // Người mới đã được tạo hồ sơ ở HopDongCommandService trước khi tới đây.
+                throw new FieldValidationException(
+                        "items[" + lineIndex + "].participants[" + participantIndex + "].customerId",
+                        "Chọn khách có sẵn hoặc nhập thông tin người mới cho chỗ này");
+            }
+            if (!seen.add(customerId)) {
+                throw new FieldValidationException("items[" + lineIndex + "].participants",
+                        "Một khách hàng không thể chiếm hai chỗ trong cùng gói");
+            }
+            Customer customer = customerRepository.findByTenantIdAndId(tenant.getId(), customerId)
+                    .filter(c -> c.getArchivedAt() == null)
+                    .orElseThrow(() -> new FieldValidationException(
+                            "items[" + lineIndex + "].participants[" + participantIndex + "].customerId",
+                            "Khách hàng không tồn tại hoặc đã lưu trữ"));
+            orderItemParticipantRepository.save(OrderItemParticipant.builder()
+                    .tenant(tenant)
+                    .orderItem(item)
+                    .customer(customer)
+                    .seatNo(seat)
+                    .relationshipLabel(participant.getRelationshipLabel())
+                    .build());
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -326,6 +456,28 @@ public class OrderService {
             errors.add(truong, vp.chiTiet());
         }
         errors.throwIfAny("Sản phẩm chưa đủ điều kiện bán.");
+    }
+
+    /**
+     * Hẹn ngày bắt đầu Ở TƯƠNG LAI chỉ hợp lệ khi chính sách kích hoạt P02 nhận ngày hẹn
+     * ({@code startDateRule = REQUESTED_DATE}).
+     *
+     * <p>Kiểm ở lúc BÁN, không đợi lúc kích hoạt: tới lúc đó tiền đã thu, và gói chỉ còn cách
+     * dừng ở {@code pending} với một vướng mắc mà người bán không gây ra được nữa. Ngày hôm nay
+     * hoặc đã qua luôn nhận — kích hoạt ngay là đúng lời hẹn. Chính sách chưa cấu hình thì để
+     * bước kích hoạt báo {@code POLICY_NOT_CONFIGURED}, không chặn việc bán ở đây.
+     */
+    private void kiemNgayHen(Long tenantId, OffsetDateTime ngayHen, int lineIndex) {
+        if (ngayHen == null || !ngayHen.isAfter(OffsetDateTime.now())) return;
+        activationPolicyProvider.forTenant(tenantId)
+                .filter(p -> p.startDateRule()
+                        != vn.vfl.crm.service.membership.eligibility.ActivationPolicy.StartDateRule.REQUESTED_DATE)
+                .ifPresent(p -> {
+                    throw new FieldValidationException("items[" + lineIndex + "].requestedStartAt",
+                            "Chính sách kích hoạt hiện tính hiệu lực từ lúc kích hoạt, không hẹn được ngày "
+                                    + "bắt đầu trong tương lai. Để trống ngày bắt đầu (hoặc chọn hôm nay), "
+                                    + "hoặc đổi chính sách sang startDateRule = REQUESTED_DATE.");
+                });
     }
 
     private KhoanGiamHopDong tinhGiamCapHopDong(CreateOrderRequest req, Tenant tenant, Branch branch) {

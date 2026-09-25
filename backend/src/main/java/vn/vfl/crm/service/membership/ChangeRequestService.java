@@ -15,6 +15,7 @@ import vn.vfl.crm.dto.membership.EligibilityResponse;
 import vn.vfl.crm.entity.customer.Customer;
 import vn.vfl.crm.entity.membership.Membership;
 import vn.vfl.crm.entity.membership.MembershipChangeRequest;
+import vn.vfl.crm.entity.membership.MembershipParticipant;
 import vn.vfl.crm.entity.platform.User;
 import vn.vfl.crm.entity.sales.OrderItem;
 import vn.vfl.crm.entity.tenant.Tenant;
@@ -23,6 +24,7 @@ import vn.vfl.crm.repository.*;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
+import vn.vfl.crm.service.membership.apply.ChangeRequestApplyHandler;
 import vn.vfl.crm.service.membership.eligibility.MembershipEligibilityService;
 
 import java.time.OffsetDateTime;
@@ -32,7 +34,7 @@ import java.util.*;
  * Membership change requests (BE-09): submit, queue, decide.
  *
  * <p><strong>Approving records a decision. It does not change the package.</strong> Applying
- * is a separate step owned by HV10 and not implemented here — so nothing in this service ever
+ * is a separate step owned by HV10 — so nothing in this service ever
  * sets {@code applied}, writes {@code applied_change_id} or touches a membership.
  * {@code ck_..._5} makes {@code applied} inseparable from a real change row, which is what
  * stops an "applied" status from being faked.
@@ -73,6 +75,11 @@ public class ChangeRequestService {
     private final AuditService auditService;
     private final MembershipDtoMapper mapper;
     private final ObjectMapper objectMapper;
+    private final vn.vfl.crm.service.membership.transfer.TransferPolicyProvider transferPolicyProvider;
+    private final vn.vfl.crm.service.membership.transfer.NguoiNhanChuyenNhuong nguoiNhan;
+    private final vn.vfl.crm.service.customer.CustomerService customerService;
+    private final vn.vfl.crm.service.sales.contract.phuluc.ContractAddendumService addendumService;
+    private final List<ChangeRequestApplyHandler> applyHandlers;
 
     // ═══════════════════════════════════════════════════════════════
     // Submit
@@ -107,7 +114,7 @@ public class ChangeRequestService {
             return toResponse(principal, existing);
         }
 
-        TypedPayload payload = validateTyped(tenantId, cmd);
+        TypedPayload payload = validateTyped(tenantId, cmd, branchId);
 
         changeRequestRepository.lockMembershipRequests(0x43485247, cmd.getMembershipId());
 
@@ -135,6 +142,7 @@ public class ChangeRequestService {
                 .expectedMembershipUpdatedAt(cmd.getExpectedVersion())
                 .reason(cmd.getReason())
                 .newCustomer(payload.newCustomer())
+                .oldParticipant(payload.oldParticipant())
                 .proposedValidUntil(cmd.getProposedValidUntil())
                 .proposal(payload.proposalJson())
                 .transferFeeAmount(payload.transferFeeAmount())
@@ -143,6 +151,8 @@ public class ChangeRequestService {
                 .build();
 
         request = changeRequestRepository.save(request);
+        // Gia hạn / chuyển nhượng gói bán qua hợp đồng: lập phụ lục cùng lúc (requested).
+        addendumService.taoTuYeuCau(request, principal.getUserId());
 
         auditService.log("MembershipChangeRequest", request.getId(), "SUBMIT", null,
                 Map.of("membershipId", String.valueOf(cmd.getMembershipId()),
@@ -154,7 +164,8 @@ public class ChangeRequestService {
     }
 
     /** What validation produced: the resolved FK plus the JSONB to store. */
-    private record TypedPayload(Customer newCustomer, String proposalJson,
+    private record TypedPayload(Customer newCustomer, MembershipParticipant oldParticipant,
+                                String proposalJson,
                                 java.math.BigDecimal transferFeeAmount,
                                 String transferFeeReason) {}
 
@@ -165,16 +176,17 @@ public class ChangeRequestService {
      * only as a constraint violation at insert — a 409 with no field attached. Checking here
      * gives the caller a named field to fix.
      *
-     * <p>{@code oldParticipantId} and {@code targetProductVersionId} have no columns on the
-     * table, so they are stored in {@code proposal} and read back out of it. That is what
-     * closes the gap BE-02 recorded when it had to report them as always null.
+     * <p>{@code oldParticipantId} is stored both as a typed FK and in {@code proposal} for
+     * compatibility with the apply handler. {@code targetProductVersionId} remains in the
+     * proposal payload.
      */
-    private TypedPayload validateTyped(Long tenantId, ChangeRequestSubmitCommand cmd) {
+    private TypedPayload validateTyped(Long tenantId, ChangeRequestSubmitCommand cmd, Long branchId) {
         Map<String, Object> proposal = new LinkedHashMap<>();
         if (cmd.getProposal() != null) {
             proposal.putAll(cmd.getProposal());
         }
         Customer newCustomer = null;
+        MembershipParticipant oldParticipant = null;
         java.math.BigDecimal transferFee = null;
         String transferFeeReason = null;
 
@@ -186,9 +198,35 @@ public class ChangeRequestService {
                 }
             }
             case "transfer" -> {
-                if (cmd.getNewCustomerId() == null) {
+                /* P05 phải được cấu hình trước khi nhận yêu cầu: không có nó thì không biết có
+                   thu phí không, và yêu cầu chỉ để bị từ chối ở bước áp dụng. */
+                var chinhSach = transferPolicyProvider.forTenant(tenantId)
+                        .orElseThrow(() -> new PolicyViolationException("POLICY_NOT_CONFIGURED",
+                                "Chưa cấu hình chính sách chuyển nhượng (P05) cho tenant."));
+                if (cmd.getNewCustomerId() != null && cmd.getNewRecipient() != null) {
+                    throw new FieldValidationException("newRecipient",
+                            "Chọn khách có sẵn HOẶC nhập người nhận mới, không gửi cả hai.");
+                }
+                if (cmd.getNewCustomerId() == null && cmd.getNewRecipient() == null) {
                     throw new FieldValidationException("newCustomerId",
                             "Chuyển nhượng cần khách hàng nhận");
+                }
+                if (chinhSach.feeApplies() && cmd.getTransferFeeAmount() == null) {
+                    throw new FieldValidationException("transferFeeAmount",
+                            "Chuyển nhượng có thu phí: nhập phí (0 nếu miễn phí).");
+                }
+                if (cmd.getNewRecipient() != null) {
+                    /* Người nhận mới: tạo hồ sơ khách ở CLB bán gói, cùng transaction với yêu
+                       cầu. Yêu cầu bị từ chối sau đó thì hồ sơ vẫn giữ — đó là một người thật. */
+                    var moi = cmd.getNewRecipient();
+                    var kh = customerService.create(new vn.vfl.crm.dto.customer.CreateCustomerRequest(
+                            moi.getFullName().trim(),
+                            moi.getPhone() == null || moi.getPhone().isBlank() ? null : moi.getPhone().trim(),
+                            null, moi.getDateOfBirth(),
+                            moi.getGender() == null || moi.getGender().isBlank() ? null : moi.getGender(),
+                            null, null, null, null, null, null,
+                            "Người nhận chuyển nhượng gói", branchId));
+                    cmd.setNewCustomerId(kh.getId());
                 }
                 if (cmd.getOldParticipantId() == null) {
                     throw new FieldValidationException("oldParticipantId",
@@ -198,13 +236,14 @@ public class ChangeRequestService {
                         .findByTenantIdAndId(tenantId, cmd.getNewCustomerId())
                         .orElseThrow(() -> new FieldValidationException("newCustomerId",
                                 "Khách hàng nhận không tồn tại trong tenant"));
-                var participant = participantRepository
+                nguoiNhan.kiemDuDieuKien(tenantId, newCustomer.getId(), OffsetDateTime.now());
+                oldParticipant = participantRepository
                         .findByTenantIdAndMembershipId(tenantId, cmd.getMembershipId()).stream()
                         .filter(p -> p.getId().equals(cmd.getOldParticipantId()))
                         .findFirst()
                         .orElseThrow(() -> new FieldValidationException("oldParticipantId",
                                 "Người dùng này không thuộc gói"));
-                proposal.put("oldParticipantId", String.valueOf(participant.getId()));
+                proposal.put("oldParticipantId", String.valueOf(oldParticipant.getId()));
 
                 /* Phí chuyển nhượng: số tiền NHẬP TAY (P05 đã được chốt là nhập, không tính
                    bằng công thức). Kiểm ở đây để lỗi chỉ đúng field, thay vì để ràng buộc DB
@@ -242,7 +281,8 @@ public class ChangeRequestService {
         }
 
         try {
-            return new TypedPayload(newCustomer, objectMapper.writeValueAsString(proposal),
+            return new TypedPayload(newCustomer, oldParticipant,
+                    objectMapper.writeValueAsString(proposal),
                     transferFee, transferFeeReason);
         } catch (Exception e) {
             throw new FieldValidationException("proposal", "Không đọc được dữ liệu đề xuất");
@@ -334,6 +374,7 @@ public class ChangeRequestService {
         request.setDecidedAt(OffsetDateTime.now());
         request.setDecisionReason(cmd.getReason());
         changeRequestRepository.save(request);
+        addendumService.theoYeuCau(request);
 
         // Nothing else. Approving records a decision; the package is untouched until HV10
         // applies it, and 'applied' cannot be set without a real membership_changes row.
@@ -369,6 +410,7 @@ public class ChangeRequestService {
         String previous = request.getStatus();
         request.setStatus("cancelled");
         changeRequestRepository.save(request);
+        addendumService.theoYeuCau(request);
 
         auditService.log("MembershipChangeRequest", request.getId(), "CANCEL", previous,
                 Map.of("status", "cancelled", "reason", String.valueOf(cmd.getReason())),
@@ -420,6 +462,8 @@ public class ChangeRequestService {
         boolean canApprove = permissionEvaluator.hasPermission(principal, PERM_APPROVE, branchId);
         boolean canApply = permissionEvaluator.hasPermission(principal, PERM_APPLY, branchId);
         boolean canRequest = permissionEvaluator.hasPermission(principal, PERM_REQUEST, branchId);
+        boolean supported = applyHandlers.stream()
+                .anyMatch(handler -> handler.requestType().equals(request.getRequestType()));
 
         return Map.of(
                 "approve", availability(pending && canApprove && !isRequester,
@@ -430,8 +474,9 @@ public class ChangeRequestService {
                                 : "NOT_PENDING"),
                 "cancel", availability(canRequest && (pending || approved),
                         !canRequest ? "NO_PERMISSION" : "NOT_CANCELLABLE"),
-                // Apply is HV10's; reported here so the FE can show the step, never performed.
-                "apply", availability(false,
+                // Dispatcher vẫn kiểm lại quyền/trạng thái/handler khi ghi. Đây chỉ là nguồn
+                // hiển thị nút, nhưng phải dùng cùng danh sách handler để không tạo ngõ cụt UI.
+                "apply", availability(canApply && approved && supported,
                         !canApply ? "NO_PERMISSION" : !approved ? "NOT_APPROVED" : "NOT_IMPLEMENTED"));
     }
 
@@ -451,13 +496,18 @@ public class ChangeRequestService {
         boolean canReadFinance = permissionEvaluator.hasPermission(
                 principal, MembershipEligibilityService.PERM_FINANCE_READ,
                 sellingBranchId(membership));
+        boolean transferPolicyBlocked = "transfer".equals(request.getRequestType())
+                && transferPolicyProvider.forTenant(principal.getActiveTenantId()).isEmpty();
 
         var builder = ChangeRequestResponse.Preview.builder()
                 .currentValidUntil(membership.getValidUntil())
                 .proposedValidUntil(request.getProposedValidUntil())
                 .currentProductName(Optional.ofNullable(membership.getOrderItem())
                         .map(OrderItem::getDescriptionSnapshot).orElse(null))
-                .impactPolicyBlocked(Boolean.TRUE);
+                // Phí chuyển nhượng là số nhập tay và submit đã kiểm P05. Khi policy đã cấu
+                // hình, preview không được tiếp tục báo rằng P05 còn thiếu.
+                .impactPolicyBlocked(!"transfer".equals(request.getRequestType())
+                        || transferPolicyBlocked);
 
         if (!canReadFinance) {
             builder.financeMasked(Boolean.TRUE);

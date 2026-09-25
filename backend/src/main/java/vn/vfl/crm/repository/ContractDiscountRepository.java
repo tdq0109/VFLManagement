@@ -18,4 +18,11 @@ public interface ContractDiscountRepository extends JpaRepository<ContractDiscou
 
     /** Chương trình này đã được dùng trên hợp đồng nào chưa — để chặn xoá. */
     boolean existsByTenantIdAndPromotionId(Long tenantId, Long promotionId);
+
+    /** Gỡ nguồn giảm của một đơn — chỉ khi sửa hợp đồng nháp, trước khi tính lại. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @org.springframework.data.jpa.repository.Query(
+            "DELETE FROM ContractDiscount d WHERE d.tenant.id = :tenantId AND d.order.id = :orderId")
+    int deleteByTenantIdAndOrderId(@org.springframework.data.repository.query.Param("tenantId") Long tenantId,
+                                   @org.springframework.data.repository.query.Param("orderId") Long orderId);
 }

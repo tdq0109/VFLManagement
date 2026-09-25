@@ -66,12 +66,14 @@ class TransferApplyHandlerTest {
     private TransferApplyHandler handler;
     private TenantUserPrincipal principal;
 
+    @org.mockito.Mock private vn.vfl.crm.service.membership.transfer.NguoiNhanChuyenNhuong nguoiNhan;
+
     @BeforeEach
     void setUp() {
         handler = new TransferApplyHandler(participantRepository, membershipChangeRepository,
                 branchAccessRepository, customerBranchRepository, accessTokenRepository,
                 bookingRepository, customerRepository, userRepository, memberProvisioningService,
-                transferPolicyProvider, new ObjectMapper());
+                transferPolicyProvider, nguoiNhan, new ObjectMapper());
 
         principal = new TenantUserPrincipal(77L, "m@vfl.vn", "x", true,
                 List.of(new TenantUserPrincipal.TenantInfo(TENANT, "VFL", "VFL")),

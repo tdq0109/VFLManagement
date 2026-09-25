@@ -45,7 +45,15 @@ public class LeadActorResolver {
      * không bao giờ làm điều kiện này thành true.
      */
     private static final Set<String> QUYEN_LEAD = Set.of(
-            "CRM_READ", "CRM_WRITE", "LEAD_VIEW", "LEAD_CREATE", "LEAD_ASSIGN");
+            "CRM_READ", "CRM_WRITE", "LEAD_VIEW", "LEAD_CREATE", "LEAD_ASSIGN", "LEAD_VIEW_ASSIGNED");
+
+    /**
+     * Các mã cho thấy MỌI lead của CLB (người điều phối). Không có {@code LEAD_CREATE}: tạo lead
+     * là việc của cả lễ tân lẫn sale, và một sale chỉ được tạo không vì thế mà thấy lead của
+     * người khác. Không có {@code LEAD_VIEW_ASSIGNED}: đó chính là tầm "chỉ lead của mình".
+     */
+    private static final Set<String> QUYEN_XEM_CA_CLB = Set.of(
+            "CRM_READ", "CRM_WRITE", "LEAD_VIEW", "LEAD_ASSIGN");
 
     @PersistenceContext
     private EntityManager em;
@@ -65,7 +73,12 @@ public class LeadActorResolver {
             Employee employee,
             boolean allLocations,
             Set<Long> branchIds,
-            String displayName) {
+            String displayName,
+            /* Thấy mọi lead ở MỌI CLB — grant xem cả CLB ở phạm vi tenant. */
+            boolean xemCaTenant,
+            /* CLB mà người này thấy MỌI lead; ở các CLB khác trong branchIds chỉ thấy lead
+               được giao cho mình. */
+            Set<Long> xemCaClb) {
 
         /**
          * Lead ở CLB này có nằm trong tầm với của người đang thao tác không.
@@ -82,6 +95,23 @@ public class LeadActorResolver {
         /** null = mọi CLB (chỉ khi có grant thật ở phạm vi tenant). */
         public Set<Long> branchScope() {
             return allLocations ? null : branchIds;
+        }
+
+        /** Thấy mọi lead ở CLB này, không chỉ lead của mình. */
+        public boolean xemCaClb(Long branchId) {
+            return xemCaTenant || (branchId != null && xemCaClb.contains(branchId));
+        }
+
+        /**
+         * Lead này có trong tầm nhìn không: đúng CLB, VÀ (xem cả CLB, hoặc lead giao cho mình).
+         *
+         * <p>Tài khoản chưa gắn nhân viên thì không có "lead của mình" — ở CLB chỉ-của-mình nó
+         * không thấy lead nào, thay vì thấy tất cả.
+         */
+        public boolean thayLead(Long branchId, Long assignedSaleId) {
+            if (!canSee(branchId)) return false;
+            if (xemCaClb(branchId)) return true;
+            return employee != null && assignedSaleId != null && assignedSaleId.equals(employee.getId());
         }
     }
 
@@ -102,16 +132,21 @@ public class LeadActorResolver {
         boolean tenantWide = grants.stream()
                 .anyMatch(g -> g.scopeLevel() == ScopeLevel.TENANT
                         && QUYEN_LEAD.contains(g.permissionCode()));
+        boolean xemCaTenant = grants.stream()
+                .anyMatch(g -> g.scopeLevel() == ScopeLevel.TENANT
+                        && QUYEN_XEM_CA_CLB.contains(g.permissionCode()));
 
         /* CLB với tới: các CLB có grant Lead ở phạm vi BRANCH. Lấy từ grant chứ không lấy
            nguyên keySet của branchRoles — có vai trò tại một CLB không đồng nghĩa có quyền
            làm việc với Lead tại CLB đó. */
         Set<Long> branchIds = new HashSet<>();
+        Set<Long> xemCaClb = new HashSet<>();
         for (EffectiveGrant g : grants) {
             if (g.scopeLevel() == ScopeLevel.BRANCH
                     && g.branchId() != null
                     && QUYEN_LEAD.contains(g.permissionCode())) {
                 branchIds.add(g.branchId());
+                if (QUYEN_XEM_CA_CLB.contains(g.permissionCode())) xemCaClb.add(g.branchId());
             }
         }
 
@@ -123,6 +158,8 @@ public class LeadActorResolver {
                 emp,
                 tenantWide,
                 Set.copyOf(branchIds),
-                name);
+                name,
+                xemCaTenant,
+                Set.copyOf(xemCaClb));
     }
 }

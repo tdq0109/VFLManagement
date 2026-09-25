@@ -14,6 +14,16 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     int countByOrderId(Long orderId);
 
     /**
+     * Gỡ mọi dòng của một đơn — chỉ khi sửa hợp đồng nháp, sau khi đã gỡ người tham gia và
+     * nguồn giảm. Khoá ngoại từ {@code payment_allocations} chặn ở DB nếu lỡ đã có phiếu thu.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @org.springframework.data.jpa.repository.Query(
+            "DELETE FROM OrderItem i WHERE i.tenant.id = :tenantId AND i.order.id = :orderId")
+    int deleteByTenantIdAndOrderId(@org.springframework.data.repository.query.Param("tenantId") Long tenantId,
+                                   @org.springframework.data.repository.query.Param("orderId") Long orderId);
+
+    /**
      * Tenant-scoped load with everything the grant needs to decide: the order (status,
      * branch, payer) and the priced product version. A bare findById would let one tenant
      * grant against another tenant's order item.

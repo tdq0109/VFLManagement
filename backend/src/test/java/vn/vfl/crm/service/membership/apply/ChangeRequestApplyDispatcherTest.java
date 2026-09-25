@@ -83,6 +83,8 @@ class ChangeRequestApplyDispatcherTest {
         }
     }
 
+    @org.mockito.Mock private vn.vfl.crm.service.sales.contract.phuluc.ContractAddendumService addendumService;
+
     @BeforeEach
     void setUp() {
         guard = new RequestApplicabilityGuard(sqlHelperRepository, changeRequestRepository,
@@ -90,7 +92,7 @@ class ChangeRequestApplyDispatcherTest {
         handler = new RecordingHandler();
         dispatcher = new ChangeRequestApplyDispatcher(List.of(handler), guard,
                 changeRequestRepository, permissionEvaluator, auditService,
-                new MembershipDtoMapper());
+                new MembershipDtoMapper(), addendumService);
 
         TenantUserPrincipal principal = new TenantUserPrincipal(
                 77L, "manager@vfl.vn", "x", true,
@@ -202,7 +204,7 @@ class ChangeRequestApplyDispatcherTest {
             }
         };
         var local = new ChangeRequestApplyDispatcher(List.of(capturing), guard,
-                changeRequestRepository, permissionEvaluator, auditService, new MembershipDtoMapper());
+                changeRequestRepository, permissionEvaluator, auditService, new MembershipDtoMapper(), addendumService);
 
         local.apply(REQUEST);
 
@@ -375,7 +377,7 @@ class ChangeRequestApplyDispatcherTest {
     void duplicateHandlersRejected() {
         assertThatThrownBy(() -> new ChangeRequestApplyDispatcher(
                 List.of(new RecordingHandler(), new RecordingHandler()), guard,
-                changeRequestRepository, permissionEvaluator, auditService, new MembershipDtoMapper()))
+                changeRequestRepository, permissionEvaluator, auditService, new MembershipDtoMapper(), addendumService))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Two apply handlers");
     }

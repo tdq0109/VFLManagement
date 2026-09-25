@@ -673,6 +673,29 @@ class MembershipActivationServiceTest {
     }
 
     @Test
+    @DisplayName("hẹn 'từ hôm nay' dưới chính sách tính từ lúc kích hoạt: kích hoạt ngay, KHÔNG vướng")
+    void henHomNayDuoiChinhSachKichHoatThiSongNgay() {
+        /* Kiểm thử UI 25/09: form gửi 00:00 hôm nay (2026-09-24T17:00Z) và gói đứng ở `pending`
+           với vướng mắc START_DATE. Ngày đã qua không mâu thuẫn gì với "tính từ lúc kích hoạt". */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        m.getOrderItem().setRequestedStartAt(OffsetDateTime.now().minusHours(6));
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        var principal = (TenantUserPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getPrincipal();
+        String vuong = service.kichHoatSauThanhToan(principal, m);
+
+        assertThat(vuong).isNull();
+        assertThat(m.getStatus()).isEqualTo("active");
+        assertThat(m.getActivationBlockCode()).isNull();
+        assertThat(m.getValidFrom()).as("tính từ lúc kích hoạt, không lùi về ngày hẹn")
+                .isAfter(m.getOrderItem().getRequestedStartAt());
+    }
+
+    @Test
     @DisplayName("thử lại thành công thì ĐÓNG hợp đồng (F-06)")
     void thuLaiThanhCongThiDongHopDong() {
         /* Trước đây bước này không có: gói sang `active` nhưng hợp đồng đứng ở `signed` với
@@ -690,6 +713,36 @@ class MembershipActivationServiceTest {
         service.thuKichHoatLai(MEMBERSHIP);
 
         assertThat(m.getStatus()).isEqualTo("active");
+        verify(contractCompletionService)
+                .dongNeuMoiGoiDaQuyetDinh(eq(TENANT), eq(m.getOrderItem()), anyLong());
+    }
+
+    @Test
+    @DisplayName("kích hoạt TAY thành công cũng ĐÓNG hợp đồng — gói sống ⇔ hợp đồng hoàn tất")
+    void kichHoatTayThiDongHopDong() {
+        /* Kiểm thử UI 25/09 (HD-00027): kích hoạt ở màn Hội viên để lại gói `active` với hợp
+           đồng `signed`, vì chỉ đường thử lại biết đóng hợp đồng. */
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        service.activate(MEMBERSHIP, new ActivateRequest());
+
+        assertThat(m.getStatus()).isEqualTo("active");
+        verify(contractCompletionService)
+                .dongNeuMoiGoiDaQuyetDinh(eq(TENANT), eq(m.getOrderItem()), anyLong());
+    }
+
+    @Test
+    @DisplayName("bấm kích hoạt lại gói ĐÃ sống thì gỡ hợp đồng đang kẹt ở `signed`")
+    void kichHoatLaiGoiDaSongThiGoHopDongKet() {
+        Membership m = membership("active", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+
+        service.activate(MEMBERSHIP, new ActivateRequest());
+
         verify(contractCompletionService)
                 .dongNeuMoiGoiDaQuyetDinh(eq(TENANT), eq(m.getOrderItem()), anyLong());
     }

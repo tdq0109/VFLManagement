@@ -41,6 +41,15 @@ class MembershipScheduleServiceTest {
 
     @Mock private MembershipRepository membershipRepository;
     @Mock private AuditService auditService;
+    /* Service tự đặt crm.tenant_id (nằm ngoài TenantContextAspect) — deep stubs để chuỗi
+       createNativeQuery().setParameter().getSingleResult() chạy được. */
+    @Mock(answer = org.mockito.Answers.RETURNS_DEEP_STUBS) private jakarta.persistence.EntityManager em;
+
+    @org.junit.jupiter.api.BeforeEach
+    void ganEntityManager() {
+        // @InjectMocks dùng constructor nên bỏ qua trường @PersistenceContext.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "em", em);
+    }
     @InjectMocks private MembershipScheduleService service;
 
     private Membership daHen(long id, OffsetDateTime moc) {

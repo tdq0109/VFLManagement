@@ -1,5 +1,7 @@
 package vn.vfl.crm.service.membership;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,9 @@ public class MembershipScheduleService {
     private final MembershipRepository membershipRepository;
     private final AuditService auditService;
 
+    @PersistenceContext
+    private EntityManager em;
+
     /** Số gói đã chuyển và số gói hỏng của một lượt quét. */
     public record KetQua(int daKichHoat, int hong) {}
 
@@ -59,6 +64,12 @@ public class MembershipScheduleService {
      */
     @Transactional
     public KetQua kichHoatDenHan(Long tenantId, OffsetDateTime tai) {
+        /* Tự đặt tenant cho RLS: lớp này nằm ngoài TenantContextAspect vì job theo lịch gọi nó
+           không có người đăng nhập. Đặt từ tham số, không từ phiên — cùng một giá trị với lượt
+           chạy tay (DoiSoatService truyền tenant của chính người bấm). */
+        em.createNativeQuery("SELECT set_config('crm.tenant_id', :t, true)")
+                .setParameter("t", String.valueOf(tenantId))
+                .getSingleResult();
         OffsetDateTime bayGio = tai != null ? tai : OffsetDateTime.now();
         List<Membership> denHan = membershipRepository.scheduledDenHan(tenantId, bayGio);
 
@@ -66,7 +77,7 @@ public class MembershipScheduleService {
         int hong = 0;
         for (Membership m : denHan) {
             try {
-                chuyenMotGoi(m, bayGio);
+                chuyenMotGoi(tenantId, m, bayGio);
                 xong++;
             } catch (RuntimeException e) {
                 hong++;
@@ -88,17 +99,19 @@ public class MembershipScheduleService {
      * là lý do phương thức này phải {@code public}: gọi qua proxy Spring mới có transaction mới.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void chuyenMotGoi(Membership m, OffsetDateTime bayGio) {
+    public void chuyenMotGoi(Long tenantId, Membership m, OffsetDateTime bayGio) {
         m.setStatus("active");
         /* Xoá mốc hẹn: `ck_memberships_scheduled_at` buộc nó chỉ tồn tại cùng `scheduled`, và
            để lại sẽ khiến lượt quét sau nhặt đúng gói này lên lần nữa. */
         m.setScheduledActivationAt(null);
         membershipRepository.save(m);
 
-        auditService.log("Membership", m.getId(), "ACTIVATE_SCHEDULED", "scheduled",
+        /* Người thực hiện là HỆ THỐNG (lượt theo lịch không có người đăng nhập): ghi audit theo
+           tenant của chính gói, actor để trống. */
+        auditService.logHeThong(tenantId, "Membership", m.getId(), "ACTIVATE_SCHEDULED",
+                "scheduled",
                 Map.of("status", "active",
                         "validFrom", String.valueOf(m.getValidFrom()),
-                        "at", String.valueOf(bayGio)),
-                null);
+                        "at", String.valueOf(bayGio)));
     }
 }

@@ -151,6 +151,10 @@ public class MembershipActivationService {
         if (daChot(membership)) {
             log.debug("Activation replay for membership {}: already {}",
                     membershipId, membership.getStatus());
+            /* Gói đã sống mà hợp đồng còn `signed` là trạng thái kẹt từ trước khi đường này biết
+               đóng hợp đồng (HD-00027, 25/09). Bấm lại thì gỡ luôn — đóng chỉ xảy ra từ `signed`
+               khi mọi gói đã quyết định, nên gọi thừa là vô hại. */
+            dongHopDong(principal, membership);
             return mapper.toResponse(membership);
         }
 
@@ -165,7 +169,16 @@ public class MembershipActivationService {
                     vuong.startsWith(POLICY_CHUA_CAU_HINH) ? "POLICY_NOT_CONFIGURED" : "NOT_READY",
                     vuong);
         }
+        /* Gói sống ⇔ hợp đồng hoàn tất, CÙNG một thời điểm: hiệu lực của hợp đồng tính từ lúc
+           hoàn tất, và gói cũng bắt đầu từ đó. Bản cũ chỉ đường "thử lại" đóng hợp đồng; kích
+           hoạt tay ở màn Hội viên thì không, để lại gói `active` với hợp đồng `signed`. */
+        dongHopDong(principal, membership);
         return mapper.toResponse(membership);
+    }
+
+    private void dongHopDong(TenantUserPrincipal principal, Membership membership) {
+        contractCompletionService.dongNeuMoiGoiDaQuyetDinh(
+                principal.getActiveTenantId(), membership.getOrderItem(), principal.getUserId());
     }
 
     static final String POLICY_CHUA_CAU_HINH = "Chưa kích hoạt được: chính sách P02";
@@ -195,6 +208,7 @@ public class MembershipActivationService {
         permissionEvaluator.requirePermission(principal, PERM_RETRY, sellingBranchId(membership));
 
         if (daChot(membership)) {
+            dongHopDong(principal, membership);
             return mapper.toResponse(membership);
         }
 
@@ -212,9 +226,7 @@ public class MembershipActivationService {
                Gọi qua `ContractCompletionService` chứ không tự ghi: định nghĩa "hoàn tất" phải
                nằm ở một nơi, nếu không hai đường sẽ trôi khỏi nhau — và lần trôi đầu tiên chính
                là lỗi này. */
-            contractCompletionService.dongNeuMoiGoiDaQuyetDinh(
-                    principal.getActiveTenantId(), membership.getOrderItem(),
-                    principal.getUserId());
+            dongHopDong(principal, membership);
         }
         /* Trả về bản ghi đã cập nhật dù thành công hay không: màn đọc `activationBlockCode`,
            `activationBlockDetail` và `lastActivationAttemptAt` từ chính đối tượng này, nên nó
@@ -318,9 +330,13 @@ public class MembershipActivationService {
            bán và lúc kích hoạt. KHÔNG ném ngoại lệ ở đây: đường tự động phải giữ tiền đã ghi
            nhận. Trả lý do để gói dừng ở `pending` với mã đọc được, và người vận hành hoặc sửa
            chính sách hoặc kích hoạt tay. */
+        /* Chỉ ngày hẹn Ở TƯƠNG LAI mới là sự lệch. Hẹn "từ hôm nay" (FE gửi 00:00 giờ địa phương,
+           tức đã qua) hay một ngày đã qua thì kích hoạt ngay chính là giữ lời hẹn — chặn nó chỉ
+           làm gói của khách vừa trả đủ tiền kẹt ở `pending` vì một ô ngày điền đúng. */
         if (policy.startDateRule() != ActivationPolicy.StartDateRule.REQUESTED_DATE
                 && command.getRequestedStartAt() == null
-                && ngayHenTrenDon != null) {
+                && ngayHenTrenDon != null
+                && ngayHenTrenDon.isAfter(luc)) {
             return ghiVuongMac(membership, ConditionCode.START_DATE,
                     "Hợp đồng hẹn hiệu lực từ " + ngayHenTrenDon + " nhưng chính sách P02 hiện "
                             + "tính hiệu lực từ thời điểm kích hoạt. Sửa chính sách "
@@ -401,7 +417,7 @@ public class MembershipActivationService {
         /* Người bấm gửi kèm ngày trong khi chính sách không nhận: đây là lỗi của LỆNH, nên ném
            để người bấm biết ngay. Khác hẳn trường hợp ngày tới từ snapshot dòng đơn — bên gọi
            đã xử lý trước khi vào đây, bằng một vướng mắc chứ không phải một ngoại lệ. */
-        if (command.getRequestedStartAt() != null) {
+        if (command.getRequestedStartAt() != null && command.getRequestedStartAt().isAfter(luc)) {
             throw new FieldValidationException("requestedStartAt",
                     "Chính sách hiện tại tính hiệu lực từ thời điểm kích hoạt, không nhận ngày chỉ định");
         }

@@ -44,6 +44,7 @@ public class ChangeRequestApplyDispatcher {
     public static final String PERM_APPLY = ChangeRequestService.PERM_APPLY;
 
     private final Map<String, ChangeRequestApplyHandler> handlers;
+    private final vn.vfl.crm.service.sales.contract.phuluc.ContractAddendumService addendumService;
     private final RequestApplicabilityGuard applicabilityGuard;
     private final MembershipChangeRequestRepository changeRequestRepository;
     private final PermissionEvaluator permissionEvaluator;
@@ -55,7 +56,8 @@ public class ChangeRequestApplyDispatcher {
                                         MembershipChangeRequestRepository changeRequestRepository,
                                         PermissionEvaluator permissionEvaluator,
                                         AuditService auditService,
-                                        MembershipDtoMapper mapper) {
+                                        MembershipDtoMapper mapper,
+                                        vn.vfl.crm.service.sales.contract.phuluc.ContractAddendumService addendumService) {
         Map<String, ChangeRequestApplyHandler> byType = new LinkedHashMap<>();
         for (ChangeRequestApplyHandler handler : handlerList) {
             ChangeRequestApplyHandler clash = byType.put(handler.requestType(), handler);
@@ -70,6 +72,7 @@ public class ChangeRequestApplyDispatcher {
         this.permissionEvaluator = permissionEvaluator;
         this.auditService = auditService;
         this.mapper = mapper;
+        this.addendumService = addendumService;
         log.info("Change request apply handlers registered: {}", this.handlers.keySet());
     }
 
@@ -122,6 +125,8 @@ public class ChangeRequestApplyDispatcher {
                 applicabilityGuard.lockAndAssert(tenantId, requestId, appliedAt);
         MembershipChangeRequest request = locked.request();
         Membership membership = locked.membership();
+        // Có phụ lục thì phải KÝ trước khi áp dụng: thay đổi gói là thay đổi hợp đồng.
+        addendumService.yeuCauDaKy(tenantId, requestId);
 
         ApplyResult result = handler.apply(
                 new ApplyContext(principal, request, membership, appliedAt));
@@ -138,6 +143,7 @@ public class ChangeRequestApplyDispatcher {
         request.setAppliedChange(result.change());
         request.setAppliedAt(appliedAt);
         changeRequestRepository.save(request);
+        addendumService.hoanTat(tenantId, requestId, appliedAt);
 
         Map<String, String> after = new LinkedHashMap<>();
         after.put("status", "applied");

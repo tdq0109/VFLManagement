@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.*;
 import java.math.BigDecimal;
+import java.util.List;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor
 public class OrderItemRequest {
@@ -33,4 +34,8 @@ public class OrderItemRequest {
      * với khách là một phần của thứ đã bán.
      */
     private java.time.OffsetDateTime requestedStartAt;
+
+    /** Người sử dụng gói Family. Rỗng giữ tương thích: người mua là người sử dụng. */
+    @jakarta.validation.Valid
+    private List<OrderItemParticipantRequest> participants;
 }

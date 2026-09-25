@@ -16,6 +16,7 @@ import vn.vfl.crm.exception.ResourceNotFoundException;
 import vn.vfl.crm.exception.StateConflictException;
 import vn.vfl.crm.repository.ContractRepository;
 import vn.vfl.crm.repository.OrderItemRepository;
+import vn.vfl.crm.repository.OrderItemParticipantRepository;
 import vn.vfl.crm.repository.PaymentRepository;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
@@ -70,6 +71,7 @@ public class ContractPaymentConfirmationService {
 
     private final ContractRepository contractRepository;
     private final OrderItemRepository orderItemRepository;
+    private final OrderItemParticipantRepository orderItemParticipantRepository;
     private final PaymentRepository paymentRepository;
     private final vn.vfl.crm.repository.MembershipRepository membershipRepository;
     private final MembershipGrantService grantService;
@@ -281,6 +283,17 @@ public class ContractPaymentConfirmationService {
         for (OrderItem item : orderItemRepository.findByOrderId(order.getId())) {
             GrantRequest req = new GrantRequest();
             req.setOrderItemId(item.getId());
+            var participants = orderItemParticipantRepository
+                    .findByTenantIdAndOrderItemIdOrderBySeatNoAsc(tenantId, item.getId());
+            if (!participants.isEmpty()) {
+                req.setParticipants(participants.stream()
+                        .map(p -> GrantRequest.Participant.builder()
+                                .customerId(p.getCustomer().getId())
+                                .isBearer(false)
+                                .relationshipLabel(p.getRelationshipLabel())
+                                .build())
+                        .toList());
+            }
             /* Khoá chống lặp ổn định theo dòng đơn: bấm lại nút không cấp gói lần hai, và
                MembershipGrantService còn có khoá tự nhiên (tenant, order_item, instance). */
             req.setIdempotencyKey(khoaCapGoi(idempotencyKey, item.getId()));

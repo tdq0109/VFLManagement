@@ -10,6 +10,7 @@ import vn.vfl.crm.dto.sales.HopDongViews;
 import vn.vfl.crm.entity.customer.Customer;
 import vn.vfl.crm.entity.sales.Contract;
 import vn.vfl.crm.entity.sales.ContractDiscount;
+import vn.vfl.crm.entity.sales.ContractDocument;
 import vn.vfl.crm.entity.sales.Order;
 import vn.vfl.crm.entity.sales.OrderItem;
 import vn.vfl.crm.entity.sales.Payment;
@@ -62,10 +63,12 @@ public class HopDongQueryService {
 
     private final ContractRepository contractRepository;
     private final OrderItemRepository orderItemRepository;
+    private final OrderItemParticipantRepository orderItemParticipantRepository;
     private final PaymentRepository paymentRepository;
     private final ContractDiscountRepository discountRepository;
     private final MemberRepository memberRepository;
     private final vn.vfl.crm.repository.MembershipRepository membershipRepository;
+    private final ContractDocumentRepository documentRepository;
     private final PermissionEvaluator permissionEvaluator;
 
     @Transactional(readOnly = true)
@@ -93,6 +96,17 @@ public class HopDongQueryService {
 
     @Transactional(readOnly = true)
     public HopDongViews.HopDong detail(Long id) {
+        return dung(napDeDoc(id), TenantContext.getCurrentPrincipal());
+    }
+
+    /**
+     * Hợp đồng mà người đang gọi được xem — cùng luật với {@link #detail}. Dùng chung cho mọi
+     * đường đọc khác của hợp đồng (tải PDF, xem trước) để không nơi nào tự viết lại phép kiểm.
+     *
+     * @throws ResourceNotFoundException khi không tồn tại HOẶC ngoài phạm vi xem
+     */
+    @Transactional(readOnly = true)
+    public Contract napDeDoc(Long id) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         Long tenantId = principal.getActiveTenantId();
         Contract c = contractRepository.findByTenantIdAndId(tenantId, id)
@@ -107,7 +121,7 @@ public class HopDongQueryService {
                đó tồn tại. Người không được xem thì không nên biết cả điều đó. */
             throw new ResourceNotFoundException("Contract", id);
         }
-        return dung(c, principal);
+        return c;
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -180,8 +194,8 @@ public class HopDongQueryService {
                 TrangThaiHopDong.choFrontend(c.getWorkflowStatus(), coPhieuChoXacMinh,
                         coGoiChoKichHoat),
                 iso(c.getCreatedAt()),
-                null,
-                null,
+                iso(hieuLucTu(c, goi)),
+                iso(hieuLucDen(c, goi)),
                 iso(c.getIssuedAt()),
                 iso(c.getSignedAt()),
                 chuKy(c),
@@ -190,7 +204,36 @@ public class HopDongQueryService {
                 null,
                 List.of(),
                 TrangThaiHopDong.hanhDongChoPhep(c.getWorkflowStatus()),
-                goiDaCap);
+                goiDaCap,
+                taiLieu(c));
+    }
+
+    /**
+     * Hiệu lực của hợp đồng SINH RA lúc hoàn tất: trước đó không có ngày nào để hiện.
+     *
+     * <p>Từ = ngày bắt đầu sớm nhất của các gói đã quyết định — cũng là lúc hoàn tất, vì gói
+     * kích hoạt cùng lúc hợp đồng đóng; gói hẹn ngày (P02 REQUESTED_DATE) thì là ngày hẹn. Không
+     * gói nào có ngày thì lấy chính mốc hoàn tất.
+     */
+    private static OffsetDateTime hieuLucTu(Contract c,
+                                            List<vn.vfl.crm.entity.membership.Membership> goi) {
+        if (!ContractWorkflow.COMPLETED.equals(c.getWorkflowStatus())) return null;
+        return goi.stream()
+                .map(vn.vfl.crm.entity.membership.Membership::getValidFrom)
+                .filter(java.util.Objects::nonNull)
+                .min(OffsetDateTime::compareTo)
+                .orElse(c.getCompletedAt());
+    }
+
+    /** Đến = ngày hết hạn muộn nhất của các gói; chỉ khi đã hoàn tất. */
+    private static OffsetDateTime hieuLucDen(Contract c,
+                                             List<vn.vfl.crm.entity.membership.Membership> goi) {
+        if (!ContractWorkflow.COMPLETED.equals(c.getWorkflowStatus())) return null;
+        return goi.stream()
+                .map(vn.vfl.crm.entity.membership.Membership::getValidUntil)
+                .filter(java.util.Objects::nonNull)
+                .max(OffsetDateTime::compareTo)
+                .orElse(null);
     }
 
     private HopDongViews.DongHopDong dong(OrderItem i) {
@@ -208,7 +251,33 @@ public class HopDongQueryService {
                 // Đơn giá thực bán = thành tiền / số lượng, tức đã trừ mọi khoản giảm phân bổ
                 // về dòng. Lấy unitPriceGross sẽ hiện giá niêm yết và mâu thuẫn với thành tiền.
                 sl == 0 ? thanhTien : thanhTien / sl,
-                sl);
+                sl,
+                i.getProductVersion() == null || i.getProductVersion().getMaxParticipants() == null
+                        ? 1 : i.getProductVersion().getMaxParticipants(),
+                orderItemParticipantRepository
+                        .findByTenantIdAndOrderItemIdOrderBySeatNoAsc(
+                                TenantContext.getCurrentTenantId(), i.getId())
+                        .stream()
+                        .map(p -> new HopDongViews.NguoiThamGia(
+                                String.valueOf(p.getCustomer().getId()),
+                                p.getCustomer().getFullName(),
+                                p.getCustomer().getPhone(),
+                                p.getRelationshipLabel()))
+                        .toList());
+    }
+
+    /** Bản PDF đã lưu — chỉ siêu dữ liệu, không kéo nội dung tệp. */
+    private List<HopDongViews.TaiLieuHopDong> taiLieu(Contract c) {
+        return documentRepository.findByTenantIdAndContractIdAndAddendumIdIsNullOrderByIdAsc(c.getTenant().getId(), c.getId())
+                .stream()
+                .map(d -> new HopDongViews.TaiLieuHopDong(
+                        ContractDocument.SIGNED.equals(d.getKind()) ? "da-ky" : "phat-hanh",
+                        d.getFileName(),
+                        d.getSizeBytes() == null ? 0 : d.getSizeBytes(),
+                        d.getSha256(),
+                        iso(d.getCreatedAt()),
+                        Boolean.TRUE.equals(d.getReprinted())))
+                .toList();
     }
 
     private HopDongViews.KhuyenMaiApDung khuyenMai(ContractDiscount d) {

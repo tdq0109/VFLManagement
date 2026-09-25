@@ -63,6 +63,10 @@ public class MembershipChangeRequest {
     private Customer newCustomer;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "old_participant_id")
+    private MembershipParticipant oldParticipant;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "replacement_membership_id")
     private Membership replacementMembership;
 

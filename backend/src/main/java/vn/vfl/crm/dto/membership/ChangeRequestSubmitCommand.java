@@ -61,6 +61,12 @@ public class ChangeRequestSubmitCommand {
 
     /** transfer: required — the customer receiving the package. */
     private Long newCustomerId;
+    /**
+     * Người nhận chuyển nhượng CHƯA có hồ sơ khách (P05: người nhận có thể là người mới). Gửi
+     * thay cho {@link #newCustomerId}; hồ sơ được tạo cùng transaction với yêu cầu, tại CLB bán.
+     */
+    @jakarta.validation.Valid
+    private NguoiNhanMoi newRecipient;
 
     /** transfer: required — the participant being replaced. Stored in {@code proposal}. */
     private Long oldParticipantId;
@@ -82,4 +88,16 @@ public class ChangeRequestSubmitCommand {
 
     /** Anything else the type needs; merged into the stored {@code proposal} JSONB. */
     private Map<String, Object> proposal;
+
+    @lombok.Getter @lombok.Setter @lombok.NoArgsConstructor @lombok.AllArgsConstructor
+    public static class NguoiNhanMoi {
+        @jakarta.validation.constraints.NotBlank(message = "Nhập họ tên người nhận.")
+        @jakarta.validation.constraints.Size(max = 150)
+        private String fullName;
+        @jakarta.validation.constraints.Size(max = 30)
+        private String phone;
+        private java.time.LocalDate dateOfBirth;
+        @jakarta.validation.constraints.Size(max = 30)
+        private String gender;
+    }
 }

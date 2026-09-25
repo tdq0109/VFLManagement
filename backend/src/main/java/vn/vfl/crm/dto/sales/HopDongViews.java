@@ -42,7 +42,17 @@ public final class HopDongViews {
             long giaSan,
             /** Đơn giá thực bán sau mọi khoản giảm phân bổ về dòng. */
             long donGia,
-            int soLuong) {
+            int soLuong,
+            int soNguoiToiDa,
+            List<NguoiThamGia> nguoiThamGia) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NguoiThamGia(
+            String customerId,
+            String hoTen,
+            String soDienThoai,
+            String relationshipLabel) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -147,7 +157,18 @@ public final class HopDongViews {
              */
             List<String> allowedActions,
             /** Gói hội viên sinh từ hợp đồng này; rỗng khi chưa cấp. */
-            List<GoiDaCap> goiDaCap) {
+            List<GoiDaCap> goiDaCap,
+            /** Bản PDF đã lưu (phát hành, đã ký); rỗng khi chưa phát hành. */
+            List<TaiLieuHopDong> taiLieu) {
+    }
+
+    /**
+     * Một bản PDF đã lưu. {@code loai}: {@code phat-hanh} | {@code da-ky} — cũng là giá trị
+     * {@code ?loai=} của {@code GET /contracts/{id}/document}.
+     */
+    public record TaiLieuHopDong(String loai, String tenTep, int kichThuoc, String sha256, String luc,
+                                 /* In bù: in sau thời điểm phát hành/ký của nó (V18 `reprinted`). */
+                                 boolean inBu) {
     }
 
     /**

@@ -13,10 +13,8 @@ import java.time.OffsetDateTime;
  * {@code proposal} JSONB, no {@code appliedChange}, no
  * {@code expectedMembershipUpdatedAt} (internal concurrency token).
  * <p>
- * {@code oldParticipantId} and {@code targetProductVersionId} are declared by the
- * contract but have no column on the entity today — they live inside the untyped
- * {@code proposal} payload and stay null until HV09 introduces the typed
- * {@code ChangeRequestSubmitCommand}.
+ * {@code targetProductVersionId} is read from the typed proposal payload. Transfer participant
+ * and fee fields are backed by dedicated database columns.
  * <p>
  * Nullable keys are always serialized (no NON_NULL) to match the locked fixture
  * {@code examples/change-request-response.json}.
@@ -35,6 +33,8 @@ public class ChangeRequestResponse {
     private String newCustomerId;
     private String oldParticipantId;
     private String targetProductVersionId;
+    private java.math.BigDecimal transferFeeAmount;
+    private String transferFeeReason;
     private String decidedByName;
     private OffsetDateTime decidedAt;
     private String decisionReason;

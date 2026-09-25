@@ -14,11 +14,13 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import vn.vfl.crm.dto.sales.CreateOrderRequest;
 import vn.vfl.crm.dto.sales.OrderItemRequest;
+import vn.vfl.crm.dto.sales.OrderItemParticipantRequest;
 import vn.vfl.crm.entity.platform.Branch;
 import vn.vfl.crm.entity.product.Product;
 import vn.vfl.crm.entity.product.ProductVersion;
 import vn.vfl.crm.entity.sales.Order;
 import vn.vfl.crm.entity.sales.OrderItem;
+import vn.vfl.crm.entity.sales.OrderItemParticipant;
 import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.exception.StateConflictException;
 import vn.vfl.crm.repository.*;
@@ -65,6 +67,8 @@ class OrderDiscountPersistenceTest {
 
     @Mock private OrderRepository orderRepository;
     @Mock private OrderItemRepository orderItemRepository;
+    @Mock private OrderItemParticipantRepository orderItemParticipantRepository;
+    @Mock private CustomerRepository customerRepository;
     @Mock private ProductVersionRepository productVersionRepository;
     @Mock private AuditService auditService;
     @Mock private PromotionEligibilityService promotionEligibility;
@@ -108,6 +112,7 @@ class OrderDiscountPersistenceTest {
         pv.setVersionNo(1);
         pv.setListPriceGross(new BigDecimal("20000000.00"));
         pv.setTaxRate(new BigDecimal("0.08"));
+        pv.setMaxParticipants(4);
 
         given(productVersionRepository.findById(PV)).willReturn(Optional.of(pv));
         given(orderRepository.save(any())).willAnswer(i -> {
@@ -174,6 +179,31 @@ class OrderDiscountPersistenceTest {
         assertThat(i.getNetAmount().add(i.getTaxAmount()))
                 .as("ck_order_items_6")
                 .isEqualByComparingTo(i.getGrossAmount());
+    }
+
+    @Test
+    @DisplayName("Family: lưu đúng thứ tự người tham gia đã chốt trên dòng hợp đồng")
+    void luuNguoiThamGiaFamily() {
+        CreateOrderRequest request = req("none", null, null, null);
+        request.getItems().get(0).setParticipants(List.of(
+                new OrderItemParticipantRequest(CUSTOMER, null),
+                new OrderItemParticipantRequest(901L, "Con")));
+        var payer = new vn.vfl.crm.entity.customer.Customer();
+        payer.setId(CUSTOMER);
+        var child = new vn.vfl.crm.entity.customer.Customer();
+        child.setId(901L);
+        given(customerRepository.findByTenantIdAndId(TENANT, CUSTOMER)).willReturn(Optional.of(payer));
+        given(customerRepository.findByTenantIdAndId(TENANT, 901L)).willReturn(Optional.of(child));
+
+        service.createOrder(request);
+
+        ArgumentCaptor<OrderItemParticipant> saved = ArgumentCaptor.forClass(OrderItemParticipant.class);
+        verify(orderItemParticipantRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(OrderItemParticipant::getSeatNo)
+                .containsExactly(1, 2);
+        assertThat(saved.getAllValues()).extracting(p -> p.getCustomer().getId())
+                .containsExactly(CUSTOMER, 901L);
+        assertThat(saved.getAllValues().get(1).getRelationshipLabel()).isEqualTo("Con");
     }
 
     /**

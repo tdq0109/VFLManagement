@@ -59,6 +59,7 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
     private final UserRepository userRepository;
     private final MemberProvisioningService memberProvisioningService;
     private final TransferPolicyProvider transferPolicyProvider;
+    private final vn.vfl.crm.service.membership.transfer.NguoiNhanChuyenNhuong nguoiNhan;
     private final ObjectMapper objectMapper;
 
     /**
@@ -256,6 +257,8 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
 
     private void assertRecipientEligible(Long tenantId, Membership membership,
                                          Customer recipient, TransferPolicy policy) {
+        // Người mới hoặc hội viên đã hết gói — kiểm lại lúc áp dụng (xem NguoiNhanChuyenNhuong).
+        nguoiNhan.kiemDuDieuKien(tenantId, recipient.getId(), OffsetDateTime.now());
         if (!policy.requireRecipientAtSameBranch()) {
             return;
         }

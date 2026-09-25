@@ -59,7 +59,8 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.str;
 @Service
 public class LeadQueryService {
 
-    static final String READ = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('LEAD_VIEW')";
+    static final String READ = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') "
+            + "or hasAnyAuthority('LEAD_VIEW','LEAD_VIEW_ASSIGNED')";
 
     private static final int IN_CHUNK = 1000;
 
@@ -221,6 +222,23 @@ public class LeadQueryService {
         if (scope != null) {
             if (scope.isEmpty()) f.and("1 = 0");
             else f.and("(l.branch_id is null or l.branch_id in (:scope))").param("scope", scope);
+        }
+        /* Tầm "chỉ lead của mình" (LEAD_VIEW_ASSIGNED): ở CLB không có quyền xem cả CLB, chỉ lấy
+           lead giao cho chính người này. Cùng luật với Actor.thayLead — danh sách và chi tiết
+           không được trả lời hai câu khác nhau. */
+        if (!actor.xemCaTenant()) {
+            Long me = actor.employee() == null ? null : actor.employee().getId();
+            boolean coClbXemCa = !actor.xemCaClb().isEmpty();
+            if (me == null && !coClbXemCa) {
+                f.and("1 = 0");
+            } else if (me == null) {
+                f.and("l.branch_id in (:xemCa)").param("xemCa", actor.xemCaClb());
+            } else if (!coClbXemCa) {
+                f.and("l.assigned_sale_id = :me").param("me", me);
+            } else {
+                f.and("(l.branch_id in (:xemCa) or l.assigned_sale_id = :me)")
+                        .param("xemCa", actor.xemCaClb()).param("me", me);
+            }
         }
         if (locationId != null && !locationId.isBlank()) {
             Long loc = LeadFlow.parseIdOrNull(locationId);
@@ -450,11 +468,14 @@ public class LeadQueryService {
     public Lead loadLead(LeadActorResolver.Actor actor, String id) {
         Long leadId = LeadFlow.parseId(id, "lead");
         Lead lead = em.createQuery("select l from Lead l join fetch l.customer left join fetch l.branch "
-                        + "where l.id = :id and l.tenant.id = :t", Lead.class)
+                        + "left join fetch l.assignedSale where l.id = :id and l.tenant.id = :t", Lead.class)
                 .setParameter("id", leadId)
                 .setParameter("t", actor.tenantId())
                 .getResultStream().findFirst().orElse(null);
-        if (lead == null || !actor.canSee(lead.getBranch() == null ? null : lead.getBranch().getId())) {
+        if (lead == null || !actor.thayLead(
+                lead.getBranch() == null ? null : lead.getBranch().getId(),
+                lead.getAssignedSale() == null ? null : lead.getAssignedSale().getId())) {
+            // 404 chứ không 403: lead của người khác không nên lộ ra là có tồn tại.
             throw ProblemException.notFound("Không tìm thấy lead.");
         }
         return lead;

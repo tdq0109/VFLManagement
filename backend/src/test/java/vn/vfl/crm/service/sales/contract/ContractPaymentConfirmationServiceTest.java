@@ -20,6 +20,7 @@ import vn.vfl.crm.entity.platform.Branch;
 import vn.vfl.crm.entity.sales.Contract;
 import vn.vfl.crm.entity.sales.Order;
 import vn.vfl.crm.entity.sales.OrderItem;
+import vn.vfl.crm.entity.sales.OrderItemParticipant;
 import vn.vfl.crm.entity.sales.Payment;
 import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.exception.FieldValidationException;
@@ -28,6 +29,7 @@ import vn.vfl.crm.exception.StateConflictException;
 import vn.vfl.crm.repository.ContractRepository;
 import vn.vfl.crm.repository.MembershipRepository;
 import vn.vfl.crm.repository.OrderItemRepository;
+import vn.vfl.crm.repository.OrderItemParticipantRepository;
 import vn.vfl.crm.repository.PaymentRepository;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
@@ -71,6 +73,7 @@ class ContractPaymentConfirmationServiceTest {
 
     @Mock private ContractRepository contractRepository;
     @Mock private OrderItemRepository orderItemRepository;
+    @Mock private OrderItemParticipantRepository orderItemParticipantRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private MembershipRepository membershipRepository;
     @Mock private MembershipGrantService grantService;
@@ -509,6 +512,29 @@ class ContractPaymentConfirmationServiceTest {
         assertThat(req.getValue().getIdempotencyKey())
                 .isEqualTo("nut-xac-nhan-abc:item:" + ITEM);
         assertThat(req.getValue().getOrderItemId()).isEqualTo(ITEM);
+    }
+
+    @Test
+    @DisplayName("Family: danh sách trên dòng hợp đồng được chuyển nguyên vẹn sang một gói")
+    void familyChuyenDanhSachNguoiSangCapGoi() {
+        donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        Customer payer = order.getCustomer();
+        Customer child = new Customer();
+        child.setId(901L);
+        given(orderItemParticipantRepository.findByTenantIdAndOrderItemIdOrderBySeatNoAsc(TENANT, ITEM))
+                .willReturn(List.of(
+                        OrderItemParticipant.builder().customer(payer).seatNo(1).build(),
+                        OrderItemParticipant.builder().customer(child).seatNo(2)
+                                .relationshipLabel("Con").build()));
+
+        service.xacNhanDaThanhToan(CONTRACT, "family-1");
+
+        ArgumentCaptor<GrantRequest> req = ArgumentCaptor.forClass(GrantRequest.class);
+        verify(grantService).grant(req.capture());
+        assertThat(req.getValue().getParticipants())
+                .extracting(GrantRequest.Participant::getCustomerId)
+                .containsExactly(900L, 901L);
+        assertThat(req.getValue().getParticipants().get(1).getRelationshipLabel()).isEqualTo("Con");
     }
 
     @Test

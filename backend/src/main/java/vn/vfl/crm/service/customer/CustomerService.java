@@ -138,6 +138,47 @@ public class CustomerService {
         return response;
     }
 
+    /** Quyền tạo khách tại CLB {@code branchId} — cùng luật với {@link #create}. */
+    @Transactional(readOnly = true)
+    public void requireCreateAt(Long branchId) {
+        scope.requireCreateAtBranch(requirePrincipal(), branchId);
+    }
+
+    /**
+     * Hoàn tất hồ sơ một khách vừa được tạo ở đường "lập hợp đồng cho khách mới".
+     *
+     * <p>Đường đó tạo khách qua lead (chuẩn hoá SĐT, chặn trùng, gắn CLB), vốn chỉ biết họ tên
+     * và SĐT. Ở đây ghi nốt các trường hồ sơ, và gán người lập làm người phụ trách như
+     * {@link #create} làm — thiếu bước này, nhân viên có phạm vi theo phân công sẽ lập hợp đồng
+     * xong rồi không thấy chính khách của mình ở màn Khách hàng.
+     */
+    @Transactional
+    public void completeNewCustomer(Long customerId, Long branchId, String email,
+                                    java.time.LocalDate dateOfBirth, String gender,
+                                    String address, String notes) {
+        TenantUserPrincipal principal = requirePrincipal();
+        Long tenantId = principal.getActiveTenantId();
+        Customer customer = customerRepository.findByTenantIdAndId(tenantId, customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer", customerId));
+        if (email != null && !email.isBlank()) customer.setEmail(email.trim());
+        if (dateOfBirth != null) customer.setDateOfBirth(dateOfBirth);
+        if (gender != null && !gender.isBlank()) customer.setGender(gender.trim());
+        if (address != null && !address.isBlank()) customer.setAddress(address.trim());
+        if (notes != null && !notes.isBlank()) customer.setNotes(notes.trim());
+        customerRepository.save(customer);
+
+        Tenant tenant = new Tenant();
+        tenant.setId(tenantId);
+        customerBranchRepository.findByTenantIdAndCustomerId(tenantId, customerId).stream()
+                .filter(cb -> cb.getBranch() != null && branchId.equals(cb.getBranch().getId()))
+                .findFirst()
+                /* Giao lead cho người lập đã có thể tạo phân công này (LeadCommandService
+                   .ganPhuTrachKhach) — không tạo dòng thứ hai cho cùng một người. */
+                .filter(relation -> !scope.isAssignedToCaller(principal, customerId))
+                .ifPresent(relation -> assignCreator(principal, tenant, relation));
+        auditService.log("Customer", customerId, "CREATE_FROM_CONTRACT", null, null, branchId);
+    }
+
     /**
      * Assign the creating employee to the customer they just took on.
      *

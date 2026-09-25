@@ -179,6 +179,11 @@ public class LeadCommandService {
         em.flush();
         ghiStage(actor, lead, null, "new", "Nguồn: " + source.getName(), null, null);
 
+        /* Người chỉ thấy lead của mình (LEAD_VIEW_ASSIGNED) mà tạo lead không giao cho ai thì
+           lead tự giao cho chính họ — nếu không, họ tạo xong là mất dấu lead vừa tạo. */
+        if (sale == null && actor.employee() != null && !actor.xemCaClb(branch.getId())) {
+            sale = actor.employee();
+        }
         if (sale != null) {
             giaoCho(actor, lead, sale, null);
         }
@@ -826,7 +831,45 @@ public class LeadCommandService {
                 .isMigrationSnapshot(false)
                 .build());
         lead.setAssignedSale(sale);
+        ganPhuTrachKhach(actor, lead, sale);
         return true;
+    }
+
+    /**
+     * Sale phụ trách lead thì phụ trách luôn KHÁCH của lead tại CLB đó.
+     *
+     * <p>Phạm vi của sale ở màn Khách hàng là "khách được phân công" (CUSTOMER_READ_ASSIGNED).
+     * Thiếu bước này, sale thấy lead ở màn Lead nhưng không thấy chính khách đó ở màn Khách
+     * hàng. Chỉ THÊM phân công, không kết thúc phân công của người khác: một khách có thể có
+     * nhiều người chăm sóc (lễ tân, HLV), và gỡ họ ra là quyết định của người điều phối.
+     */
+    private void ganPhuTrachKhach(LeadActorResolver.Actor actor, Lead lead, Employee sale) {
+        if (sale == null || lead.getBranch() == null || lead.getCustomer() == null) return;
+        CustomerBranch cb = em.createQuery("select cb from CustomerBranch cb where cb.tenant.id = :t "
+                        + "and cb.customer.id = :c and cb.branch.id = :b", CustomerBranch.class)
+                .setParameter("t", actor.tenantId())
+                .setParameter("c", lead.getCustomer().getId())
+                .setParameter("b", lead.getBranch().getId())
+                .getResultStream().findFirst().orElse(null);
+        if (cb == null) return;
+        OffsetDateTime luc = now();
+        long dangCo = em.createQuery("select count(a) from CustomerCareAssignment a where a.tenant.id = :t "
+                        + "and a.customerBranch.id = :cb and a.employee.id = :e "
+                        + "and a.validFrom <= :luc and (a.validUntil is null or a.validUntil > :luc)", Long.class)
+                .setParameter("t", actor.tenantId())
+                .setParameter("cb", cb.getId())
+                .setParameter("e", sale.getId())
+                .setParameter("luc", luc)
+                .getSingleResult();
+        if (dangCo > 0) return;
+        em.persist(vn.vfl.crm.entity.customer.CustomerCareAssignment.builder()
+                .tenant(actor.tenant())
+                .customerBranch(cb)
+                .employee(sale)
+                .validFrom(luc)
+                .assignedBy(actor.user())
+                .reason("Tự động: phụ trách lead")
+                .build());
     }
 
     private void veMbs(LeadActorResolver.Actor actor, Lead lead) {

@@ -9,6 +9,13 @@ import vn.vfl.crm.service.sales.contract.HopDongCommandService;
 import vn.vfl.crm.service.sales.contract.HopDongCommandService.ChuyenTrangThai;
 import vn.vfl.crm.service.sales.contract.HopDongCommandService.ThuTien;
 import vn.vfl.crm.service.sales.contract.HopDongQueryService;
+import vn.vfl.crm.service.sales.contract.pdf.HopDongPdfService;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+
+import java.nio.charset.StandardCharsets;
 
 /**
  * Màn Hợp đồng: danh sách, chi tiết, chuyển bước và ghi phiếu thu.
@@ -34,6 +41,7 @@ public class HopDongController {
 
     private final HopDongQueryService queryService;
     private final HopDongCommandService commandService;
+    private final HopDongPdfService pdfService;
 
     /** GET /api/v1/contracts — danh sách trong tầm với, lọc theo trạng thái và CLB. */
     @GetMapping
@@ -69,6 +77,20 @@ public class HopDongController {
     }
 
     /**
+     * PUT /api/v1/contracts/{id} — sửa báo giá (hợp đồng {@code draft}).
+     *
+     * <p>Cùng hình dạng {@code CreateOrderRequest} với lệnh tạo; thay toàn bộ dòng và tính lại
+     * tiền. Lỗi: 403 thiếu quyền lập hợp đồng tại CLB bán, 409 {@code INVALID_TRANSITION} khi đã
+     * chốt bán / {@code BLOCK_WHILE_OPEN} khi đã có phiếu thu / {@code QUOTE_CHANGED}.
+     */
+    @PutMapping("/{id}")
+    public HopDongViews.HopDong update(
+            @PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody vn.vfl.crm.dto.sales.CreateOrderRequest body) {
+        return commandService.capNhat(id, body);
+    }
+
+    /**
      * POST /api/v1/contracts/{id}/transition — một cửa cho mọi bước của tiến trình.
      *
      * <p>Quyền kiểm theo TỪNG lệnh tại CLB bán, không phải một quyền cho cả màn: chốt bán,
@@ -99,5 +121,50 @@ public class HopDongController {
             @RequestHeader(value = "Idempotency-Key", required = false)
             @Size(max = 150) String idempotencyKey) {
         return commandService.thuTien(id, body, idempotencyKey);
+    }
+
+    /**
+     * GET /api/v1/contracts/{id}/document — bản PDF đã lưu.
+     *
+     * <p>{@code loai}: {@code phat-hanh} (in lúc phát hành) | {@code da-ky} (in lúc ký); bỏ
+     * trống = bản mới nhất. 404 khi chưa có bản đó hoặc ngoài phạm vi xem. Header
+     * {@code X-Content-SHA256} là mã băm của đúng tệp trả về — người nhận đối chiếu được với
+     * {@code content_hash} mà không phải tin vào máy chủ.
+     */
+    @GetMapping("/{id}/document")
+    public ResponseEntity<byte[]> document(@PathVariable Long id,
+                                           @RequestParam(required = false) String loai) {
+        return pdf(pdfService.taiVe(id, loai));
+    }
+
+    /**
+     * GET /api/v1/contracts/{id}/document/preview — in thử từ dữ liệu hiện tại, chữ chìm
+     * "BẢN XEM TRƯỚC". Không lưu, không đổi hợp đồng.
+     */
+    @GetMapping("/{id}/document/preview")
+    public ResponseEntity<byte[]> preview(@PathVariable Long id) {
+        return pdf(pdfService.xemTruoc(id));
+    }
+
+    /**
+     * POST /api/v1/contracts/{id}/document — tạo và LƯU các bản PDF còn thiếu, gọi khi người
+     * dùng bấm "Xem hợp đồng" mà chưa có tệp (hợp đồng ký một bước không qua issue/sign). Bản đã
+     * có giữ nguyên; gọi lại không sinh thêm. Trả về hợp đồng với {@code taiLieu} mới — màn mở
+     * tệp bằng {@code GET .../document}.
+     */
+    @PostMapping("/{id}/document")
+    public HopDongViews.HopDong taoTaiLieu(@PathVariable Long id) {
+        return commandService.taoTaiLieu(id);
+    }
+
+    private static ResponseEntity<byte[]> pdf(HopDongPdfService.TepTaiVe tep) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(tep.tenTep(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-SHA256", tep.sha256())
+                // Hợp đồng mang dữ liệu cá nhân: không để proxy hay trình duyệt giữ bản sao.
+                .cacheControl(CacheControl.noStore())
+                .body(tep.noiDung());
     }
 }

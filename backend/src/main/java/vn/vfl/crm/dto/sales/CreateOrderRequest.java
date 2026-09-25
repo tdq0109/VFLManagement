@@ -9,8 +9,42 @@ import java.util.List;
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor
 public class CreateOrderRequest {
     @NotNull private Long branchId;
-    @NotNull private Long customerId;
+    /**
+     * Khách của đơn. Bắt buộc, TRỪ KHI có {@link #newCustomer} — khi đó
+     * {@code HopDongCommandService.tao} tạo khách + lead trước rồi mới điền trường này. Kiểm
+     * bắt buộc nằm ở {@code OrderService.createOrder}, sau bước đó.
+     */
+    private Long customerId;
     private Long leadId;
+
+    /**
+     * Khách MỚI lập hợp đồng ngay (FN03 / FL02): một lần lưu tạo customer + lead nguồn bán
+     * trực tiếp + order + contract, lỗi bước nào lùi cả. Chỉ nhận ở {@code POST /contracts},
+     * và loại trừ {@link #customerId}/{@link #leadId}.
+     */
+    @Valid
+    private KhachMoi newCustomer;
+
+    @Getter @Setter @NoArgsConstructor @AllArgsConstructor
+    public static class KhachMoi {
+        @jakarta.validation.constraints.NotBlank(message = "Nhập họ tên khách.")
+        @jakarta.validation.constraints.Size(max = 150)
+        private String fullName;
+        @jakarta.validation.constraints.NotBlank(message = "Nhập số điện thoại khách.")
+        @jakarta.validation.constraints.Size(max = 30)
+        private String phone;
+        @jakarta.validation.constraints.Email
+        @jakarta.validation.constraints.Size(max = 254)
+        private String email;
+        private java.time.LocalDate dateOfBirth;
+        @jakarta.validation.constraints.Size(max = 30)
+        private String gender;
+        private String address;
+        private String notes;
+        /** Nguồn khách (lead_sources.id). Bắt buộc — lead luôn có nguồn. */
+        private String sourceId;
+        private String sourceDetailId;
+    }
     private String channel; // in_store, online
     private String notes;
 
