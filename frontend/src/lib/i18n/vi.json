@@ -1163,7 +1163,7 @@
   "lead.hopDong.themDong": "Thêm sản phẩm",
   "lead.hopDong.boDong": "Bỏ",
   "lead.hopDong.tong": "Tổng hợp đồng",
-  "lead.hopDong.gomVat": "Gồm VAT: {tien}",
+  "lead.hopDong.gomVat": "Trong đó VAT: {tien}",
   "lead.hopDong.thuNgay": "Thu tiền ngay",
   "lead.hopDong.chuaThuThiChuaChot": "Chưa thu tiền thì chưa chốt được — thu sau ở chính hợp đồng này.",
   "lead.hopDong.soTien": "Số tiền thu",

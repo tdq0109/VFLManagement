@@ -1163,7 +1163,7 @@
   "lead.hopDong.themDong": "Add product",
   "lead.hopDong.boDong": "Remove",
   "lead.hopDong.tong": "Contract total",
-  "lead.hopDong.gomVat": "With VAT: {tien}",
+  "lead.hopDong.gomVat": "Incl. VAT: {tien}",
   "lead.hopDong.thuNgay": "Take payment now",
   "lead.hopDong.chuaThuThiChuaChot": "Without a receipt the lead cannot be closed — you can take payment on this contract later.",
   "lead.hopDong.soTien": "Amount",

@@ -670,6 +670,8 @@ export interface ThuTienInput {
   soTien: Vnd;
   phuongThuc: PhuongThucThu;
   ghiChu?: string;
+  /** Khoá chống lặp do client sinh, giữ nguyên khi bấm lại — backend bắt buộc. */
+  idempotencyKey: string;
 }
 
 /** Lập hợp đồng ngay trong màn Lead — khách chưa là hội viên nên màn Hợp đồng

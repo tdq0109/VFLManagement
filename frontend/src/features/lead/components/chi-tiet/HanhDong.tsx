@@ -21,6 +21,13 @@ import {
   useThuTienHopDong,
 } from '../../hooks/useLeadMutations';
 import { mocGoiY, sangODatetime, tuODatetime } from '../../thoiGian';
+
+/* Khoá chống lặp cho một lần thu: sinh MỘT lần cho mỗi lượt điền form, giữ nguyên khi bấm lại
+   (mạng chập chờn, lỗi giữa chừng) để backend nhận ra đó là cùng một lần thu, không ghi hai
+   phiếu. Backend bắt buộc có khoá và không tự sinh (LeadHopDongService.ghiPhieuThu). */
+function khoaChongLap(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 import type {
   DanhMucLead,
   HopDongRutGon,
@@ -453,6 +460,7 @@ function LapHopDongForm({
   /* null = chưa ai sửa, số tiền thu bám theo tổng hợp đồng. */
   const [soTien, setSoTien] = useState<number | null>(null);
   const [phuongThuc, setPhuongThuc] = useState<PhuongThucThu>('tien-mat');
+  const [khoaThu] = useState(khoaChongLap);
 
   const ds = bangGia.data ?? [];
   const spCua = (id: string) => ds.find((s) => s.id === id);
@@ -462,7 +470,12 @@ function LapHopDongForm({
     return sp && d.soLuong > 0 && sp.giaNiemYet > 0 ? [{ ...d, sp }] : [];
   });
   const tong = dongDay.reduce((s, d) => s + d.sp.giaNiemYet * d.soLuong, 0);
-  const vat = dongDay.reduce((s, d) => s + d.sp.giaNiemYet * d.soLuong * d.sp.thueSuat, 0);
+  /* Giá niêm yết ĐÃ GỒM VAT (backend tách thuế ra khỏi gross, không cộng thêm): đây là phần
+     VAT nằm TRONG tổng, không phải khoản cộng vào. */
+  const vat = dongDay.reduce((s, d) => {
+    const gross = d.sp.giaNiemYet * d.soLuong;
+    return s + gross - gross / (1 + d.sp.thueSuat);
+  }, 0);
   const tienThu = soTien ?? tong;
   const chanGui = dongDay.length === 0 || (thuNgay && (tienThu <= 0 || tienThu > tong));
 
@@ -486,7 +499,10 @@ function LapHopDongForm({
                 donGia: d.sp.giaNiemYet,
               })),
               ghiChu: ghiChu.trim() || undefined,
-              thuTien: thuNgay && tienThu > 0 ? { soTien: tienThu, phuongThuc } : undefined,
+              thuTien:
+                thuNgay && tienThu > 0
+                  ? { soTien: tienThu, phuongThuc, idempotencyKey: khoaThu }
+                  : undefined,
             },
           },
           { onSuccess: (kq) => onXong(kq.hopDong) },
@@ -580,7 +596,7 @@ function LapHopDongForm({
           <span className="block font-semibold tabular-nums text-ink">{money(tong)}</span>
           {vat > 0 ? (
             <span className="block text-xs text-muted">
-              {t('lead.hopDong.gomVat', { tien: money(Math.round(tong + vat)) })}
+              {t('lead.hopDong.gomVat', { tien: money(Math.round(vat)) })}
             </span>
           ) : null}
         </span>
@@ -667,6 +683,8 @@ function ThuTienNhanh({ lead, hopDong }: { lead: LeadChiTiet; hopDong: HopDongRu
   const [soTien, setSoTien] = useState<number | null>(null);
   const [phuongThuc, setPhuongThuc] = useState<PhuongThucThu>('tien-mat');
   const tien = soTien ?? con;
+  /* Đổi khoá sau mỗi lần thu thành công; giữ nguyên khi bấm lại sau lỗi. */
+  const [khoaThu, setKhoaThu] = useState(khoaChongLap);
 
   if (!mo) {
     return (
@@ -686,8 +704,13 @@ function ThuTienNhanh({ lead, hopDong }: { lead: LeadChiTiet; hopDong: HopDongRu
         e.preventDefault();
         if (tien <= 0 || tien > con) return;
         thu.mutate(
-          { id: lead.id, hopDongId: hopDong.id, input: { soTien: tien, phuongThuc } },
-          { onSuccess: () => setMo(false) },
+          { id: lead.id, hopDongId: hopDong.id, input: { soTien: tien, phuongThuc, idempotencyKey: khoaThu } },
+          {
+            onSuccess: () => {
+              setMo(false);
+              setKhoaThu(khoaChongLap());
+            },
+          },
         );
       }}
     >
