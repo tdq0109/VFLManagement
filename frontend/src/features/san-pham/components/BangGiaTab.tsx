@@ -5,18 +5,17 @@ import { Download, Info } from 'lucide-react';
 import { Button, QueryState, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, money, toIsoDate } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { bangThanhSheet, taiVeXlsx } from '@/packages/xlsx-writer';
-import { dongBangGia, giaBanCua, khuyenMaiDangChay } from '../gia';
+import { dongBangGia, giaBanCua, giaGomVat, khuyenMaiDangChay } from '../gia';
 import { LOAI_SAN_PHAM_KHOA, type KhuyenMai, type SanPham } from '../types';
 import { NhomCon, PhamViClb } from './NhanSanPham';
 
 /* BẢNG GIÁ — một mặt giấy trả lời đúng câu hỏi của tư vấn viên khi ngồi trước
-   khách: món này bán được bao nhiêu, và thấp nhất là bao nhiêu.
+   khách: món này giá niêm yết bao nhiêu, và mỗi chương trình đang chạy ra còn
+   bao nhiêu.
 
    Mỗi chương trình khuyến mãi ĐANG CHẠY là một cột: ô trống nghĩa là chương
-   trình đó không áp cho món này, ô đỏ nghĩa là mức ấy đã xuống dưới giá sàn nên
-   KHÔNG được bán — cột "Giá tốt nhất" vì vậy chỉ lấy mức hợp lệ.
+   trình đó không áp cho món này.
 
    Bảng luôn tính theo ngày hôm nay; chương trình sắp tới chưa có mặt ở đây. */
 
@@ -58,17 +57,14 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
       t('sanPham.quyCach'),
       t('sanPham.giaNiemYetChuaVat'),
       t('sanPham.giaBan'),
-      t('sanPham.uuDaiToiDa'),
-      t('sanPham.giaSan'),
       ...dangChay.map((km) => km.ma),
-      t('sanPham.giaTotNhat'),
     ];
 
     const bang = [
       tieuDe,
       ...dong.map((d) => {
         const sp = d.sanPham;
-        const thue = 1 + (sp.thueSuat ?? 0);
+        const thue = sp.thueSuat ?? 0;
         const quyCach = [
           sp.soThang ? t('sanPham.soThangGiaTri', { so: sp.soThang }) : '',
           sp.soBuoi ? t('sanPham.soBuoiGiaTri', { so: sp.soBuoi }) : '',
@@ -89,24 +85,17 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
           nhomCon,
           quyCach,
           sp.giaNiemYet,
-          Math.round(sp.giaNiemYet * thue),
-          sp.uuDaiToiDa ? `${Math.round(sp.uuDaiToiDa * 100)}%` : '',
-          sp.giaSan > 0 ? sp.giaSan : '',
+          giaGomVat(sp.giaNiemYet, thue),
+          /* Xuất GIÁ KHÁCH TRẢ, cùng con số hiện trên màn. */
           ...dangChay.map((km) => {
             const x = theoKm.get(sp.id)?.get(km.id);
-            if (!x) return '';
-            /* Xuất GIÁ KHÁCH TRẢ, cùng con số hiện trên màn. Mức phá sàn vẫn
-               xuất, nhưng đánh dấu để người đọc tệp không lỡ tay báo giá theo
-               nó. */
-            const gia = Math.round(x.giaSauGiam * thue);
-            return x.duoiGiaSan ? `${gia} (${t('sanPham.duoiGiaSan')})` : gia;
+            return x ? giaGomVat(x.giaSauGiam, thue) : '';
           }),
-          Math.round(d.giaTotNhat * thue),
         ];
       }),
     ];
 
-    const rong = [14, 38, 12, 16, 18, 16, 16, 10, 16, 10, ...dangChay.map(() => 16), 16];
+    const rong = [14, 38, 12, 16, 18, 16, 16, ...dangChay.map(() => 16)];
     taiVeXlsx([bangThanhSheet(t('sanPham.bangGia'), bang, rong)], `bang-gia-${toIsoDate(new Date())}.xlsx`);
   }
 
@@ -139,7 +128,6 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
                 <Th>{t('sanPham.nhomCon')}</Th>
                 {hienClb ? <Th>{t('chung.clb')}</Th> : null}
                 <Th align="right">{t('sanPham.giaBan')}</Th>
-                <Th align="right">{t('sanPham.giaSan')}</Th>
                 {dangChay.map((km) => (
                   <Th key={km.id} align="right" title={km.ten}>
                     <span className="block font-mono normal-case">{km.ma}</span>
@@ -148,7 +136,6 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
                     </span>
                   </Th>
                 ))}
-                <Th align="right">{t('sanPham.giaTotNhat')}</Th>
               </tr>
             </thead>
             <tbody>
@@ -178,19 +165,13 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
                         </span>
                       </span>
                     </Td>
-                    <Td align="right" className="text-muted">
-                      {sp.giaSan > 0 ? money(sp.giaSan) : <span className="text-xs text-bad">{t('sanPham.chuaDat')}</span>}
-                    </Td>
                     {dangChay.map((km) => {
                       const x = theoKm.get(sp.id)?.get(km.id);
                       return (
                         <Td key={km.id} align="right">
                           {x ? (
-                            <span
-                              className={cn('font-medium', x.duoiGiaSan ? 'text-bad line-through' : 'text-ink')}
-                              title={x.duoiGiaSan ? t('sanPham.duoiGiaSan') : undefined}
-                            >
-                              {money(Math.round(x.giaSauGiam * (1 + (sp.thueSuat ?? 0))))}
+                            <span className="font-medium text-ink">
+                              {money(giaGomVat(x.giaSauGiam, sp.thueSuat ?? 0))}
                             </span>
                           ) : (
                             <span className="text-muted">—</span>
@@ -198,16 +179,6 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
                         </Td>
                       );
                     })}
-                    <Td align="right">
-                      <span
-                        className={cn(
-                          'font-semibold',
-                          d.giaTotNhat < sp.giaNiemYet ? 'text-ok' : 'text-ink',
-                        )}
-                      >
-                        {money(Math.round(d.giaTotNhat * (1 + (sp.thueSuat ?? 0))))}
-                      </span>
-                    </Td>
                   </tr>
                 );
               })}

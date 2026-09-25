@@ -17,6 +17,9 @@ export function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  /* Mã doanh nghiệp: chỉ cần khi cùng email có tài khoản ở nhiều doanh nghiệp
+     (VD dữ liệu dev và bản dùng thử). Ẩn mặc định cho gọn; mở sẵn khi có ?dn=. */
+  const [coMa, setCoMa] = useState(() => Boolean(params.get('dn')));
   const t = useT();
   const donPhien = useDonPhienKhiVaoManDangNhap();
 
@@ -41,9 +44,11 @@ export function LoginForm() {
     setFieldErrors({});
 
     const data = new FormData(e.currentTarget);
+    const maDn = String(data.get('tenantCode') ?? '').trim().toUpperCase();
     const body = {
       email: String(data.get('email') ?? '').trim(),
       password: String(data.get('password') ?? ''),
+      ...(maDn ? { tenantCode: maDn } : {}),
     };
 
     try {
@@ -98,6 +103,30 @@ export function LoginForm() {
         />
         {fieldErrors.password ? <p className="text-xs text-bad">{fieldErrors.password}</p> : null}
       </div>
+
+      {coMa ? (
+        <div className="space-y-1">
+          <label htmlFor="tenantCode" className="text-sm font-medium text-ink">
+            {t('dangNhap.maDoanhNghiep')}
+          </label>
+          <input
+            id="tenantCode"
+            name="tenantCode"
+            autoComplete="organization"
+            defaultValue={params.get('dn') ?? ''}
+            className="field font-mono uppercase"
+          />
+          <p className="text-xs text-muted">{t('dangNhap.maDoanhNghiepGoiY')}</p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setCoMa(true)}
+          className="text-xs font-semibold text-brand hover:underline"
+        >
+          {t('dangNhap.dangNhapDoanhNghiepKhac')}
+        </button>
+      )}
 
       <Button type="submit" disabled={loading} className="w-full">
         {loading ? t('state.dangDangNhap') : t('action.dangNhap')}

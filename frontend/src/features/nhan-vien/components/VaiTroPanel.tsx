@@ -35,7 +35,8 @@ export function VaiTroPanel({ nhanVien, actor, fieldErrors = {}, submitting, onS
   const [vaiTro, setVaiTro] = useState<Role>(nhanVien.vaiTro as Role);
   const [allLocations, setAllLocations] = useState(nhanVien.allLocations);
 
-  const laChinhMinh = actor.id === nhanVien.id;
+  /* actor.id là id TÀI KHOẢN, nhanVien.id là id nhân viên — so bằng taiKhoanId. */
+  const laChinhMinh = nhanVien.taiKhoanId !== undefined && actor.id === nhanVien.taiKhoanId;
   const duocSua =
     !laChinhMinh &&
     canManageStaff(actor, { role: nhanVien.vaiTro, locationId: nhanVien.locationId });
@@ -61,7 +62,7 @@ export function VaiTroPanel({ nhanVien, actor, fieldErrors = {}, submitting, onS
 
   return (
     <div className="space-y-3 rounded-control border border-line p-3">
-      <FormField label={t('chung.vaiTro')} htmlFor={`${uid}-vt`} error={fieldErrors.vaiTro}>
+      <FormField label={t('nhanVien.chucVu')} htmlFor={`${uid}-vt`} error={fieldErrors.vaiTro}>
         <select
           id={`${uid}-vt`}
           className="field"

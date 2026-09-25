@@ -1,17 +1,14 @@
 'use client';
 
-import { AlertTriangle, Lock, MoveDown, PauseCircle } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
-import { Pill } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { money } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { donGiaMoiBuoi, giaBanCua, giaMoiNguoi } from '../gia';
+import { donGiaMoiBuoi, giaBanCua, giaGomVat, giaMoiNguoi, thueSuatCua } from '../gia';
 import {
   LOAI_HINH_KHOA,
   LOAI_SAN_PHAM_KHOA,
   NHOM_PT_KHOA,
-  type CanhBaoSanPham,
+  type GiaTheoKhuyenMai,
   type SanPham,
 } from '../types';
 
@@ -65,52 +62,6 @@ export function PhamViClb({ sanPham, className }: { sanPham: SanPham; className?
   return <span className={className}>{t('sanPham.soClb', { so })}</span>;
 }
 
-const ICON_CANH_BAO: Record<CanhBaoSanPham, LucideIcon> = {
-  'chua-gia-san': Lock,
-  'km-pha-san': AlertTriangle,
-  'bien-mong': MoveDown,
-  'ngung-ban': PauseCircle,
-};
-
-const TONE_CANH_BAO: Record<CanhBaoSanPham, 'bad' | 'warn' | 'default'> = {
-  'chua-gia-san': 'bad',
-  'km-pha-san': 'bad',
-  'bien-mong': 'warn',
-  'ngung-ban': 'default',
-};
-
-/** Pill cảnh báo. `chiIcon` dùng trong bảng cho đỡ chật; chữ đầy đủ vẫn nằm ở
-    `title` nên vẫn đọc được bằng chuột và bằng trình đọc màn hình. */
-export function CanhBaoPills({
-  canhBao,
-  chiIcon = false,
-  bo,
-}: {
-  canhBao: CanhBaoSanPham[];
-  chiIcon?: boolean;
-  /** Mã không cần hiện lại ở chỗ đã có cột riêng, ví dụ "ngừng bán" cạnh cột trạng thái. */
-  bo?: CanhBaoSanPham[];
-}) {
-  const t = useT();
-  const ds = bo ? canhBao.filter((c) => !bo.includes(c)) : canhBao;
-  if (ds.length === 0) return null;
-
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {ds.map((c) => {
-        const Icon = ICON_CANH_BAO[c];
-        const nhan = t(`sanPham.canhBao.${c}`);
-        return (
-          <Pill key={c} tone={TONE_CANH_BAO[c]} title={nhan} className="gap-1">
-            <Icon className="h-3 w-3" aria-hidden />
-            {chiIcon ? <span className="sr-only">{nhan}</span> : nhan}
-          </Pill>
-        );
-      })}
-    </span>
-  );
-}
-
 /** Giá khách trả (đã gồm VAT) đặt trên, giá chưa thuế đặt dưới.
 
     Thứ tự này cố ý: người bán đọc con số khách trả, kế toán mới cần số chưa
@@ -144,26 +95,33 @@ export function DonGiaPhu({ sanPham, className }: { sanPham: SanPham; className?
   return <span className={className}>{phan.join(' · ')}</span>;
 }
 
-/** Giá tốt nhất còn bán được, kèm mã chương trình kéo nó xuống. Bằng giá niêm
-    yết thì chỉ hiện một gạch — không có khuyến mãi nào áp.
-
-    `giaTotNhat` là số CHƯA VAT (mọi phép tính chạy trên giá chưa thuế), nên
-    quy về giá khách trả trước khi hiện. */
-export function GiaTotNhat({
+/** Mã các khuyến mãi đang áp lên sản phẩm. Giá ra (đã gồm VAT) của từng
+    chương trình nằm ở `title`; bảng đầy đủ là tab Bảng giá. Không có chương
+    trình nào thì hiện một gạch. */
+export function KhuyenMaiDangAp({
   sanPham,
-  giaTotNhat,
-  maKhuyenMai,
+  ap,
+  className,
 }: {
   sanPham: SanPham;
-  giaTotNhat: number;
-  maKhuyenMai?: string;
+  ap: GiaTheoKhuyenMai[];
+  className?: string;
 }) {
-  if (giaTotNhat >= sanPham.giaNiemYet) return <span className="text-muted">—</span>;
-  const gomVat = Math.round(giaTotNhat * (1 + (sanPham.thueSuat ?? 0)));
+  if (ap.length === 0) return <span className={cn('text-muted', className)}>—</span>;
+  const thue = thueSuatCua(sanPham);
+  const title = ap
+    .map((x) => `${x.khuyenMai.ma}: ${money(giaGomVat(x.giaSauGiam, thue))}`)
+    .join('\n');
   return (
-    <span className="inline-flex flex-col items-end leading-tight">
-      <span className="font-semibold tabular-nums text-ok">{money(gomVat)}</span>
-      {maKhuyenMai ? <span className="font-mono text-[11px] text-muted">{maKhuyenMai}</span> : null}
+    <span className={cn('inline-flex flex-wrap gap-1', className)} title={title}>
+      {ap.map((x) => (
+        <span
+          key={x.khuyenMai.id}
+          className="rounded-[4px] border border-line px-1 font-mono text-[11px] text-ink"
+        >
+          {x.khuyenMai.ma}
+        </span>
+      ))}
     </span>
   );
 }

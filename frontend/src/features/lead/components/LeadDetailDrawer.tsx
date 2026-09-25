@@ -6,26 +6,37 @@ import { Drawer, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { kiemTraLech } from '../flow';
+import { tinhDayDu } from '../hoSoMoRong';
 import { useLeadDetail } from '../hooks/useLead';
 import type { DanhMucLead } from '../types';
 import { DongThoiGian } from './chi-tiet/DongThoiGian';
-import { HoSoKhach } from './chi-tiet/HoSoKhach';
+import { HoSoXem } from './chi-tiet/HoSoXem';
+import { LichSuThayDoi } from './chi-tiet/LichSuThayDoi';
+import { HopThaoTac, type ThaoTacDangMo } from './chi-tiet/ThaoTacLead';
 import { TienTrinhLead } from './chi-tiet/TienTrinhLead';
 import { LeadDetailSidePanel } from './LeadDetailSidePanel';
 import { AnhDaiDien, NguonBadge, StagePill, useBayGio } from './NhanLead';
 
 /* Chi tiết một lead: đầu trang (khách + liên hệ + bước), tiến trình 7 bước,
-   cảnh báo lệch dữ liệu, rồi hai cột — trái là Dòng thời gian / Hồ sơ, phải là
-   Bước tiếp theo + bằng chứng. Màn hẹp thì cột phải lên trước vì đó là việc
-   cần làm. */
+   dòng nguồn · dịch vụ · nhu cầu, cảnh báo lệch dữ liệu, rồi hai cột:
 
-type Tab = 'dong-thoi-gian' | 'ho-so';
+     trái  — tab Dòng thời gian (ô ghi chăm sóc ngay trên cùng) · Hồ sơ khách
+             (chỉ xem, nút "Sửa hồ sơ" mở hộp thoại) · Lịch sử thay đổi
+     phải  — Bước tiếp theo: lời nhắc + NÚT BƯỚC CHÍNH + các đường rẽ dạng chip
+             ("Không đăng ký" luôn ở cuối), rồi phụ trách và dữ liệu thực tế.
+
+   Mỗi bước mở form trong hộp thoại riêng (HopThaoTac). Màn hẹp thì cột phải
+   lên trước vì đó là việc cần làm. */
+
+const TABS = ['dong-thoi-gian', 'ho-so', 'lich-su'] as const;
+type Tab = (typeof TABS)[number];
 
 interface Props {
   leadId: string | null;
   onClose: () => void;
   danhMuc?: DanhMucLead;
-  onGiaoSale: (leadId: string, saleHienTai?: string) => void;
+  /** Bỏ trống = người xem không giao/đổi sale được (màn Việc của tôi). */
+  onGiaoSale?: (leadId: string, saleHienTai?: string) => void;
   onMoLead: (id: string) => void;
 }
 
@@ -34,8 +45,16 @@ export function LeadDetailDrawer({ leadId, onClose, danhMuc, onGiaoSale, onMoLea
   const now = useBayGio();
   const q = useLeadDetail(leadId);
   const [tab, setTab] = useState<Tab>('dong-thoi-gian');
+  const [thaoTac, setThaoTac] = useState<ThaoTacDangMo | null>(null);
+  const [leadCuaThaoTac, setLeadCuaThaoTac] = useState<string | null>(leadId);
   const lead = q.data && q.data.id === leadId ? q.data : undefined;
   const lech = lead ? kiemTraLech(lead) : [];
+
+  /* Mở lead khác (cơ hội mới, bấm dòng khác) thì bỏ hộp thoại đang mở. */
+  if (leadCuaThaoTac !== leadId) {
+    setLeadCuaThaoTac(leadId);
+    setThaoTac(null);
+  }
 
   return (
     <Drawer
@@ -124,8 +143,8 @@ export function LeadDetailDrawer({ leadId, onClose, danhMuc, onGiaoSale, onMoLea
 
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
               <div className="order-2 min-w-0 lg:order-1">
-                <div role="tablist" className="mb-3 flex gap-1 border-b border-line">
-                  {(['dong-thoi-gian', 'ho-so'] as const).map((id) => (
+                <div role="tablist" className="mb-3 flex gap-1 overflow-x-auto border-b border-line">
+                  {TABS.map((id) => (
                     <button
                       key={id}
                       role="tab"
@@ -133,30 +152,45 @@ export function LeadDetailDrawer({ leadId, onClose, danhMuc, onGiaoSale, onMoLea
                       aria-selected={tab === id}
                       onClick={() => setTab(id)}
                       className={cn(
-                        '-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition-colors',
+                        '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-semibold transition-colors',
                         tab === id ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
                       )}
                     >
                       {t(`lead.chiTiet.tab.${id}`)}
+                      {id === 'ho-so' ? (
+                        <span className="ml-1 text-xs font-normal tabular-nums text-muted">{tinhDayDu(lead).baoGia.phanTram}%</span>
+                      ) : null}
                     </button>
                   ))}
                 </div>
                 {tab === 'dong-thoi-gian' ? (
                   <DongThoiGian key={lead.id} lead={lead} now={now} />
+                ) : tab === 'ho-so' ? (
+                  <HoSoXem lead={lead} danhMuc={danhMuc} onSua={(oDau) => setThaoTac({ id: 'sua-ho-so', oDau })} />
                 ) : (
-                  <HoSoKhach key={lead.id} lead={lead} danhMuc={danhMuc} />
+                  <LichSuThayDoi key={lead.id} leadId={lead.id} />
                 )}
               </div>
               <aside className="order-1 lg:order-2">
                 <LeadDetailSidePanel
                   key={lead.id}
                   lead={lead}
-                  danhMuc={danhMuc}
-                  onGiaoSale={() => onGiaoSale(lead.id, lead.saleId)}
+                  onMo={setThaoTac}
+                  onGiaoSale={onGiaoSale ? () => onGiaoSale(lead.id, lead.saleId) : undefined}
                   onMoLead={onMoLead}
+                  onGhiChamSoc={() => {
+                    setTab('dong-thoi-gian');
+                    /* Chờ tab dựng xong rồi đưa con trỏ vào ô nội dung. */
+                    requestAnimationFrame(() => {
+                      const o = document.getElementById('gcs-nd');
+                      o?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      o?.focus();
+                    });
+                  }}
                 />
               </aside>
             </div>
+            <HopThaoTac lead={lead} danhMuc={danhMuc} dangMo={thaoTac} onDong={() => setThaoTac(null)} />
           </div>
         ) : null}
       </QueryState>

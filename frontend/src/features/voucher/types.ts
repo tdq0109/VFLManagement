@@ -14,7 +14,8 @@ import type { IsoDate, Vnd } from '@/lib/api/types';
    · `ma-le` — sinh ra N mã riêng, mỗi mã tiêu đúng một lần, phát vô danh hoặc
      phát đích danh cho từng khách.
 
-   MỌI SỐ TIỀN LÀ CHƯA VAT, giống màn Sản phẩm.
+   MỌI SỐ TIỀN LÀ CHƯA VAT, giống màn Sản phẩm. Voucher giảm trên giá niêm yết
+   — giá bán duy nhất của hệ — và không có ngưỡng nào để so.
    ============================================================================ */
 
 export type LoaiDotVoucher = 'chung' | 'ma-le';
@@ -81,8 +82,6 @@ export interface DotVoucher {
   donToiThieu?: Vnd;
   gioiHanTong?: number;
   gioiHanMoiKhach?: number;
-  /** Đợt được phép kéo giá xuống dưới giá sàn — từng lượt vẫn cần Giám đốc duyệt. */
-  choPhaSan: boolean;
   kichHoat: boolean;
   /** Rỗng/bỏ trống = áp mọi sản phẩm. */
   sanPhamIds?: string[];
@@ -119,9 +118,6 @@ export interface KetQuaKiemMa {
   tangBuoi?: number;
   tangThang?: number;
   tangNgay?: number;
-  duoiGiaSan: boolean;
-  /** Phải Giám đốc bấm duyệt mới tiêu được. */
-  canDuyet: boolean;
 }
 
 export interface DotVoucherInput {
@@ -140,7 +136,6 @@ export interface DotVoucherInput {
   donToiThieu?: Vnd;
   gioiHanTong?: number;
   gioiHanMoiKhach?: number;
-  choPhaSan: boolean;
   kichHoat: boolean;
   sanPhamIds?: string[];
 }
@@ -170,5 +165,4 @@ export interface KiemMaInput {
 
 export interface SuDungInput extends KiemMaInput {
   hopDongId?: string;
-  duyetPhaSan?: boolean;
 }

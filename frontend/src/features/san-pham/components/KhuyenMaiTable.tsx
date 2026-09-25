@@ -1,11 +1,10 @@
 'use client';
 
-import { AlertTriangle } from 'lucide-react';
 import { Button, Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { sanPhamViPham, soNgayConLai, trangThaiKhuyenMai } from '../gia';
+import { soNgayConLai, trangThaiKhuyenMai } from '../gia';
 import {
   KHUYEN_MAI_STATUS_KHOA,
   KHUYEN_MAI_STATUS_ORDER,
@@ -15,9 +14,8 @@ import {
   type SanPham,
 } from '../types';
 
-/* Bảng khuyến mãi. Ba thứ một chương trình phải trả lời ngay trên dòng của nó:
-   giảm bao nhiêu, còn chạy mấy ngày nữa, và có kéo món nào xuống dưới giá sàn
-   không — cái cuối là thứ duy nhất gây mất tiền thật.
+/* Bảng khuyến mãi. Hai thứ một chương trình phải trả lời ngay trên dòng của
+   nó: giảm bao nhiêu, và còn chạy mấy ngày nữa.
 
    Thứ tự dòng theo trạng thái (đang chạy trước, hết hạn sau) chứ không theo thứ
    tự máy chủ trả về: cái đang ảnh hưởng tới doanh thu hôm nay phải nằm trên. */
@@ -31,7 +29,7 @@ const TONE: Record<KhuyenMaiStatus, 'ok' | 'warn' | 'bad' | 'default'> = {
 
 interface Props {
   rows: KhuyenMai[];
-  /** Để tính cảnh báo phá giá sàn và đọc tên sản phẩm trong cột phạm vi. */
+  /** Để đọc tên sản phẩm trong cột phạm vi. */
   sanPhams: SanPham[];
   canEdit: boolean;
   togglingId?: string;
@@ -63,7 +61,6 @@ export function KhuyenMaiTable({ rows, sanPhams, canEdit, togglingId, onEdit, on
       <tbody>
         {daSap.map((km) => {
           const status = trangThaiKhuyenMai(km);
-          const viPham = sanPhamViPham(km, sanPhams);
           const conLai = soNgayConLai(km.denNgay);
           const ten = (km.sanPhamIds ?? [])
             .map((id) => sanPhams.find((sp) => sp.id === id)?.ten)
@@ -75,15 +72,6 @@ export function KhuyenMaiTable({ rows, sanPhams, canEdit, togglingId, onEdit, on
               <Td>
                 <span className="block font-medium text-ink">{km.ten}</span>
                 <span className="font-mono text-xs text-muted">{km.ma}</span>
-                {viPham.length > 0 ? (
-                  <span
-                    className="mt-0.5 flex items-center gap-1 text-xs font-medium text-bad"
-                    title={viPham.map((sp) => sp.ten).join(', ')}
-                  >
-                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
-                    {t('khuyenMai.duoiGiaSan', { so: viPham.length })}
-                  </span>
-                ) : null}
               </Td>
               <Td align="right">
                 <span className="block font-semibold text-ink">

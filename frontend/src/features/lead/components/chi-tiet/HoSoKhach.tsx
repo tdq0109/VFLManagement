@@ -1,56 +1,200 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { Button, FormField } from '@/components/ui';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { Button, ChonNhieuThe, FormField, MoneyInput } from '@/components/ui';
+import { useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
-import { fmtDateTime } from '@/lib/format';
+import { fmtDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { chuanHoaSdt, loiLienHe, loiSdt } from '../../flow';
+import {
+  NHOM_THU_GON,
+  O_HO_SO,
+  coGiaTri,
+  laOHoSoMoRong,
+  nhomCua,
+  sangChuoi,
+  tinhDayDu,
+  type NhomO,
+  type OHoSo,
+} from '../../hoSoMoRong';
+import { cungTapHop, danhMucMucTieu, danhMucQuanTam, loiEmail } from '../../hoSoLead';
 import { useCapNhatHoSo } from '../../hooks/useLeadMutations';
-import type { DanhMucLead, LeadChiTiet } from '../../types';
+import type { DanhMucLead, GiaTriHoSo, HoSoMoRong, HoSoMoRongInput, LeadChiTiet } from '../../types';
+import { NutSuaNguon } from '../NutSuaNguon';
+import { MucDayDu } from './HoSoXem';
 
-/* Hồ sơ khách + thông tin lead: Tên, Facebook, SĐT, Ghi chú khách, Nhu cầu,
-   nguồn. Bổ sung SĐT cho khách "Chưa có số" làm has_phone tự bật.
+/* Sửa hồ sơ khách — MỘT form cho cả hồ sơ cơ bản lẫn hồ sơ mở rộng, một nút
+   lưu. Mở trong hộp thoại từ nút "Sửa hồ sơ" (hoặc từ chip "còn thiếu" ở tab
+   Hồ sơ — khi đó `oDau` là ô cần tới, form mở đúng nhóm và cuộn tới ô đó).
+   Phần XEM hồ sơ là HoSoXem.tsx.
 
-   Hai ô ghi chú khác nhau: "Ghi chú khách" là customers.notes — theo khách,
-   còn lại sau khi lead đóng; "Nhu cầu" là leads.need_note — theo từng cơ hội.
+   Từ trên xuống, việc sale cần nhất lên trước:
+     Mức đầy đủ   hai thanh mảnh Báo giá / Tập thử + chip ô còn thiếu (bấm → tới ô)
+     Liên hệ      tên · SĐT · email · Facebook
+     Nhu cầu      quan tâm · mục tiêu · CLB · ngân sách · vấn đề · lúc bắt đầu · nhu cầu
+     Nguồn        nguồn · chi tiết · ghi chú khách
+     ▸ Cá nhân / ▸ Thói quen tập / ▸ Trước buổi tập thử — thu gọn, đầu nhóm ghi
+       "đã điền x/y" để biết có cần mở hay không.
 
-   Xoá trắng ô "Ghi chú khách" rồi lưu thì backend giữ nguyên ghi chú cũ (nguồn
-   khác cũng ghi vào cột này), nên ô tự điền lại giá trị cũ khi gửi. */
+   Quy tắc giữ nguyên từ trước:
+   - Quan tâm thay ô "Dịch vụ quan tâm" cũ: mục đầu tiên vẫn gửi kèm
+     dichVuQuanTamId khi danh mục là dịch vụ thật.
+   - CLB chỉ sửa được khi lead chưa chốt — sau khi chốt, CLB theo hợp đồng.
+   - "Ghi chú khách" (customers.notes, theo khách) bỏ trống = giữ nguyên, vì
+     nguồn khác cũng ghi vào; "Nhu cầu" (leads.need_note) theo từng cơ hội.
+   - Hồ sơ mở rộng là của KHÁCH: cơ hội sau của cùng khách thấy lại.
+
+   Lưu xong thì đóng hộp thoại; tab Hồ sơ đọc lại số liệu backend đã chuẩn hoá. */
+
+type NhomThuGon = Exclude<NhomO, 'nhuCau'>;
+
+/** Ô cơ bản → id ô nhập, để chip "còn thiếu" nhảy tới đúng chỗ. */
+const ID_CO_BAN: Record<string, string> = {
+  hoTen: 'hs-ten',
+  soDienThoai: 'hs-sdt',
+  email: 'hs-email',
+  clb: 'hs-clb',
+  quanTam: 'hs-qt',
+  mucTieu: 'hs-mt',
+  nganSachThang: 'hs-ns',
+  nguon: 'hs-nguon',
+};
+
+const laDongY = (o: OHoSo) => o.kieu === 'consent';
+
+/** Cuộn tới và focus một ô — chờ một khung hình để nhóm vừa mở kịp dựng. */
+function cuonToi(khoa: string, coBan: boolean) {
+  const id = coBan ? ID_CO_BAN[khoa] : `hsmr-${khoa}`;
+  requestAnimationFrame(() => {
+    const el = id ? document.getElementById(id) : null;
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.focus();
+  });
+}
 
 interface Props {
   lead: LeadChiTiet;
   danhMuc?: DanhMucLead;
+  /** Đóng hộp thoại — gọi khi huỷ hoặc lưu xong. */
+  onXong: () => void;
+  /** Khoá ô cần tới ngay khi mở (ô cơ bản hoặc ô hồ sơ mở rộng). */
+  oDau?: string;
 }
 
-export function HoSoKhach({ lead, danhMuc }: Props) {
+export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
   const t = useT();
   const luu = useCapNhatHoSo();
+  const { options: locations } = useLocationScope();
   const k = lead.khachHang;
+  const hs = useMemo<HoSoMoRong>(() => lead.hoSoMoRong ?? { giaTri: {}, khongApDung: {} }, [lead.hoSoMoRong]);
+  const qt = danhMucQuanTam(danhMuc);
+  const mt = danhMucMucTieu(danhMuc);
+  const quanTamBanDau = lead.quanTam ?? (qt.laDichVu && lead.dichVuQuanTamId ? [lead.dichVuQuanTamId] : []);
+  const mucTieuBanDau = lead.mucTieu ?? [];
+  const suaDuocClb = lead.stage !== 'won';
 
   const [hoTen, setHoTen] = useState(k.hoTen);
   const [soDienThoai, setSoDienThoai] = useState(k.soDienThoai ?? '');
+  const [email, setEmail] = useState(k.email ?? '');
   const [facebookUrl, setFacebookUrl] = useState(k.facebookUrl ?? '');
+  const [locationId, setLocationId] = useState(lead.locationId ?? '');
+  const [quanTam, setQuanTam] = useState<string[]>(quanTamBanDau);
+  const [mucTieu, setMucTieu] = useState<string[]>(mucTieuBanDau);
+  const [nganSach, setNganSach] = useState<number | null>(lead.nganSachThang ?? null);
   const [ghiChuKhach, setGhiChuKhach] = useState(k.ghiChu ?? '');
   const [nhuCau, setNhuCau] = useState(lead.nhuCau ?? '');
-  const [dichVuId, setDichVuId] = useState(lead.dichVuQuanTamId ?? '');
   const [nguonId, setNguonId] = useState(lead.nguon?.id ?? '');
   const [nguonChiTietId, setNguonChiTietId] = useState(lead.nguonChiTiet?.id ?? '');
+  /* Hồ sơ mở rộng: ô chữ / chọn / số / ngày giữ dạng chuỗi; ô đồng ý là boolean. */
+  const [gt, setGt] = useState<Record<string, string>>(() =>
+    Object.fromEntries(O_HO_SO.filter((o) => !laDongY(o)).map((o) => [o.khoa, sangChuoi(hs.giaTri[o.khoa])])),
+  );
+  const [dy, setDy] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(O_HO_SO.filter(laDongY).map((o) => [o.khoa, coGiaTri(hs.giaTri[o.khoa])])),
+  );
+  /* Mở từ chip "còn thiếu" vào một ô trong nhóm thu gọn → nhóm đó mở sẵn. */
+  const [moNhom, setMoNhom] = useState<Set<NhomThuGon>>(() => {
+    const n = oDau ? nhomCua(oDau) : undefined;
+    return new Set(n && n !== 'nhuCau' ? [n] : []);
+  });
   const [loi, setLoi] = useState<Record<string, string>>({});
 
   const loiMay = luu.error instanceof ApiError ? luu.error : null;
   const hien = (f: string) => loi[f] ?? loiMay?.fieldError(f);
   const chiTiet = danhMuc?.nguonChiTiet.filter((c) => c.nguonId === nguonId) ?? [];
 
-  const doi =
-    hoTen !== k.hoTen ||
-    soDienThoai !== (k.soDienThoai ?? '') ||
-    facebookUrl !== (k.facebookUrl ?? '') ||
-    (ghiChuKhach.trim() !== '' && ghiChuKhach !== (k.ghiChu ?? '')) ||
-    nhuCau !== (lead.nhuCau ?? '') ||
-    dichVuId !== (lead.dichVuQuanTamId ?? '') ||
-    nguonId !== (lead.nguon?.id ?? '') ||
-    nguonChiTietId !== (lead.nguonChiTiet?.id ?? '');
+  /* Chỉ các ô hồ sơ mở rộng đã đổi. */
+  const doiMoRong: HoSoMoRongInput | undefined = useMemo(() => {
+    const giaTri: Record<string, GiaTriHoSo | boolean | null> = {};
+    for (const o of O_HO_SO) {
+      if (laDongY(o)) {
+        const moi = dy[o.khoa] ?? false;
+        if (moi !== coGiaTri(hs.giaTri[o.khoa])) giaTri[o.khoa] = moi;
+        continue;
+      }
+      const cu = sangChuoi(hs.giaTri[o.khoa]).trim();
+      const moi = (gt[o.khoa] ?? '').trim();
+      if (cu !== moi) giaTri[o.khoa] = moi === '' ? null : moi;
+    }
+    return Object.keys(giaTri).length ? { giaTri } : undefined;
+  }, [gt, dy, hs]);
+
+  const soDoi =
+    [
+      hoTen !== k.hoTen,
+      soDienThoai !== (k.soDienThoai ?? ''),
+      email !== (k.email ?? ''),
+      facebookUrl !== (k.facebookUrl ?? ''),
+      locationId !== (lead.locationId ?? ''),
+      !cungTapHop(quanTam, quanTamBanDau),
+      !cungTapHop(mucTieu, mucTieuBanDau),
+      nganSach !== (lead.nganSachThang ?? null),
+      ghiChuKhach.trim() !== '' && ghiChuKhach !== (k.ghiChu ?? ''),
+      nhuCau !== (lead.nhuCau ?? ''),
+      nguonId !== (lead.nguon?.id ?? ''),
+      nguonChiTietId !== (lead.nguonChiTiet?.id ?? ''),
+    ].filter(Boolean).length + Object.keys(doiMoRong?.giaTri ?? {}).length;
+
+  /* Mức đầy đủ tính trên bản đang sửa — điền tới đâu thanh chạy tới đó. */
+  const dayDu = useMemo(() => {
+    const giaTri: Record<string, GiaTriHoSo> = {};
+    for (const [khoa, v] of Object.entries(gt)) if (v.trim()) giaTri[khoa] = v.trim();
+    for (const [khoa, v] of Object.entries(dy)) if (v) giaTri[khoa] = 'x';
+    const nguon = nguonId ? (danhMuc?.nguon.find((n) => n.id === nguonId) ?? lead.nguon) : undefined;
+    return tinhDayDu({
+      ...lead,
+      khachHang: { ...k, hoTen, soDienThoai: soDienThoai.trim() || undefined, email: email.trim() || undefined },
+      locationId: locationId || null,
+      quanTam,
+      mucTieu,
+      nganSachThang: nganSach,
+      nguon,
+      hoSoMoRong: { giaTri, khongApDung: hs.khongApDung },
+    });
+  }, [gt, dy, nguonId, danhMuc, lead, k, hoTen, soDienThoai, email, locationId, quanTam, mucTieu, nganSach, hs]);
+
+  function batNhom(n: NhomThuGon, mo?: boolean) {
+    setMoNhom((cu) => {
+      const moi = new Set(cu);
+      if (mo ?? !moi.has(n)) moi.add(n);
+      else moi.delete(n);
+      return moi;
+    });
+  }
+
+  function toiO(khoa: string, coBan: boolean) {
+    const nhom = coBan ? undefined : nhomCua(khoa);
+    if (nhom && nhom !== 'nhuCau') batNhom(nhom, true);
+    cuonToi(khoa, coBan);
+  }
+
+  /* Mở từ chip "còn thiếu": cuộn tới ô đó (nhóm đã mở sẵn ở state đầu). */
+  useEffect(() => {
+    if (oDau) cuonToi(oDau, !laOHoSoMoRong(oDau));
+  }, [oDau]);
 
   function gui(e: FormEvent) {
     e.preventDefault();
@@ -60,56 +204,56 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
     if (s) moi.soDienThoai = t(s);
     const lh = loiLienHe(soDienThoai, facebookUrl, k.facebookPsid);
     if (lh) moi.soDienThoai = t(lh);
+    const em = loiEmail(email);
+    if (em) moi.email = t(em);
     setLoi(moi);
     if (Object.keys(moi).length) return;
-    // Bỏ trống = giữ nguyên: trả ô về giá trị cũ để người dùng thấy ngay.
-    if (!ghiChuKhach.trim()) setGhiChuKhach(k.ghiChu ?? '');
     luu.mutate({
       id: lead.id,
       input: {
         hoTen: hoTen.trim(),
         soDienThoai: chuanHoaSdt(soDienThoai) || undefined,
+        email: email.trim() || undefined,
         facebookUrl: facebookUrl.trim() || undefined,
+        locationId: suaDuocClb ? locationId || undefined : undefined,
+        quanTam,
+        mucTieu,
+        nganSachThang: nganSach,
         ghiChuKhach: ghiChuKhach.trim() || undefined,
         nhuCau: nhuCau.trim() || undefined,
-        dichVuQuanTamId: dichVuId || undefined,
+        dichVuQuanTamId: qt.laDichVu ? quanTam[0] : lead.dichVuQuanTamId,
         nguonId: nguonId || undefined,
         nguonChiTietId: nguonChiTietId || undefined,
+        hoSoMoRong: doiMoRong,
       },
-    });
+    }, { onSuccess: onXong });
   }
+
+  /* Một ô hồ sơ mở rộng (không phải ô đồng ý). */
+  const oMoRong = (o: OHoSo) => (
+    <FormField
+      key={o.khoa}
+      label={t(`lead.hsmr.o.${o.khoa}`)}
+      htmlFor={`hsmr-${o.khoa}`}
+      error={loiMay?.fieldError(o.khoa)}
+    >
+      <ONhap
+        o={o}
+        giaTri={gt[o.khoa] ?? ''}
+        lyDoNa={hs.khongApDung[o.khoa]}
+        onChange={(v) => setGt((cu) => ({ ...cu, [o.khoa]: v }))}
+      />
+    </FormField>
+  );
 
   return (
     <form onSubmit={gui} className="space-y-4" noValidate>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-control bg-bg px-3 py-2 text-xs sm:grid-cols-4">
-        <div>
-          <dt className="text-muted">{t('lead.truong.maKhach')}</dt>
-          <dd className="font-semibold text-ink">{k.maKhach}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">{t('lead.truong.clb')}</dt>
-          <dd className={lead.locationTen ? 'font-semibold text-ink' : 'text-muted'}>{lead.locationTen ?? t('lead.chuaGanClb')}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">{t('lead.truong.loaiCoHoi')}</dt>
-          <dd className="font-semibold text-ink">{t(`lead.coHoi.${lead.loaiCoHoi}`)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">{t('lead.truong.taoLuc')}</dt>
-          <dd className="font-semibold text-ink">{fmtDateTime(lead.taoLuc)}</dd>
-        </div>
-        {k.facebookPsid ? (
-          <div className="col-span-2">
-            <dt className="text-muted">{t('lead.truong.psid')}</dt>
-            <dd className="font-mono text-ink">{k.facebookPsid}</dd>
-          </div>
-        ) : null}
-      </dl>
+      <MucDayDu baoGia={dayDu.baoGia} dungThu={dayDu.dungThu} onChip={toiO} />
 
-      <FormField label={t('lead.truong.hoTen')} htmlFor="hs-ten" required error={hien('hoTen')}>
-        <input id="hs-ten" className="field" value={hoTen} onChange={(e) => setHoTen(e.target.value)} />
-      </FormField>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <Nhom tieuDe={t('lead.hoSo.nhom.lienHe')}>
+        <FormField label={t('lead.truong.hoTen')} htmlFor="hs-ten" required error={hien('hoTen')}>
+          <input id="hs-ten" className="field" value={hoTen} onChange={(e) => setHoTen(e.target.value)} />
+        </FormField>
         <FormField
           label={t('lead.truong.sdt')}
           htmlFor="hs-sdt"
@@ -124,38 +268,94 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
             onChange={(e) => setSoDienThoai(e.target.value)}
           />
         </FormField>
+        <FormField label={t('chung.email')} htmlFor="hs-email" error={hien('email')}>
+          <input
+            id="hs-email"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            className="field"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </FormField>
         <FormField label={t('lead.truong.facebook')} htmlFor="hs-fb" error={hien('facebookUrl')}>
           <input id="hs-fb" className="field" value={facebookUrl} onChange={(e) => setFacebookUrl(e.target.value)} />
         </FormField>
-      </div>
-      <FormField
-        label={t('lead.truong.ghiChuKhach')}
-        htmlFor="hs-gck"
-        hint={t('lead.hoSo.ghiChuKhachGoiY')}
-      >
-        <textarea
-          id="hs-gck"
-          rows={2}
-          className="field resize-none"
-          value={ghiChuKhach}
-          onChange={(e) => setGhiChuKhach(e.target.value)}
-        />
-      </FormField>
-      <FormField label={t('lead.truong.nhuCau')} htmlFor="hs-nc">
-        <textarea id="hs-nc" rows={3} className="field resize-none" value={nhuCau} onChange={(e) => setNhuCau(e.target.value)} />
-      </FormField>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <FormField label={t('lead.truong.dichVu')} htmlFor="hs-dv">
-          <select id="hs-dv" className="field" value={dichVuId} onChange={(e) => setDichVuId(e.target.value)}>
-            <option value="">{t('lead.chuaChon')}</option>
-            {danhMuc?.dichVu.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.ten}
+      </Nhom>
+
+      <Nhom tieuDe={t('lead.hoSo.nhom.nhuCau')}>
+        <div className="sm:col-span-2">
+          <FormField label={t('lead.truong.quanTam')} htmlFor="hs-qt" error={hien('quanTam')}>
+            <ChonNhieuThe
+              id="hs-qt"
+              muc={qt.muc.map((m) => ({ giaTri: m.ma, nhan: m.ten }))}
+              giaTri={quanTam}
+              onChange={setQuanTam}
+              placeholder={t('lead.hoSo.chonQuanTam')}
+            />
+          </FormField>
+        </div>
+        <div className="sm:col-span-2">
+          <FormField label={t('lead.truong.mucTieu')} htmlFor="hs-mt" error={hien('mucTieu')}>
+            <ChonNhieuThe
+              id="hs-mt"
+              muc={mt.map((m) => ({ giaTri: m.ma, nhan: m.ten }))}
+              giaTri={mucTieu}
+              onChange={setMucTieu}
+              placeholder={t('lead.hoSo.chonMucTieu')}
+            />
+          </FormField>
+        </div>
+        <FormField
+          label={t('lead.truong.clb')}
+          htmlFor="hs-clb"
+          error={hien('locationId')}
+          hint={suaDuocClb ? undefined : t('lead.hoSo.clbDaChot')}
+        >
+          <select
+            id="hs-clb"
+            className="field"
+            value={locationId}
+            onChange={(e) => setLocationId(e.target.value)}
+            disabled={!suaDuocClb}
+          >
+            <option value="">{t('lead.chuaGanClb')}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
               </option>
             ))}
+            {lead.locationId && !locations.some((l) => l.id === lead.locationId) ? (
+              <option value={lead.locationId}>{lead.locationTen ?? lead.locationId}</option>
+            ) : null}
           </select>
         </FormField>
-        <FormField label={t('lead.truong.nguon')} htmlFor="hs-nguon">
+        <FormField label={t('lead.hoSo.nganSach')} htmlFor="hs-ns" error={hien('nganSachThang')}>
+          <MoneyInput
+            id="hs-ns"
+            className="text-left"
+            value={nganSach}
+            onValueChange={(v) => setNganSach(v > 0 ? v : null)}
+            placeholder="0"
+          />
+        </FormField>
+        {O_HO_SO.filter((o) => o.nhom === 'nhuCau').map(oMoRong)}
+        <div className="sm:col-span-2">
+          <FormField label={t('lead.truong.nhuCau')} htmlFor="hs-nc">
+            <textarea
+              id="hs-nc"
+              rows={2}
+              className="field resize-none"
+              value={nhuCau}
+              onChange={(e) => setNhuCau(e.target.value)}
+            />
+          </FormField>
+        </div>
+      </Nhom>
+
+      <Nhom tieuDe={t('lead.hoSo.nhom.nguon')}>
+        <FormField label={t('lead.truong.nguon')} htmlFor="hs-nguon" hint={<NutSuaNguon />}>
           <select
             id="hs-nguon"
             className="field"
@@ -188,12 +388,152 @@ export function HoSoKhach({ lead, danhMuc }: Props) {
             ))}
           </select>
         </FormField>
-      </div>
-      <div className="flex justify-end">
-        <Button type="submit" disabled={!doi || luu.isPending}>
-          {luu.isPending ? t('state.dangLuu') : t('lead.hoSo.luu')}
-        </Button>
+        <div className="sm:col-span-2">
+          <FormField label={t('lead.truong.ghiChuKhach')} htmlFor="hs-gck">
+            <textarea
+              id="hs-gck"
+              rows={2}
+              className="field resize-none"
+              placeholder={t('lead.hoSo.ghiChuKhachPh')}
+              value={ghiChuKhach}
+              onChange={(e) => setGhiChuKhach(e.target.value)}
+            />
+          </FormField>
+        </div>
+      </Nhom>
+
+      {NHOM_THU_GON.map((n) => {
+        const ds = O_HO_SO.filter((o) => o.nhom === n);
+        const daDien = ds.filter((o) =>
+          laDongY(o) ? dy[o.khoa] : Boolean((gt[o.khoa] ?? '').trim()) || Boolean(hs.khongApDung[o.khoa]),
+        ).length;
+        /* Lỗi từ backend nằm trong nhóm đang đóng thì vẫn phải thấy. */
+        const coLoi = ds.some((o) => loiMay?.fieldError(o.khoa));
+        const mo = moNhom.has(n) || coLoi;
+        return (
+          <section key={n} className="rounded-card border border-line">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+              aria-expanded={mo}
+              onClick={() => batNhom(n)}
+            >
+              <span className="text-sm font-semibold text-ink">{t(`lead.hoSo.nhom.${n}`)}</span>
+              <span className="flex items-center gap-2 text-xs text-muted">
+                <span className={cn('tabular-nums', daDien === ds.length && 'text-ok')}>
+                  {t('lead.hoSo.daDien', { so: daDien, tong: ds.length })}
+                </span>
+                <ChevronDown className={cn('h-4 w-4 transition-transform', mo && 'rotate-180')} aria-hidden />
+              </span>
+            </button>
+            {mo ? (
+              <div className="grid gap-3 border-t border-line p-3 sm:grid-cols-2">
+                {ds
+                  .filter((o) => !laDongY(o))
+                  .map((o) =>
+                    o.kieu === 'textarea' ? (
+                      <div key={o.khoa} className="sm:col-span-2">
+                        {oMoRong(o)}
+                      </div>
+                    ) : (
+                      oMoRong(o)
+                    ),
+                  )}
+                {ds.some(laDongY) ? (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    {ds.filter(laDongY).map((o) => (
+                      <label key={o.khoa} className="flex items-start gap-2 text-sm text-ink">
+                        <input
+                          id={`hsmr-${o.khoa}`}
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+                          checked={dy[o.khoa] ?? false}
+                          onChange={(e) => setDy((cu) => ({ ...cu, [o.khoa]: e.target.checked }))}
+                        />
+                        <span>
+                          {t(`lead.hsmr.o.${o.khoa}`)}
+                          {dy[o.khoa] && hs.giaTri[o.khoa] ? (
+                            <span className="ml-1 text-xs text-muted">· {fmtDate(String(hs.giaTri[o.khoa]))}</span>
+                          ) : null}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        );
+      })}
+
+      {/* Dính đáy vùng cuộn của hộp thoại (bù phần đệm py-4 / px-5 của khung). */}
+      <div className="sticky -bottom-4 -mx-5 flex items-center justify-between gap-2 border-t border-line bg-surface px-5 py-3">
+        <span className="text-xs text-muted">{soDoi ? t('lead.hoSo.soDoi', { so: soDoi }) : null}</span>
+        <span className="flex gap-2">
+          <Button variant="ghost" onClick={onXong}>
+            {t('action.huy')}
+          </Button>
+          <Button type="submit" disabled={!soDoi || luu.isPending}>
+            {luu.isPending ? t('state.dangLuu') : t('lead.hoSo.luu')}
+          </Button>
+        </span>
       </div>
     </form>
+  );
+}
+
+/** Nhóm luôn mở: tiêu đề nhỏ + lưới hai cột. */
+function Nhom({ tieuDe, children }: { tieuDe: string; children: ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">{tieuDe}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+function ONhap({
+  o,
+  giaTri,
+  lyDoNa,
+  onChange,
+}: {
+  o: OHoSo;
+  giaTri: string;
+  /** Ô từng đánh dấu "Không áp dụng" — hiện lý do làm placeholder. Nhập giá trị là gỡ đánh dấu. */
+  lyDoNa?: string;
+  onChange: (v: string) => void;
+}) {
+  const t = useT();
+  const id = `hsmr-${o.khoa}`;
+  const ph = lyDoNa ? t('lead.hsmr.khongApDung', { lyDo: lyDoNa }) : o.goiY ? t(`lead.hsmr.goiY.${o.khoa}`) : undefined;
+  if (o.kieu === 'select') {
+    return (
+      <select id={id} className="field" value={giaTri} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{ph ?? t('lead.hsmr.chuaChon')}</option>
+        {o.luaChon?.map((v) => (
+          <option key={v} value={v}>
+            {o.khoa === 'gioiTinh' ? t(`lead.hsmr.gioiTinh.${v}`) : v}
+          </option>
+        ))}
+        {giaTri && !o.luaChon?.includes(giaTri) ? <option value={giaTri}>{giaTri}</option> : null}
+      </select>
+    );
+  }
+  if (o.kieu === 'textarea') {
+    return (
+      <textarea id={id} rows={2} className="field resize-none" placeholder={ph} value={giaTri} onChange={(e) => onChange(e.target.value)} />
+    );
+  }
+  return (
+    <input
+      id={id}
+      className={cn('field', o.kieu === 'number' && 'tabular-nums')}
+      type={o.kieu === 'number' ? 'number' : o.kieu === 'date' ? 'date' : 'text'}
+      inputMode={o.kieu === 'number' ? 'numeric' : o.khoa === 'sdtKhanCap' ? 'tel' : undefined}
+      placeholder={ph}
+      value={giaTri}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }

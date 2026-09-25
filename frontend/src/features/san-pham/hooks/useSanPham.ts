@@ -25,10 +25,9 @@ export function useSanPhamDetail(id: string | null) {
   });
 }
 
-/** Đếm theo nhóm và theo cảnh báo trên TOÀN danh mục — nuôi thanh nhóm và hàng
-    thẻ cảnh báo đầu màn. Chỉ nhận CLB và ô tìm kiếm: các bộ lọc khác (nhóm,
-    trạng thái, cảnh báo) chính là thứ người dùng bấm trên hai dải này, số đếm
-    phải giữ nguyên khi bấm chứ không tự thu hẹp theo. */
+/** Đếm theo nhóm trên TOÀN danh mục — nuôi thanh nhóm đầu màn. Chỉ nhận CLB
+    và ô tìm kiếm: nhóm chính là thứ người dùng bấm trên dải ấy, số đếm phải
+    giữ nguyên khi bấm chứ không tự thu hẹp theo. */
 export function useTongQuanSanPham(params: { locationId?: string; search?: string }) {
   return useQuery({
     queryKey: keys.sanPham.tongQuan(params),

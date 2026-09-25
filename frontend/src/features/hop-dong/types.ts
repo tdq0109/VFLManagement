@@ -4,7 +4,7 @@ import type { IsoDate, Vnd } from '@/lib/api/types';
 
 /* Kiểu + khoá i18n của nhãn nhóm Hợp đồng. Đây là chỗ tiền chạy qua, ba nguyên
    tắc đừng phá: tổng tiền không lưu ở đây mà tính bằng tinhTongHopDong(); giá
-   niêm yết và giá sàn chụp lại vào từng dòng lúc lập hợp đồng; thanh toán đã
+   niêm yết chụp lại vào từng dòng lúc lập hợp đồng; thanh toán đã
    huỷ vẫn nằm trong danh sách và gắn cờ daHuy chứ không sửa đè. */
 
 /** Máy trạng thái hợp đồng. Bảng chuyển tiếp hợp lệ nằm ở hop-dong.ts, đừng
@@ -65,14 +65,15 @@ export const HANH_DONG_KHOA: Record<TrangThaiHopDong, string> = {
   'tam-dung': 'hopDong.hanhDong.tam-dung',
 };
 
-/** Một dòng sản phẩm trong hợp đồng. giaNiemYet và giaSan là ảnh chụp tại
-    thời điểm lập — xem nguyên tắc 2 ở đầu tệp. */
+/** Một dòng sản phẩm trong hợp đồng. giaNiemYet là ảnh chụp tại thời điểm
+    lập — xem nguyên tắc 2 ở đầu tệp. Hệ thống bán theo MỘT giá niêm yết chung:
+    không còn giá sàn, không cho sales sửa đơn giá. */
 export interface DongHopDong {
   sanPhamId: string;
   ten: string;
   giaNiemYet: Vnd;
-  giaSan: Vnd;
-  /** Giá bán thực tế do sales nhập. Không được dưới `giaSan`. */
+  /** Đơn giá bán — luôn bằng giaNiemYet (giữ trường riêng để hợp đồng cũ đọc
+      đúng con số đã chụp). Giảm giá chỉ đi qua khuyến mãi / voucher. */
   donGia: Vnd;
   soLuong: number;
 }
@@ -192,5 +193,4 @@ export interface ThanhToanInput {
 export interface LyDoChan {
   khoa: string;
   thamSo?: Record<string, string | number>;
-  dongViPham?: readonly DongHopDong[];
 }

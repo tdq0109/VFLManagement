@@ -4,10 +4,14 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { useMotLuot } from '@/lib/query/motLuot';
 import { invalidateAffected, keys, type DomainEvent } from '@/lib/query/keys';
-import { leadApi } from '../api';
+import { hoSoLeadApi, leadApi } from '../api';
 import type {
   CapNhatLichHenInput,
+  CapNhatViecInput,
   ChotDangKyInput,
+  HoSoMoRongInput,
+  TaoViecInput,
+  ViecLead,
   KetQuaLapHopDong,
   LapHopDongInput,
   ThuTienInput,
@@ -61,6 +65,45 @@ export function useCapNhatHoSo() {
   return useLenhLead(
     (v: { id: string; input: HoSoInput }) => leadApi.capNhatHoSo(v.id, v.input),
     'lead.tb.daLuuHoSo',
+  );
+}
+
+export function useCapNhatHoSoMoRong() {
+  return useLenhLead(
+    (v: { id: string; input: HoSoMoRongInput }) => hoSoLeadApi.capNhatHoSoMoRong(v.id, v.input),
+    'lead.tb.daLuuHoSoMoRong',
+  );
+}
+
+/** Tạo / sửa việc cần làm. Việc lên dòng thời gian nên làm mới cả chi tiết lead
+    (nằm dưới tiền tố 'lead' — leadThayDoi quét hết). */
+function useLenhViec<V>(goi: (vars: V) => Promise<ViecLead>, khoaThanhCong: string) {
+  const qc = useQueryClient();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: goi,
+      onSuccess: async (viec: ViecLead) => {
+        await invalidateAffected(qc, 'leadThayDoi');
+        toast.ok(t(khoaThanhCong, { ten: viec.tieuDe }));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
+export function useTaoViec() {
+  return useLenhViec(
+    (v: { leadId: string; input: TaoViecInput }) => hoSoLeadApi.taoViec(v.leadId, v.input),
+    'lead.tb.daThemViec',
+  );
+}
+
+export function useCapNhatViec() {
+  return useLenhViec(
+    (v: { viecId: string; input: CapNhatViecInput }) => hoSoLeadApi.capNhatViec(v.viecId, v.input),
+    'lead.tb.daCapNhatViec',
   );
 }
 

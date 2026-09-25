@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Ticket, XCircle } from 'lucide-react';
+import { CheckCircle2, Ticket, XCircle } from 'lucide-react';
 import { Button, FormField } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { money } from '@/lib/format';
@@ -94,12 +94,6 @@ export function KiemMaBox({ soTien, khachHangId, sanPhamId, onApDung, className 
                 {kq.dot ? (
                   <p className="text-xs text-muted">
                     <span className="font-mono">{kq.dot.ma}</span> · {kq.dot.ten}
-                  </p>
-                ) : null}
-                {kq.duoiGiaSan ? (
-                  <p className="flex items-center gap-1 text-xs font-medium text-warn">
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    {kq.canDuyet ? t('voucher.phaSanCanDuyet') : t('voucher.phaSan')}
                   </p>
                 ) : null}
               </>

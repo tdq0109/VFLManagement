@@ -15,9 +15,11 @@ interface Props {
   danhMuc?: DanhMucLead;
   sapXep: SapXepLead;
   onSapXep: (s: SapXepLead) => void;
+  /** Ẩn ô chọn sale — màn Việc của tôi luôn lọc theo chính người dùng. */
+  anSale?: boolean;
 }
 
-export function LeadFilters({ value, onChange, danhMuc, sapXep, onSapXep }: Props) {
+export function LeadFilters({ value, onChange, danhMuc, sapXep, onSapXep, anSale = false }: Props) {
   const t = useT();
   const oChon = 'field h-9 py-1.5 text-sm';
 
@@ -39,6 +41,7 @@ export function LeadFilters({ value, onChange, danhMuc, sapXep, onSapXep }: Prop
         </select>
       </label>
 
+      {anSale ? null : (
       <label className="min-w-[150px] flex-1 sm:flex-none">
         <span className="sr-only">{t('lead.boLoc.sale')}</span>
         <select
@@ -55,6 +58,7 @@ export function LeadFilters({ value, onChange, danhMuc, sapXep, onSapXep }: Prop
           ))}
         </select>
       </label>
+      )}
 
       <label className="min-w-[160px] flex-1 sm:flex-none">
         <span className="sr-only">{t('lead.boLoc.sapXep')}</span>

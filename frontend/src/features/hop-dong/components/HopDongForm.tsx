@@ -6,7 +6,6 @@ import type { HoiVien } from '@/features/hoi-vien';
 import type { KhuyenMai, SanPham } from '@/features/san-pham';
 import type { Location } from '@/lib/api/types';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { canhBaoGiaSan } from '../hop-dong';
 import type { DongHopDong, HopDong, HopDongInput, KhuyenMaiApDung } from '../types';
 import { BangTongTien } from './BangTongTien';
 import { DongSanPham } from './DongSanPham';
@@ -77,7 +76,6 @@ export function HopDongForm({
         ]
       : hoiVienOptions;
 
-  const canhBao = canhBaoGiaSan(dong, km);
   const ngaySai = ngayBatDau !== '' && ngayKetThuc !== '' && ngayBatDau > ngayKetThuc;
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -153,7 +151,7 @@ export function HopDongForm({
         <span className="text-sm font-medium text-ink">
           {t('hopDong.dongSanPham')} <span className="text-bad">*</span>
         </span>
-        <DongSanPham dong={dong} sanPham={sanPham} khuyenMai={km} onChange={setDong} />
+        <DongSanPham dong={dong} sanPham={sanPham} onChange={setDong} />
       </div>
 
       <FormField
@@ -216,12 +214,6 @@ export function HopDongForm({
       </FormField>
 
       <BangTongTien dong={dong} khuyenMai={km} />
-
-      {canhBao ? (
-        <p className="text-xs text-warn">
-          {t('hopDong.luuVanDuocNhungChanChot')}
-        </p>
-      ) : null}
 
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>

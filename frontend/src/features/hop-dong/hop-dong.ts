@@ -1,6 +1,3 @@
-/* Nhập thẳng module hàm thuần, không qua cửa công khai '@/features/san-pham':
-   cửa đó kéo theo cả màn hình .tsx, tức là kéo React vào tầng hàm thuần. */
-import { viPhamGiaSan } from '@/features/san-pham/gia';
 import { money, roundVnd, toIsoDate } from '@/lib/format';
 import { rankOf, ROLE_KHOA, ROLE_RANK, type Role } from '@/lib/auth/permissions';
 import type { UserProfile } from '@/lib/auth/types';
@@ -19,12 +16,14 @@ import {
 /* Máy trạng thái + phép tính tiền của hợp đồng — hàm thuần, không import React,
    không gọi API. Backend .NET vẫn phải kiểm lại tất cả.
 
-   Sáu chỗ đừng gỡ khi sửa: chặn nhảy cóc trạng thái (CHUYEN_TIEP là nguồn sự
+   Năm chỗ đừng gỡ khi sửa: chặn nhảy cóc trạng thái (CHUYEN_TIEP là nguồn sự
    thật duy nhất, đừng rải if trong component); chặn phát hành khi chưa thu đủ;
-   chặn người lập tự xác minh hợp đồng của mình, kể cả khi đủ cấp bậc; chặn bán
-   dưới giá sàn bằng viPhamGiaSan() của san-pham; giảm giá tính trên tạm tính
-   rồi làm tròn một lần chứ không làm tròn từng dòng; het-han suy ra từ
-   ngayKetThuc chứ không lưu. */
+   chặn người lập tự xác minh hợp đồng của mình, kể cả khi đủ cấp bậc; giảm giá
+   tính trên tạm tính rồi làm tròn một lần chứ không làm tròn từng dòng;
+   het-han suy ra từ ngayKetThuc chứ không lưu.
+
+   Từ 26/09/2026 toàn hệ thống bán theo MỘT giá niêm yết: đơn giá mỗi dòng luôn
+   là giá niêm yết, không còn giá sàn / ưu đãi tối đa để kiểm. */
 
 /** Bảng chuyển trạng thái hợp lệ — nguồn sự thật duy nhất. Mới dựng luồng
     thuận và huỷ trước khi phát hành; các cạnh còn lại cố ý chưa có, vì mở cạnh
@@ -121,38 +120,6 @@ export function daThuDu(
   return conPhaiThu(hd) === 0;
 }
 
-// Giá sàn
-
-/** Các dòng bán dưới giá sàn, xét cả khuyến mãi toàn hợp đồng vì giảm 20%
-    trên một dòng đã sát sàn là đủ để thủng. Dùng lại viPhamGiaSan(). */
-export function dongViPhamGiaSan(
-  dong: readonly DongHopDong[],
-  khuyenMai?: KhuyenMaiApDung,
-): DongHopDong[] {
-  return dong.filter((d) => {
-    if (d.donGia < d.giaSan) return true;
-    if (!khuyenMai || khuyenMai.giaTri <= 0) return false;
-    /* giaNiemYet ở đây là giá bán của dòng — khuyến mãi áp lên chính nó. */
-    return viPhamGiaSan({ giaNiemYet: d.donGia, giaSan: d.giaSan }, khuyenMai);
-  });
-}
-
-/** Cảnh báo phá giá sàn, hiện trước khi lưu. Trả lý do (khoá + tham số + danh
-    sách dòng vi phạm) chứ không trả câu dựng sẵn; ghép ra chữ bằng
-    lyDoThanhChu() trong lyDo.ts. */
-export function canhBaoGiaSan(
-  dong: readonly DongHopDong[],
-  khuyenMai?: KhuyenMaiApDung,
-): LyDoChan | null {
-  const pham = dongViPhamGiaSan(dong, khuyenMai);
-  if (pham.length === 0) return null;
-  return {
-    khoa: 'hopDong.chan.duoiGiaSan',
-    thamSo: { so: pham.length },
-    dongViPham: pham,
-  };
-}
-
 // Máy trạng thái
 
 export function chuyenTiepDuoc(tu: TrangThaiHopDong, den: TrangThaiHopDong): boolean {
@@ -211,10 +178,6 @@ export function viSaoKhongChuyenDuoc(
     if (tinhTongHopDong(hd.dong, hd.khuyenMai).tong <= 0) {
       return { khoa: 'hopDong.chan.tongPhaiLonHon0' };
     }
-    /* Chặn tại đây thay vì lúc phát hành: sửa báo giá còn dễ, sửa hợp đồng
-       đã thu tiền thì phải hoàn tiền. */
-    const canhBao = canhBaoGiaSan(hd.dong, hd.khuyenMai);
-    if (canhBao) return canhBao;
   }
 
   /* Chưa thu đủ thì không đi tiếp, chặn ở cả hai cửa. */

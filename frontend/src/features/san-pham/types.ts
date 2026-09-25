@@ -14,18 +14,12 @@ import type { IsoDate, Vnd } from '@/lib/api/types';
    3. `nhomPt` — chỉ áp cho PT: 1 kèm 1, 1 kèm 2, Smart (30 phút), hoặc gói ưu
       đãi đặc biệt.
 
-   Bốn khái niệm giá, càng đừng lẫn:
+   CẢ HỆ BÁN MỘT GIÁ — giá niêm yết. Hai trường giá, đừng lẫn:
 
    - `giaNiemYet` — giá treo bảng, CHƯA VAT. Mọi phép tính nội bộ chạy trên số
-     này, đúng như bảng giá chuẩn.
+     này, đúng như bảng giá chuẩn. Khuyến mãi và voucher giảm trên số này.
    - `thueSuat` — 0.08 cho hàng chịu VAT 8%. Giá khách trả = niêm yết × (1+thuế),
      tính bằng `giaGomVat()` chứ không lưu, để không bao giờ lệch hai con số.
-   - `giaSan` — MỨC BÁN THẤP NHẤT (chưa VAT). Nhìn con số này là biết bán thấp
-     nhất bao nhiêu, không phải trừ thêm ràng buộc nào nữa.
-   - `uuDaiToiDa` — CÙNG NGƯỠNG ẤY đọc bằng phần trăm: (niêm yết − sàn) / niêm
-     yết. Quyết định 19/09: hai trường là một ngưỡng hai đơn vị, không phải hai
-     ranh giới độc lập. Sửa ô nào backend cũng ghi đồng bộ cả hai, lấy tiền làm
-     bản gốc vì phần trăm chỉ lưu được 4 chữ số thập phân.
    ============================================================================ */
 
 /** Loại thẻ — cột "LOẠI THẺ" của sổ doanh số. */
@@ -84,15 +78,10 @@ export interface SanPham {
   loai: LoaiSanPham;
   moTa?: string;
 
-  /** Giá treo bảng, CHƯA VAT. */
+  /** Giá treo bảng, CHƯA VAT — giá bán duy nhất của sản phẩm. */
   giaNiemYet: Vnd;
-  /** Mức bán thấp nhất được phép, chưa VAT. 0 = chưa đặt. Xem khối đầu tệp:
-      trường này và `uuDaiToiDa` là một ngưỡng, hai đơn vị. */
-  giaSan: Vnd;
   /** 0.08 nghĩa là VAT 8%. Bỏ trống coi như 0 — hàng không chịu thuế. */
   thueSuat?: number;
-  /** Ngưỡng ấy dưới dạng tỉ lệ, 0–1 (0.3 = giảm tối đa 30%, tức sàn = 70% niêm yết). */
-  uuDaiToiDa?: number;
 
   /** MBS: loại hình tập. */
   loaiHinh?: LoaiHinhTap;
@@ -122,25 +111,6 @@ export interface SanPham {
   ngayTao: IsoDate;
 }
 
-/* Bốn cảnh báo của danh mục — hàng việc của quản lý khi mở màn Sản phẩm.
-
-   Tất cả đều nói về GIÁ và TRẠNG THÁI BÁN, không cái nào cần tới doanh số: màn
-   này quản lý danh mục, còn bán được bao nhiêu là việc của màn Báo cáo & thống
-   kê. Từng có thêm cảnh báo "chưa bán được" ở đây rồi bỏ, vì nó kéo cả một
-   truy vấn doanh thu vào một màn không nói về doanh thu.
-
-   Máy chủ đếm và lọc theo đúng bộ mã này (xem `canhBaoCua` trong
-   tools/mock-dotnet.mjs), màn tô lại trên từng dòng bằng `canhBaoSanPham()` ở
-   gia.ts. Hai nơi cùng luật, sửa một bên thì sửa nốt bên kia. */
-export type CanhBaoSanPham = 'chua-gia-san' | 'bien-mong' | 'km-pha-san' | 'ngung-ban';
-
-export const CANH_BAO_ORDER: CanhBaoSanPham[] = [
-  'chua-gia-san',
-  'km-pha-san',
-  'bien-mong',
-  'ngung-ban',
-];
-
 /* '-' đứng đầu là giảm dần, giống quy ước `sort` ở lib/api/types.ts. */
 export type SapXepSanPham = 'loai' | 'ten' | '-ten' | 'gia' | '-gia' | '-moi';
 
@@ -165,7 +135,6 @@ export interface SanPhamListParams {
   locationId?: string;
   /** Lọc thêm theo nhiều CLB cụ thể trong phạm vi đang xem. */
   locationIds?: string[];
-  canhBao?: CanhBaoSanPham;
   sort?: SapXepSanPham;
 }
 
@@ -177,7 +146,6 @@ export interface BoLocSanPham {
   trangThai: SanPhamStatus[];
   loaiHinh: LoaiHinhTap[];
   locationIds: string[];
-  canhBao?: CanhBaoSanPham;
 }
 
 export const BO_LOC_RONG: BoLocSanPham = {
@@ -188,15 +156,13 @@ export const BO_LOC_RONG: BoLocSanPham = {
   locationIds: [],
 };
 
-/** Form thêm / sửa. Giá sàn không ở đây, có endpoint riêng vì cần quyền cao
-    hơn. */
+/** Form thêm / sửa sản phẩm. */
 export interface SanPhamInput {
   ten: string;
   loai: LoaiSanPham;
   moTa?: string;
   giaNiemYet: Vnd;
   thueSuat?: number;
-  uuDaiToiDa?: number;
   loaiHinh?: LoaiHinhTap;
   nhomPt?: NhomPt;
   soThang?: number;
@@ -205,16 +171,6 @@ export interface SanPhamInput {
   soNguoi?: number;
   gioiHanMoiNguoi?: number;
   locationIds?: string[];
-}
-
-/** Đặt ngưỡng bán thấp nhất (PATCH /san-pham/:id/gia-san).
-
-    Gửi tiền, gửi phần trăm, hay cả hai đều được — gửi cả hai thì TIỀN thắng.
-    Bỏ trống hoặc `giaSan: 0` = xoá ngưỡng, quay về "chưa đặt giá sàn". */
-export interface NguongGiaInput {
-  giaSan?: Vnd;
-  /** 0–1, không phải 0–100. */
-  uuDaiToiDa?: number;
 }
 
 /* HAI KIỂU DƯỚI ĐÂY LÀ HỢP ĐỒNG API CỦA MÀN BÁO CÁO & THỐNG KÊ, không phải của
@@ -250,7 +206,6 @@ export interface TongQuanSanPham {
   tong: number;
   dangBan: number;
   theoLoai: Record<LoaiSanPham, TongQuanLoai>;
-  canhBao: Record<CanhBaoSanPham, number>;
   soKhuyenMaiDangChay: number;
 }
 
@@ -318,16 +273,11 @@ export interface GiaTheoKhuyenMai {
   khuyenMai: KhuyenMai;
   giaSauGiam: Vnd;
   giamBaoNhieu: Vnd;
-  /** Giá sau giảm đã xuống dưới giá sàn — bán mức này là phá sàn. */
-  duoiGiaSan: boolean;
-  /** Giảm sâu hơn trần ưu đãi theo chính sách của gói. */
-  quaUuDaiToiDa: boolean;
 }
 
-/** Một dòng của tab Bảng giá: sản phẩm + giá tốt nhất còn bán được. */
+/** Một dòng của tab Bảng giá: sản phẩm + giá ra theo từng khuyến mãi đang áp
+    (rẻ trước). */
 export interface DongBangGia {
   sanPham: SanPham;
   ap: GiaTheoKhuyenMai[];
-  /** Giá thấp nhất trong các khuyến mãi KHÔNG phá sàn; không có thì là giá niêm yết. */
-  giaTotNhat: Vnd;
 }

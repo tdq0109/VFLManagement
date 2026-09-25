@@ -22,6 +22,32 @@ export const keys = {
     all: ['nhan-vien'] as const,
     list: (params: object) => ['nhan-vien', 'list', params] as const,
     detail: (id: string) => ['nhan-vien', 'detail', id] as const,
+    danhMuc: ['nhan-vien-danh-muc'] as const,
+    luong: (id: string) => ['nhan-vien', 'luong', id] as const,
+  },
+  /* Màn Nhân sự ngoài danh bạ: nghỉ phép, công bù, bảng lương, phiếu lương,
+     Pro Skill, cài đặt. Cùng tiền tố 'nhan-su' để một lần invalidate là đủ. */
+  nhanSu: {
+    all: ['nhan-su'] as const,
+    caiDat: ['nhan-su', 'cai-dat'] as const,
+    choDuyet: ['nhan-su', 'nghi', 'cho-duyet'] as const,
+    donNghi: (params: object) => ['nhan-su', 'nghi', 'ds', params] as const,
+    soDuNghi: (id: string) => ['nhan-su', 'nghi', 'so-du', id] as const,
+    congBu: (locationId?: string) => ['nhan-su', 'cong-bu', locationId ?? 'all'] as const,
+    soCongBu: (id: string) => ['nhan-su', 'cong-bu', 'so', id] as const,
+    bhxh: (params: object) => ['nhan-su', 'luong', 'bhxh', params] as const,
+    luongCoBan: (params: object) => ['nhan-su', 'luong', 'co-ban', params] as const,
+    hoaHong: (params: object) => ['nhan-su', 'luong', 'hoa-hong', params] as const,
+    luongLop: (params: object) => ['nhan-su', 'luong', 'lop', params] as const,
+    phieu: (ky: string) => ['nhan-su', 'phieu', ky] as const,
+    chiTietPhieu: (id: string) => ['nhan-su', 'phieu', 'ct', id] as const,
+    proSkill: (locationId?: string) => ['nhan-su', 'pro-skill', locationId ?? 'all'] as const,
+  },
+  /* Quản trị doanh nghiệp (tenant) — chỉ quản trị nền tảng. */
+  quanTriTenant: {
+    all: ['quan-tri-tenant'] as const,
+    list: ['quan-tri-tenant', 'list'] as const,
+    detail: (id: string) => ['quan-tri-tenant', 'detail', id] as const,
   },
   sanPham: {
     all: ['san-pham'] as const,
@@ -65,6 +91,13 @@ export const keys = {
     all: ['lead'] as const,
     list: (params: object) => ['lead', 'list', params] as const,
     pheu: (params: object) => ['lead', 'pheu', params] as const,
+    /* Hiệu suất bán hàng — dưới tiền tố 'lead' để mọi thao tác trên lead
+       (leadThayDoi, leadChot) tự làm mới số liệu. */
+    hieuSuat: (params: object) => ['lead', 'hieu-suat', params] as const,
+    hieuSuatCuaToi: (params: object) => ['lead', 'hieu-suat-cua-toi', params] as const,
+    hieuSuatTheoNguon: (params: object) => ['lead', 'hieu-suat-theo-nguon', params] as const,
+    /* Danh mục nguồn để quản lý (cả nguồn đang ẩn) — ngoài tiền tố 'lead' như danhMuc. */
+    nguon: ['lead-nguon'] as const,
     detail: (id: string) => ['lead', 'detail', id] as const,
     hopDongChoChot: (id: string) => ['lead', 'hop-dong-cho-chot', id] as const,
     /* Danh mục sản phẩm để lập hợp đồng — ít đổi, nằm NGOÀI tiền tố 'lead' để
@@ -72,7 +105,13 @@ export const keys = {
     sanPhamBan: () => ['lead-san-pham-ban'] as const,
     /* Danh mục (nguồn, sale, HLV…) ít đổi, không xoá khi lead đổi. */
     danhMuc: (locationId?: string) => ['lead-danh-muc', locationId ?? 'all'] as const,
+    danhMucAll: ['lead-danh-muc'] as const,
     timKhach: (params: object) => ['lead', 'tim-khach', params] as const,
+    /* Việc cần làm và lịch sử thay đổi — dưới tiền tố 'lead' nên mọi lệnh ghi
+       trên lead (leadThayDoi) cũng làm mới chúng. */
+    viec: (id: string) => ['lead', 'viec', id] as const,
+    viecCuaToi: ['lead', 'viec-cua-toi'] as const,
+    lichSu: (id: string) => ['lead', 'lich-su', id] as const,
   },
   hopDong: {
     all: ['hop-dong'] as const,
@@ -97,7 +136,12 @@ export const keys = {
     từng màn. */
 export const AFFECTED_BY = {
   hoiVienThayDoi: [keys.hoiVien.all, keys.tongQuan.all],
-  nhanVienThayDoi: [keys.nhanVien.all, keys.tongQuan.all],
+  /* Đổi chức vụ / vị trí đổi luôn danh sách Sale/HLV của màn Lead. */
+  nhanVienThayDoi: [keys.nhanVien.all, keys.nhanSu.all, keys.tongQuan.all, keys.lead.danhMucAll, keys.lead.all],
+  /* Bộ phận đổi: ô chọn bộ phận (danh mục) + nhãn bộ phận trên danh bạ. */
+  boPhanThayDoi: [keys.nhanVien.danhMuc, keys.nhanVien.all],
+  /* Đơn nghỉ, công bù, lương, phiếu lương, Pro Skill, cài đặt HR. */
+  nhanSuThayDoi: [keys.nhanSu.all, keys.nhanVien.all],
   // Đổi giá đụng tới cả khuyến mãi: cảnh báo "phá giá sàn" tính từ giá sản phẩm
   sanPhamThayDoi: [keys.sanPham.all, keys.khuyenMai.all, keys.tongQuan.all],
   khuyenMaiThayDoi: [keys.khuyenMai.all, keys.tongQuan.all],
@@ -109,8 +153,15 @@ export const AFFECTED_BY = {
      được cái nào" của màn Sản phẩm tính từ chính hợp đồng và giao dịch quầy. */
   banHopDong: [keys.hopDong.all, keys.hoiVien.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all],
   leadThayDoi: [keys.lead.all, keys.tongQuan.all],
+  /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
+  chiTieuThayDoi: [keys.lead.all],
+  /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')
+     và nhãn nguồn trên danh sách / báo cáo. */
+  nguonThayDoi: [keys.lead.nguon, keys.lead.danhMucAll, keys.lead.all],
   /* Chốt lead gắn hợp đồng và sinh hội viên (đổ về MBS). */
   leadChot: [keys.lead.all, keys.hoiVien.all, keys.hopDong.all, keys.tongQuan.all],
+  /* Tạo / sửa / tạm ngưng / xoá doanh nghiệp. */
+  tenantThayDoi: [keys.quanTriTenant.all],
   banVeQuay: [keys.banHangQuay.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all],
 } as const;
 

@@ -28,9 +28,11 @@ interface Props {
   onToggle: (id: string) => void;
   onToggleAll: (checked: boolean) => void;
   onOpen: (id: string) => void;
+  /** false = ẩn cột chọn (màn của sale không chia bài). Mặc định true. */
+  chonNhieu?: boolean;
 }
 
-export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle, onToggleAll, onOpen }: Props) {
+export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle, onToggleAll, onOpen, chonNhieu = true }: Props) {
   const t = useT();
   const chonHet = leads.length > 0 && leads.every((l) => selectedIds.includes(l.id));
 
@@ -38,15 +40,17 @@ export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle
     <Table className="min-w-[1080px]">
       <thead className="bg-bg/70">
         <tr>
-          <Th className="w-10">
-            <input
-              type="checkbox"
-              aria-label={t('lead.bang.chonHet')}
-              checked={chonHet}
-              onChange={(e) => onToggleAll(e.target.checked)}
-              className="h-4 w-4 accent-brand"
-            />
-          </Th>
+          {chonNhieu ? (
+            <Th className="w-10">
+              <input
+                type="checkbox"
+                aria-label={t('lead.bang.chonHet')}
+                checked={chonHet}
+                onChange={(e) => onToggleAll(e.target.checked)}
+                className="h-4 w-4 accent-brand"
+              />
+            </Th>
+          ) : null}
           <Th>{t('lead.bang.khach')}</Th>
           <Th>{t('lead.bang.lienHe')}</Th>
           <Th>{t('lead.bang.nguon')}</Th>
@@ -71,15 +75,17 @@ export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle
                 l.stage === 'lost' && 'opacity-70',
               )}
             >
-              <Td onClick={(e) => e.stopPropagation()} className="w-10">
-                <input
-                  type="checkbox"
-                  aria-label={t('lead.bang.chon', { ten: l.khachHang.hoTen })}
-                  checked={selectedIds.includes(l.id)}
-                  onChange={() => onToggle(l.id)}
-                  className="h-4 w-4 accent-brand"
-                />
-              </Td>
+              {chonNhieu ? (
+                <Td onClick={(e) => e.stopPropagation()} className="w-10">
+                  <input
+                    type="checkbox"
+                    aria-label={t('lead.bang.chon', { ten: l.khachHang.hoTen })}
+                    checked={selectedIds.includes(l.id)}
+                    onChange={() => onToggle(l.id)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                </Td>
+              ) : null}
               <Td>
                 <div className="flex items-center gap-2.5">
                   <AnhDaiDien ten={l.khachHang.hoTen} />

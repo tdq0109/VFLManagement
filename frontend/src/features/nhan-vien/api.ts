@@ -1,12 +1,18 @@
 import { api } from '@/lib/api';
 import type { Paged } from '@/lib/api/types';
 import type {
+  BoPhanInput,
+  DanhMucNhanVien,
+  HangLoatInput,
+  KetQuaHangLoat,
+  DoiViTriInput,
   DoiVaiTroInput,
   NhanVien,
   NhanVienInput,
   NhanVienListParams,
   NhanVienStatus,
 } from './types';
+import type { LuongInput, LuongNhanVien } from './nhanSuTypes';
 
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Nhân viên. */
 
@@ -22,6 +28,7 @@ export const nhanVienApi = {
         vaiTro: params.vaiTro,
         trangThai: params.trangThai,
         locationId: params.locationId,
+        boPhanId: params.boPhanId,
       },
     });
   },
@@ -45,5 +52,40 @@ export const nhanVienApi = {
 
   doiTrangThai(id: string, trangThai: NhanVienStatus): Promise<NhanVien> {
     return api.patch<NhanVien>(`${BASE}/${id}/trang-thai`, { trangThai });
+  },
+
+  /** Thay các vị trí công việc tại CLB (Sale, PT…). */
+  doiViTri(id: string, input: DoiViTriInput): Promise<NhanVien> {
+    return api.put<NhanVien>(`${BASE}/${id}/vi-tri`, input);
+  },
+
+  danhMuc(): Promise<DanhMucNhanVien> {
+    return api.get<DanhMucNhanVien>(`${BASE}/danh-muc`);
+  },
+
+  /** Chuyển CLB / ngừng / kích hoạt nhiều người; người ngoài quyền bị bỏ qua kèm lý do. */
+  hangLoat(input: HangLoatInput): Promise<KetQuaHangLoat> {
+    return api.post<KetQuaHangLoat>(`${BASE}/hang-loat`, input);
+  },
+
+  taoBoPhan(input: BoPhanInput): Promise<DanhMucNhanVien> {
+    return api.post<DanhMucNhanVien>(`${BASE}/bo-phan`, input);
+  },
+
+  suaBoPhan(id: string, input: BoPhanInput): Promise<DanhMucNhanVien> {
+    return api.put<DanhMucNhanVien>(`${BASE}/bo-phan/${id}`, input);
+  },
+
+  /** Số CCCD đầy đủ — backend ghi nhật ký mỗi lần xem. */
+  cccd(id: string): Promise<{ cccd?: string }> {
+    return api.get<{ cccd?: string }>(`${BASE}/${id}/cccd`);
+  },
+
+  luong(id: string): Promise<LuongNhanVien> {
+    return api.get<LuongNhanVien>(`${BASE}/${id}/luong`);
+  },
+
+  datLuong(id: string, input: LuongInput): Promise<LuongNhanVien> {
+    return api.put<LuongNhanVien>(`${BASE}/${id}/luong`, input);
   },
 };

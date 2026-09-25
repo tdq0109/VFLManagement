@@ -154,9 +154,6 @@ export function VoucherTab({ sanPhams, canEdit }: Props) {
                     <Pill tone={d.kichHoat ? 'ok' : 'default'}>
                       {d.kichHoat ? t('khuyenMai.trangThai.dang-chay') : t('khuyenMai.trangThai.tam-dung')}
                     </Pill>
-                    {d.choPhaSan ? (
-                      <span className="mt-0.5 block text-[11px] text-warn">{t('voucher.choPhaSanNgan')}</span>
-                    ) : null}
                   </Td>
                   <Td onClick={(e) => e.stopPropagation()}>
                     {canEdit ? (

@@ -1,0 +1,62 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { X } from 'lucide-react';
+import { useT } from '@/components/shell/NgonNguProvider';
+import { cn } from '@/lib/utils';
+
+/* Hộp thoại giữa màn cho MỘT thao tác có form (đặt hẹn, ghi chăm sóc, sửa hồ
+   sơ…). Khác ConfirmDialog (chỉ hỏi có/không) và Drawer (xem chi tiết): nội
+   dung tự cuộn trong khung cao tối đa 90vh, màn hẹp thì bám đáy như bottom
+   sheet. Mở được chồng lên Drawer — Radix tự lo focus trap và Esc. */
+
+const RONG = {
+  md: 'sm:max-w-lg',
+  lg: 'sm:max-w-2xl',
+  xl: 'sm:max-w-3xl',
+} as const;
+
+interface HopThoaiProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: ReactNode;
+  description?: ReactNode;
+  children: ReactNode;
+  /** Độ rộng trên màn lớn. Mặc định md. */
+  size?: keyof typeof RONG;
+}
+
+export function HopThoai({ open, onOpenChange, title, description, children, size = 'md' }: HopThoaiProps) {
+  const t = useT();
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/40" />
+        <Dialog.Content
+          className={cn(
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] w-full flex-col rounded-t-card bg-surface shadow-menu focus:outline-none',
+            'sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-card',
+            RONG[size],
+          )}
+        >
+          <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5">
+            <div className="min-w-0">
+              <Dialog.Title className="text-base font-bold text-ink">{title}</Dialog.Title>
+              <Dialog.Description className={description ? 'mt-0.5 text-sm text-muted' : 'sr-only'}>
+                {description ?? t('nen.xacNhanHanhDong')}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close
+              aria-label={t('action.dong')}
+              className="rounded-control p-1 text-muted hover:bg-brand-tint hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </Dialog.Close>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

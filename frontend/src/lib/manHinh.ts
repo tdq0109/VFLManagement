@@ -14,7 +14,7 @@
    không được import gì nặng hay `server-only`. */
 
 /** Màn đã nối backend thật, theo href trong menu. */
-const MAN_CO_API: readonly string[] = ['/lead','/san-pham'];
+const MAN_CO_API: readonly string[] = ['/lead', '/san-pham', '/nhan-vien', '/quan-tri/doanh-nghiep'];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.
 
@@ -24,12 +24,13 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
   { href: '/tong-quan', api: ['/tong-quan'] },
   { href: '/lead', api: ['/lead'] },
   { href: '/hoi-vien', api: ['/hoi-vien'] },
-  { href: '/nhan-vien', api: ['/nhan-vien'] },
+  { href: '/nhan-vien', api: ['/nhan-vien', '/nhan-su'] },
   { href: '/san-pham', api: ['/san-pham', '/khuyen-mai', '/voucher'] },
   { href: '/dat-lich', api: ['/dat-lich'] },
   { href: '/ban-hang/quay', api: ['/ban-hang-quay'] },
   { href: '/ban-hang/giam-sat-ca', api: ['/ban-hang-quay'] },
   { href: '/ban-hang/hop-dong', api: ['/hop-dong'] },
+  { href: '/quan-tri/doanh-nghiep', api: ['/quan-tri'] },
 ];
 
 function khop(duongDan: string, tienTo: string): boolean {

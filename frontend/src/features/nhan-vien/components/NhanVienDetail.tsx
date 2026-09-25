@@ -2,17 +2,20 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { canManageStaff, roleKhoa } from '@/lib/auth/permissions';
+import type { Location } from '@/lib/api/types';
 import type { UserProfile } from '@/lib/auth/types';
 import { fmtDate } from '@/lib/format';
 import {
   NHAN_VIEN_STATUS_KHOA,
   NHAN_VIEN_STATUS_ORDER,
+  type DoiViTriInput,
   type DoiVaiTroInput,
   type NhanVien,
   type NhanVienStatus,
 } from '../types';
 import { TrangThaiPill } from './TrangThaiPill';
 import { VaiTroPanel } from './VaiTroPanel';
+import { ViTriPanel } from './ViTriPanel';
 
 interface Props {
   nhanVien: NhanVien;
@@ -20,8 +23,12 @@ interface Props {
   changingStatus?: boolean;
   changingRole?: boolean;
   roleFieldErrors?: Record<string, string>;
+  locations: Location[];
+  changingViTri?: boolean;
+  viTriFieldErrors?: Record<string, string>;
   onDoiTrangThai: (status: NhanVienStatus) => void;
   onDoiVaiTro: (input: DoiVaiTroInput) => void;
+  onDoiViTri: (input: DoiViTriInput) => void;
   onEdit: () => void;
 }
 
@@ -40,8 +47,12 @@ export function NhanVienDetail({
   changingStatus,
   changingRole,
   roleFieldErrors,
+  locations,
+  changingViTri,
+  viTriFieldErrors,
   onDoiTrangThai,
   onDoiVaiTro,
+  onDoiViTri,
   onEdit,
 }: Props) {
   const t = useT();
@@ -66,7 +77,7 @@ export function NhanVienDetail({
 
       <div className="divide-y divide-line">
         <Row label={t('chung.hoTen')}>{nhanVien.hoTen}</Row>
-        <Row label={t('chung.vaiTro')}>{t(roleKhoa(nhanVien.vaiTro))}</Row>
+        <Row label={t('nhanVien.chucVu')}>{t(roleKhoa(nhanVien.vaiTro))}</Row>
         <Row label={t('chung.dienThoai')}>{nhanVien.soDienThoai}</Row>
         <Row label={t('chung.email')}>{nhanVien.email}</Row>
         <Row label={t('chung.cauLacBo')}>
@@ -75,7 +86,34 @@ export function NhanVienDetail({
             : (nhanVien.locationName ?? nhanVien.locationId)}
         </Row>
         <Row label={t('nhanVien.vaoLam')}>{fmtDate(nhanVien.ngayVaoLam)}</Row>
+        {nhanVien.ngayNghiViec ? (
+          <Row label={t('nhanVien.ngayNghiViec')}>{fmtDate(nhanVien.ngayNghiViec)}</Row>
+        ) : null}
+        <Row label={t('chung.gioiTinh')}>
+          {nhanVien.gioiTinh ? t(`hoiVien.gioiTinh.${nhanVien.gioiTinh}`) : '—'}
+        </Row>
+        <Row label={t('chung.ngaySinh')}>{nhanVien.ngaySinh ? fmtDate(nhanVien.ngaySinh) : '—'}</Row>
+        <Row label={t('nhanVien.diaChi')}>{nhanVien.diaChi ?? '—'}</Row>
+        <Row label={t('nhanVien.lienHeKhanCap')}>
+          {nhanVien.nguoiLienHeKhanCap || nhanVien.sdtLienHeKhanCap
+            ? [nhanVien.nguoiLienHeKhanCap, nhanVien.sdtLienHeKhanCap].filter(Boolean).join(' · ')
+            : '—'}
+        </Row>
         <Row label={t('chung.ghiChu')}>{nhanVien.ghiChu ?? '—'}</Row>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-semibold text-muted">{t('nhanVien.viTriCongViec')}</h3>
+        <ViTriPanel
+          key={nhanVien.viTri.map((v) => v.id).join(',')}
+          nhanVien={nhanVien}
+          actor={actor}
+          locations={locations}
+          duocSua={duocSuaHoSo}
+          submitting={changingViTri}
+          fieldErrors={viTriFieldErrors}
+          onSubmit={onDoiViTri}
+        />
       </div>
 
       <div className="space-y-2">

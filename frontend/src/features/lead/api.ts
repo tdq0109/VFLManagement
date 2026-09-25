@@ -23,6 +23,21 @@ import type {
   TapThuInput,
   ThuTienInput,
   SanPhamBan,
+  HieuSuatCuaToi,
+  HieuSuatLead,
+  HieuSuatParams,
+  HieuSuatTheoNguon,
+  DatChiTieuInput,
+  DanhMucNguon,
+  TaoNguonInput,
+  SuaNguonInput,
+  SuaChiTietInput,
+  HoSoMoRongInput,
+  ViecLead,
+  ViecCuaToi,
+  TaoViecInput,
+  CapNhatViecInput,
+  ThayDoiTruong,
 } from './types';
 
 /* Nơi duy nhất biết endpoint của nhóm Khách tiềm năng.
@@ -75,11 +90,20 @@ const leadDotnetApi: LeadApi = {
         saleId: p.saleId,
         locNhanh: p.locNhanh,
         locationId: p.locationId,
+        tuNgay: p.tuNgay,
+        denNgay: p.denNgay,
       },
     }),
   pheu: (p) =>
     api.get(`${BASE}/pheu`, {
-      query: { search: p.search, maNguon: p.maNguon, saleId: p.saleId, locationId: p.locationId },
+      query: {
+        search: p.search,
+        maNguon: p.maNguon,
+        saleId: p.saleId,
+        locationId: p.locationId,
+        tuNgay: p.tuNgay,
+        denNgay: p.denNgay,
+      },
     }),
   danhMuc: (locationId) => api.get(`${BASE}/danh-muc`, { query: { locationId } }),
   timKhach: (q) => api.get(`${BASE}/tim-khach`, { query: q }),
@@ -108,3 +132,52 @@ const leadDotnetApi: LeadApi = {
 };
 
 export const leadApi: LeadApi = leadDotnetApi;
+
+/* Hiệu suất bán hàng và báo cáo theo nguồn — backend thật (LeadBaoCaoController).
+   Bộ giả lập hieuSuatMau.ts không còn được import. Định nghĩa từng chỉ số nằm ở
+   LeadHieuSuatService.java; backend chỉ trả số đếm, tỉ lệ chia ở hieuSuat.ts. */
+
+export const hieuSuatApi = {
+  tongHop(p: HieuSuatParams): Promise<HieuSuatLead> {
+    return api.get(`${BASE}/hieu-suat`, {
+      query: { ky: p.ky, locationId: p.locationId, vaiTro: p.vaiTro },
+    });
+  },
+
+  /** Số của chính người gọi — backend tự biết người gọi từ token. */
+  cuaToi(p: Omit<HieuSuatParams, 'vaiTro'>): Promise<HieuSuatCuaToi> {
+    return api.get(`${BASE}/hieu-suat/cua-toi`, { query: { ky: p.ky, locationId: p.locationId } });
+  },
+
+  /** Lead tạo trong kỳ theo nguồn → nguồn chi tiết. */
+  theoNguon(p: Omit<HieuSuatParams, 'vaiTro'>): Promise<HieuSuatTheoNguon> {
+    return api.get(`${BASE}/hieu-suat/theo-nguon`, { query: { ky: p.ky, locationId: p.locationId } });
+  },
+
+  datChiTieu(input: DatChiTieuInput): Promise<void> {
+    return api.put(`${BASE}/hieu-suat/chi-tieu`, input);
+  },
+};
+
+/* Hồ sơ mở rộng, việc cần làm, lịch sử thay đổi (LeadHoSoController). */
+export const hoSoLeadApi = {
+  capNhatHoSoMoRong: (id: string, input: HoSoMoRongInput): Promise<LeadChiTiet> =>
+    api.put(`${BASE}/${id}/ho-so-mo-rong`, input),
+  lichSu: (id: string): Promise<ThayDoiTruong[]> => api.get(`${BASE}/${id}/lich-su-thay-doi`),
+  viec: (id: string): Promise<ViecLead[]> => api.get(`${BASE}/${id}/viec`),
+  taoViec: (id: string, input: TaoViecInput): Promise<ViecLead> => api.post(`${BASE}/${id}/viec`, input),
+  capNhatViec: (viecId: string, input: CapNhatViecInput): Promise<ViecLead> =>
+    api.patch(`${BASE}/viec/${viecId}`, input),
+  viecCuaToi: (): Promise<ViecCuaToi> => api.get(`${BASE}/viec/cua-toi`),
+};
+
+/* Danh mục nguồn — lệnh ghi trả lại cả danh mục để màn vẽ lại trong một lượt. */
+export const nguonApi = {
+  danhSach: (): Promise<DanhMucNguon> => api.get(`${BASE}/nguon`),
+  taoNguon: (input: TaoNguonInput): Promise<DanhMucNguon> => api.post(`${BASE}/nguon`, input),
+  suaNguon: (id: string, input: SuaNguonInput): Promise<DanhMucNguon> => api.put(`${BASE}/nguon/${id}`, input),
+  taoChiTiet: (nguonId: string, input: TaoNguonInput): Promise<DanhMucNguon> =>
+    api.post(`${BASE}/nguon/${nguonId}/chi-tiet`, input),
+  suaChiTiet: (id: string, input: SuaChiTietInput): Promise<DanhMucNguon> =>
+    api.put(`${BASE}/nguon-chi-tiet/${id}`, input),
+};

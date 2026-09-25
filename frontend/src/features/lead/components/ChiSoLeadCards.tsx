@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, CalendarClock, PhoneOff, TimerOff, UserX, X } from 'lucide-react';
+import { CalendarClock, PhoneOff, TimerOff, UserX, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
@@ -8,28 +8,44 @@ import { LOC_NHANH } from '../flow';
 import type { LocNhanh } from '../types';
 
 /* "Cần xử lý" — các thẻ lọc nhanh kèm số đếm. Đây là hàng việc của sale mỗi
-   sáng: hẹn hôm nay, gọi lại quá hạn, lead chưa ai nhận, lead chưa có số,
-   và lead mà stage không khớp dữ liệu thật (v_lead_funnel). */
+   sáng: hẹn hôm nay, gọi lại quá hạn, lead chưa ai nhận, lead chưa có số.
 
-const CAU_HINH: Record<LocNhanh, { icon: LucideIcon; tone: string; so: string }> = {
+   Bộ lọc "lệch dữ liệu" vẫn tồn tại ở flow/backend nhưng KHÔNG còn là một thẻ
+   ở đây: các thẻ chỉ hiện những mã có cấu hình trong `CAU_HINH`. */
+
+type LocCoThe = Exclude<LocNhanh, 'lech-du-lieu'>;
+
+const CAU_HINH: Record<LocCoThe, { icon: LucideIcon; tone: string; so: string }> = {
   'hen-hom-nay': { icon: CalendarClock, tone: 'text-info bg-pill-bg', so: 'text-info' },
   'qua-han': { icon: TimerOff, tone: 'text-bad bg-pill-bad-bg', so: 'text-bad' },
   'chua-giao-sale': { icon: UserX, tone: 'text-warn bg-pill-warn-bg', so: 'text-warn' },
   'chua-co-so': { icon: PhoneOff, tone: 'text-warn bg-pill-warn-bg', so: 'text-warn' },
-  'lech-du-lieu': { icon: AlertTriangle, tone: 'text-bad bg-pill-bad-bg', so: 'text-bad' },
+};
+
+const coThe = (k: LocNhanh): k is LocCoThe => k in CAU_HINH;
+
+/* Số cột theo số thẻ: 4 thẻ thì 2×2 rồi một hàng 4, không để hàng 3 + 1 lẻ. */
+const LUOI: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-1 sm:grid-cols-3',
+  4: 'grid-cols-2 lg:grid-cols-4',
 };
 
 interface Props {
   soLieu?: Record<LocNhanh, number>;
   active?: LocNhanh;
   onChon: (loc: LocNhanh | undefined) => void;
+  /** Chỉ hiện các thẻ này (màn Việc của tôi bỏ "Chưa giao sale"). Mặc định: tất cả. */
+  chiHien?: readonly LocNhanh[];
 }
 
-export function ChiSoLeadCards({ soLieu, active, onChon }: Props) {
+export function ChiSoLeadCards({ soLieu, active, onChon, chiHien = LOC_NHANH }: Props) {
   const t = useT();
+  const the = chiHien.filter(coThe);
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-      {LOC_NHANH.map((k) => {
+    <div className={cn('grid gap-2', LUOI[the.length] ?? 'grid-cols-2 lg:grid-cols-4')}>
+      {the.map((k) => {
         const c = CAU_HINH[k];
         const Icon = c.icon;
         const so = soLieu?.[k] ?? 0;

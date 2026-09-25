@@ -1,23 +1,31 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { hasMinRole } from '@/lib/auth/permissions';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
 import { ChiaBaiModal } from './components/ChiaBaiModal';
 import { ChiSoLeadCards } from './components/ChiSoLeadCards';
+import { HieuSuatBanHang } from './components/HieuSuatBanHang';
+import { HieuSuatTheoNguon } from './components/HieuSuatTheoNguon';
 import { LeadDetailDrawer } from './components/LeadDetailDrawer';
 import { LeadFilterBar } from './components/LeadFilterBar';
 import { LeadMasterTable } from './components/LeadMasterTable';
 import { LeadSubNav } from './components/LeadSubNav';
 import { useBayGio } from './components/NhanLead';
 import { ThemLeadDrawer } from './components/ThemLeadDrawer';
-import { useDanhMucLead, useLeadList, usePheuLead } from './hooks/useLead';
-import type { BoLocLead, CheDoXem, LeadListParams, SapXepLead } from './types';
+import { kyHienTai } from './hieuSuat';
+import { useDanhMucLead, useHieuSuatLead, useLeadList, usePheuLead } from './hooks/useLead';
+import type { BoLocLead, CheDoXem, LeadListParams, SapXepLead, VaiTroBan } from './types';
 
 /* Màn Khách tiềm năng, dựng theo Lead Flow:
 
    ┌ Phễu 7 bước (LeadSubNav) — bấm để lọc theo bước
+   │  └ Quản lý trở lên: Hiệu suất bán hàng (HieuSuatBanHang) lồng trong cùng
+   │    khung — KPI của đội + bảng từng Sale/PT; bấm một người = lọc theo sale
    ├ Cần xử lý (ChiSoLeadCards) — hẹn hôm nay, quá hạn, chưa giao, chưa có số, lệch
    ├ Công cụ (LeadFilterBar) — tìm, nguồn, sale, sắp xếp, Bảng/Kanban, + Lead
    ├ Danh sách (LeadMasterTable) — Bảng có chọn nhiều để chia bài, hoặc Kanban
@@ -25,11 +33,31 @@ import type { BoLocLead, CheDoXem, LeadListParams, SapXepLead } from './types';
 
    CLB lấy từ thanh trên cùng. Đổi CLB thì về trang 1 (useTrangTheoPhamVi). */
 
+/** Đường dẫn màn làm việc của Sale/PT. */
+export const HREF_VIEC_CUA_TOI = '/lead/cua-toi';
+
 const PAGE_SIZE = 20;
 const KANBAN_SIZE = 300;
 
+/** Màn Khách tiềm năng dành cho Quản lý trở lên. Vai trò thấp hơn được đưa
+    sang màn Việc của tôi — menu đã ẩn mục này, đây là chặn khi gõ thẳng URL.
+    Backend vẫn là nơi chặn thật. */
 export function LeadScreen() {
+  const user = useSession();
+  const laQuanLy = hasMinRole(user, 'manager');
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!laQuanLy) router.replace(HREF_VIEC_CUA_TOI);
+  }, [laQuanLy, router]);
+
+  return laQuanLy ? <LeadQuanLyScreen /> : null;
+}
+
+function LeadQuanLyScreen() {
   const now = useBayGio();
+  const user = useSession();
+  const laQuanLy = hasMinRole(user, 'manager');
   const { current: scope, options: locations } = useLocationScope();
   const locationId = scope === ALL_LOCATIONS ? undefined : scope;
 
@@ -42,6 +70,9 @@ export function LeadScreen() {
   const [moThem, setMoThem] = useState(0);
   const [chiaBai, setChiaBai] = useState<{ ids: string[]; saleHienTai?: string; khoa: number } | null>(null);
 
+  const [kyHieuSuat, setKyHieuSuat] = useState(() => kyHienTai());
+  const [vaiTroHieuSuat, setVaiTroHieuSuat] = useState<VaiTroBan | undefined>(undefined);
+
   const search = useDebouncedValue(boLoc.search.trim(), 300);
 
   const coBan = useMemo(
@@ -50,8 +81,10 @@ export function LeadScreen() {
       maNguon: boLoc.maNguon,
       saleId: boLoc.saleId,
       locationId,
+      tuNgay: boLoc.tuNgay,
+      denNgay: boLoc.denNgay,
     }),
-    [search, boLoc.maNguon, boLoc.saleId, locationId],
+    [search, boLoc.maNguon, boLoc.saleId, locationId, boLoc.tuNgay, boLoc.denNgay],
   );
 
   const params: LeadListParams = useMemo(
@@ -69,6 +102,7 @@ export function LeadScreen() {
   const list = useLeadList(params);
   const pheu = usePheuLead(coBan);
   const danhMuc = useDanhMucLead(locationId);
+  const hieuSuat = useHieuSuatLead({ ky: kyHieuSuat, locationId, vaiTro: vaiTroHieuSuat }, laQuanLy);
 
   function doiBoLoc(next: BoLocLead) {
     setBoLoc(next);
@@ -76,11 +110,37 @@ export function LeadScreen() {
     veTrangDau();
   }
 
-  const dangLoc = Boolean(boLoc.search || boLoc.buoc || boLoc.maNguon || boLoc.saleId || boLoc.locNhanh);
+  const dangLoc = Boolean(
+    boLoc.search || boLoc.buoc || boLoc.maNguon || boLoc.saleId || boLoc.locNhanh || boLoc.tuNgay || boLoc.denNgay,
+  );
 
   return (
     <div className="space-y-3">
-      <LeadSubNav pheu={pheu.data} buoc={boLoc.buoc} onChonBuoc={(buoc) => doiBoLoc({ ...boLoc, buoc })} />
+      <LeadSubNav
+        pheu={pheu.data}
+        buoc={boLoc.buoc}
+        onChonBuoc={(buoc) => doiBoLoc({ ...boLoc, buoc })}
+        chuyenDoi={laQuanLy ? hieuSuat.data?.tongDoi : undefined}
+      >
+        {laQuanLy ? (
+          <>
+            <HieuSuatBanHang
+              data={hieuSuat.data}
+              isLoading={hieuSuat.isLoading}
+              isError={hieuSuat.isError}
+              onRetry={() => void hieuSuat.refetch()}
+              ky={kyHieuSuat}
+              onKy={setKyHieuSuat}
+              vaiTro={vaiTroHieuSuat}
+              onVaiTro={setVaiTroHieuSuat}
+              nguoiBanDangChon={boLoc.saleId}
+              onChonNguoiBan={(saleId) => doiBoLoc({ ...boLoc, saleId })}
+              duocDatChiTieu={laQuanLy}
+            />
+            <HieuSuatTheoNguon ky={kyHieuSuat} locationId={locationId} />
+          </>
+        ) : null}
+      </LeadSubNav>
 
       <ChiSoLeadCards
         soLieu={pheu.data?.locNhanh}
@@ -103,6 +163,7 @@ export function LeadScreen() {
           setSelectedIds([]);
         }}
         onThemLead={() => setMoThem((k) => k + 1)}
+        coKhoangNgay
       />
 
       <LeadMasterTable

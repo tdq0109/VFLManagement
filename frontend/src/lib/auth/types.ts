@@ -18,6 +18,15 @@ export interface UserProfile {
   locations: Location[];
   /** Cờ "toàn hệ thống" — chỉ Giám đốc / CEO. */
   allLocations: boolean;
+  /** Doanh nghiệp (tenant) đang đăng nhập. */
+  activeTenantCode?: string;
+  tenantName?: string;
+  /** Doanh nghiệp dùng thử — hiện nhãn "Dùng thử" trên thanh trên. */
+  tenantTrial?: boolean;
+  /** Hạn dùng thử, ISO-8601. */
+  trialEndsAt?: string | null;
+  /** Quản trị nền tảng — thấy màn Quản trị doanh nghiệp. */
+  platformAdmin?: boolean;
 }
 
 /** Thân phản hồi của `POST {DOTNET}/auth/login` và `/auth/refresh`. */

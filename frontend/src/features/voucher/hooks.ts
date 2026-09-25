@@ -8,7 +8,6 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { voucherApi } from './api';
 import type {
-  DotVoucher,
   DotVoucherInput,
   KiemMaInput,
   LoaiDotVoucher,
@@ -81,7 +80,7 @@ export function useDoiKichHoatDot() {
     useMutation({
       mutationFn: (vars: { id: string; kichHoat: boolean }) =>
         voucherApi.doiKichHoat(vars.id, vars.kichHoat),
-      onSuccess: async (_d: DotVoucher) => {
+      onSuccess: async () => {
         await invalidateAffected(qc, 'voucherThayDoi');
       },
       onError: baoLoi,

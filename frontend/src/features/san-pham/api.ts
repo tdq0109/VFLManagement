@@ -1,9 +1,8 @@
 import { api } from '@/lib/api';
-import type { Paged, Vnd } from '@/lib/api/types';
+import type { Paged } from '@/lib/api/types';
 import type {
   KhuyenMai,
   KhuyenMaiInput,
-  NguongGiaInput,
   SanPham,
   SanPhamInput,
   SanPhamListParams,
@@ -38,17 +37,13 @@ export const sanPhamApi = {
         nhomPt: nhieuGiaTri(params.nhomPt),
         locationId: params.locationId,
         locationIds: nhieuGiaTri(params.locationIds),
-        canhBao: params.canhBao,
         sort: params.sort,
       },
     });
   },
 
   /* Tổng quan và thống kê đếm trên TOÀN danh mục, không phải trang đang xem —
-     nên phải là endpoint riêng chứ không suy ra từ trang.
-
-     `canhBao` cũng lọc ở máy chủ vì cùng lý do: lọc ở trình duyệt thì số trên
-     thẻ và số dòng hiện ra chỉ khớp khi danh mục vừa đúng một trang. */
+     nên phải là endpoint riêng chứ không suy ra từ trang. */
   tongQuan(params: { locationId?: string; search?: string; soNgay?: number }): Promise<TongQuanSanPham> {
     return api.get<TongQuanSanPham>(`${BASE}/tong-quan`, {
       query: {
@@ -75,12 +70,6 @@ export const sanPhamApi = {
 
   update(id: string, input: SanPhamInput): Promise<SanPham> {
     return api.put<SanPham>(`${BASE}/${id}`, input);
-  },
-
-  /** Ngưỡng bán thấp nhất. Nhận tiền, phần trăm, hoặc cả hai — backend ghi đồng
-      bộ hai đơn vị và kiểm tra lại quyền (Quản lý CLB trở lên). */
-  datGiaSan(id: string, input: NguongGiaInput): Promise<SanPham> {
-    return api.patch<SanPham>(`${BASE}/${id}/gia-san`, input);
   },
 
   doiTrangThai(id: string, trangThai: SanPhamStatus): Promise<SanPham> {

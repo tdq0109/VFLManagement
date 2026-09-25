@@ -1,6 +1,6 @@
 import { toIsoDate } from '@/lib/format';
 import { bangThanhSheet, taiVeXlsx } from '@/packages/xlsx-writer';
-import type { DongSanPhamMan } from './gia';
+import { giaBanCua, type DongSanPhamMan } from './gia';
 import { LOAI_SAN_PHAM_KHOA, SAN_PHAM_STATUS_KHOA } from './types';
 
 /* Xuất danh mục ra .xlsx — kế toán và ban giám đốc vẫn làm việc trên bảng tính,
@@ -30,17 +30,13 @@ export function xuatDanhMucXlsx(
     t('sanPham.soNguoi'),
     t('sanPham.giaNiemYetChuaVat'),
     t('sanPham.giaBan'),
-    t('sanPham.uuDaiToiDa'),
-    t('sanPham.giaSan'),
-    t('sanPham.giaTotNhat'),
     ...(hienClb ? [t('chung.clb')] : []),
     t('chung.trangThai'),
   ];
 
   const bang = [
     tieuDe,
-    ...rows.map(({ sanPham: sp, giaTotNhat }) => {
-      const thue = 1 + (sp.thueSuat ?? 0);
+    ...rows.map(({ sanPham: sp }) => {
       const nhomCon = sp.loaiHinh
         ? t(`sanPham.loaiHinh.${sp.loaiHinh}`)
         : sp.nhomPt
@@ -55,10 +51,7 @@ export function xuatDanhMucXlsx(
         sp.soBuoi ?? '',
         sp.soNguoi ?? '',
         sp.giaNiemYet,
-        Math.round(sp.giaNiemYet * thue),
-        sp.uuDaiToiDa ? `${Math.round(sp.uuDaiToiDa * 100)}%` : '',
-        sp.giaSan > 0 ? sp.giaSan : '',
-        Math.round(giaTotNhat * thue),
+        giaBanCua(sp),
         ...(hienClb
           ? [sp.locationNames && sp.locationNames.length > 0 ? sp.locationNames.join(', ') : t('chung.moiClb')]
           : []),
@@ -67,7 +60,7 @@ export function xuatDanhMucXlsx(
     }),
   ];
 
-  const rong = [14, 38, 12, 16, 10, 8, 8, 16, 16, 10, 16, 10, 16, ...(hienClb ? [22] : []), 14];
+  const rong = [14, 38, 12, 16, 10, 8, 8, 16, 16, ...(hienClb ? [22] : []), 14];
   taiVeXlsx(
     [bangThanhSheet(t('sanPham.danhMuc.tieuDe'), bang, rong)],
     `danh-muc-san-pham-${toIsoDate(new Date())}.xlsx`,
