@@ -59,6 +59,8 @@ export interface KhachHang {
   maKhach: string;
   hoTen: string;
   soDienThoai?: string;
+  /** customers.email */
+  email?: string;
   facebookUrl?: string;
   /** ID theo Facebook Page, lấy từ inbox — dùng chống trùng. */
   facebookPsid?: string;
@@ -146,6 +148,12 @@ export interface LeadTomTat {
   nhuCau?: string;
   dichVuQuanTamId?: string;
   dichVuQuanTamTen?: string;
+  /** Quan tâm — chọn nhiều, mã theo danhMuc.quanTam (hoặc id dịch vụ). */
+  quanTam?: string[];
+  /** Mục tiêu tập luyện — chọn nhiều, mã theo danhMuc.mucTieu. */
+  mucTieu?: string[];
+  /** Ngân sách khách sẵn sàng đầu tư cho sức khoẻ, đồng / tháng. */
+  nganSachThang?: Vnd | null;
   saleId?: string;
   saleTen?: string;
   /** next_follow_up_at */
@@ -188,7 +196,8 @@ export type LoaiSuKien =
   | 'tap-thu'
   | 'hop-dong'
   | 'hoi-vien'
-  | 'ho-so';
+  | 'ho-so'
+  | 'viec';
 
 /** Một dòng trên dòng thời gian — gộp lead_stage_history, lead_activities,
     lead_owner_history và các bảng bằng chứng. */
@@ -210,6 +219,83 @@ export interface SuKienLead {
 
 export interface LeadChiTiet extends LeadTomTat {
   suKien: SuKienLead[];
+  /** Hồ sơ mở rộng theo bước — của KHÁCH, dùng lại ở mọi cơ hội sau. */
+  hoSoMoRong?: HoSoMoRong;
+}
+
+/* ---------- Hồ sơ mở rộng, việc cần làm, lịch sử (theo CRM v14) ---------- */
+
+/** Giá trị một ô hồ sơ mở rộng. Ô đồng ý (consent) lưu mốc ISO lúc khách đồng ý. */
+export type GiaTriHoSo = string | number;
+
+export interface HoSoMoRong {
+  /** Khoá ô → giá trị (xem hoSoMoRong.ts). Ô trống không có trong map. */
+  giaTri: Record<string, GiaTriHoSo>;
+  /** Khoá ô → lý do "Không áp dụng". */
+  khongApDung: Record<string, string>;
+}
+
+/** Chỉ gửi các ô đổi. giaTri[key] = null / '' là xoá; consent gửi true / false.
+    khongApDung[key] = '' là gỡ đánh dấu. */
+export interface HoSoMoRongInput {
+  giaTri?: Record<string, GiaTriHoSo | boolean | null>;
+  khongApDung?: Record<string, string>;
+}
+
+export type TrangThaiViec = 'open' | 'done' | 'cancelled';
+
+/** lead_tasks */
+export interface ViecLead {
+  id: string;
+  leadId: string;
+  khachTen: string;
+  tieuDe: string;
+  ghiChu?: string;
+  hanLuc?: string;
+  nguoiLamId?: string;
+  nguoiLamTen?: string;
+  trangThai: TrangThaiViec;
+  /** Đang mở và đã qua hạn, tính ở backend lúc trả về. */
+  quaHan: boolean;
+  xongLuc?: string;
+  nguoiTaoTen?: string;
+  taoLuc: string;
+}
+
+/** Việc đang mở giao cho chính người gọi. sapToi gồm cả việc chưa đặt hạn. */
+export interface ViecCuaToi {
+  quaHan: ViecLead[];
+  homNay: ViecLead[];
+  sapToi: ViecLead[];
+}
+
+export interface TaoViecInput {
+  tieuDe: string;
+  /** ISO. Bỏ trống = không đặt hạn. */
+  hanLuc?: string;
+  /** Bỏ trống = người đang thao tác. */
+  nguoiLamId?: string;
+  ghiChu?: string;
+}
+
+/** Chỉ ô nào gửi mới đổi. hanLuc / nguoiLamId gửi '' là bỏ trống. */
+export interface CapNhatViecInput {
+  trangThai?: TrangThaiViec;
+  tieuDe?: string;
+  hanLuc?: string;
+  nguoiLamId?: string;
+  ghiChu?: string;
+}
+
+/** Một ô hồ sơ đổi giá trị — cu / moi đã là chữ đọc được. */
+export interface ThayDoiTruong {
+  id: string;
+  luc: string;
+  nguoiThucHien?: string;
+  /** Khoá ô: hoTen, soDienThoai, email, clb, quanTam… hoặc khoá hồ sơ mở rộng. */
+  truong: string;
+  cu?: string;
+  moi?: string;
 }
 
 /* ---------- Truy vấn ---------- */
@@ -238,6 +324,9 @@ export interface BoLocLead {
   maNguon?: string;
   saleId?: string;
   locNhanh?: LocNhanh;
+  /** Khoảng NGÀY TẠO lead, 'YYYY-MM-DD', hai đầu tính cả. Trống = không giới hạn. */
+  tuNgay?: string;
+  denNgay?: string;
 }
 
 export type SapXepLead = '-capNhatLuc' | 'henChamSocLuc' | '-taoLuc' | 'stage';
@@ -250,6 +339,8 @@ export interface LeadListParams extends PageQuery {
   saleId?: string;
   locNhanh?: LocNhanh;
   locationId?: string;
+  tuNgay?: string;
+  denNgay?: string;
 }
 
 export interface PheuLead {
@@ -259,6 +350,183 @@ export interface PheuLead {
   locNhanh: Record<LocNhanh, number>;
 }
 
+/* ---------- Hiệu suất bán hàng (Quản lý trở lên) ---------- */
+
+/** Sale và PT dùng chung một bộ chỉ số — cả hai đều bán sản phẩm. */
+export type VaiTroBan = 'SALE' | 'PT';
+
+/** Số đếm thô của một người hoặc cả đội trong kỳ. Backend chỉ trả số đếm,
+    frontend tự chia ra tỉ lệ (xem tiLe() ở hieuSuat.ts). */
+export interface ChiSoHieuSuat {
+  /** Lead được giao trong kỳ, theo ngày giao. */
+  leadNhan: number;
+  /** Trong số lead nhận: đã có ít nhất một lần liên hệ. */
+  daLienHe: number;
+  daBookHen: number;
+  daLenClb: number;
+  tapThu: number;
+  /** Lead chốt (won) — có hợp đồng đã thu tiền. */
+  chot: number;
+  /** TB phút từ lúc giao tới lần liên hệ đầu. null = chưa có dữ liệu. */
+  phanHoiTbPhut: number | null;
+  /** Tổng tiền đã thu của hợp đồng gắn lead, theo ngày thu. */
+  doanhSoDaThu: Vnd;
+  soHopDong: number;
+  /** Chỉ tiêu tháng. null = chưa đặt. */
+  chiTieu: Vnd | null;
+  /** Lead đang mở quá hạn chăm sóc, tại thời điểm gọi. */
+  quaHanChamSoc: number;
+}
+
+export interface HieuSuatNguoiBan extends ChiSoHieuSuat {
+  nguoiBanId: string;
+  hoTen: string;
+  vaiTro: VaiTroBan;
+  locationId: string;
+}
+
+/** GET /lead/hieu-suat */
+export interface HieuSuatLead {
+  /** 'YYYY-MM' */
+  ky: string;
+  kyTruoc: string;
+  soNgayConLai: number;
+  tongDoi: ChiSoHieuSuat;
+  tongDoiKyTruoc: ChiSoHieuSuat;
+  nguoiBan: HieuSuatNguoiBan[];
+  /** true khi số liệu do bộ giả lập trong trình duyệt sinh ra. */
+  duLieuMau?: boolean;
+}
+
+/** Doanh số một tuần trong kỳ (tuần 1 = ngày 1–7, tuần cuối gồm phần còn lại). */
+export interface DoanhSoTuan {
+  tuan: number;
+  tuNgay: string;
+  denNgay: string;
+  doanhSo: Vnd;
+  /** Tuần đang diễn ra — vẽ nhạt hơn. */
+  dangDienRa: boolean;
+}
+
+/** GET /lead/hieu-suat/cua-toi — số của chính người gọi (Sale/PT). Không có
+    số từng người khác, chỉ trung bình đội và thứ hạng. */
+export interface HieuSuatCuaToi {
+  ky: string;
+  kyTruoc: string;
+  soNgayConLai: number;
+  cuaToi: HieuSuatNguoiBan;
+  cuaToiKyTruoc: ChiSoHieuSuat;
+  /** Trung bình một người trong đội cùng CLB, cùng kỳ. */
+  trungBinhDoi: ChiSoHieuSuat;
+  theoTuan: DoanhSoTuan[];
+  /** Hạng theo % chỉ tiêu trong CLB. */
+  /** Hạng theo % chỉ tiêu trong CLB; người chưa có chỉ tiêu xếp theo doanh số. */
+  hang: { viTri: number; tongSo: number } | null;
+  duLieuMau?: boolean;
+}
+
+/* ---------- Báo cáo theo nguồn (Quản lý trở lên) ---------- */
+
+/** Đường đi của các lead TẠO trong kỳ, tính tới hôm nay. doanhSoDaThu = tiền
+    đã thu (tới hôm nay) của hợp đồng gắn các lead đó. */
+export interface ChiSoNguon {
+  leadMoi: number;
+  daLienHe: number;
+  daBookHen: number;
+  daLenClb: number;
+  tapThu: number;
+  chot: number;
+  doanhSoDaThu: Vnd;
+}
+
+/** Mã của dòng "không ghi nguồn / không ghi nguồn chi tiết". */
+export const MA_KHONG_GHI = '__none';
+
+export interface DongNguonChiTiet extends ChiSoNguon {
+  /** Thiếu = lead không ghi nguồn chi tiết. */
+  id?: string;
+  ma: string;
+  ten?: string;
+}
+
+export interface DongNguon extends ChiSoNguon {
+  /** Thiếu = lead không ghi nguồn. */
+  id?: string;
+  ma: string;
+  ten?: string;
+  chiTiet: DongNguonChiTiet[];
+}
+
+/** GET /lead/hieu-suat/theo-nguon */
+export interface HieuSuatTheoNguon {
+  ky: string;
+  tong: ChiSoNguon;
+  nguon: DongNguon[];
+}
+
+/** PUT /lead/hieu-suat/chi-tieu — chiTieu null hoặc 0 = xoá chỉ tiêu tháng. */
+export interface DatChiTieuInput {
+  nguoiBanId: string;
+  ky: string;
+  chiTieu: Vnd | null;
+}
+
+/* ---------- Danh mục nguồn (Quản lý trở lên) ---------- */
+
+export interface ChiTietQuanLy {
+  id: string;
+  /** Thiếu = chưa gắn nguồn cha. */
+  nguonId?: string;
+  ma: string;
+  ten: string;
+  dangDung: boolean;
+  /** Số lead (mọi thời điểm) đang ghi nguồn chi tiết này. */
+  soLead: number;
+}
+
+export interface NguonQuanLy {
+  id: string;
+  ma: string;
+  ten: string;
+  dangDung: boolean;
+  /** PAGE, DATA_REPORT — nguồn của Lead Flow, không ẩn được. */
+  coDinh: boolean;
+  soLead: number;
+  chiTiet: ChiTietQuanLy[];
+}
+
+/** GET /lead/nguon */
+export interface DanhMucNguon {
+  nguon: NguonQuanLy[];
+  /** Nguồn chi tiết chưa gắn nguồn cha — không hiện ở form thêm lead. */
+  chiTietMoCoi: ChiTietQuanLy[];
+}
+
+/** Bỏ trống mã thì backend sinh từ tên. Mã không đổi được sau khi tạo. */
+export interface TaoNguonInput {
+  ma?: string;
+  ten: string;
+}
+
+export interface SuaNguonInput {
+  ten?: string;
+  dangDung?: boolean;
+}
+
+export interface SuaChiTietInput {
+  ten?: string;
+  /** Chuyển sang nguồn cha khác. */
+  nguonId?: string;
+  dangDung?: boolean;
+}
+
+export interface HieuSuatParams {
+  /** 'YYYY-MM' */
+  ky: string;
+  locationId?: string;
+  vaiTro?: VaiTroBan;
+}
+
 export interface DanhMucLead {
   nguon: NguonLead[];
   nguonChiTiet: NguonChiTiet[];
@@ -266,6 +534,10 @@ export interface DanhMucLead {
   hlv: NhanVienRutGon[];
   dichVu: DichVu[];
   lyDoKhongDangKy: string[];
+  /** Danh mục Quan tâm / Mục tiêu của hồ sơ (tenant ghi đè được qua
+      settings.lead). Chưa tải xong thì màn dùng danh sách dựng sẵn ở hoSoLead.ts. */
+  quanTam?: { ma: string; ten: string }[];
+  mucTieu?: { ma: string; ten: string }[];
 }
 
 /** Kết quả dò khách cũ trước khi tạo lead (ux_customers_tenant_phone /
@@ -298,6 +570,13 @@ export interface TaoLeadInput {
 export interface HoSoInput {
   hoTen: string;
   soDienThoai?: string;
+  email?: string;
+  /** CLB khách muốn tập. Chỉ đổi được khi lead chưa chốt. */
+  locationId?: string;
+  quanTam?: string[];
+  mucTieu?: string[];
+  /** null = xoá ngân sách đã ghi. */
+  nganSachThang?: Vnd | null;
   facebookUrl?: string;
   nhuCau?: string;
   dichVuQuanTamId?: string;
@@ -306,6 +585,8 @@ export interface HoSoInput {
   /** customers.notes. Bỏ trống/không gửi = giữ nguyên ghi chú cũ — khác
       nhuCau (ghi đè toàn phần). */
   ghiChuKhach?: string;
+  /** Hồ sơ mở rộng — chỉ các ô đổi, lưu cùng lệnh. Không gửi = không đụng tới. */
+  hoSoMoRong?: HoSoMoRongInput;
 }
 
 export interface GiaoSaleInput {
@@ -367,9 +648,8 @@ export interface SanPhamBan {
   ma: string;
   ten: string;
   loai: 'mbs' | 'pt' | 'ban-le';
+  /** Giá bán duy nhất của sản phẩm — hợp đồng luôn lấy đúng số này. */
   giaNiemYet: Vnd;
-  /** Bỏ trống = chưa đặt giá sàn, bán giá nào cũng được. */
-  giaSan?: Vnd;
   /** 0.08 = 8%. Chỉ dùng để hiện giá gồm VAT, không đổi số tiền lưu. */
   thueSuat: number;
   thoiHanThang: number;
@@ -381,7 +661,8 @@ export type PhuongThucThu = 'tien-mat' | 'chuyen-khoan' | 'the';
 export interface DongHopDongInput {
   sanPhamId: string;
   soLuong: number;
-  /** Giá bán một đơn vị, CHƯA VAT. Dưới giá sàn thì phải có duyetPhaSan. */
+  /** Giá niêm yết một đơn vị, CHƯA VAT. Chỉ gửi cho tương thích ngược —
+      backend bỏ qua và tự lấy giá niêm yết. */
   donGia: Vnd;
 }
 
@@ -398,8 +679,6 @@ export interface LapHopDongInput {
   locationId?: string;
   dong: DongHopDongInput[];
   ghiChu?: string;
-  /** Chỉ Giám đốc trở lên bật được; backend kiểm lại. */
-  duyetPhaSan?: boolean;
   thuTien?: ThuTienInput;
 }
 

@@ -1,25 +1,23 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
-import { Button, MoneyInput, Table, Td, Th } from '@/components/ui';
+import { Plus, Trash2 } from 'lucide-react';
+import { Button, Table, Td, Th } from '@/components/ui';
 import type { SanPham } from '@/features/san-pham';
 import type { KhachHang } from '@/features/khach-hang/types';
 import { money } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { canhBaoGiaSanKhiSoan, dongViPhamGiaSanKhiSoan, thanhTienDong } from '../hop-dong';
-import { lyDoThanhChu } from '../lyDo';
-import type { DongHopDong, KhuyenMaiApDung, NguoiThamGiaHopDong } from '../types';
+import { thanhTienDong } from '../hop-dong';
+import type { DongHopDong, NguoiThamGiaHopDong } from '../types';
 
-/* Chọn sản phẩm, số lượng và đơn giá cho hợp đồng. Giá niêm yết và giá sàn
-   được chụp lại vào dòng ngay lúc thêm, để bảng giá đổi sau đó không làm hợp
-   đồng cũ đọc ra con số khác. Cảnh báo phá giá sàn hiện ngay khi gõ. */
+/* Chọn sản phẩm và số lượng cho hợp đồng. Toàn hệ thống bán theo MỘT giá
+   niêm yết: đơn giá = giá niêm yết, chụp lại vào dòng ngay lúc thêm để bảng giá
+   đổi sau đó không làm hợp đồng cũ đọc ra con số khác. Sales không sửa đơn giá;
+   muốn giảm thì áp khuyến mãi / voucher cho cả hợp đồng. */
 
 interface Props {
   dong: DongHopDong[];
   sanPham: SanPham[];
-  khuyenMai?: KhuyenMaiApDung;
   khachHangId: string;
   khachHangOptions: Pick<KhachHang, 'id' | 'hoTen' | 'soDienThoai'>[];
   onChange: (dong: DongHopDong[]) => void;
@@ -28,7 +26,6 @@ interface Props {
 export function DongSanPham({
   dong,
   sanPham,
-  khuyenMai,
   khachHangId,
   khachHangOptions,
   onChange,
@@ -38,10 +35,6 @@ export function DongSanPham({
   const [chon, setChon] = useState('');
   /* Dòng Family đang mở form "người mới" (theo sanPhamId); null = không mở. */
   const [dangThemMoi, setDangThemMoi] = useState<string | null>(null);
-
-  /* Dòng đang soạn: donGia chưa áp khuyến mãi toàn hợp đồng. */
-  const pham = new Set(dongViPhamGiaSanKhiSoan(dong, khuyenMai).map((d) => d.sanPhamId));
-  const canhBao = canhBaoGiaSanKhiSoan(dong, khuyenMai);
 
   function them() {
     const sp = sanPham.find((s) => s.id === chon);
@@ -57,7 +50,6 @@ export function DongSanPham({
           phienBanId: sp.phienBanId,
           ten: sp.ten,
           giaNiemYet: sp.giaNiemYet,
-          giaSan: sp.giaSan,
           donGia: sp.giaNiemYet,
           soLuong: 1,
           soNguoiToiDa: sp.soNguoi ?? 1,
@@ -108,8 +100,7 @@ export function DongSanPham({
           <thead>
             <tr>
               <Th>{t('chung.sanPham')}</Th>
-              <Th align="right">{t('hopDong.niemYet')}</Th>
-              <Th align="right">{t('hopDong.donGiaBan')}</Th>
+              <Th align="right">{t('hopDong.donGia')}</Th>
               <Th align="right">{t('chung.soLuongTat')}</Th>
               <Th align="right">{t('hopDong.thanhTien')}</Th>
               <Th align="right" className="w-10">
@@ -119,23 +110,12 @@ export function DongSanPham({
           </thead>
           <tbody>
             {dong.map((d) => (
-              <tr key={d.sanPhamId} className={cn(pham.has(d.sanPhamId) && 'bg-pill-bad-bg')}>
+              <tr key={d.sanPhamId}>
                 <Td>
                   <div className="font-medium text-ink">{d.ten}</div>
-                  <div className="text-xs text-muted">
-                    {t('hopDong.san')} {money(d.giaSan)}
-                  </div>
                 </Td>
-                <Td align="right" className="text-muted">
-                  {money(d.giaNiemYet)}
-                </Td>
-                <Td align="right">
-                  <MoneyInput
-                    aria-label={t('hopDong.donGiaCua', { ten: d.ten })}
-                    className="w-32"
-                    value={d.donGia}
-                    onValueChange={(v) => sua(d.sanPhamId, { donGia: v })}
-                  />
+                <Td align="right" className="tabular-nums">
+                  {money(d.donGia)}
                 </Td>
                 <Td align="right">
                   <input
@@ -244,14 +224,6 @@ export function DongSanPham({
           </section>
         );
       })}
-
-      {canhBao ? (
-        <div className="flex items-start gap-2 rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          {/* `canhBao` là LÝ DO (khoá + tham số + dòng vi phạm) — ghép ở đây. */}
-          <span className="font-semibold">{lyDoThanhChu(t, canhBao)}</span>
-        </div>
-      ) : null}
     </div>
   );
 }

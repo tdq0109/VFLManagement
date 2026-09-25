@@ -18,10 +18,10 @@
 
 /** Màn đã nối backend thật, theo href trong menu.
 
-    Căn cứ là controller có thật ở `crm/src/main/java/vn/vfl/crm/controller`
-    tại nhánh integration/contracts-promotions, không phải tên màn:
+    Căn cứ là controller có thật ở `crm/src/main/java/vn/vfl/crm/controller`,
+    không phải tên màn:
 
-      /lead          → LeadFlowController        /api/v1/lead
+      /lead          → LeadFlowController, LeadHoSoController, LeadBaoCaoController  /api/v1/lead
       /san-pham      → SanPhamController         /api/v1/san-pham
                        KhuyenMaiController       /api/v1/khuyen-mai
                        VoucherController         /api/v1/voucher
@@ -31,8 +31,11 @@
                        FreezeController          /api/v1/membership-freezes
       /khach-hang    → CustomerController        /api/v1/customers
       /goi-san-pham  → CatalogController         /api/v1/catalog
-      /nhan-vien     → EmployeeController        /api/v1/employees
-      /tai-khoan     → TaiKhoanController        /api/v1/accounts */
+      /nhan-vien     → NhanVienController        /api/v1/nhan-vien
+                       NhanSuController          /api/v1/nhan-su
+                       EmployeeController        /api/v1/employees
+      /tai-khoan     → TaiKhoanController        /api/v1/accounts
+      /quan-tri/doanh-nghiep → TenantAdminController /api/v1/quan-tri/tenant */
 const MAN_CO_API: readonly string[] = [
   '/lead',
   '/san-pham',
@@ -46,6 +49,7 @@ const MAN_CO_API: readonly string[] = [
      màn treo dải "Dữ liệu mẫu" trong khi mọi lời gọi đều đi tới backend thật — một lời cảnh
      báo sai còn tệ hơn không cảnh báo, vì nó dạy người dùng bỏ qua dải đó. */
   '/ban-hang/hop-dong',
+  '/quan-tri/doanh-nghiep',
 ];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.
@@ -68,13 +72,14 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
   },
   { href: '/khach-hang', api: ['/v1/customers'] },
   { href: '/goi-san-pham', api: ['/v1/catalog'] },
-  { href: '/nhan-vien', api: ['/v1/employees'] },
+  { href: '/nhan-vien', api: ['/v1/nhan-vien', '/v1/nhan-su', '/v1/employees'] },
   { href: '/tai-khoan', api: ['/v1/accounts'] },
   { href: '/san-pham', api: ['/v1/san-pham', '/v1/khuyen-mai', '/v1/voucher'] },
   { href: '/dat-lich', api: ['/v1/schedules', '/v1/dat-lich'] },
   { href: '/ban-hang/quay', api: ['/v1/pos', '/v1/ban-hang-quay'] },
   { href: '/ban-hang/giam-sat-ca', api: ['/v1/pos', '/v1/ban-hang-quay'] },
   { href: '/ban-hang/hop-dong', api: ['/v1/orders', '/v1/contracts', '/v1/hop-dong'] },
+  { href: '/quan-tri/doanh-nghiep', api: ['/v1/quan-tri'] },
 ];
 
 function khop(duongDan: string, tienTo: string): boolean {

@@ -21,15 +21,31 @@ export interface NavItem {
    * menu rồi 403 ở mọi lời gọi.
    */
   permissionTenantAny?: readonly string[];
+  /** Ẩn với vai trò từ mức này trở lên (mục chỉ dành cho cấp dưới). */
+  anTuRole?: Role;
+  /** Chỉ quản trị nền tảng (UserProfile.platformAdmin) mới thấy. */
+  chiNenTang?: boolean;
 }
 
 export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.tongQuan', href: '/tong-quan' },
-  /* Gác bằng LEAD_VIEW (cả CLB) hoặc LEAD_VIEW_ASSIGNED (lead giao cho mình) — đúng hai mã
-     LeadQueryService kiểm cho danh sách, phễu và danh mục.
-     Không gác thì tài khoản không có quyền Lead (sale mới cấp quyền bán hàng) thấy mục menu,
-     và — vì đây từng là trang mặc định — vừa đăng nhập đã nhận ba lần 403. */
-  { labelKey: 'nav.lead', href: '/lead', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
+  /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
+     /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
+     hoặc LEAD_VIEW_ASSIGNED (lead giao cho mình) — đúng hai mã LeadQueryService kiểm; không
+     gác thì tài khoản chưa có quyền Lead thấy mục menu và vừa đăng nhập đã nhận 403. */
+  { labelKey: 'nav.lead', href: '/lead', minRole: 'manager', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
+  {
+    labelKey: 'nav.hieuSuatCuaToi',
+    href: '/lead/cua-toi',
+    anTuRole: 'manager',
+    permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
+  },
+  {
+    labelKey: 'nav.manLamViec',
+    href: '/lead/cua-toi/lam-viec',
+    anTuRole: 'manager',
+    permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
+  },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
   {
     labelKey: 'nav.khachHang',
@@ -90,6 +106,8 @@ export const NAV: readonly NavItem[] = [
     href: '/doi-soat',
     permissionTenantAny: ['SETTINGS_MANAGE'],
   },
+  /* Tạo / quản lý doanh nghiệp (tenant) dùng thử — chỉ quản trị nền tảng; backend kiểm lại. */
+  { labelKey: 'nav.quanTriTenant', href: '/quan-tri/doanh-nghiep', chiNenTang: true },
 ];
 
 /** href của mọi màn trong menu. */
@@ -102,7 +120,7 @@ export const TRANG_MAC_DINH = manMacDinh(NAV_HREFS);
 /** Màn mở khi vào `/` cho ĐÚNG người này: màn đã nối API đầu tiên mà họ thấy trong menu.
     Không màn nào thì rơi về mặc định chung — màn đích tự hiện trạng thái thiếu quyền. */
 export function trangMacDinhCua(
-  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>,
+  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions' | 'platformAdmin'>,
 ): string {
   const thay = visibleNav(user).map((item) => item.href);
   return thay.length > 0 ? manMacDinhTrong(thay) ?? TRANG_MAC_DINH : TRANG_MAC_DINH;
@@ -114,7 +132,7 @@ export function trangMacDinhCua(
    phải cơ chế bảo vệ, nhưng hiện một mục mà mọi lời gọi đều 403 cũng không phải
    trải nghiệm đúng. Backend vẫn là nơi quyết định mọi mutation. */
 export function visibleNav(
-  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>,
+  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions' | 'platformAdmin'>,
 ): NavItem[] {
   const quyenTenant = new Set(user.permissions ?? []);
   const permissions = new Set([
@@ -123,7 +141,9 @@ export function visibleNav(
   ]);
   return NAV.filter(
     (item) =>
+      (!item.chiNenTang || Boolean(user.platformAdmin)) &&
       (item.minRole === undefined || hasMinRole(user, item.minRole)) &&
+      (item.anTuRole === undefined || !hasMinRole(user, item.anTuRole)) &&
       (item.permissionAny === undefined || item.permissionAny.some((code) => permissions.has(code))) &&
       (item.permissionTenantAny === undefined ||
         item.permissionTenantAny.some((code) => quyenTenant.has(code))),

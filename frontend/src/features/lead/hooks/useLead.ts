@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { keys } from '@/lib/query/keys';
-import { leadApi } from '../api';
-import type { LeadListParams } from '../types';
+import { hieuSuatApi, hoSoLeadApi, leadApi, nguonApi } from '../api';
+import type { HieuSuatParams, LeadListParams } from '../types';
 
 /* Các truy vấn đọc của màn Khách tiềm năng. Component không gọi leadApi trực tiếp.
 
@@ -30,6 +30,47 @@ export function usePheuLead(params: Omit<LeadListParams, 'page' | 'pageSize' | '
   });
 }
 
+/** Hiệu suất bán hàng cho Quản lý trở lên. `enabled = false` với vai trò thấp
+    hơn — màn không gọi, backend cũng trả 403. */
+export function useHieuSuatLead(params: HieuSuatParams, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.lead.hieuSuat(params),
+    queryFn: () => hieuSuatApi.tongHop(params),
+    enabled,
+    placeholderData: keepPreviousData,
+    refetchInterval: TU_LAM_MOI_MS,
+  });
+}
+
+/** Hiệu suất của chính người đang đăng nhập (Sale/PT). */
+export function useHieuSuatCuaToi(params: Omit<HieuSuatParams, 'vaiTro'>) {
+  return useQuery({
+    queryKey: keys.lead.hieuSuatCuaToi(params),
+    queryFn: () => hieuSuatApi.cuaToi(params),
+    placeholderData: keepPreviousData,
+    refetchInterval: TU_LAM_MOI_MS,
+  });
+}
+
+/** Lead tạo trong kỳ theo nguồn → nguồn chi tiết (Quản lý trở lên). */
+export function useHieuSuatTheoNguon(params: Omit<HieuSuatParams, 'vaiTro'>, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.lead.hieuSuatTheoNguon(params),
+    queryFn: () => hieuSuatApi.theoNguon(params),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Danh mục nguồn để quản lý (cả nguồn đang ẩn). Chỉ tải khi ngăn quản lý đang mở. */
+export function useDanhMucNguon(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.lead.nguon,
+    queryFn: () => nguonApi.danhSach(),
+    enabled,
+  });
+}
+
 export function useDanhMucLead(locationId?: string) {
   return useQuery({
     queryKey: keys.lead.danhMuc(locationId),
@@ -44,6 +85,34 @@ export function useLeadDetail(id: string | null) {
     queryKey: keys.lead.detail(id ?? ''),
     queryFn: () => leadApi.detail(id as string),
     enabled: id !== null,
+  });
+}
+
+/** Việc cần làm của một lead. Chỉ tải khi tab Việc đang mở. */
+export function useViecLead(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.lead.viec(id),
+    queryFn: () => hoSoLeadApi.viec(id),
+    enabled,
+  });
+}
+
+/** Việc đang mở giao cho chính người đăng nhập (màn Làm việc của Sale/PT). */
+export function useViecCuaToi() {
+  return useQuery({
+    queryKey: keys.lead.viecCuaToi,
+    queryFn: () => hoSoLeadApi.viecCuaToi(),
+    placeholderData: keepPreviousData,
+    refetchInterval: TU_LAM_MOI_MS,
+  });
+}
+
+/** Lịch sử thay đổi hồ sơ của lead. Chỉ tải khi tab Lịch sử đang mở. */
+export function useLichSuThayDoi(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.lead.lichSu(id),
+    queryFn: () => hoSoLeadApi.lichSu(id),
+    enabled,
   });
 }
 

@@ -7,25 +7,21 @@ import {
   CalendarClock,
   Dumbbell,
   FileSignature,
+  ListChecks,
   MapPin,
-  MessageCircle,
   Pencil,
   Phone,
-  StickyNote,
   UserCheck,
-  Users,
   type LucideIcon,
 } from 'lucide-react';
-import { Button } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dangMo } from '../../flow';
-import { useGhiHoatDong } from '../../hooks/useLeadMutations';
-import { daQua, mocGoiY, sangODatetime, tuODatetime } from '../../thoiGian';
-import type { KetQuaHoatDong, LeadChiTiet, LoaiHoatDong, LoaiSuKien, SuKienLead } from '../../types';
+import { daQua } from '../../thoiGian';
+import type { LeadChiTiet, LoaiSuKien, SuKienLead } from '../../types';
 import { StagePill } from '../NhanLead';
+import { GhiChamSocForm, ICON_HD } from './GhiChamSocForm';
 
 /* Dòng thời gian của lead + ô ghi hoạt động chăm sóc (lead_activities).
    Đây là nơi sale làm việc nhiều nhất ở bước 2, nên ô ghi nằm trên cùng. */
@@ -40,21 +36,7 @@ const ICON: Record<LoaiSuKien, LucideIcon> = {
   'hop-dong': FileSignature,
   'hoi-vien': BadgeCheck,
   'ho-so': Pencil,
-};
-
-const ICON_HD: Record<LoaiHoatDong, LucideIcon> = {
-  call: Phone,
-  message: MessageCircle,
-  meeting: Users,
-  note: StickyNote,
-};
-
-const LOAI_HD: readonly LoaiHoatDong[] = ['call', 'message', 'meeting', 'note'];
-const KET_QUA: Record<LoaiHoatDong, readonly KetQuaHoatDong[]> = {
-  call: ['answered', 'no_answer', 'busy', 'callback', 'interested', 'rejected', 'wrong_number'],
-  message: ['answered', 'interested', 'callback', 'rejected'],
-  meeting: ['interested', 'callback', 'rejected'],
-  note: [],
+  viec: ListChecks,
 };
 
 function dichThamSo(p?: Record<string, string | number>): Record<string, string | number> | undefined {
@@ -75,7 +57,7 @@ export function DongThoiGian({ lead, now }: { lead: LeadChiTiet; now: Date }) {
 
   return (
     <div className="space-y-4">
-      <GhiHoatDong lead={lead} />
+      <GhiChamSocForm lead={lead} gon />
 
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-ink">{t('lead.tl.tieuDe')}</h3>
@@ -86,7 +68,10 @@ export function DongThoiGian({ lead, now }: { lead: LeadChiTiet; now: Date }) {
       </div>
 
       {ds.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">{t('lead.tl.trong')}</p>
+        <div className="py-6 text-center text-sm text-muted">
+          <p>{t('lead.tl.trong')}</p>
+          {dangMo(lead.stage) ? <p className="mt-1 text-xs">{t('lead.tl.trongGoiY')}</p> : null}
+        </div>
       ) : (
         <ol className="relative space-y-3 border-l border-line pl-5">
           {ds.map((e) => (
@@ -145,140 +130,5 @@ function DongSuKien({ e, now }: { e: SuKienLead; now: Date }) {
         {t(qua.khoa, qua.thamSo)}
       </p>
     </li>
-  );
-}
-
-function GhiHoatDong({ lead }: { lead: LeadChiTiet }) {
-  const t = useT();
-  const ghi = useGhiHoatDong();
-  const mo = dangMo(lead.stage);
-  const [loai, setLoai] = useState<LoaiHoatDong>(mo ? 'call' : 'note');
-  const [ketQua, setKetQua] = useState<KetQuaHoatDong | ''>('');
-  const [ghiChu, setGhiChu] = useState('');
-  const [henLai, setHenLai] = useState('');
-  const [loiNhap, setLoiNhap] = useState<string | null>(null);
-  const loiMay = ghi.error instanceof ApiError ? ghi.error.fieldError('ghiChu') : undefined;
-
-  const loaiCho: readonly LoaiHoatDong[] = mo ? LOAI_HD : ['note'];
-  /* Lead vừa đóng khi ô đang mở thì chỉ còn ghi chú. */
-  const loaiHieuLuc: LoaiHoatDong = mo ? loai : 'note';
-
-  const goiY: { nhan: string; gia: () => string }[] = [
-    { nhan: t('lead.tl.sau2Gio'), gia: () => mocGoiY(120) },
-    {
-      nhan: t('lead.tl.sangMai'),
-      gia: () => {
-        const d = new Date();
-        d.setDate(d.getDate() + 1);
-        d.setHours(9, 0, 0, 0);
-        return sangODatetime(d);
-      },
-    },
-    { nhan: t('lead.tl.sau3Ngay'), gia: () => mocGoiY(3 * 24 * 60) },
-  ];
-
-  function gui() {
-    if (!ghiChu.trim()) {
-      setLoiNhap(t('lead.loi.nhapNoiDung'));
-      return;
-    }
-    ghi.mutate(
-      {
-        id: lead.id,
-        input: { loai: loaiHieuLuc, ketQua: ketQua || undefined, ghiChu: ghiChu.trim(), henLaiLuc: tuODatetime(henLai) },
-      },
-      {
-        onSuccess: () => {
-          setGhiChu('');
-          setKetQua('');
-          setHenLai('');
-          setLoiNhap(null);
-        },
-      },
-    );
-  }
-
-  return (
-    <div className="rounded-card border border-line bg-surface p-3">
-      <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('lead.tl.loai')}>
-        {loaiCho.map((l) => {
-          const Icon = ICON_HD[l];
-          return (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={loaiHieuLuc === l}
-              onClick={() => {
-                setLoai(l);
-                setKetQua('');
-              }}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-xs font-semibold transition-colors',
-                loaiHieuLuc === l ? 'bg-brand text-white' : 'bg-brand-tint text-brand-ink hover:bg-brand-soft',
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden />
-              {t(`lead.hd.${l}`)}
-            </button>
-          );
-        })}
-        {KET_QUA[loaiHieuLuc].length ? (
-          <select
-            aria-label={t('lead.tl.ketQua')}
-            className="field ml-auto h-8 w-auto py-1 text-xs"
-            value={ketQua}
-            onChange={(e) => setKetQua(e.target.value as KetQuaHoatDong | '')}
-          >
-            <option value="">{t('lead.tl.ketQua')}</option>
-            {KET_QUA[loaiHieuLuc].map((k) => (
-              <option key={k} value={k}>
-                {t(`lead.kq.${k}`)}
-              </option>
-            ))}
-          </select>
-        ) : null}
-      </div>
-
-      <textarea
-        aria-label={t('lead.tl.noiDung')}
-        rows={2}
-        value={ghiChu}
-        onChange={(e) => {
-          setGhiChu(e.target.value);
-          setLoiNhap(null);
-        }}
-        placeholder={t('lead.tl.noiDungGoiY')}
-        className="field mt-2 resize-none text-sm"
-      />
-      {loiNhap || loiMay ? <p className="mt-1 text-xs text-bad">{loiNhap ?? loiMay}</p> : null}
-
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {mo ? (
-          <>
-            <span className="text-xs text-muted">{t('lead.tl.henLai')}</span>
-            <input
-              type="datetime-local"
-              aria-label={t('lead.tl.henLai')}
-              value={henLai}
-              onChange={(e) => setHenLai(e.target.value)}
-              className="field h-8 w-auto py-1 text-xs"
-            />
-            {goiY.map((g) => (
-              <button
-                key={g.nhan}
-                type="button"
-                onClick={() => setHenLai(g.gia())}
-                className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted hover:border-brand hover:text-brand-ink"
-              >
-                {g.nhan}
-              </button>
-            ))}
-          </>
-        ) : null}
-        <Button size="sm" className="ml-auto" onClick={gui} disabled={ghi.isPending}>
-          {ghi.isPending ? t('state.dangLuu') : t('lead.tl.ghi')}
-        </Button>
-      </div>
-    </div>
   );
 }

@@ -29,7 +29,6 @@ export const CAPABILITIES: Capability[] = [
 
   { id: 'san-pham.xem', nhomKhoa: 'quyen.nhom.sanPham', nhanKhoa: 'quyen.san-pham.xem', minRank: ROLE_RANK.staff },
   { id: 'san-pham.sua', nhomKhoa: 'quyen.nhom.sanPham', nhanKhoa: 'quyen.san-pham.sua', minRank: ROLE_RANK.manager },
-  { id: 'san-pham.gia-san', nhomKhoa: 'quyen.nhom.sanPham', nhanKhoa: 'quyen.san-pham.gia-san', minRank: ROLE_RANK.director },
 
   { id: 'ban-hang.quay', nhomKhoa: 'quyen.nhom.banHang', nhanKhoa: 'quyen.ban-hang.quay', minRank: ROLE_RANK.staff },
   { id: 'ban-hang.hop-dong', nhomKhoa: 'quyen.nhom.banHang', nhanKhoa: 'quyen.ban-hang.hop-dong', minRank: ROLE_RANK.staff },

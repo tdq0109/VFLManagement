@@ -6,17 +6,10 @@ import { money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { giaBanCua, type DongSanPhamMan } from '../gia';
 import { SAN_PHAM_STATUS_KHOA } from '../types';
-import {
-  CanhBaoPills,
-  DonGiaPhu,
-  GiaTotNhat,
-  NhomCon,
-  PhamViClb,
-  QuyCach,
-} from './NhanSanPham';
+import { DonGiaPhu, KhuyenMaiDangAp, NhomCon, PhamViClb, QuyCach } from './NhanSanPham';
 
-/* Bảng danh mục, mật độ cao: một dòng nói đủ giá khách trả, mức chặn dưới,
-   khuyến mãi đang kéo giá và hàng có chạy hay không.
+/* Bảng danh mục, mật độ cao: một dòng nói đủ giá khách trả (giá niêm yết —
+   giá bán duy nhất), khuyến mãi đang áp và hàng có chạy hay không.
 
    Cột giá hiện HAI SỐ: giá đã gồm VAT ở trên (số khách trả, số ghi trong sổ
    doanh số) và giá chưa thuế ở dưới (số của bảng giá chuẩn và mọi phép tính
@@ -47,16 +40,13 @@ export function SanPhamTable({ rows, hienClb, activeId, onRowClick }: Props) {
           <Th>{t('sanPham.tenSanPham')}</Th>
           <Th>{t('sanPham.nhomCon')}</Th>
           <Th align="right">{t('sanPham.giaBan')}</Th>
-          <Th align="right">{t('sanPham.uuDaiToiDa')}</Th>
-          <Th align="right">{t('sanPham.giaSan')}</Th>
-          <Th align="right">{t('sanPham.giaTotNhat')}</Th>
+          <Th>{t('sanPham.khoiKhuyenMai')}</Th>
           {hienClb ? <Th>{t('chung.clb')}</Th> : null}
           <Th>{t('chung.trangThai')}</Th>
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ sanPham: sp, ap, giaTotNhat, canhBao }) => {
-          const reNhat = ap.find((x) => !x.duoiGiaSan);
+        {rows.map(({ sanPham: sp, ap }) => {
           const thue = sp.thueSuat ?? 0;
           return (
             <tr
@@ -69,10 +59,7 @@ export function SanPhamTable({ rows, hienClb, activeId, onRowClick }: Props) {
               )}
             >
               <Td>
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-ink">{sp.ten}</span>
-                  <CanhBaoPills canhBao={canhBao} chiIcon bo={['ngung-ban']} />
-                </span>
+                <span className="block font-medium text-ink">{sp.ten}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                   <span className="font-mono">{sp.maSanPham}</span>
                   <QuyCach sanPham={sp} />
@@ -94,22 +81,8 @@ export function SanPhamTable({ rows, hienClb, activeId, onRowClick }: Props) {
                   </span>
                 </span>
               </Td>
-              <Td align="right" className="text-xs">
-                {sp.uuDaiToiDa ? (
-                  <span className="font-medium text-ink">{Math.round(sp.uuDaiToiDa * 100)}%</span>
-                ) : (
-                  <span className="text-muted">—</span>
-                )}
-              </Td>
-              <Td align="right" className={sp.giaSan > 0 ? 'text-muted' : ''}>
-                {sp.giaSan > 0 ? (
-                  money(sp.giaSan)
-                ) : (
-                  <span className="text-xs text-bad">{t('sanPham.chuaDat')}</span>
-                )}
-              </Td>
-              <Td align="right">
-                <GiaTotNhat sanPham={sp} giaTotNhat={giaTotNhat} maKhuyenMai={reNhat?.khuyenMai.ma} />
+              <Td className="text-xs">
+                <KhuyenMaiDangAp sanPham={sp} ap={ap} />
               </Td>
               {hienClb ? (
                 <Td className="whitespace-nowrap text-xs">

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import type { BoLocLead, CheDoXem, DanhMucLead, SapXepLead } from '../types';
+import { KhoangNgayLoc } from './KhoangNgayLoc';
 import { LeadFilters } from './LeadFilters';
 
 /* Hàng công cụ: tìm kiếm, lọc phụ, đổi kiểu xem, nút thêm lead. */
@@ -18,6 +19,10 @@ interface Props {
   cheDoXem: CheDoXem;
   onCheDoXem: (c: CheDoXem) => void;
   onThemLead: () => void;
+  /** Ẩn ô chọn sale (màn Việc của tôi). */
+  anSale?: boolean;
+  /** Hiện bộ chọn khoảng ngày tạo lead (màn Khách tiềm năng). */
+  coKhoangNgay?: boolean;
 }
 
 export function LeadFilterBar({
@@ -29,9 +34,13 @@ export function LeadFilterBar({
   cheDoXem,
   onCheDoXem,
   onThemLead,
+  anSale,
+  coKhoangNgay,
 }: Props) {
   const t = useT();
-  const dangLoc = Boolean(value.search || value.buoc || value.maNguon || value.saleId || value.locNhanh);
+  const dangLoc = Boolean(
+    value.search || value.buoc || value.maNguon || value.saleId || value.locNhanh || value.tuNgay || value.denNgay,
+  );
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -47,7 +56,15 @@ export function LeadFilterBar({
         />
       </label>
 
-      <LeadFilters value={value} onChange={onChange} danhMuc={danhMuc} sapXep={sapXep} onSapXep={onSapXep} />
+      <LeadFilters value={value} onChange={onChange} danhMuc={danhMuc} sapXep={sapXep} onSapXep={onSapXep} anSale={anSale} />
+
+      {coKhoangNgay ? (
+        <KhoangNgayLoc
+          tuNgay={value.tuNgay}
+          denNgay={value.denNgay}
+          onChange={(tuNgay, denNgay) => onChange({ ...value, tuNgay, denNgay })}
+        />
+      ) : null}
 
       {dangLoc ? (
         <Button variant="ghost" size="sm" className="h-9" onClick={() => onChange({ search: '' })}>

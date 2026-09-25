@@ -1,6 +1,3 @@
-/* Nhập thẳng module hàm thuần, không qua cửa công khai '@/features/san-pham':
-   cửa đó kéo theo cả màn hình .tsx, tức là kéo React vào tầng hàm thuần. */
-import { viPhamGiaSan } from '@/features/san-pham/gia';
 import { money, toIsoDate } from '@/lib/format';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { rankOf, ROLE_KHOA, ROLE_RANK, type Role } from '@/lib/auth/permissions';
@@ -20,12 +17,14 @@ import {
 /* Máy trạng thái + phép tính tiền của hợp đồng — hàm thuần, không import React,
    không gọi API. Backend .NET vẫn phải kiểm lại tất cả.
 
-   Sáu chỗ đừng gỡ khi sửa: chặn nhảy cóc trạng thái (CHUYEN_TIEP là nguồn sự
+   Năm chỗ đừng gỡ khi sửa: chặn nhảy cóc trạng thái (CHUYEN_TIEP là nguồn sự
    thật duy nhất, đừng rải if trong component); chặn phát hành khi chưa thu đủ;
-   chặn người lập tự xác minh hợp đồng của mình, kể cả khi đủ cấp bậc; chặn bán
-   dưới giá sàn bằng viPhamGiaSan() của san-pham; giảm giá tính trên tạm tính
-   rồi làm tròn một lần chứ không làm tròn từng dòng; het-han suy ra từ
-   ngayKetThuc chứ không lưu. */
+   chặn người lập tự xác minh hợp đồng của mình, kể cả khi đủ cấp bậc; giảm giá
+   tính trên tạm tính rồi làm tròn một lần chứ không làm tròn từng dòng;
+   het-han suy ra từ ngayKetThuc chứ không lưu.
+
+   Từ 26/09/2026 toàn hệ thống bán theo MỘT giá niêm yết: đơn giá mỗi dòng luôn
+   là giá niêm yết, không còn giá sàn / ưu đãi tối đa để kiểm. */
 
 /** Bảng chuyển trạng thái hợp lệ — nguồn sự thật duy nhất. Mới dựng luồng
     thuận và huỷ trước khi phát hành; các cạnh còn lại cố ý chưa có, vì mở cạnh
@@ -186,83 +185,6 @@ export function daThuDu(
   return conPhaiThu(hd) === 0;
 }
 
-// Giá sàn
-
-/**
- * Các dòng bán dưới giá sàn.
- *
- * `donGia` ĐÃ là giá bán cuối của dòng — khuyến mãi cấp hợp đồng đã được backend phân bổ vào
- * đó. So thẳng với giá sàn là đủ, và là đúng.
- *
- * Bản cũ truyền `donGia` vào chỗ tham số `giaNiemYet` của `viPhamGiaSan()` rồi để hàm đó giảm
- * tiếp một lần nữa. Với HD-00022 (donGia 16 triệu, sàn 14 triệu, KM20) nó tính ra 12,8 triệu
- * và báo vi phạm — trong khi câu cảnh báo lại in ra "16 triệu < sàn 14 triệu", một câu tự mâu
- * thuẫn. Cùng gốc với lỗi cộng tiền hai lần ở `tinhTongHopDong`.
- */
-export function dongViPhamGiaSan(dong: readonly DongHopDong[]): DongHopDong[] {
-  return dong.filter((d) => d.donGia < d.giaSan);
-}
-
-/**
- * Như trên, nhưng cho DÒNG ĐANG SOẠN trong form — nơi `donGia` là giá sales vừa nhập và
- * khuyến mãi cấp hợp đồng CHƯA được áp.
- *
- * Hai hàm chứ không một, vì `donGia` mang hai nghĩa khác nhau ở hai nơi:
- *
- *   · từ API  → giá bán cuối, khuyến mãi đã nằm trong đó   → `dongViPhamGiaSan`
- *   · trong form → giá trước khuyến mãi toàn hợp đồng      → hàm này
- *
- * Gộp chúng lại chính là cái bẫy đã sinh ra cảnh báo "16 triệu < sàn 14 triệu". Giảm 20% trên
- * một dòng đã sát sàn là đủ để thủng, nên lúc soạn vẫn phải xét khuyến mãi.
- */
-export function dongViPhamGiaSanKhiSoan(
-  dong: readonly DongHopDong[],
-  khuyenMai?: KhuyenMaiApDung,
-): DongHopDong[] {
-  return dong.filter((d) => {
-    if (d.donGia < d.giaSan) return true;
-    if (!khuyenMai || khuyenMai.giaTri <= 0) return false;
-    return viPhamGiaSan({ giaNiemYet: d.donGia, giaSan: d.giaSan }, khuyenMai);
-  });
-}
-
-function lyDoGiaSan(pham: DongHopDong[]): LyDoChan | null {
-  if (pham.length === 0) return null;
-  return {
-    khoa: 'hopDong.chan.duoiGiaSan',
-    thamSo: { so: pham.length },
-    dongViPham: pham,
-  };
-}
-
-/**
- * Cảnh báo phá giá sàn trên hợp đồng ĐÃ LƯU (dữ liệu từ API).
- *
- * `donGia` ở đây đã là giá bán cuối, nên so thẳng với giá sàn. Trả lý do (khoá + tham số +
- * danh sách dòng vi phạm) chứ không trả câu dựng sẵn; ghép ra chữ bằng lyDoThanhChu().
- *
- * <p>HẬU TỐ LÀ CÓ CHỦ Ý. Cặp hàm này đi liền với cặp `dongViPhamGiaSan` /
- * `dongViPhamGiaSanKhiSoan`: tên KHÔNG hậu tố luôn là bản dùng cho dữ liệu từ API, tên CÓ hậu
- * tố `KhiSoan` là bản dùng trong form. Lần sửa trước tôi tách ở tầng dưới nhưng để tầng này
- * giữ nguyên tên cũ mà gọi vào bản form, nên luồng chuyển trạng thái vẫn áp khuyến mãi thêm
- * lần nữa và chi tiết HD-00022 báo "16.000.000 < sàn 14.000.000" — một câu tự mâu thuẫn, vì
- * 16 triệu vốn lớn hơn sàn 14 triệu.
- */
-export function canhBaoGiaSan(dong: readonly DongHopDong[]): LyDoChan | null {
-  return lyDoGiaSan(dongViPhamGiaSan(dong));
-}
-
-/**
- * Như trên, nhưng cho DÒNG ĐANG SOẠN trong form — `donGia` chưa áp khuyến mãi toàn hợp đồng,
- * nên phải xét thêm nó: giảm 20% trên một dòng đã sát sàn là đủ để thủng.
- */
-export function canhBaoGiaSanKhiSoan(
-  dong: readonly DongHopDong[],
-  khuyenMai?: KhuyenMaiApDung,
-): LyDoChan | null {
-  return lyDoGiaSan(dongViPhamGiaSanKhiSoan(dong, khuyenMai));
-}
-
 // Máy trạng thái
 
 export function chuyenTiepDuoc(tu: TrangThaiHopDong, den: TrangThaiHopDong): boolean {
@@ -340,11 +262,6 @@ export function viSaoKhongChuyenDuoc(
     if (tinhTongHopDong(hd.dong).tong <= 0) {
       return { khoa: 'hopDong.chan.tongPhaiLonHon0' };
     }
-    /* Chặn tại đây thay vì lúc phát hành: sửa báo giá còn dễ, sửa hợp đồng
-       đã thu tiền thì phải hoàn tiền. */
-    /* `hd.dong` đến từ API: donGia đã là giá bán cuối, KHÔNG áp khuyến mãi lần nữa. */
-    const canhBao = canhBaoGiaSan(hd.dong);
-    if (canhBao) return canhBao;
   }
 
   /* Chưa thu đủ thì không đi tiếp, chặn ở cả hai cửa. */

@@ -1,19 +1,14 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   BadgeCheck,
   CalendarClock,
-  CalendarPlus,
-  CalendarX,
-  CircleSlash,
   Dumbbell,
   FileSignature,
-  Handshake,
   MapPin,
-  RefreshCw,
-  RotateCcw,
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
@@ -23,210 +18,98 @@ import { fmtDateTime, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dangMo } from '../flow';
 import { useDoVeMbs, useMoCoHoiMoi } from '../hooks/useLeadMutations';
-import type { DanhMucLead, LeadChiTiet } from '../types';
-import {
-  CapNhatHenForm,
-  ChotForm,
-  DenClbForm,
-  DongLeadForm,
-  KetQuaTapThuForm,
-  LichHenForm,
-  TapThuForm,
-} from './chi-tiet/HanhDong';
+import { CO_FORM, keHoachThaoTac, type ThaoTac } from '../thaoTac';
+import type { LeadChiTiet } from '../types';
+import { ICON_THAO_TAC, type ThaoTacDangMo } from './chi-tiet/ThaoTacLead';
 
 /* Cột phải của chi tiết lead: "Bước tiếp theo" theo đúng stage hiện tại, rồi
-   các bằng chứng đã có (lịch hẹn, lượt đến, buổi tập thử, hợp đồng, hội viên).
+   phụ trách và các bằng chứng đã có (lịch hẹn, lượt đến, buổi tập thử, hợp đồng).
 
-   Nút chính luôn là bước kế tiếp trên flow; nút phụ là đường rẽ hợp lệ
-   (walk-in, dời hẹn, đăng ký không tập thử…). "Không đăng ký" có ở mọi bước
-   đang mở. */
-
-type Form =
-  | 'lich-hen'
-  | 'doi-hen'
-  | 'vang-hen'
-  | 'huy-hen'
-  | 'den-clb'
-  | 'tap-thu'
-  | 'tap-thu-pt'
-  | 'ket-qua-tap'
-  | 'chot'
-  | 'dong';
+   Nút chính luôn là bước kế tiếp trên flow; chip bên dưới là đường rẽ hợp lệ
+   (walk-in, dời hẹn, đăng ký không tập thử…), "Không đăng ký" luôn ở cuối.
+   Bấm nút nào thì form của bước đó mở trong hộp thoại riêng (HopThaoTac). */
 
 interface Props {
   lead: LeadChiTiet;
-  danhMuc?: DanhMucLead;
-  onGiaoSale: () => void;
+  /** Mở hộp thoại của một bước. */
+  onMo: (tt: ThaoTacDangMo) => void;
+  /** Bỏ trống = ẩn nút giao / đổi sale (màn Việc của tôi). */
+  onGiaoSale?: () => void;
   onMoLead: (id: string) => void;
+  /** Bước chính là ghi cuộc gọi đầu tiên: đưa con trỏ vào ô ghi ở Dòng thời gian. */
+  onGhiChamSoc: () => void;
 }
 
-export function LeadDetailSidePanel({ lead, danhMuc, onGiaoSale, onMoLead }: Props) {
+export function LeadDetailSidePanel({ lead, onMo, onGiaoSale, onMoLead, onGhiChamSoc }: Props) {
   const t = useT();
-  const [form, setForm] = useState<Form | null>(null);
-  const xong = () => setForm(null);
-  const fp = { lead, danhMuc, onXong: xong };
-
+  const mo = dangMo(lead.stage);
   const doMbs = useDoVeMbs();
   const moMoi = useMoCoHoiMoi();
+  const { goiYKhoa, chinh, phu } = keHoachThaoTac(lead, Boolean(onGiaoSale));
+  /* Giao / đổi sale nằm ở khối Phụ trách, không lặp trong chip. */
+  const chip = phu.filter((p) => p.id !== 'giao-sale');
 
-  const mo = dangMo(lead.stage);
-  const tapThuCho = lead.tapThu?.trangThai === 'booked';
-
-  function renderForm(): ReactNode {
-    switch (form) {
-      case 'lich-hen':
-        return <LichHenForm {...fp} />;
-      case 'doi-hen':
-      case 'vang-hen':
-      case 'huy-hen':
-        return lead.lichHen ? (
-          <CapNhatHenForm
-            {...fp}
-            lichHen={lead.lichHen}
-            ketQua={form === 'doi-hen' ? 'reschedule' : form === 'vang-hen' ? 'no_show' : 'cancelled'}
-          />
-        ) : null;
-      case 'den-clb':
-        return <DenClbForm {...fp} />;
-      case 'tap-thu':
-        return <TapThuForm {...fp} />;
-      case 'tap-thu-pt':
-        return <TapThuForm {...fp} coDinh="pt" />;
-      case 'ket-qua-tap':
-        return lead.tapThu ? <KetQuaTapThuForm {...fp} tapThu={lead.tapThu} /> : null;
-      case 'chot':
-        return <ChotForm {...fp} />;
-      case 'dong':
-        return <DongLeadForm {...fp} />;
-      default:
-        return null;
-    }
+  function chay(tt: ThaoTac) {
+    if (CO_FORM.has(tt.id) && tt.id !== 'ghi-cham-soc') return onMo({ id: tt.id });
+    if (tt.id === 'ghi-cham-soc') return onGhiChamSoc();
+    if (tt.id === 'giao-sale') return onGiaoSale?.();
+    if (tt.id === 'do-mbs') return doMbs.mutate(lead.id);
+    if (tt.id === 'co-hoi-moi') return moMoi.mutate(lead.id, { onSuccess: (moi) => onMoLead(moi.id) });
   }
 
-  /* Nút chính + nút phụ theo stage */
-  let chinh: { nhan: string; icon: LucideIcon; form?: Form; onClick?: () => void } | null = null;
-  const phu: { nhan: string; icon: LucideIcon; form: Form; nguyHiem?: boolean }[] = [];
-  let goiY: string | null = null;
-
-  switch (lead.stage) {
-    case 'new':
-      if (!lead.saleId) {
-        chinh = { nhan: t('lead.hanhDong.giaoSale'), icon: UserPlus, onClick: onGiaoSale };
-        goiY = t('lead.buocTiep.newChuaSale');
-      } else {
-        goiY = t('lead.buocTiep.newCoSale');
-      }
-      phu.push({ nhan: t('lead.hanhDong.walkIn'), icon: MapPin, form: 'den-clb' });
-      break;
-    case 'caring':
-      chinh = { nhan: t('lead.hanhDong.datHen'), icon: CalendarPlus, form: 'lich-hen' };
-      goiY = t('lead.buocTiep.caring');
-      phu.push({ nhan: t('lead.hanhDong.denKhongHen'), icon: MapPin, form: 'den-clb' });
-      break;
-    case 'booked':
-      if (lead.lichHen?.trangThai === 'scheduled') {
-        chinh = { nhan: t('lead.hanhDong.daDen'), icon: MapPin, form: 'den-clb' };
-        goiY = t('lead.buocTiep.booked');
-        phu.push(
-          { nhan: t('lead.hanhDong.doiHen'), icon: CalendarClock, form: 'doi-hen' },
-          { nhan: t('lead.hanhDong.vangHen'), icon: CalendarX, form: 'vang-hen', nguyHiem: true },
-          { nhan: t('lead.hanhDong.huyHen'), icon: CalendarX, form: 'huy-hen', nguyHiem: true },
-        );
-      } else {
-        chinh = { nhan: t('lead.hanhDong.taoHenBu'), icon: CalendarPlus, form: 'lich-hen' };
-        goiY = t('lead.buocTiep.bookedThieuHen');
-        phu.push({ nhan: t('lead.hanhDong.daDen'), icon: MapPin, form: 'den-clb' });
-      }
-      break;
-    case 'visited':
-      chinh = { nhan: t('lead.hanhDong.datTapThu'), icon: Dumbbell, form: 'tap-thu' };
-      goiY = t('lead.buocTiep.visited');
-      phu.push({ nhan: t('lead.hanhDong.dangKyLuon'), icon: Handshake, form: 'chot' });
-      break;
-    case 'trial_club':
-    case 'trial_pt':
-      if (tapThuCho) {
-        chinh = { nhan: t('lead.hanhDong.ketQuaTapThu'), icon: Dumbbell, form: 'ket-qua-tap' };
-        goiY = t('lead.buocTiep.trialCho');
-        phu.push({ nhan: t('lead.hanhDong.chot'), icon: Handshake, form: 'chot' });
-      } else {
-        chinh = { nhan: t('lead.hanhDong.chot'), icon: Handshake, form: 'chot' };
-        goiY = t('lead.buocTiep.trialXong');
-        if (lead.tapThu?.trangThai === 'no_show' || lead.tapThu?.trangThai === 'cancelled') {
-          phu.push({ nhan: t('lead.hanhDong.datLaiTapThu'), icon: Dumbbell, form: 'tap-thu' });
-        }
-      }
-      if (lead.stage === 'trial_club') {
-        phu.push({ nhan: t('lead.hanhDong.themBuoiPt'), icon: Dumbbell, form: 'tap-thu-pt' });
-      }
-      break;
-    default:
-      break;
-  }
-  if (mo) phu.push({ nhan: t('lead.hanhDong.dong'), icon: CircleSlash, form: 'dong', nguyHiem: true });
+  const dangChay = doMbs.isPending || moMoi.isPending;
+  const ChinhIcon = chinh ? ICON_THAO_TAC[chinh.id] : null;
 
   return (
     <div className="space-y-4">
       {/* Bước tiếp theo */}
       <section className="rounded-card border border-line bg-surface p-3 shadow-card">
         <h3 className="text-xs font-bold uppercase tracking-wide text-muted">{t('lead.buocTiep.tieuDe')}</h3>
+        <div className="mt-2 space-y-2">
+          {lead.stage === 'won' ? (
+            <KhoiMbs lead={lead} />
+          ) : lead.stage === 'lost' ? (
+            <div className="space-y-1">
+              <p className="text-sm text-ink">
+                {t('lead.buocTiep.lost')} <b>{lead.lyDoKhongDangKy ?? '—'}</b>
+              </p>
+              {lead.dongLuc ? <p className="text-xs text-muted">{fmtDateTime(lead.dongLuc)}</p> : null}
+            </div>
+          ) : goiYKhoa ? (
+            <p className="text-sm text-ink">{t(goiYKhoa)}</p>
+          ) : null}
 
-        {lead.stage === 'won' ? (
-          <KhoiMbs lead={lead} dangDo={doMbs.isPending} onDo={() => doMbs.mutate(lead.id)} />
-        ) : lead.stage === 'lost' ? (
-          <div className="mt-2 space-y-2">
-            <p className="text-sm text-ink">
-              {t('lead.buocTiep.lost')} <b>{lead.lyDoKhongDangKy ?? '—'}</b>
-            </p>
-            {lead.dongLuc ? <p className="text-xs text-muted">{fmtDateTime(lead.dongLuc)}</p> : null}
-            <Button
-              size="sm"
-              variant="subtle"
-              disabled={moMoi.isPending}
-              onClick={() => moMoi.mutate(lead.id, { onSuccess: (moi) => onMoLead(moi.id) })}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-              {t('lead.hanhDong.coHoiMoi')}
+          {chinh && ChinhIcon ? (
+            <Button className="w-full" onClick={() => chay(chinh)} disabled={dangChay}>
+              <ChinhIcon className={cn('h-4 w-4', dangChay && chinh.id === 'do-mbs' && 'animate-spin')} aria-hidden />
+              {t(chinh.nhanKhoa)}
             </Button>
-          </div>
-        ) : (
-          <div className="mt-2 space-y-2">
-            {goiY ? <p className="text-sm text-ink">{goiY}</p> : null}
-            {form ? (
-              renderForm()
-            ) : (
-              <>
-                {chinh ? (
-                  <Button
-                    className="w-full"
-                    onClick={() => (chinh?.form ? setForm(chinh.form) : chinh?.onClick?.())}
+          ) : null}
+
+          {chip.length ? (
+            <div className="flex flex-wrap gap-1.5">
+              {chip.map((p) => {
+                const Icon = ICON_THAO_TAC[p.id];
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => chay(p)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                      p.nguyHiem
+                        ? 'border-line text-muted hover:border-bad/50 hover:text-bad'
+                        : 'border-line text-ink hover:border-brand hover:text-brand-ink',
+                    )}
                   >
-                    <chinh.icon className="h-4 w-4" aria-hidden />
-                    {chinh.nhan}
-                  </Button>
-                ) : null}
-                <div className="flex flex-wrap gap-1.5">
-                  {phu.map((p) => (
-                    <button
-                      key={p.form}
-                      type="button"
-                      onClick={() => setForm(p.form)}
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
-                        p.nguyHiem
-                          ? 'border-line text-muted hover:border-bad/50 hover:text-bad'
-                          : 'border-line text-ink hover:border-brand hover:text-brand-ink',
-                      )}
-                    >
-                      <p.icon className="h-3.5 w-3.5" aria-hidden />
-                      {p.nhan}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
+                    <Icon className="h-3.5 w-3.5" aria-hidden />
+                    {t(p.nhanKhoa)}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
       </section>
 
       {/* Phụ trách */}
@@ -238,8 +121,9 @@ export function LeadDetailSidePanel({ lead, danhMuc, onGiaoSale, onMoLead }: Pro
               {lead.saleTen ?? t('lead.chuaGiaoSale')}
             </p>
           </div>
-          {mo ? (
+          {mo && onGiaoSale && chinh?.id !== 'giao-sale' ? (
             <Button size="sm" variant="ghost" onClick={onGiaoSale}>
+              <UserPlus className="h-3.5 w-3.5" aria-hidden />
               {lead.saleId ? t('lead.hanhDong.doiSale') : t('lead.hanhDong.giaoSale')}
             </Button>
           ) : null}
@@ -301,7 +185,7 @@ export function LeadDetailSidePanel({ lead, danhMuc, onGiaoSale, onMoLead }: Pro
   );
 }
 
-function KhoiMbs({ lead, dangDo, onDo }: { lead: LeadChiTiet; dangDo: boolean; onDo: () => void }) {
+function KhoiMbs({ lead }: { lead: LeadChiTiet }) {
   const t = useT();
   if (lead.laHoiVien) {
     return (
@@ -318,13 +202,12 @@ function KhoiMbs({ lead, dangDo, onDo }: { lead: LeadChiTiet; dangDo: boolean; o
     );
   }
   return (
-    <div className="mt-2 space-y-2 rounded-control border border-bad/30 bg-pill-bad-bg p-3 text-pill-bad-fg">
-      <p className="text-sm font-semibold">{t('lead.mbs.chua')}</p>
-      <p className="text-xs">{t('lead.mbs.chuaGoiY')}</p>
-      <Button size="sm" onClick={onDo} disabled={dangDo}>
-        <RefreshCw className={cn('h-3.5 w-3.5', dangDo && 'animate-spin')} aria-hidden />
-        {t('lead.mbs.doNut')}
-      </Button>
+    <div className="mt-2 flex items-start gap-2 rounded-control border border-bad/30 bg-pill-bad-bg p-3 text-pill-bad-fg">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <div className="space-y-1">
+        <p className="text-sm font-semibold">{t('lead.mbs.chua')}</p>
+        <p className="text-xs">{t('lead.mbs.chuaGoiY')}</p>
+      </div>
     </div>
   );
 }

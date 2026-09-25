@@ -15,7 +15,6 @@ import { keys } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import { sanPhamApi } from './api';
 import { BangGiaTab } from './components/BangGiaTab';
-import { CanhBaoSanPhamCards } from './components/CanhBaoSanPhamCards';
 import { KhuyenMaiForm } from './components/KhuyenMaiForm';
 import { KhuyenMaiTable } from './components/KhuyenMaiTable';
 import { SanPhamDanhSach } from './components/SanPhamDanhSach';
@@ -34,7 +33,6 @@ import {
 import {
   useCreateKhuyenMai,
   useCreateSanPham,
-  useDatGiaSan,
   useDoiKichHoatKhuyenMai,
   useDoiTrangThaiSanPham,
   useUpdateKhuyenMai,
@@ -55,12 +53,10 @@ import type {
 /* Màn Sản phẩm & Khuyến mãi:
 
    ┌ Thanh nhóm (SanPhamSubNav) — gói hội viên / dịch vụ / vé ngày / hàng quầy,
-   │   kèm số món đang bán và doanh thu nhóm; bấm để lọc
-   ├ Cần xử lý (CanhBaoSanPhamCards) — chưa đặt giá sàn, khuyến mãi phá sàn,
-   │   biên mỏng, chưa bán được, ngừng bán
+   │   kèm số món đang bán; bấm để lọc
    ├ Công cụ (SanPhamToolbar) — tìm, trạng thái, sắp xếp, Bảng/Thẻ, xuất Excel
    ├ Danh sách (SanPhamDanhSach) — bảng mật độ cao hoặc lưới thẻ
-   └ Chi tiết (Drawer) — giá & giá sàn, khuyến mãi đang áp, quy cách
+   └ Chi tiết (Drawer) — giá niêm yết, khuyến mãi đang áp, quy cách
 
    MÀN NÀY KHÔNG TRÌNH BÀY DOANH SỐ. Đã bán bao nhiêu, doanh thu bao nhiêu là
    việc của màn Báo cáo & thống kê; ở đây chúng chỉ làm nặng mỗi lần đổi bộ lọc
@@ -69,7 +65,7 @@ import type {
    Hai tab còn lại: Bảng giá (giá sau từng chương trình, xuất Excel) và Khuyến
    mãi. CLB lấy từ thanh trên cùng; đổi CLB thì về trang 1 (useTrangTheoPhamVi).
 
-   Số đếm trên hai dải đầu KHÔNG tính từ trang đang xem mà lấy ở
+   Số đếm trên thanh nhóm KHÔNG tính từ trang đang xem mà lấy ở
    `/san-pham/tong-quan`, nếu không thì bấm lọc xong số lại tự đổi theo chính bộ
    lọc vừa bấm. */
 
@@ -123,7 +119,6 @@ export function SanPhamScreen() {
       trangThai: boLoc.trangThai,
       loaiHinh: boLoc.loaiHinh,
       locationIds: boLoc.locationIds,
-      canhBao: boLoc.canhBao,
       locationId,
       sort: sapXep,
     }),
@@ -134,7 +129,6 @@ export function SanPhamScreen() {
       boLoc.trangThai,
       boLoc.loaiHinh,
       boLoc.locationIds,
-      boLoc.canhBao,
       locationId,
       sapXep,
     ],
@@ -152,24 +146,22 @@ export function SanPhamScreen() {
   );
   const bangGia = useSanPhamList(bangGiaParams, tab === 'bang-gia');
 
-  /* Tab Khuyến mãi cần giá của CẢ danh mục để tính cảnh báo phá giá sàn và để
-     ô chọn sản phẩm trong form có đủ món; lấy trang đang xem thì một chương
-     trình phá sàn ở trang sau sẽ hiện "không vi phạm". Ngăn thêm/sửa khuyến mãi
-     mở được từ mọi tab nên truy vấn này bật khi tab Khuyến mãi mở HOẶC khi ngăn
-     đang mở. */
+  /* Tab Khuyến mãi cần CẢ danh mục để ô chọn sản phẩm trong form có
+     đủ món và cột phạm vi đọc được tên; lấy trang đang xem thì thiếu món ở các
+     trang sau. Ngăn thêm/sửa khuyến mãi mở được từ mọi tab nên truy vấn này bật
+     khi tab Khuyến mãi mở HOẶC khi ngăn đang mở. */
   const moNganKhuyenMai = panel.mode === 'km-create' || panel.mode === 'km-edit';
-  const khoKiemGia = useSanPhamList(
+  const toanDanhMuc = useSanPhamList(
     { page: 1, pageSize: TOAN_BO_SIZE, locationId },
     tab === 'khuyen-mai' || moNganKhuyenMai,
   );
-  const sanPhamsChoKM = useMemo(() => khoKiemGia.data?.items ?? [], [khoKiemGia.data]);
+  const sanPhamsChoKM = useMemo(() => toanDanhMuc.data?.items ?? [], [toanDanhMuc.data]);
 
   const activeId = panel.mode === 'detail' || panel.mode === 'edit' ? panel.id : null;
   const detail = useSanPhamDetail(activeId);
 
   const createMut = useCreateSanPham();
   const updateMut = useUpdateSanPham();
-  const giaSanMut = useDatGiaSan();
   const statusMut = useDoiTrangThaiSanPham();
   const kmCreateMut = useCreateKhuyenMai();
   const kmUpdateMut = useUpdateKhuyenMai();
@@ -242,7 +234,7 @@ export function SanPhamScreen() {
   ];
 
   const dangLoc =
-    Boolean(boLoc.search || boLoc.canhBao) ||
+    Boolean(boLoc.search) ||
     boLoc.loai.length > 0 ||
     boLoc.trangThai.length > 0 ||
     boLoc.loaiHinh.length > 0 ||
@@ -275,12 +267,6 @@ export function SanPhamScreen() {
             tongQuan={tongQuan.data}
             loai={boLoc.loai}
             onChonLoai={(loai) => doiBoLoc({ ...boLoc, loai })}
-          />
-
-          <CanhBaoSanPhamCards
-            tongQuan={tongQuan.data}
-            active={boLoc.canhBao}
-            onChon={(canhBao) => doiBoLoc({ ...boLoc, canhBao })}
           />
 
           <SanPhamToolbar
@@ -380,7 +366,6 @@ export function SanPhamScreen() {
           if (!open) close();
         }}
         title={t('sanPham.them')}
-        description={t('sanPham.giaSanDatSau')}
       >
         <SanPhamForm
           locations={locationOptions}
@@ -410,7 +395,6 @@ export function SanPhamScreen() {
           {sp && panel.mode === 'edit' ? (
             <SanPhamForm
               defaultValue={sp}
-              giaSanHienTai={sp.giaSan}
               locations={locationOptions}
               fieldErrors={fieldErrorsOf(updateMut.error)}
               submitting={updateMut.isPending}
@@ -425,14 +409,6 @@ export function SanPhamScreen() {
               actor={actor}
               khuyenMai={dsKhuyenMai}
               changingStatus={statusMut.isPending}
-              settingFloor={giaSanMut.isPending}
-              floorFieldErrors={fieldErrorsOf(giaSanMut.error)}
-              onDatGiaSan={(nguong) => {
-                giaSanMut.reset();
-                // nguong là NguongGiaInput { giaSan?, uuDaiToiDa? } — phải trải ra,
-                // không nhét cả object vào trường giaSan.
-                giaSanMut.mutate({ id: sp.id, ...nguong });
-              }}
               onDoiTrangThai={(trangThai) => statusMut.mutate({ id: sp.id, trangThai })}
               onEdit={() => setPanel({ mode: 'edit', id: sp.id })}
             />

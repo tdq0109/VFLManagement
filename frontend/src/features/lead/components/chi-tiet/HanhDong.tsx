@@ -4,9 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button, FormField, MoneyInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { useSession } from '@/components/auth/SessionProvider';
 import { ApiError } from '@/lib/api';
-import { hasMinRole } from '@/lib/auth/permissions';
 import { money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useLocationScope, ALL_LOCATIONS } from '@/components/shell/LocationProvider';
@@ -46,10 +44,11 @@ interface FormProps {
   onXong: () => void;
 }
 
+/** Thân form trong hộp thoại thao tác. Tiêu đề do hộp thoại hiện (HopThaoTac),
+    nên `tieuDe` ở đây chỉ còn làm nhãn cho trình đọc màn hình. */
 function KhungForm({ tieuDe, children }: { tieuDe: string; children: ReactNode }) {
   return (
-    <div className="space-y-3 rounded-control border border-brand/30 bg-brand-tint/60 p-3">
-      <p className="text-sm font-semibold text-ink">{tieuDe}</p>
+    <div className="space-y-3" aria-label={tieuDe} role="group">
       {children}
     </div>
   );
@@ -58,11 +57,11 @@ function KhungForm({ tieuDe, children }: { tieuDe: string; children: ReactNode }
 function NutForm({ pending, nhan, onHuy, danger }: { pending: boolean; nhan: string; onHuy: () => void; danger?: boolean }) {
   const t = useT();
   return (
-    <div className="flex justify-end gap-2">
-      <Button size="sm" variant="ghost" onClick={onHuy}>
+    <div className="flex justify-end gap-2 border-t border-line pt-3">
+      <Button variant="ghost" onClick={onHuy}>
         {t('action.huy')}
       </Button>
-      <Button size="sm" type="submit" variant={danger ? 'danger' : 'primary'} disabled={pending}>
+      <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={pending}>
         {pending ? t('state.dangLuu') : nhan}
       </Button>
     </div>
@@ -411,25 +410,28 @@ export function KetQuaTapThuForm({ lead, tapThu, onXong }: FormProps & { tapThu:
 
 /* ---------------- Bước 6: chốt đăng ký (Done MBS/PT) ---------------- */
 
-/** Một dòng sản phẩm đang soạn. `donGia` là giá bán một đơn vị, CHƯA VAT.
+/** Một dòng sản phẩm đang soạn. Không có đơn giá: cả hệ bán đúng giá niêm
+    yết, nên đơn giá luôn đọc từ sản phẩm chứ không cho sửa.
 
-    `key` là khoá React ổn định: MoneyInput giữ vị trí con trỏ bằng ref, khoá
-    theo chỉ số thì xoá một dòng ở giữa sẽ làm con trỏ nhảy sang dòng khác. */
+    `key` là khoá React ổn định: khoá theo chỉ số thì xoá một dòng ở giữa sẽ
+    làm ô số lượng của dòng dưới nhận nhầm trạng thái của dòng trên. */
 interface DongSoan {
   key: number;
   sanPhamId: string;
   soLuong: number;
-  donGia: number;
 }
 
 let dongKeTiep = 0;
-const dongTrong = (): DongSoan => ({ key: (dongKeTiep += 1), sanPhamId: '', soLuong: 1, donGia: 0 });
+const dongTrong = (): DongSoan => ({ key: (dongKeTiep += 1), sanPhamId: '', soLuong: 1 });
 
 /* Lập hợp đồng NGAY TẠI màn Lead.
 
    Màn Hợp đồng (/ban-hang/hop-dong) chọn người mua từ danh sách HỘI VIÊN, mà
    khách của một lead new_sale chưa phải hội viên — hội viên chỉ sinh ra sau khi
    chốt (đổ về MBS). Nên đây là chỗ duy nhất lập được hợp đồng cho họ.
+
+   Đơn giá LUÔN là giá niêm yết (chưa VAT) của sản phẩm — cả hệ bán một giá.
+   Vẫn gửi `donGia` = giá niêm yết cho tương thích ngược; backend bỏ qua nó.
 
    Mọi kiểm tra ở đây chỉ để chặn sớm và hiện lý do; backend kiểm lại hết. */
 function LapHopDongForm({
@@ -442,7 +444,6 @@ function LapHopDongForm({
   onHuy: () => void;
 }) {
   const t = useT();
-  const actor = useSession();
   const lap = useLapHopDong();
   const bangGia = useSanPhamBanDuoc(true);
   const { clb, setClb, options } = useClbThaoTac(lead);
@@ -452,24 +453,18 @@ function LapHopDongForm({
   /* null = chưa ai sửa, số tiền thu bám theo tổng hợp đồng. */
   const [soTien, setSoTien] = useState<number | null>(null);
   const [phuongThuc, setPhuongThuc] = useState<PhuongThucThu>('tien-mat');
-  const [duyetPhaSan, setDuyetPhaSan] = useState(false);
 
   const ds = bangGia.data ?? [];
   const spCua = (id: string) => ds.find((s) => s.id === id);
-  const dongDay = dong.filter((d) => d.sanPhamId && d.soLuong > 0 && d.donGia > 0);
-  const tong = dongDay.reduce((s, d) => s + d.donGia * d.soLuong, 0);
-  const vat = dongDay.reduce((s, d) => s + d.donGia * d.soLuong * (spCua(d.sanPhamId)?.thueSuat ?? 0), 0);
-  /* Giá sàn = mức bán thấp nhất được phép. Dưới sàn thì phải có Giám đốc duyệt. */
-  const phaSan = dongDay.filter((d) => {
-    const san = spCua(d.sanPhamId)?.giaSan;
-    return san !== undefined && d.donGia < san;
+  /* Dòng đủ để gửi: đã chọn sản phẩm có trong bảng giá, kèm giá niêm yết. */
+  const dongDay = dong.flatMap((d) => {
+    const sp = spCua(d.sanPhamId);
+    return sp && d.soLuong > 0 && sp.giaNiemYet > 0 ? [{ ...d, sp }] : [];
   });
-  const duocDuyet = hasMinRole(actor, 'director');
+  const tong = dongDay.reduce((s, d) => s + d.sp.giaNiemYet * d.soLuong, 0);
+  const vat = dongDay.reduce((s, d) => s + d.sp.giaNiemYet * d.soLuong * d.sp.thueSuat, 0);
   const tienThu = soTien ?? tong;
-  const chanGui =
-    dongDay.length === 0 ||
-    (phaSan.length > 0 && (!duocDuyet || !duyetPhaSan)) ||
-    (thuNgay && (tienThu <= 0 || tienThu > tong));
+  const chanGui = dongDay.length === 0 || (thuNgay && (tienThu <= 0 || tienThu > tong));
 
   const suaDong = (i: number, thay: Partial<DongSoan>) =>
     setDong((truoc) => truoc.map((d, j) => (j === i ? { ...d, ...thay } : d)));
@@ -488,10 +483,9 @@ function LapHopDongForm({
               dong: dongDay.map((d) => ({
                 sanPhamId: d.sanPhamId,
                 soLuong: d.soLuong,
-                donGia: d.donGia,
+                donGia: d.sp.giaNiemYet,
               })),
               ghiChu: ghiChu.trim() || undefined,
-              duyetPhaSan: phaSan.length > 0 ? duyetPhaSan : undefined,
               thuTien: thuNgay && tienThu > 0 ? { soTien: tienThu, phuongThuc } : undefined,
             },
           },
@@ -520,7 +514,6 @@ function LapHopDongForm({
         <ul className="space-y-2">
           {dong.map((d, i) => {
             const sp = spCua(d.sanPhamId);
-            const duoiSan = sp?.giaSan !== undefined && d.donGia > 0 && d.donGia < sp.giaSan;
             return (
               <li key={d.key} className="space-y-1 rounded-control border border-line p-2">
                 <div className="flex items-start gap-2">
@@ -528,12 +521,7 @@ function LapHopDongForm({
                     aria-label={t('lead.hopDong.sanPham')}
                     className="field min-w-0 flex-1 text-sm"
                     value={d.sanPhamId}
-                    onChange={(e) => {
-                      const moi = spCua(e.target.value);
-                      /* Đổi sản phẩm thì kéo lại giá niêm yết — giữ giá cũ của
-                         sản phẩm khác là cách âm thầm bán sai giá. */
-                      suaDong(i, { sanPhamId: e.target.value, donGia: moi?.giaNiemYet ?? 0 });
-                    }}
+                    onChange={(e) => suaDong(i, { sanPhamId: e.target.value })}
                   >
                     <option value="">{t('lead.hopDong.chonSanPham')}</option>
                     {ds.map((s) => (
@@ -553,37 +541,24 @@ function LapHopDongForm({
                   ) : null}
                 </div>
                 {sp ? (
-                  <>
-                    <div className="flex items-end gap-2">
-                      <label className="w-16 shrink-0 text-xs text-muted">
-                        {t('lead.hopDong.soLuong')}
-                        <input
-                          type="number"
-                          min={1}
-                          className="field mt-0.5 text-sm"
-                          value={d.soLuong}
-                          onChange={(e) => suaDong(i, { soLuong: Math.max(1, Number(e.target.value) || 1) })}
-                        />
-                      </label>
-                      <label className="min-w-0 flex-1 text-xs text-muted">
-                        {t('lead.hopDong.donGia')}
-                        <MoneyInput
-                          className="mt-0.5 text-sm"
-                          value={d.donGia}
-                          onValueChange={(v) => suaDong(i, { donGia: v })}
-                        />
-                      </label>
-                    </div>
-                    <p className={cn('text-xs', duoiSan ? 'font-medium text-bad' : 'text-muted')}>
+                  <div className="flex items-end gap-2">
+                    <label className="w-16 shrink-0 text-xs text-muted">
+                      {t('lead.hopDong.soLuong')}
+                      <input
+                        type="number"
+                        min={1}
+                        className="field mt-0.5 text-sm"
+                        value={d.soLuong}
+                        onChange={(e) => suaDong(i, { soLuong: Math.max(1, Number(e.target.value) || 1) })}
+                      />
+                    </label>
+                    <p className="min-w-0 flex-1 pb-2 text-xs text-muted">
                       {t('lead.hopDong.giaNiemYet', { tien: money(sp.giaNiemYet) })}
-                      {' · '}
-                      {sp.giaSan === undefined
-                        ? t('lead.hopDong.chuaCoGiaSan')
-                        : duoiSan
-                          ? t('lead.hopDong.duoiGiaSan', { tien: money(sp.giaSan) })
-                          : t('lead.hopDong.giaSan', { tien: money(sp.giaSan) })}
                     </p>
-                  </>
+                    <p className="shrink-0 pb-2 text-sm font-medium tabular-nums text-ink">
+                      {money(sp.giaNiemYet * d.soLuong)}
+                    </p>
+                  </div>
                 ) : null}
               </li>
             );
@@ -610,24 +585,6 @@ function LapHopDongForm({
           ) : null}
         </span>
       </div>
-
-      {phaSan.length > 0 ? (
-        duocDuyet ? (
-          <label className="flex items-start gap-2 rounded-control border border-bad/40 bg-bad/5 p-2 text-xs text-ink">
-            <input
-              type="checkbox"
-              className="mt-0.5 accent-brand"
-              checked={duyetPhaSan}
-              onChange={(e) => setDuyetPhaSan(e.target.checked)}
-            />
-            {t('lead.hopDong.duyetPhaSan', { so: phaSan.length })}
-          </label>
-        ) : (
-          <p className="rounded-control border border-bad/40 bg-bad/5 p-2 text-xs font-medium text-bad">
-            {t('lead.hopDong.canGiamDoc')}
-          </p>
-        )
-      ) : null}
 
       <label className="flex items-center gap-2 text-sm text-ink">
         <input
@@ -855,12 +812,11 @@ export function ChotForm({ lead, onXong }: FormProps) {
       )}
 
       <p className="text-[11px] text-muted">{t('lead.hanhDong.chotMbsGoiY')}</p>
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={onXong}>
+      <div className="flex justify-end gap-2 border-t border-line pt-3">
+        <Button variant="ghost" onClick={onXong}>
           {t('action.huy')}
         </Button>
         <Button
-          size="sm"
           type="button"
           disabled={!hopDongId || chot.isPending}
           onClick={() => {
@@ -892,8 +848,8 @@ export function DongLeadForm({ lead, danhMuc, onXong }: FormProps) {
         dong.mutate({ id: lead.id, input: { lyDo } }, { onSuccess: onXong });
       }}
     >
-      <div className="space-y-3 rounded-control border border-bad/30 bg-pill-bad-bg/40 p-3">
-        <p className="text-sm font-semibold text-ink">{t('lead.hanhDong.dong')}</p>
+      <div className="space-y-3">
+        <p className="text-sm text-muted">{t('lead.hanhDong.dongGoiY')}</p>
         <div className="flex flex-wrap gap-1.5">
           {[...(danhMuc?.lyDoKhongDangKy ?? []), '__khac'].map((l) => (
             <button
@@ -920,11 +876,11 @@ export function DongLeadForm({ lead, danhMuc, onXong }: FormProps) {
           />
         ) : null}
         {loiCua(dong.error, 'lyDo') ? <p className="text-xs text-bad">{loiCua(dong.error, 'lyDo')}</p> : null}
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="ghost" onClick={onXong}>
+        <div className="flex justify-end gap-2 border-t border-line pt-3">
+          <Button variant="ghost" onClick={onXong}>
             {t('action.huy')}
           </Button>
-          <Button size="sm" type="submit" variant="danger" disabled={!lyDo.trim() || dong.isPending}>
+          <Button type="submit" variant="danger" disabled={!lyDo.trim() || dong.isPending}>
             {dong.isPending ? t('state.dangLuu') : t('lead.hanhDong.dongNut')}
           </Button>
         </div>

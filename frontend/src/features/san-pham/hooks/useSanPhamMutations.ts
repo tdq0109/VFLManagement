@@ -8,7 +8,6 @@ import { sanPhamApi } from '../api';
 import type {
   KhuyenMai,
   KhuyenMaiInput,
-  NguongGiaInput,
   SanPham,
   SanPhamInput,
   SanPhamStatus,
@@ -45,24 +44,6 @@ export function useUpdateSanPham() {
         qc.setQueryData(keys.sanPham.detail(updated.id), updated);
         await invalidateAffected(qc, 'sanPhamThayDoi');
         toast.ok(t('sanPham.daLuu'));
-      },
-      onError: baoLoi,
-    }),
-  );
-}
-
-export function useDatGiaSan() {
-  const qc = useQueryClient();
-  const t = useT();
-  const baoLoi = useBaoLoiGhi();
-  return useMotLuot(
-    useMutation({
-      mutationFn: (vars: { id: string } & NguongGiaInput) =>
-        sanPhamApi.datGiaSan(vars.id, { giaSan: vars.giaSan, uuDaiToiDa: vars.uuDaiToiDa }),
-      onSuccess: async (updated: SanPham) => {
-        qc.setQueryData(keys.sanPham.detail(updated.id), updated);
-        await invalidateAffected(qc, 'sanPhamThayDoi');
-        toast.ok(t('sanPham.daDatGiaSan'));
       },
       onError: baoLoi,
     }),

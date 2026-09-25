@@ -1,0 +1,65 @@
+'use client';
+
+import { useState } from 'react';
+import { BookOpenCheck, FileText, HandCoins, ShieldPlus, Wallet } from 'lucide-react';
+import { useSession } from '@/components/auth/SessionProvider';
+import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { useT } from '@/components/shell/NgonNguProvider';
+import { hasMinRole } from '@/lib/auth/permissions';
+import { thangNay } from '../../nhanSu';
+import { BhxhTab } from '../bang-luong/BhxhTab';
+import { HoaHongTab } from '../bang-luong/HoaHongTab';
+import { LuongCoBanTab } from '../bang-luong/LuongCoBanTab';
+import { LuongLopTab } from '../bang-luong/LuongLopTab';
+import { PhieuLuongTab } from '../bang-luong/PhieuLuongTab';
+import { ThanhCongCu, type DungCongCu } from '../bang-luong/chung';
+import { ThanhMuc, type MucThanh } from '../nhan-su/ThanhMuc';
+
+/* Khu Bảng lương (Quản lý CLB trở lên — khung màn đã chặn).
+
+   Bản cũ xếp năm bảng lương dài nối nhau kèm đoạn giải thích dài. Ở đây mỗi
+   bảng là một mục con; mọi mục dùng chung một thanh công cụ (Tháng · Tìm ·
+   Xuất CSV) mà trạng thái nằm ở khu này, nên đổi mục vẫn giữ tháng và chuỗi
+   tìm. Mỗi mục: dải số tổng → bảng → một dòng ghi chú cách tính.
+
+   Phiếu lương chỉ hiện với Giám đốc / CEO (backend cũng chặn 403 và mục tự
+   hiện câu báo khi bị từ chối). CLB lấy từ ô chọn CLB chung của khung ứng
+   dụng; "Tất cả CLB" → không gửi locationId. */
+
+type Muc = 'bhxh' | 'co-ban' | 'hoa-hong' | 'lop' | 'phieu';
+
+export function BangLuongKhu() {
+  const t = useT();
+  const actor = useSession();
+  const { current } = useLocationScope();
+  const locationId = current === ALL_LOCATIONS ? undefined : current;
+
+  const [muc, setMuc] = useState<Muc>('bhxh');
+  const [thang, setThang] = useState(() => thangNay());
+  const [tim, setTim] = useState('');
+
+  const coPhieu = hasMinRole(actor, 'director');
+  const ds: MucThanh<Muc>[] = [
+    { id: 'bhxh', nhan: t('nhanSu.luong.muc.bhxh'), icon: ShieldPlus },
+    { id: 'co-ban', nhan: t('nhanSu.luong.muc.coBan'), icon: Wallet },
+    { id: 'hoa-hong', nhan: t('nhanSu.luong.muc.hoaHong'), icon: HandCoins },
+    { id: 'lop', nhan: t('nhanSu.luong.muc.lop'), icon: BookOpenCheck },
+    ...(coPhieu ? [{ id: 'phieu' as const, nhan: t('nhanSu.luong.muc.phieu'), icon: FileText }] : []),
+  ];
+  const dang: Muc = muc === 'phieu' && !coPhieu ? 'bhxh' : muc;
+
+  const congCu: DungCongCu = (p) => <ThanhCongCu thang={thang} onThang={setThang} tim={tim} onTim={setTim} {...p} />;
+
+  return (
+    <div className="space-y-4">
+      <ThanhMuc muc={ds} chon={dang} onChon={setMuc} ariaLabel={t('nhanSu.luong.mucNhan')} />
+      <div role="tabpanel" aria-label={ds.find((m) => m.id === dang)?.nhan}>
+        {dang === 'bhxh' ? <BhxhTab locationId={locationId} tim={tim} congCu={congCu} /> : null}
+        {dang === 'co-ban' ? <LuongCoBanTab thang={thang} locationId={locationId} tim={tim} congCu={congCu} /> : null}
+        {dang === 'hoa-hong' ? <HoaHongTab thang={thang} locationId={locationId} tim={tim} congCu={congCu} /> : null}
+        {dang === 'lop' ? <LuongLopTab thang={thang} locationId={locationId} tim={tim} congCu={congCu} /> : null}
+        {dang === 'phieu' ? <PhieuLuongTab ky={thang} tim={tim} congCu={congCu} /> : null}
+      </div>
+    </div>
+  );
+}

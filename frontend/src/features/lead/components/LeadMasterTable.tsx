@@ -27,7 +27,9 @@ interface Props {
   selectedIds: string[];
   onSelectedIds: (ids: string[]) => void;
   onOpen: (id: string) => void;
-  onGiaoSale: () => void;
+  /** Bỏ trống = không chia bài được (màn Việc của tôi): ẩn cột chọn và thanh
+      thao tác hàng loạt. */
+  onGiaoSale?: () => void;
 }
 
 export function LeadMasterTable(p: Props) {
@@ -49,7 +51,7 @@ export function LeadMasterTable(p: Props) {
 
   return (
     <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
-      {p.cheDoXem === 'bang' && soChon > 0 ? (
+      {p.cheDoXem === 'bang' && p.onGiaoSale && soChon > 0 ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2 text-sm">
           <span className="font-semibold text-brand-ink">{t('lead.bang.daChon', { so: soChon })}</span>
           <Button size="sm" onClick={p.onGiaoSale}>
@@ -81,6 +83,7 @@ export function LeadMasterTable(p: Props) {
             onToggle={toggle}
             onToggleAll={toggleAll}
             onOpen={p.onOpen}
+            chonNhieu={Boolean(p.onGiaoSale)}
           />
         ) : (
           <KanbanBoard leads={p.leads} now={p.now} activeId={p.activeId} hienClb={p.hienClb} onOpen={p.onOpen} />

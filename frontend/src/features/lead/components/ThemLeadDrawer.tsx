@@ -13,6 +13,7 @@ import { useTimKhach } from '../hooks/useLead';
 import { useTaoLead } from '../hooks/useLeadMutations';
 import type { DanhMucLead, TaoLeadInput } from '../types';
 import { StagePill } from './NhanLead';
+import { NutSuaNguon } from './NutSuaNguon';
 
 /* Tiếp nhận lead — bước 1 của flow.
 
@@ -33,9 +34,11 @@ interface Props {
   locationMacDinh?: string;
   onDaTao: (id: string) => void;
   onMoLead: (id: string) => void;
+  /** Sale chọn sẵn — màn Việc của tôi điền chính người đang đăng nhập. */
+  saleMacDinh?: string;
 }
 
-export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onMoLead }: Props) {
+export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onMoLead, saleMacDinh }: Props) {
   const t = useT();
   const tao = useTaoLead();
 
@@ -52,7 +55,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
   const [dichVuId, setDichVuId] = useState('');
   /* Mặc định kho chung: lead gắn CLB khi chốt hợp đồng. */
   const [locationId, setLocationId] = useState('');
-  const [saleId, setSaleId] = useState('');
+  const [saleId, setSaleId] = useState(saleMacDinh ?? '');
   const [walkIn, setWalkIn] = useState(false);
   const [daGui, setDaGui] = useState(false);
 
@@ -199,6 +202,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
               ))}
             </select>
           ) : null}
+          <NutSuaNguon />
         </fieldset>
 
         {/* Thông tin khách */}

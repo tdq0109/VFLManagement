@@ -29,8 +29,9 @@ export function mapBackendUserInfo(raw: BackendUserInfo): UserProfile {
   return {
     id: raw.id,
     login: raw.login,
-    fullName: raw.login,
-    email: raw.login,
+    fullName: raw.fullName ?? raw.login,
+    email: raw.email ?? raw.login,
+    employeeId: raw.employeeId ?? undefined,
     role: vaiTroCaoNhat(raw.roles),
     locations: raw.locations ?? [],
     allLocations:
@@ -41,5 +42,11 @@ export function mapBackendUserInfo(raw: BackendUserInfo): UserProfile {
     roles: raw.roles,
     permissions: raw.permissions,
     branchPermissions: raw.branchPermissions,
+    /* Doanh nghiệp đang đăng nhập (UserProfileService.enrich) — thiếu thì Topbar không hiện
+       nhãn dùng thử và menu Quản trị doanh nghiệp không bao giờ hiện với quản trị nền tảng. */
+    tenantName: raw.tenantName,
+    tenantTrial: raw.tenantTrial,
+    trialEndsAt: raw.trialEndsAt,
+    platformAdmin: raw.platformAdmin,
   };
 }

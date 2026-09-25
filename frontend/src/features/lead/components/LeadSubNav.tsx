@@ -5,19 +5,27 @@ import { ChevronRight, Database, Layers, MessagesSquare } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { BUOC_FLOW, TONG_STAGE } from '../flow';
-import type { BuocPheu, LeadStage, PheuLead } from '../types';
+import { phanTram, tiLe } from '../hieuSuat';
+import type { BuocPheu, ChiSoHieuSuat, LeadStage, PheuLead } from '../types';
 import { TONG_CLASS } from './NhanLead';
 
 /* Thanh điều hướng của màn = chính sơ đồ Lead Flow.
 
    Mỗi ô là một bước (1–7) kèm số lead đang đứng ở bước đó; bấm để lọc danh
    sách. Bước 5 tách Club / PT, bước 6 tách Done / Không đăng ký, bước 7 đếm
-   lead đã đổ về MBS và cảnh báo lead chốt rồi mà chưa về. */
+   lead đã đổ về MBS và cảnh báo lead chốt rồi mà chưa về.
+
+   Quản lý trở lên: `chuyenDoi` thay dòng mã stage ở bước 1–4 bằng số đã qua
+   bước trong kỳ và tỉ lệ so với bước trước; `children` (HieuSuatBanHang) nằm
+   ngay dưới hàng bước, cùng một khung. */
 
 interface Props {
   pheu?: PheuLead;
   buoc?: BuocPheu;
   onChonBuoc: (buoc: BuocPheu | undefined) => void;
+  /** Số chuyển đổi của đội trong kỳ — chỉ truyền cho Quản lý trở lên. */
+  chuyenDoi?: ChiSoHieuSuat;
+  children?: ReactNode;
 }
 
 function tongMo(p: PheuLead): number {
@@ -25,11 +33,22 @@ function tongMo(p: PheuLead): number {
   return s.new + s.caring + s.booked + s.visited + s.trial_club + s.trial_pt;
 }
 
-export function LeadSubNav({ pheu, buoc, onChonBuoc }: Props) {
+export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Props) {
   const t = useT();
   const so = (stage: LeadStage) => pheu?.theoStage[stage] ?? 0;
   const tongAll = pheu ? Object.values(pheu.theoStage).reduce((a, b) => a + b, 0) : 0;
   const chuaVeMbs = so('won') - (pheu?.daVeMbs ?? 0);
+
+  const c = chuyenDoi;
+  const quaBuoc = (so: number, truoc: number) => t('lead.pheu.quaBuoc', { so, pct: phanTram(tiLe(so, truoc)) });
+  const phuChuyenDoi: Partial<Record<BuocPheu, string>> = c
+    ? {
+        new: t('lead.pheu.nhan', { so: c.leadNhan }),
+        caring: quaBuoc(c.daLienHe, c.leadNhan),
+        booked: quaBuoc(c.daBookHen, c.daLienHe),
+        visited: quaBuoc(c.daLenClb, c.daBookHen),
+      }
+    : {};
 
   const nguonPage = pheu?.theoNguon.find((n) => n.ma === 'PAGE')?.soLuong ?? 0;
   const nguonData = pheu?.theoNguon.find((n) => n.ma === 'DATA_REPORT')?.soLuong ?? 0;
@@ -165,11 +184,19 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc }: Props) {
               onClick={() => onChonBuoc(b.buoc)}
               tieuDe={t(b.nhanKhoa)}
               so={so(stage)}
-              phu={<span className="font-mono">{stage}</span>}
+              phu={
+                phuChuyenDoi[b.buoc] ? (
+                  <span className="tabular-nums">{phuChuyenDoi[b.buoc]}</span>
+                ) : (
+                  <span className="font-mono">{stage}</span>
+                )
+              }
             />,
           ];
         })}
       </div>
+
+      {children}
     </nav>
   );
 }

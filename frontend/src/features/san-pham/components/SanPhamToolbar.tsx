@@ -25,8 +25,8 @@ import {
    Gym và Gym & Class còn bán ở West Bay và Lake không". Ô sắp xếp vẫn là chọn
    một — hai thứ tự cùng lúc thì không có nghĩa gì.
 
-   Nhóm sản phẩm và cảnh báo KHÔNG nằm ở đây — chúng là hai dải bấm phía trên,
-   gộp vào đây nữa là hai chỗ cùng làm một việc. */
+   Nhóm sản phẩm KHÔNG nằm ở đây — nó là dải bấm phía trên, gộp vào đây nữa là
+   hai chỗ cùng làm một việc. */
 
 interface Props {
   value: BoLocSanPham;
@@ -56,7 +56,7 @@ export function SanPhamToolbar({
 }: Props) {
   const t = useT();
   const dangLoc =
-    Boolean(value.search || value.canhBao) ||
+    Boolean(value.search) ||
     value.loai.length > 0 ||
     value.trangThai.length > 0 ||
     value.loaiHinh.length > 0 ||

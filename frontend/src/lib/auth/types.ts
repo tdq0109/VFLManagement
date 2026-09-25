@@ -10,6 +10,8 @@ export interface UserProfile {
   login: string;
   fullName?: string;
   email?: string;
+  /** id NHÂN VIÊN gắn với tài khoản (khác `id` là id tài khoản). Lead gắn theo id nhân viên. */
+  employeeId?: string;
   /** Mã vai trò: ctv | staff | coach | leader | accountant | manager | director | ceo */
   role: string;
   /** Các CLB ngu?i này du?c phép thao tác. */
@@ -23,6 +25,14 @@ export interface UserProfile {
   roles?: string[];
   permissions?: string[];
   branchPermissions?: Record<string, string[]>;
+  /** Tên doanh nghiệp (tenant) đang đăng nhập. */
+  tenantName?: string;
+  /** Doanh nghiệp dùng thử — hiện nhãn "Dùng thử" trên thanh trên. */
+  tenantTrial?: boolean;
+  /** Hạn dùng thử, ISO-8601. */
+  trialEndsAt?: string | null;
+  /** Quản trị nền tảng — thấy màn Quản trị doanh nghiệp. */
+  platformAdmin?: boolean;
 }
 
 export interface TenantSummary {
@@ -54,4 +64,11 @@ export interface BackendUserInfo {
   permissions?: string[];
   branchPermissions?: Record<string, string[]>;
   locations?: { id: string; name: string; shortName?: string }[];
+  fullName?: string;
+  email?: string;
+  employeeId?: string | null;
+  tenantName?: string;
+  tenantTrial?: boolean;
+  trialEndsAt?: string | null;
+  platformAdmin?: boolean;
 }

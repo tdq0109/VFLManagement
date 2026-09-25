@@ -63,7 +63,6 @@ export function DotVoucherForm({
     donToiThieu: defaultValue?.donToiThieu,
     gioiHanTong: defaultValue?.gioiHanTong,
     gioiHanMoiKhach: defaultValue?.gioiHanMoiKhach,
-    choPhaSan: defaultValue?.choPhaSan ?? false,
     kichHoat: defaultValue?.kichHoat ?? true,
     sanPhamIds: defaultValue?.sanPhamIds ?? [],
   });
@@ -229,13 +228,6 @@ export function DotVoucherForm({
         giaTri={v.sanPhamIds ?? []}
         onChange={(ids) => set('sanPhamIds', ids)}
       />
-
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input type="checkbox" className="h-4 w-4 rounded border-line accent-brand"
-          checked={v.choPhaSan} onChange={(e) => set('choPhaSan', e.target.checked)} />
-        {t('voucher.choPhaSan')}
-      </label>
-      <p className="-mt-2 pl-6 text-xs text-muted">{t('voucher.choPhaSanGoiY')}</p>
 
       <label className="flex items-center gap-2 text-sm text-ink">
         <input type="checkbox" className="h-4 w-4 rounded border-line accent-brand"

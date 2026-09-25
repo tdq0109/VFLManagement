@@ -1,11 +1,10 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
 import { Button, FormField, MoneyInput, MultiSelect } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { money } from '@/lib/format';
-import { giaSauGiam, kiemTraGiaTriGiam, kiemTraKhoangNgay, viPhamGiaSan } from '../gia';
+import { kiemTraGiaTriGiam, kiemTraKhoangNgay } from '../gia';
 import {
   LOAI_GIAM_KHOA,
   LOAI_GIAM_ORDER,
@@ -14,8 +13,8 @@ import {
   type SanPham,
 } from '../types';
 
-/* Form khuyến mãi. Điểm đáng giá nhất là khối xem trước ở cuối: nhập xong thấy
-   ngay chương trình này kéo sản phẩm nào xuống dưới giá sàn, trước khi lưu. */
+/* Form khuyến mãi. Chương trình giảm trên giá niêm yết (chưa VAT) của từng
+   sản phẩm trong phạm vi; để trống phạm vi là áp cho mọi sản phẩm. */
 
 interface Props {
   defaultValue?: Partial<KhuyenMaiInput>;
@@ -56,12 +55,6 @@ export function KhuyenMaiForm({
 
   const loiGiaTri = kiemTraGiaTriGiam(v.loaiGiam, v.giaTri);
   const loiNgay = kiemTraKhoangNgay(v.tuNgay, v.denNgay);
-
-  const phamVi =
-    v.sanPhamIds && v.sanPhamIds.length > 0
-      ? sanPhams.filter((sp) => v.sanPhamIds?.includes(sp.id))
-      : sanPhams;
-  const viPham = loiGiaTri ? [] : phamVi.filter((sp) => viPhamGiaSan(sp, v));
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -207,29 +200,6 @@ export function KhuyenMaiForm({
         />
         {t('khuyenMai.kichHoatNgay')}
       </label>
-
-      {viPham.length > 0 ? (
-        <div className="space-y-1 rounded-control bg-pill-warn-bg px-3 py-2 text-xs text-pill-warn-fg">
-          <p className="flex items-center gap-1 font-semibold">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            {t('khuyenMai.sePhaGiaSan', { so: viPham.length })}
-          </p>
-          <ul className="space-y-0.5">
-            {viPham.slice(0, 5).map((sp) => (
-              <li key={sp.id}>
-                {t('khuyenMai.dongViPham', {
-                  ten: sp.ten,
-                  gia: money(giaSauGiam(sp.giaNiemYet, v)),
-                  giaSan: money(sp.giaSan),
-                })}
-              </li>
-            ))}
-            {viPham.length > 5 ? (
-              <li>{t('khuyenMai.vaConNua', { so: viPham.length - 5 })}</li>
-            ) : null}
-          </ul>
-        </div>
-      ) : null}
 
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="ghost" onClick={onCancel}>

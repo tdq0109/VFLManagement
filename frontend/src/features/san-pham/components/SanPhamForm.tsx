@@ -20,21 +20,19 @@ import {
   type SanPhamInput,
 } from '../types';
 
-/* Form thêm / sửa sản phẩm. Giá sàn không ở đây — nó có khối riêng
-   (GiaSanPanel) vì chỉ Giám đốc trở lên đặt được.
+/* Form thêm / sửa sản phẩm.
 
    Ô nhập đổi theo LOẠI THẺ, không hiện tất cả rồi để người dùng tự bỏ qua: thẻ
    hội viên cần kỳ hạn tháng và loại hình tập, gói PT cần số buổi và nhóm, hàng
    bán lẻ thì gần như không cần gì. Hiện đủ mọi ô cho mọi loại là cách nhanh
    nhất để có dữ liệu rác.
 
-   Giá nhập vào là giá CHƯA VAT, đúng như bảng giá chuẩn; số khách trả hiện ngay
-   dưới ô để người nhập đối chiếu với tờ bảng giá in ra. */
+   Giá nhập vào là giá niêm yết CHƯA VAT — giá bán duy nhất của sản phẩm, đúng
+   như bảng giá chuẩn; số khách trả hiện ngay dưới ô để người nhập đối chiếu
+   với tờ bảng giá in ra. */
 
 interface Props {
   defaultValue?: Partial<SanPhamInput>;
-  /** Giá sàn hiện tại, chỉ để cảnh báo khi nhập giá niêm yết thấp hơn. */
-  giaSanHienTai?: number;
   locations: Location[];
   fieldErrors?: Record<string, string>;
   submitting?: boolean;
@@ -46,7 +44,6 @@ interface Props {
 
 export function SanPhamForm({
   defaultValue,
-  giaSanHienTai,
   locations,
   fieldErrors = {},
   submitting = false,
@@ -62,7 +59,6 @@ export function SanPhamForm({
     moTa: defaultValue?.moTa ?? '',
     giaNiemYet: defaultValue?.giaNiemYet ?? 0,
     thueSuat: defaultValue?.thueSuat ?? THUE_SUAT_MAC_DINH,
-    uuDaiToiDa: defaultValue?.uuDaiToiDa,
     loaiHinh: defaultValue?.loaiHinh ?? 'gym-class',
     nhomPt: defaultValue?.nhomPt ?? 'pt-1-1',
     soThang: defaultValue?.soThang,
@@ -80,11 +76,6 @@ export function SanPhamForm({
   const laMbs = v.loai === 'mbs';
   const laPt = v.loai === 'pt';
 
-  /* Cảnh báo tại chỗ: hạ giá niêm yết xuống dưới giá sàn thì không bán được.
-     Chỉ nhắc, không chặn — backend mới là nơi quyết. */
-  const duoiGiaSan =
-    giaSanHienTai !== undefined && v.giaNiemYet > 0 && v.giaNiemYet < giaSanHienTai;
-
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     onSubmit({
@@ -93,7 +84,6 @@ export function SanPhamForm({
       moTa: v.moTa?.trim() || undefined,
       giaNiemYet: v.giaNiemYet,
       thueSuat: v.thueSuat,
-      uuDaiToiDa: v.uuDaiToiDa || undefined,
       /* Chỉ gửi trường thuộc về loại đang chọn: đổi từ MBS sang Bán lẻ mà vẫn
          gửi kèm `soThang` là sinh ra thẻ hội viên đội lốt vé ngày. */
       loaiHinh: laMbs ? v.loaiHinh : undefined,
@@ -180,13 +170,9 @@ export function SanPhamForm({
           label={t('sanPham.giaNiemYetChuaVat')}
           htmlFor={`${uid}-gia`}
           error={fieldErrors.giaNiemYet}
-          hint={
-            duoiGiaSan
-              ? undefined
-              : t('sanPham.khachTraLa', {
-                  soTien: money(giaGomVat(v.giaNiemYet, v.thueSuat ?? 0)),
-                })
-          }
+          hint={t('sanPham.khachTraLa', {
+            soTien: money(giaGomVat(v.giaNiemYet, v.thueSuat ?? 0)),
+          })}
           required
         >
           <MoneyInput
@@ -208,34 +194,6 @@ export function SanPhamForm({
           </select>
         </FormField>
       </div>
-
-      {duoiGiaSan ? (
-        <p className="rounded-control bg-pill-warn-bg px-3 py-2 text-xs text-pill-warn-fg">
-          {t('sanPham.duoiGiaSanCanhBao', { soTien: money(giaSanHienTai ?? 0) })}
-        </p>
-      ) : null}
-
-      <FormField
-        label={t('sanPham.uuDaiToiDa')}
-        htmlFor={`${uid}-uu`}
-        error={fieldErrors.uuDaiToiDa}
-        hint={t('sanPham.uuDaiToiDaGoiY')}
-      >
-        <div className="flex items-center gap-2">
-          <input
-            id={`${uid}-uu`}
-            type="number"
-            min={0}
-            max={100}
-            className="field w-28 text-right tabular-nums"
-            value={v.uuDaiToiDa !== undefined ? Math.round(v.uuDaiToiDa * 100) : ''}
-            onChange={(e) =>
-              set('uuDaiToiDa', e.target.value ? Number(e.target.value) / 100 : undefined)
-            }
-          />
-          <span className="text-sm text-muted">%</span>
-        </div>
-      </FormField>
 
       <div className="grid grid-cols-2 gap-3">
         {laMbs ? (

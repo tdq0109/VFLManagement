@@ -16,7 +16,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const t = useT();
   const nav = visibleNav(user);
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const khop = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  /* Chỉ mục khớp dài nhất sáng: /lead/cua-toi không làm sáng luôn /lead. */
+  const dangMo = nav
+    .map((item) => item.href)
+    .filter(khop)
+    .sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === dangMo;
 
   return (
     <div className="flex min-h-screen bg-bg">

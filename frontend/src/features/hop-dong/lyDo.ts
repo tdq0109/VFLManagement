@@ -1,4 +1,3 @@
-import { money } from '@/lib/format';
 import type { ThamSo } from '@/lib/i18n';
 import type { LyDoChan } from './types';
 
@@ -27,20 +26,6 @@ export function lyDoThanhChu(t: Dich, ly: LyDoChan): string {
       const gia = thamSo[ten];
       if (typeof gia === 'string') thamSo[ten] = t(gia);
     }
-  }
-
-  /* Lý do dưới giá sàn kèm danh sách dòng; mỗi dòng là một câu con có khoá
-     riêng, nối bằng " · ". */
-  if (ly.dongViPham && ly.dongViPham.length > 0) {
-    thamSo.chiTiet = ly.dongViPham
-      .map((d) =>
-        t('hopDong.dongDuoiSan', {
-          ten: d.ten,
-          gia: money(d.donGia),
-          giaSan: money(d.giaSan),
-        }),
-      )
-      .join(' · ');
   }
 
   return t(ly.khoa, thamSo);
