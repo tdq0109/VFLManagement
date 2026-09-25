@@ -31,7 +31,8 @@ public class ProductService {
                 .tenant(tenant)
                 .code(req.getCode())
                 .name(req.getName())
-                .productType(req.getProductType())
+                /* Tên cũ `membership_plan` (Supabase) → `membership` của V0 / ck_products_1. */
+                .productType("membership_plan".equals(req.getProductType()) ? "membership" : req.getProductType())
                 .revenueCategory(req.getRevenueCategory() != null
                         ? req.getRevenueCategory() : defaultRevenueCategory(req.getProductType()))
                 .isActive(req.getIsActive() != null ? req.getIsActive() : true)
@@ -66,12 +67,12 @@ public class ProductService {
                 .orElseThrow(() -> new IllegalArgumentException("Product not found"));
     }
 
-    /** revenue_category varchar(20): membership_plan -> membership, pt_package -> pt, còn lại giữ nguyên. */
+    /** revenue_category theo ck_products_2 của V0: MBS | PT | RETAIL. */
     private String defaultRevenueCategory(String productType) {
         return switch (productType) {
-            case "membership_plan", "membership" -> "membership";
-            case "pt_package" -> "pt";
-            default -> productType.length() <= 20 ? productType : productType.substring(0, 20);
+            case "membership_plan", "membership" -> "MBS";
+            case "pt_package" -> "PT";
+            default -> "RETAIL";
         };
     }
 

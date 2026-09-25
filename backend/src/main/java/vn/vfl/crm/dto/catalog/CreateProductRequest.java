@@ -14,7 +14,7 @@ import lombok.*;
 public class CreateProductRequest {
     @NotBlank @Size(max = 40) private String code;
     @NotBlank @Size(max = 150) private String name;
-    /** membership_plan | day_pass | pt_package | retail ... */
+    /** membership | pt_package | class_pack | day_pass | pool_ticket | retail (ck_products_1); nhận cả tên cũ membership_plan. */
     @NotBlank @Size(max = 30) private String productType;
     /** membership | day_pass | pt ... (mặc định suy từ productType nếu bỏ trống) */
     @Size(max = 20) private String revenueCategory;

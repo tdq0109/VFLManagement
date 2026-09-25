@@ -33,8 +33,11 @@ public final class SanPhamFlow {
     /** Thứ tự hiện trên màn (LOAI_SAN_PHAM_ORDER bên frontend). */
     public static final List<String> LOAI_ORDER = List.of(MBS, PT, BAN_LE);
 
+    /* Từ vựng product_type / revenue_category là của baseline V0 (ck_products_1 / _2), dùng chung
+       với cấp gói, kích hoạt, bảo lưu… Supabase từng lưu `membership_plan` và revenue viết thường;
+       V26 đã đổi dữ liệu. Đọc vẫn nhận tên cũ cho chắc. */
     public static String loaiCuaProductType(String productType) {
-        if ("membership_plan".equals(productType)) return MBS;
+        if ("membership".equals(productType) || "membership_plan".equals(productType)) return MBS;
         if ("pt_package".equals(productType)) return PT;
         return BAN_LE;
     }
@@ -42,7 +45,7 @@ public final class SanPhamFlow {
     /** Bán lẻ gom day_pass + retail; sản phẩm mới mặc định là retail. */
     public static String productTypeCuaLoai(String loai) {
         return switch (loai == null ? "" : loai) {
-            case MBS -> "membership_plan";
+            case MBS -> "membership";
             case PT -> "pt_package";
             case BAN_LE -> "retail";
             default -> null;
@@ -52,9 +55,9 @@ public final class SanPhamFlow {
     /** products.revenue_category đi kèm loại thẻ — dùng cho sổ doanh số. */
     public static String revenueCategoryCuaLoai(String loai) {
         return switch (loai == null ? "" : loai) {
-            case MBS -> "membership";
-            case PT -> "pt";
-            default -> "retail";
+            case MBS -> "MBS";
+            case PT -> "PT";
+            default -> "RETAIL";
         };
     }
 
