@@ -63,10 +63,12 @@ public class TenantFixtures {
      * <p>{@code status} must be {@code active}: the {@code tenant_isolation} policy requires it,
      * so a suspended tenant's rows are invisible even with the right GUC.
      */
+    /* tenants.code lưu IN HOA (ck_tenants_code, V23 — luật đang chạy trên Supabase); mã CLB vẫn
+       dựng từ `code` như cũ. */
     public void seedTenant(long tenantId, String code) throws Exception {
         try (Connection c = adminConnection(); Statement st = c.createStatement()) {
             st.executeUpdate("INSERT INTO tenants (id, code, name, status, timezone, currency) VALUES ("
-                    + tenantId + ", '" + code + "', 'Tenant " + tenantId
+                    + tenantId + ", '" + code.toUpperCase() + "', 'Tenant " + tenantId
                     + "', 'active', 'Asia/Ho_Chi_Minh', 'VND') ON CONFLICT (id) DO NOTHING");
             for (int b = 1; b <= 2; b++) {
                 st.executeUpdate("INSERT INTO branches (tenant_id, code, name, timezone, is_active) VALUES ("

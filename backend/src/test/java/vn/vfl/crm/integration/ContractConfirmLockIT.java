@@ -284,6 +284,9 @@ class ContractConfirmLockIT {
         try (Connection c = fixtures.adminConnection(); Statement st = c.createStatement()) {
             st.executeUpdate("DELETE FROM contracts WHERE tenant_id = " + TENANT);
             st.executeUpdate("DELETE FROM orders    WHERE tenant_id = " + TENANT);
+            /* Lead do trigger customers_auto_lead tự tạo khi seed khách (V23). */
+            st.executeUpdate("DELETE FROM lead_stage_history WHERE tenant_id = " + TENANT);
+            st.executeUpdate("DELETE FROM leads     WHERE tenant_id = " + TENANT);
             st.executeUpdate("DELETE FROM customers WHERE tenant_id = " + TENANT);
             st.executeUpdate("DELETE FROM users     WHERE tenant_id = " + TENANT);
         }

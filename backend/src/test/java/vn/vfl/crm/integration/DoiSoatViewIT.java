@@ -342,6 +342,9 @@ class DoiSoatViewIT {
                     "DELETE FROM orders             WHERE tenant_id = " + TENANT,
                     "DELETE FROM product_versions   WHERE tenant_id = " + TENANT,
                     "DELETE FROM products           WHERE tenant_id = " + TENANT,
+                    /* Lead do trigger customers_auto_lead tự tạo khi seed khách (V23). */
+                    "DELETE FROM lead_stage_history WHERE tenant_id = " + TENANT,
+                    "DELETE FROM leads              WHERE tenant_id = " + TENANT,
                     "DELETE FROM customers          WHERE tenant_id = " + TENANT,
                     "DELETE FROM users              WHERE tenant_id = " + TENANT}) {
                 st.executeUpdate(sql);

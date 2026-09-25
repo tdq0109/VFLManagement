@@ -307,7 +307,9 @@ class ContractDocumentIT {
     private void xoaDuLieu() throws Exception {
         try (Connection c = fixtures.adminConnection(); Statement st = c.createStatement()) {
             for (String t : List.of("contract_documents", "audit_logs", "payment_allocations", "payments",
-                    "contracts", "order_items", "orders", "product_versions", "products", "customers", "users")) {
+                    "contracts", "order_items", "orders", "product_versions", "products",
+                    /* lead do trigger customers_auto_lead tự tạo khi seed khách (V23) */
+                    "lead_stage_history", "leads", "customers", "users")) {
                 try {
                     st.executeUpdate("DELETE FROM " + t + " WHERE tenant_id = " + TENANT);
                 } catch (SQLException e) {

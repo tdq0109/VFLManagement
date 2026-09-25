@@ -91,7 +91,7 @@ public class CustomerScopeFixtures {
     public void seedWorld(long tenantId, String tenantCode) throws Exception {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             st.executeUpdate("INSERT INTO tenants (id, code, name, status, timezone, currency, settings)"
-                    + " VALUES (" + tenantId + ", '" + tenantCode + "', 'Tenant " + tenantId
+                    + " VALUES (" + tenantId + ", '" + tenantCode.toUpperCase() + "', 'Tenant " + tenantId
                     + "', 'active', 'Asia/Ho_Chi_Minh', 'VND', '{}') ON CONFLICT (id) DO NOTHING");
 
             for (int b = 1; b <= 2; b++) {
