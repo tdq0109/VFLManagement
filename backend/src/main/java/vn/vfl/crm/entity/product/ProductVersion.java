@@ -43,8 +43,9 @@ public class ProductVersion {
     private BigDecimal listPriceGross;
 
     /**
-     * Giá sàn (chưa VAT) của CHÍNH version này — mức thấp nhất được phép bán.
-     * null = chưa đặt; chỉ Giám đốc trở lên đặt được.
+     * KHÔNG CÒN DÙNG — bỏ từ 26/09/2026, hệ thống chỉ bán một mức giá niêm yết.
+     * Trước đây là giá sàn (chưa VAT) của version. Giữ ánh xạ cột cho dữ liệu cũ;
+     * không code nào đọc/ghi nữa, version mới để null.
      */
     @Column(name = "floor_price_gross", precision = 18, scale = 2)
     private BigDecimal floorPriceGross;
@@ -94,7 +95,11 @@ public class ProductVersion {
     @Column(name = "terms", columnDefinition = "text")
     private String terms;
 
-    /** Chiết khấu tối đa cho phép (0..1). */
+    /**
+     * KHÔNG CÒN DÙNG — bỏ từ 26/09/2026, hệ thống chỉ bán một mức giá niêm yết.
+     * Trước đây là chiết khấu tối đa (0..1). Giữ ánh xạ cột cho dữ liệu cũ;
+     * không code nào đọc/ghi nữa, version mới để null.
+     */
     @Column(name = "max_discount_rate", precision = 5, scale = 4)
     private BigDecimal maxDiscountRate;
 

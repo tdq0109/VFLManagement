@@ -35,6 +35,10 @@ public class SourceDetail {
     @Column(name = "name", nullable = false, length = 150)
     private String name;
 
+    /** false = ẩn khỏi form thêm lead; lead cũ vẫn giữ và vẫn lên báo cáo. */
+    @Column(name = "is_active", nullable = false)
+    private Boolean isActive;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -45,6 +49,7 @@ public class SourceDetail {
     protected void onCreate() {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
+        if (isActive == null) isActive = true;
     }
 
     @PreUpdate

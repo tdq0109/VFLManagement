@@ -8,6 +8,11 @@ import vn.vfl.crm.entity.tenant.Tenant;
 
 import java.time.OffsetDateTime;
 
+/**
+ * Đơn nghỉ (bảng leave_requests): OFF tuần (weekly_off) và các loại phép.
+ * starts_at = 00:00 ngày đầu, ends_at = 00:00 ngày SAU ngày cuối, theo giờ Việt Nam.
+ * status: requested | approved | rejected | cancelled.
+ */
 @Entity
 @Table(name = "leave_requests",
     uniqueConstraints = {
@@ -51,6 +56,16 @@ public class LeaveRequest {
 
     @Column(name = "reason", columnDefinition = "text")
     private String reason;
+
+    @Column(name = "decided_at")
+    private OffsetDateTime decidedAt;
+
+    @Column(name = "decision_note", columnDefinition = "text")
+    private String decisionNote;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by")
+    private User createdBy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

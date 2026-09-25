@@ -147,8 +147,9 @@ public class ContractPricingService {
             }
 
             BigDecimal niemYet = v.getListPriceGross() == null ? BigDecimal.ZERO : v.getListPriceGross();
-            BigDecimal donGia = tien(l.unitPriceGross(), o, errors);
-            if (donGia == null) donGia = niemYet;
+            /* Một mức giá (từ 26/09/2026): đơn giá dòng luôn là giá niêm yết, đơn giá client
+               gửi lên bị bỏ qua. Giảm giá chỉ đi qua nguồn giảm cấp hợp đồng. */
+            BigDecimal donGia = niemYet;
 
             /* ════════════════════════════════════════════════════════════
                Sản phẩm đã đủ điều kiện bán chưa
@@ -175,7 +176,7 @@ public class ContractPricingService {
             versions.add(v);
             lines.add(new ContractPricing.Line(
                     v.getProduct().getId(), v.getId(), l.quantity(),
-                    niemYet, donGia, v.getFloorPriceGross(),
+                    niemYet, donGia, null,
                     v.getTaxRate() == null ? BigDecimal.ZERO : v.getTaxRate()));
         }
         errors.throwIfAny("Dòng hợp đồng chưa hợp lệ.");
@@ -202,7 +203,7 @@ public class ContractPricingService {
                 tien(req.manualAmount(), "manualAmount", null),
                 req.manualReason(),
                 permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
-                permissionEvaluator.hasPermission(principal, "PRODUCT_SET_FLOOR", branchId));
+                false);
 
         Breakdown bd = ContractPricingCalculator.tinh(pricingReq, program);
         return dich(bd, versions, ghiChuSanPham);

@@ -35,7 +35,6 @@ public final class VoucherViews {
             Long donToiThieu,
             Integer gioiHanTong,
             Integer gioiHanMoiKhach,
-            boolean choPhaSan,
             boolean kichHoat,
             /* Rỗng/bỏ trống = áp mọi sản phẩm. */
             List<String> sanPhamIds,
@@ -77,11 +76,7 @@ public final class VoucherViews {
             long soTienGiam,
             Integer tangBuoi,
             Integer tangThang,
-            Integer tangNgay,
-            /* Mức sau giảm đã xuống dưới giá sàn của sản phẩm. */
-            boolean duoiGiaSan,
-            /* Phải Giám đốc duyệt mới tiêu được (chỉ khi đợt cho phép phá sàn). */
-            boolean canDuyet) {}
+            Integer tangNgay) {}
 
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
 }

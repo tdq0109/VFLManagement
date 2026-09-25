@@ -63,6 +63,15 @@ public class TokenResponse {
          * <p>Cũng chỉ là gợi ý hiển thị: mọi mutation vẫn do BE kiểm theo grant tại từng CLB.
          */
         private Boolean allLocations;
+
+        /* ----- Doanh nghiệp đang đăng nhập ----- */
+        private String tenantName;
+        /** Doanh nghiệp dùng thử (dải nhắc trên đầu màn). */
+        private Boolean tenantTrial;
+        /** Hạn dùng thử, ISO-8601; null = không giới hạn. */
+        private String trialEndsAt;
+        /** Quản trị nền tảng — thấy màn Quản trị doanh nghiệp. */
+        private Boolean platformAdmin;
     }
 
     @Getter @Setter

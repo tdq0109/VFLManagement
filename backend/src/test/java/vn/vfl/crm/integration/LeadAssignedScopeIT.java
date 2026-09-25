@@ -122,7 +122,7 @@ class LeadAssignedScopeIT {
     }
 
     private static List<String> ids(LeadQueryService q) {
-        return q.list(new LeadQueryService.ListParams(1, 50, null, null, null, null, null, null, null))
+        return q.list(new LeadQueryService.ListParams(1, 50, null, null, null, null, null, null, null, null, null))
                 .items().stream().map(l -> l.id()).toList();
     }
 

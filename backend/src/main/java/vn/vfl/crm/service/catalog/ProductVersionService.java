@@ -57,10 +57,10 @@ public class ProductVersionService {
                 .deductLateCancel(req.getDeductLateCancel())
                 .deductNoShow(req.getDeductNoShow())
                 .terms(req.getTerms())
-                .maxDiscountRate(req.getMaxDiscountRate())
                 .sessionMinutes(req.getSessionMinutes())
                 .purchaseLimitPerCustomer(req.getPurchaseLimitPerCustomer())
                 .eligibilityNote(req.getEligibilityNote())
+                /* Chỉ một mức giá niêm yết: không ghi floorPriceGross / maxDiscountRate. */
                 .build(); // các giá trị null còn lại được gán mặc định trong @PrePersist
 
         pv = versionRepository.save(pv);
@@ -103,7 +103,6 @@ public class ProductVersionService {
                 .deductLateCancel(pv.getDeductLateCancel())
                 .deductNoShow(pv.getDeductNoShow())
                 .terms(pv.getTerms())
-                .maxDiscountRate(pv.getMaxDiscountRate())
                 .sessionMinutes(pv.getSessionMinutes())
                 .purchaseLimitPerCustomer(pv.getPurchaseLimitPerCustomer())
                 .eligibilityNote(pv.getEligibilityNote())

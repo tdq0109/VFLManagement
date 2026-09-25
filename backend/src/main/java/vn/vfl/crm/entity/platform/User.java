@@ -46,6 +46,10 @@ public class User {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive;
 
+    /** Quản trị nền tảng: được quản lý mọi doanh nghiệp (khi đăng nhập ở tenant nền tảng). */
+    @Column(name = "is_platform_admin", nullable = false)
+    private Boolean isPlatformAdmin;
+
     @Column(name = "last_login_at")
     private OffsetDateTime lastLoginAt;
 
@@ -60,6 +64,7 @@ public class User {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
         if (isActive == null) isActive = true;
+        if (isPlatformAdmin == null) isPlatformAdmin = false;
     }
 
     @PreUpdate

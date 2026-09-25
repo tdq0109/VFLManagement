@@ -8,6 +8,7 @@ import vn.vfl.crm.entity.tenant.Tenant;
 
 import java.time.OffsetDateTime;
 
+/** Phiếu lương một người một kỳ. status: draft (sửa tự do) | issued (khoá, nhân viên thấy). */
 @Entity
 @Table(name = "payroll_slips",
     uniqueConstraints = {
@@ -57,6 +58,19 @@ public class PayrollSlip {
 
     @Column(name = "approved_at")
     private OffsetDateTime approvedAt;
+
+    @Column(name = "note", columnDefinition = "text")
+    private String note;
+
+    @Column(name = "issued_at")
+    private OffsetDateTime issuedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "issued_by")
+    private User issuedBy;
+
+    @Column(name = "acknowledged_at")
+    private OffsetDateTime acknowledgedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

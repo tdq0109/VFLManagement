@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.dto.auth.TokenResponse;
 import vn.vfl.crm.entity.platform.Branch;
 import vn.vfl.crm.entity.platform.User;
+import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.security.TenantUserPrincipal;
 
 import java.util.List;
@@ -131,6 +132,15 @@ public class UserProfileService {
                     .setParameter("ids", principal.getBranchRoles().keySet())
                     .getResultList();
         }
+
+        Tenant tenant = em.find(Tenant.class, tenantId);
+        if (tenant != null) {
+            info.setTenantName(tenant.getName());
+            info.setTenantTrial(Boolean.TRUE.equals(tenant.getIsTrial()));
+            info.setTrialEndsAt(tenant.getTrialEndsAt() == null ? null : tenant.getTrialEndsAt().toInstant().toString());
+        }
+        info.setPlatformAdmin(user != null && Boolean.TRUE.equals(user.getIsPlatformAdmin())
+                && tenant != null && Boolean.TRUE.equals(tenant.getIsPlatform()));
 
         info.setFullName(fullName);
         info.setEmail(email);

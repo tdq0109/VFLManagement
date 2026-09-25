@@ -35,9 +35,13 @@ import static vn.vfl.crm.service.catalog.sanpham.SanPhamFlow.*;
  * ĐỔI GIÁ LÀ SINH VERSION MỚI. {@code order_items.product_version_id} trỏ thẳng
  * vào một version, nên sửa giá tại chỗ sẽ làm hợp đồng đã ký đọc ra giá mới và
  * báo cáo doanh thu lịch sử sai theo. Vì vậy khi bất kỳ trường THUỘC VỀ GIÁ đổi
- * (giá niêm yết, thuế, trần ưu đãi, kỳ hạn, số buổi, số người, giới hạn mua),
- * version đang hiệu lực được đóng lại (valid_to = now) và một version_no mới
- * ra đời, chép sang mọi thiết lập còn lại kể cả giá sàn.
+ * (giá niêm yết, thuế, kỳ hạn, số buổi, số người, giới hạn mua), version đang
+ * hiệu lực được đóng lại (valid_to = now) và một version_no mới ra đời, chép
+ * sang mọi thiết lập còn lại.
+ *
+ * Hệ thống chỉ bán MỘT mức giá niêm yết (từ 26/09/2026): không còn giá sàn hay
+ * trần ưu đãi — version mới để trống hai cột floor_price_gross /
+ * max_discount_rate, và không còn lệnh đặt ngưỡng bán thấp nhất.
  *
  * Tên, mô tả, phân loại và phạm vi CLB không thuộc về giá nên sửa tại chỗ.
  */
@@ -45,11 +49,6 @@ import static vn.vfl.crm.service.catalog.sanpham.SanPhamFlow.*;
 public class SanPhamCommandService {
 
     static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_MANAGE')";
-    /** Ngưỡng bán thấp nhất là chính sách thương mại, không còn là ranh giới tài
-        chính riêng của Giám đốc → Quản lý CLB trở lên đặt được (quyết định 19/09). */
-    static final String SET_FLOOR =
-            "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_SET_FLOOR') "
-            + "or hasAuthority('PRODUCT_MANAGE')";
 
     private static final String MSG_KHONG_HOP_LE = "Dữ liệu chưa hợp lệ.";
 
@@ -90,9 +89,6 @@ public class SanPhamCommandService {
                 .validFrom(now())
                 .listPriceGross(BigDecimal.valueOf(k.giaNiemYet))
                 .taxRate(k.thueSuat)
-                .maxDiscountRate(k.uuDaiToiDa)
-                /* Một ngưỡng hai đơn vị: nhập % thì tiền sinh theo, và ngược lại. */
-                .floorPriceGross(giaSanTu(k.giaNiemYet, k.uuDaiToiDa))
                 .durationMonths(k.soThang)
                 .durationDays(k.thoiHanNgay)
                 .maxParticipants(k.soNguoi)
@@ -133,7 +129,6 @@ public class SanPhamCommandService {
                     .validFrom(now())
                     .listPriceGross(BigDecimal.valueOf(k.giaNiemYet))
                     .taxRate(k.thueSuat)
-                    .maxDiscountRate(k.uuDaiToiDa)
                     .durationMonths(k.soThang)
                     .durationDays(k.thoiHanNgay)
                     .maxParticipants(k.soNguoi)
@@ -148,11 +143,6 @@ public class SanPhamCommandService {
                     .terms(v.getTerms())
                     .sessionMinutes(v.getSessionMinutes())
                     .eligibilityNote(v.getEligibilityNote())
-                    /* Có trần ưu đãi thì giá sàn trượt theo giá niêm yết mới; không có
-                       thì giữ nguyên số cũ, trừ khi nó đã cao hơn giá mới. */
-                    .floorPriceGross(k.uuDaiToiDa != null
-                            ? giaSanTu(k.giaNiemYet, k.uuDaiToiDa)
-                            : giaSanGiuLai(v.getFloorPriceGross(), k.giaNiemYet))
                     .build();
             em.persist(moi);
             v.setValidTo(moi.getValidFrom());
@@ -164,47 +154,6 @@ public class SanPhamCommandService {
             ganClb(tenant, v, k.branches);
         }
 
-        em.flush();
-        return queries.chiTiet(p.getId());
-    }
-
-    @Transactional
-    @PreAuthorize(SET_FLOOR)
-    public SanPhamViews.SanPham datGiaSan(String id, SanPhamCommands.DatGiaSan in) {
-        Tenant tenant = tenant();
-        Product p = san(tenant.getId(), parseId(id, "sản phẩm"));
-        ProductVersion v = versionHieuLuc(tenant.getId(), p.getId());
-
-        long niemYet = vnd(v.getListPriceGross());
-        Long tien = in == null ? null : in.giaSan();
-        Double phanTram = in == null ? null : in.uuDaiToiDa();
-
-        if (tien != null && tien < 0) {
-            throw ProblemException.field(400, "Giá sàn không hợp lệ.", "giaSan", "Không được âm.");
-        }
-        if (tien != null && tien > niemYet) {
-            throw ProblemException.field(400, "Giá sàn cao hơn giá niêm yết.",
-                    "giaSan", "Không được cao hơn giá niêm yết.");
-        }
-        if (phanTram != null && (phanTram < 0 || phanTram > 1)) {
-            throw ProblemException.field(400, MSG_KHONG_HOP_LE,
-                    "uuDaiToiDa", "Phải trong khoảng 0–1 (0.3 là 30%).");
-        }
-
-        /* Tiền thắng khi gửi cả hai: phần trăm chỉ lưu được 4 chữ số thập phân
-           nên nó là bản suy ra, không phải bản gốc. */
-        BigDecimal san;
-        if (tien != null && tien > 0) {
-            san = BigDecimal.valueOf(tien);
-        } else if (tien == null && phanTram != null && phanTram > 0) {
-            san = giaSanTu(niemYet, BigDecimal.valueOf(phanTram));
-        } else {
-            /* Không gửi gì, hoặc gửi 0 = xoá ngưỡng, quay về "chưa đặt giá sàn". */
-            san = null;
-        }
-
-        v.setFloorPriceGross(san);
-        v.setMaxDiscountRate(san == null ? null : uuDaiTu(niemYet, san));
         em.flush();
         return queries.chiTiet(p.getId());
     }
@@ -298,7 +247,6 @@ public class SanPhamCommandService {
         String ptGroup;
         long giaNiemYet;
         BigDecimal thueSuat;
-        BigDecimal uuDaiToiDa;
         int soThang;
         int thoiHanNgay;
         Integer soBuoi;
@@ -326,7 +274,6 @@ public class SanPhamCommandService {
         if (k.giaNiemYet <= 0) errors.add("giaNiemYet", "Phải lớn hơn 0.");
 
         k.thueSuat = tyLeVao(in.thueSuat(), "thueSuat", errors, BigDecimal.ZERO);
-        k.uuDaiToiDa = in.uuDaiToiDa() == null ? null : tyLeVao(in.uuDaiToiDa(), "uuDaiToiDa", errors, null);
 
         /* Hai trục phân loại chỉ có nghĩa với đúng loại thẻ của nó — DB cũng
            chặn bằng ck_products_phan_loai_dung_loai. */
@@ -602,7 +549,6 @@ public class SanPhamCommandService {
     private boolean doiGia(ProductVersion v, Kiem k) {
         return vnd(v.getListPriceGross()) != k.giaNiemYet
                 || !bang(v.getTaxRate(), k.thueSuat)
-                || !bang(v.getMaxDiscountRate(), k.uuDaiToiDa)
                 || !Objects.equals(soSanh(v.getDurationMonths()), k.soThang)
                 || !Objects.equals(soSanh(v.getDurationDays()), k.thoiHanNgay)
                 || !Objects.equals(soSanh(v.getMaxParticipants()), k.soNguoi)
@@ -626,11 +572,5 @@ public class SanPhamCommandService {
                         Long.class)
                 .setParameter("v", versionId).getSingleResult();
         return tong == null || tong <= 0 ? null : tong.intValue();
-    }
-
-    /** Giá sàn cũ cao hơn giá niêm yết mới thì bỏ — để Giám đốc đặt lại. */
-    private static BigDecimal giaSanGiuLai(BigDecimal cu, long giaNiemYetMoi) {
-        if (cu == null) return null;
-        return cu.compareTo(BigDecimal.valueOf(giaNiemYetMoi)) > 0 ? null : cu;
     }
 }

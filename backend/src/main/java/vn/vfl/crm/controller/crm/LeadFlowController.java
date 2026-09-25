@@ -56,9 +56,12 @@ public class LeadFlowController {
             @RequestParam(required = false) String maNguon,
             @RequestParam(required = false) String saleId,
             @RequestParam(required = false) String locNhanh,
-            @RequestParam(required = false) String locationId) {
+            @RequestParam(required = false) String locationId,
+            /* khoảng ngày tạo lead, yyyy-MM-dd, hai đầu tính cả */
+            @RequestParam(required = false) String tuNgay,
+            @RequestParam(required = false) String denNgay) {
         return queries.list(new LeadQueryService.ListParams(
-                page, pageSize, search, sort, buoc, maNguon, saleId, locNhanh, locationId));
+                page, pageSize, search, sort, buoc, maNguon, saleId, locNhanh, locationId, tuNgay, denNgay));
     }
 
     @GetMapping("/pheu")
@@ -66,8 +69,10 @@ public class LeadFlowController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String maNguon,
             @RequestParam(required = false) String saleId,
-            @RequestParam(required = false) String locationId) {
-        return queries.pheu(search, maNguon, saleId, locationId);
+            @RequestParam(required = false) String locationId,
+            @RequestParam(required = false) String tuNgay,
+            @RequestParam(required = false) String denNgay) {
+        return queries.pheu(search, maNguon, saleId, locationId, tuNgay, denNgay);
     }
 
     @GetMapping("/danh-muc")

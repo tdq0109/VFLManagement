@@ -44,6 +44,24 @@ public class Tenant {
     @Column(name = "settings", nullable = false, columnDefinition = "jsonb")
     private String settings;
 
+    /** Tenant sở hữu nền tảng (dữ liệu dev) — không xoá, không tạm ngưng được. */
+    @Column(name = "is_platform", nullable = false)
+    private Boolean isPlatform;
+
+    /** Doanh nghiệp dùng thử — hết {@code trialEndsAt} thì không đăng nhập được nữa. */
+    @Column(name = "is_trial", nullable = false)
+    private Boolean isTrial;
+
+    @Column(name = "trial_ends_at")
+    private OffsetDateTime trialEndsAt;
+
+    @Column(name = "note", columnDefinition = "text")
+    private String note;
+
+    /** users.id của quản trị nền tảng đã tạo (không FK — người tạo ở tenant khác). */
+    @Column(name = "created_by")
+    private Long createdBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -58,6 +76,17 @@ public class Tenant {
         if (timezone == null) timezone = "Asia/Ho_Chi_Minh";
         if (currency == null) currency = "VND";
         if (settings == null) settings = "{}";
+        if (isPlatform == null) isPlatform = false;
+        if (isTrial == null) isTrial = false;
+    }
+
+    /** Đang dùng được: trạng thái active và (không dùng thử hoặc chưa hết hạn). */
+    public boolean dangHoatDong() {
+        return "active".equals(status) && !hetHanDungThu();
+    }
+
+    public boolean hetHanDungThu() {
+        return Boolean.TRUE.equals(isTrial) && trialEndsAt != null && trialEndsAt.isBefore(OffsetDateTime.now());
     }
 
     @PreUpdate

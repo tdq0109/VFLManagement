@@ -373,7 +373,7 @@ public class OrderService {
      *
      * <h3>Quyền kiểm tại CLB bán</h3>
      *
-     * {@code CONTRACT_DISCOUNT_MANUAL} và {@code PRODUCT_SET_FLOOR} được kiểm ở đây chứ không
+     * {@code CONTRACT_DISCOUNT_MANUAL} được kiểm ở đây chứ không
      * chỉ ở màn: ẩn ô nhập trên giao diện không ngăn được một request gửi thẳng.
      */
     /**
@@ -542,7 +542,8 @@ public class OrderService {
 
             lines.add(new vn.vfl.crm.service.sales.pricing.ContractPricing.Line(
                     pv.getProduct().getId(), pv.getId(), qty,
-                    niemYet, donGiaThuc, pv.getFloorPriceGross(),
+                    /* Không còn giá sàn (một mức giá từ 26/09/2026). */
+                    niemYet, donGiaThuc, null,
                     pv.getTaxRate() == null ? BigDecimal.ZERO : pv.getTaxRate()));
         }
 
@@ -562,7 +563,7 @@ public class OrderService {
                         ? null : new BigDecimal(req.getManualAmount().trim()).setScale(2, RoundingMode.HALF_UP),
                 req.getManualReason(),
                 permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
-                permissionEvaluator.hasPermission(principal, "PRODUCT_SET_FLOOR", branchId));
+                false);
 
         var breakdown = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
                 .tinh(pricingReq, program);

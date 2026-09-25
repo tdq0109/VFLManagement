@@ -2,6 +2,8 @@ package vn.vfl.crm.entity.customer;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import vn.vfl.crm.entity.membership.Membership;
 import vn.vfl.crm.entity.platform.Branch;
 import vn.vfl.crm.entity.platform.Employee;
@@ -10,6 +12,7 @@ import vn.vfl.crm.entity.sales.Order;
 import vn.vfl.crm.entity.sales.Payment;
 import vn.vfl.crm.entity.tenant.Tenant;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Entity
@@ -89,6 +92,20 @@ public class Lead {
     @JoinColumn(name = "won_order_id")
     private Order wonOrder;
 
+    /** Mã Quan tâm của cơ hội này — mảng JSON, vd ["pt","pilates"]. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "interests", nullable = false, columnDefinition = "jsonb")
+    private String interests;
+
+    /** Mã Mục tiêu tập luyện — mảng JSON. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "goals", nullable = false, columnDefinition = "jsonb")
+    private String goals;
+
+    /** Ngân sách khách sẵn sàng chi mỗi tháng, VND chưa VAT. */
+    @Column(name = "monthly_budget", precision = 18, scale = 0)
+    private BigDecimal monthlyBudget;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -101,6 +118,8 @@ public class Lead {
         updatedAt = OffsetDateTime.now();
         if (stage == null) stage = "new";
         if (opportunityType == null) opportunityType = "new_sale";
+        if (interests == null) interests = "[]";
+        if (goals == null) goals = "[]";
     }
 
     @PreUpdate

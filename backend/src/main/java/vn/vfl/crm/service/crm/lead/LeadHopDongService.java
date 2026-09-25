@@ -51,7 +51,7 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.trimToNull;
  * {@link LeadCommandService#chotDangKy} đang đọc, không thêm bảng/cột mới:
  * <ul>
  *   <li>{@code orders} — xương sống của hợp đồng, gắn luôn customer + lead;</li>
- *   <li>{@code order_items} — mỗi dòng chụp lại giá niêm yết, giá bán, VAT;</li>
+ *   <li>{@code order_items} — mỗi dòng chụp lại giá niêm yết và VAT;</li>
  *   <li>{@code contracts} — số hợp đồng HD-xxxxx, để mã hiện trên màn là số hợp
  *       đồng chứ không phải số đơn hàng;</li>
  *   <li>{@code payments} — phiếu thu; {@code chotDangKy} đòi ít nhất một phiếu
@@ -65,6 +65,10 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.trimToNull;
  *
  * <p>Toàn bộ phép tính tiền giao cho {@link ContractPricingCalculator} — cùng bộ tính mà màn
  * Hợp đồng dùng. Không có engine thứ hai.
+ *
+ * <p>MỘT MỨC GIÁ (từ 26/09/2026): đơn giá dòng luôn là giá niêm yết của bản giá đang hiệu
+ * lực — {@code donGia} client gửi lên bị bỏ qua, không còn giá sàn hay duyệt bán dưới sàn.
+ * Giảm giá chỉ đi qua nguồn giảm cấp hợp đồng (khuyến mãi / giảm tay có quyền).
  */
 @Service
 public class LeadHopDongService {
@@ -184,7 +188,6 @@ public class LeadHopDongService {
                     p.getName(),
                     SanPhamFlow.loaiCuaProductType(p.getProductType()),
                     vnd(v.getListPriceGross()),
-                    v.getFloorPriceGross() == null ? null : vnd(v.getFloorPriceGross()),
                     v.getTaxRate() == null ? 0d : v.getTaxRate().doubleValue(),
                     v.getDurationMonths() == null ? 0 : v.getDurationMonths(),
                     v.getDurationDays() == null ? 0 : v.getDurationDays()));
@@ -208,11 +211,6 @@ public class LeadHopDongService {
             throw ProblemException.field(400, "Hợp đồng chưa có sản phẩm.", "dong", "Chọn ít nhất một sản phẩm.");
         }
         Branch branch = clbChot(actor, lead, in == null ? null : in.locationId());
-        boolean duyetPhaSan = in != null && Boolean.TRUE.equals(in.duyetPhaSan());
-        /* Quyền đến từ GRANT, không từ tên vai trò. `hasRole("ADMIN") || hasRole("DIRECTOR")`
-           là bypass theo tên: đổi tên vai trò là đổi quyền, và một DIRECTOR chưa được cấp gì
-           vẫn bán dưới giá sàn được. */
-        boolean duocDuyetPhaSan = TenantContext.hasPermission("PRODUCT_SET_FLOOR");
         boolean duocGiamTay = TenantContext.hasPermission("CONTRACT_DISCOUNT_MANUAL");
         /* Khách đã là hội viên thì đây là hợp đồng gia hạn, không phải bán mới. */
         boolean giaHan = laHoiVien(actor.tenantId(), lead);
@@ -252,12 +250,12 @@ public class LeadHopDongService {
             }
             int soLuong = d.soLuong() == null ? 1 : d.soLuong();
             BigDecimal niemYet = v.getListPriceGross() == null ? BigDecimal.ZERO : v.getListPriceGross();
-            BigDecimal donGia = d.donGia() == null ? niemYet
-                    : BigDecimal.valueOf(d.donGia()).setScale(2, RoundingMode.UNNECESSARY);
+            /* Một mức giá: đơn giá LUÔN là giá niêm yết, bỏ qua d.donGia() client gửi;
+               không truyền giá sàn cho bộ tính. */
             versions.add(v);
             pricingLines.add(new ContractPricing.Line(
                     v.getProduct().getId(), v.getId(), soLuong,
-                    niemYet, donGia, v.getFloorPriceGross(),
+                    niemYet, niemYet, null,
                     v.getTaxRate() == null ? BigDecimal.ZERO : v.getTaxRate()));
         }
         errors.throwIfAny("Hợp đồng chưa hợp lệ.");
@@ -279,7 +277,7 @@ public class LeadHopDongService {
                         ? BigDecimal.valueOf(in.soTienGiam()).setScale(2, RoundingMode.UNNECESSARY) : null,
                 in == null ? null : in.lyDoGiam(),
                 duocGiamTay,
-                duyetPhaSan && duocDuyetPhaSan);
+                false);
 
         ContractPricing.Breakdown gia = ContractPricingCalculator.tinh(pricingReq, program);
 

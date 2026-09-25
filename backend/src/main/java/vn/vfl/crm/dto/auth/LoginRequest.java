@@ -21,4 +21,10 @@ public class LoginRequest {
      * If null, defaults to the first matching tenant.
      */
     private Long tenantId;
+
+    /**
+     * Tuỳ chọn: mã doanh nghiệp (tenants.code) — màn đăng nhập cho nhập khi cùng
+     * một email có tài khoản ở nhiều doanh nghiệp (VD: dev và bản dùng thử).
+     */
+    private String tenantCode;
 }

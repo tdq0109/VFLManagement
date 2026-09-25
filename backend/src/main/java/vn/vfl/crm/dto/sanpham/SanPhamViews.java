@@ -12,6 +12,9 @@ import java.util.Map;
  * Quy ước: id là chuỗi, tiền là số nguyên VND (chưa VAT), tỷ lệ là số thực 0–1.
  * Field null không được ghi ra (tương đương {@code undefined} phía TS).
 
+ * Hệ thống chỉ bán MỘT mức giá niêm yết (từ 26/09/2026): không còn giá sàn,
+ * trần ưu đãi hay cảnh báo biên — chỉ khuyến mãi / voucher mới giảm giá.
+
  * Một {@link SanPham} là một sản phẩm GỘP với version đang hiệu lực của nó:
  * frontend làm việc trên bảng giá phẳng, còn DB giữ lịch sử giá theo
  * {@code product_versions}. Đổi giá là sinh version mới, không sửa version cũ.
@@ -32,10 +35,7 @@ public final class SanPhamViews {
             String moTa,
             /* products.list_price_gross — giá treo bảng, chưa VAT. */
             long giaNiemYet,
-            /* product_versions.floor_price_gross; 0 = chưa đặt. */
-            long giaSan,
             Double thueSuat,
-            Double uuDaiToiDa,
             /* gym-class | class | gym — chỉ thẻ hội viên. */
             String loaiHinh,
             /* pt-1-1 | pt-1-2 | pt-smart | pt-uu-dai — chỉ gói PT. */
@@ -72,7 +72,6 @@ public final class SanPhamViews {
             long tong,
             long dangBan,
             Map<String, TongQuanLoai> theoLoai,
-            Map<String, Long> canhBao,
             long soKhuyenMaiDangChay) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

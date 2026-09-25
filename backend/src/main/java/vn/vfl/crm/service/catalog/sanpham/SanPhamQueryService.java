@@ -32,10 +32,11 @@ import static vn.vfl.crm.service.catalog.sanpham.SanPhamFlow.*;
  * cho các version của trang.
  *
  * Lọc/sắp xếp/phân trang làm trong bộ nhớ chứ không bằng SQL: danh mục là vài
- * chục tới vài trăm mã, và ba trong bốn bộ lọc ("cảnh báo") phải chấm điểm từng
- * dòng theo khuyến mãi đang chạy — viết bằng SQL sẽ nhân đôi luật với
- * {@link SanPhamFlow#canhBaoCua}. Nếu danh mục lớn lên hàng chục nghìn mã thì
- * đây là chỗ phải viết lại bằng SQL.
+ * chục tới vài trăm mã. Nếu danh mục lớn lên hàng chục nghìn mã thì đây là chỗ
+ * phải viết lại bằng SQL.
+ *
+ * Hệ thống chỉ bán một mức giá niêm yết (từ 26/09/2026): không còn giá sàn,
+ * trần ưu đãi hay bộ lọc/đếm cảnh báo — ngừng bán lọc bằng {@code trangThai}.
  *
  * Danh mục là dữ liệu chung của tenant: không cắt theo CLB của người dùng.
  * Tham số {@code locationId} là "CLB đang xem" trên thanh trên cùng, và sản
@@ -51,7 +52,7 @@ public class SanPhamQueryService {
 
     public record ListParams(int page, int pageSize, String search, String loai, String trangThai,
                              String loaiHinh, String nhomPt, String locationId, String locationIds,
-                             String canhBao, String sort) {}
+                             String sort) {}
 
     /* ════════════════════════ Danh sách ════════════════════════ */
 
@@ -62,7 +63,6 @@ public class SanPhamQueryService {
         int size = Math.min(Math.max(1, p.pageSize()), 200);
 
         List<SanPhamViews.SanPham> all = tatCa(null);
-        List<KmDangChay> km = kmDangChay();
 
         Set<String> loai = tach(p.loai());
         Set<String> trangThai = tach(p.trangThai());
@@ -71,7 +71,6 @@ public class SanPhamQueryService {
         Set<String> clbChon = tach(p.locationIds());
         String loc = trimToNull(p.locationId());
         String q = khongDau(trimToNull(p.search()));
-        String canhBao = trimToNull(p.canhBao());
 
         List<SanPhamViews.SanPham> loc2 = new ArrayList<>();
         for (SanPhamViews.SanPham sp : all) {
@@ -81,7 +80,6 @@ public class SanPhamQueryService {
             if (!nhomPt.isEmpty() && (sp.nhomPt() == null || !nhomPt.contains(sp.nhomPt()))) continue;
             if (!banTaiClb(sp, loc)) continue;
             if (!clbChon.isEmpty() && clbChon.stream().noneMatch(id -> banTaiClb(sp, id))) continue;
-            if (canhBao != null && !canhBaoCua(sp, km).contains(canhBao)) continue;
             if (!q.isEmpty() && !khop(sp, q)) continue;
             loc2.add(sp);
         }
@@ -106,8 +104,6 @@ public class SanPhamQueryService {
 
         Map<String, long[]> theoLoai = new LinkedHashMap<>();
         for (String l : LOAI_ORDER) theoLoai.put(l, new long[] {0, 0});
-        Map<String, Long> canhBao = new LinkedHashMap<>();
-        for (String c : CANH_BAO_ORDER) canhBao.put(c, 0L);
 
         long tong = 0;
         long dangBan = 0;
@@ -121,12 +117,11 @@ public class SanPhamQueryService {
                 o[1]++;
                 dangBan++;
             }
-            for (String c : canhBaoCua(sp, km)) canhBao.merge(c, 1L, Long::sum);
         }
 
         Map<String, SanPhamViews.TongQuanLoai> ra = new LinkedHashMap<>();
         theoLoai.forEach((k, v) -> ra.put(k, new SanPhamViews.TongQuanLoai(v[0], v[1])));
-        return new SanPhamViews.TongQuanSanPham(tong, dangBan, ra, canhBao, km.size());
+        return new SanPhamViews.TongQuanSanPham(tong, dangBan, ra, km.size());
     }
 
     /* ════════════════════════ Chi tiết ════════════════════════ */
@@ -197,7 +192,7 @@ public class SanPhamQueryService {
         return ra;
     }
 
-    /** Khuyến mãi còn hiệu lực hôm nay (giờ Việt Nam) — dùng để chấm cảnh báo. */
+    /** Khuyến mãi còn hiệu lực hôm nay (giờ Việt Nam) — dùng để đếm số chương trình đang chạy. */
     public List<KmDangChay> kmDangChay() {
         Long tenantId = TenantContext.getCurrentTenantId();
         Query qr = em.createNativeQuery(
@@ -243,7 +238,7 @@ public class SanPhamQueryService {
         StringBuilder sql = new StringBuilder(
                 "select p.id, p.code, p.name, p.product_type, p.description, p.training_mode, p.pt_group, "
                 + "p.is_active, to_char(p.created_at at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD'), "
-                + "v.id, v.list_price_gross, v.floor_price_gross, v.tax_rate, v.max_discount_rate, "
+                + "v.id, v.list_price_gross, v.tax_rate, "
                 + "v.duration_months, v.duration_days, v.max_participants, v.purchase_limit_per_customer, "
                 + "(v.valid_from is null or v.valid_from <= now()) and (v.valid_to is null or v.valid_to > now()) as con_hieu_luc "
                 + "from products p join lateral ("
@@ -274,22 +269,20 @@ public class SanPhamQueryService {
                     loaiCuaProductType(s(r[3])),
                     s(r[4]),
                     vnd(dec(r[10])),
-                    vnd(dec(r[11])),
-                    tyLe(dec(r[12])),
-                    tyLe(dec(r[13])),
+                    tyLe(dec(r[11])),
                     loaiHinhRa(s(r[5])),
                     nhomPtRa(s(r[6])),
-                    duong(intg(r[14])),
-                    duong(intg(r[15])),
+                    duong(intg(r[12])),
+                    duong(intg(r[13])),
                     duong(buoi.get(versionId)),
-                    duong(intg(r[16]) != null && intg(r[16]) > 1 ? intg(r[16]) : null),
-                    duong(intg(r[17])),
+                    duong(intg(r[14]) != null && intg(r[14]) > 1 ? intg(r[14]) : null),
+                    duong(intg(r[15])),
                     /* So sánh làm TRONG SQL, không mang timestamp về Java rồi đoán kiểu.
                        Bản đầu kiểm `instanceof java.sql.Timestamp` và trả true khi không khớp
                        — fail-open, nên gói đã hết hạn vẫn báo còn hiệu lực. Hibernate trả
                        timestamptz của native query dưới kiểu nào là chuyện của nó; điều kiện
                        này thì không phụ thuộc vào đó. */
-                    Boolean.TRUE.equals(r[18]),
+                    Boolean.TRUE.equals(r[16]),
                     ds.stream().map(x -> x[0]).toList(),
                     ds.stream().map(x -> x[1]).toList(),
                     Boolean.TRUE.equals(r[7]) ? DANG_BAN : NGUNG_BAN,

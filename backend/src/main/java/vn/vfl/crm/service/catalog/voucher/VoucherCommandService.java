@@ -77,7 +77,9 @@ public class VoucherCommandService {
                 .startsOn(k.tuNgay).endsOn(k.denNgay)
                 .minOrderAmount(k.donToiThieu)
                 .usageLimitTotal(k.gioiHanTong).usageLimitPerCustomer(k.gioiHanMoiKhach)
-                .allowBelowFloor(k.choPhaSan).isActive(k.kichHoat)
+                /* Cột cũ, không còn dùng (một mức giá niêm yết từ 26/09/2026) —
+                   ghi false chỉ để thoả ràng buộc NOT NULL nếu có. */
+                .allowBelowFloor(false).isActive(k.kichHoat)
                 .build();
         em.persist(c);
         ganSanPham(tenant, c, k.sanPhamIds);
@@ -114,7 +116,6 @@ public class VoucherCommandService {
         c.setMinOrderAmount(k.donToiThieu);
         c.setUsageLimitTotal(k.gioiHanTong);
         c.setUsageLimitPerCustomer(k.gioiHanMoiKhach);
-        c.setAllowBelowFloor(k.choPhaSan);
         c.setIsActive(k.kichHoat);
 
         em.createQuery("delete from VoucherCampaignProduct p where p.tenant.id = :t and p.campaign.id = :d")
@@ -235,18 +236,6 @@ public class VoucherCommandService {
         }
 
         User nguoiTieu = em.getReference(User.class, TenantContext.getCurrentUserId());
-        User nguoiDuyet = null;
-        if (d.canDuyet()) {
-            /* Đợt cho phép phá sàn, nhưng từng lượt vẫn phải có người chịu trách nhiệm. */
-            if (in == null || !Boolean.TRUE.equals(in.duyetPhaSan())) {
-                throw ProblemException.field(400, "Mức này phá giá sàn, cần Giám đốc duyệt.",
-                        "duyetPhaSan", "Cần Giám đốc duyệt.");
-            }
-            if (!TenantContext.hasRole("ADMIN") && !TenantContext.hasRole("DIRECTOR")) {
-                throw new ProblemException(403, "Chỉ Giám đốc trở lên duyệt được lượt phá giá sàn.");
-            }
-            nguoiDuyet = nguoiTieu;
-        }
 
         Customer khach = trimToNull(in == null ? null : in.khachHangId()) == null ? null
                 : khachHang(tenant.getId(), parseId(in.khachHangId(), "khách hàng"));
@@ -261,8 +250,8 @@ public class VoucherCommandService {
                 .order(hopDong)
                 .discountAmount(BigDecimal.valueOf(d.tienGiam()).setScale(2, RoundingMode.HALF_UP))
                 .bonusSessions(d.buoi()).bonusMonths(d.thang()).bonusDays(d.ngay())
-                .belowFloor(d.duoiGiaSan())
-                .approvedBy(nguoiDuyet)
+                /* Cột cũ, không còn dùng (một mức giá niêm yết từ 26/09/2026). */
+                .belowFloor(false)
                 .redeemedAt(now())
                 .redeemedBy(nguoiTieu)
                 .build();
@@ -278,8 +267,7 @@ public class VoucherCommandService {
                 true, null,
                 queries.dotView(d.dot(), List.of(), 0, 0),
                 d.ma() == null ? null : str(d.ma().getId()),
-                d.tienGiam(), d.buoi(), d.thang(), d.ngay(),
-                d.duoiGiaSan(), false);
+                d.tienGiam(), d.buoi(), d.thang(), d.ngay());
     }
 
     /* ════════════════════════ Kiểm tra dữ liệu ════════════════════════ */
@@ -300,7 +288,6 @@ public class VoucherCommandService {
         BigDecimal donToiThieu;
         Integer gioiHanTong;
         Integer gioiHanMoiKhach;
-        boolean choPhaSan;
         boolean kichHoat;
         List<Long> sanPhamIds = List.of();
     }
@@ -365,7 +352,6 @@ public class VoucherCommandService {
         }
         k.gioiHanTong = duong(in.gioiHanTong());
         k.gioiHanMoiKhach = duong(in.gioiHanMoiKhach());
-        k.choPhaSan = Boolean.TRUE.equals(in.choPhaSan());
         k.kichHoat = in.kichHoat() == null || in.kichHoat();
 
         errors.throwIfAny(MSG_KHONG_HOP_LE);

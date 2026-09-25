@@ -9,6 +9,10 @@ import vn.vfl.crm.entity.tenant.Tenant;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
+/**
+ * Một dòng phiếu lương. component_code: P1 | P2 | P3_LOP | P3_DV | P3_BAN | BAOHIEM | KHAC.
+ * amount_signed = quantity × unit_rate (khấu trừ nhập số âm).
+ */
 @Entity
 @Table(name = "payroll_lines",
     uniqueConstraints = {
@@ -59,6 +63,9 @@ public class PayrollLine {
     @Column(name = "calculation_snapshot", columnDefinition = "jsonb")
     private String calculationSnapshot;
 
+    @Column(name = "sort_order", nullable = false)
+    private Integer sortOrder;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -70,6 +77,7 @@ public class PayrollLine {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
         if (quantity == null) quantity = BigDecimal.ONE;
+        if (sortOrder == null) sortOrder = 0;
     }
 
     @PreUpdate

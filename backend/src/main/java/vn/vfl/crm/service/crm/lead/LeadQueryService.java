@@ -29,6 +29,9 @@ import vn.vfl.crm.exception.ProblemException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -70,15 +73,21 @@ public class LeadQueryService {
     private final LeadActorResolver actors;
     private final LeadEventLog eventLog;
     private final ObjectMapper objectMapper;
+    private final LeadDanhMucHoSo danhMucHoSo;
+    private final LeadHoSoMoRong hoSoMoRong;
 
-    public LeadQueryService(LeadActorResolver actors, LeadEventLog eventLog, ObjectMapper objectMapper) {
+    public LeadQueryService(LeadActorResolver actors, LeadEventLog eventLog, ObjectMapper objectMapper,
+                            LeadDanhMucHoSo danhMucHoSo, LeadHoSoMoRong hoSoMoRong) {
         this.actors = actors;
         this.eventLog = eventLog;
         this.objectMapper = objectMapper;
+        this.danhMucHoSo = danhMucHoSo;
+        this.hoSoMoRong = hoSoMoRong;
     }
 
     public record ListParams(int page, int pageSize, String search, String sort, String buoc,
-                             String maNguon, String saleId, String locNhanh, String locationId) {}
+                             String maNguon, String saleId, String locNhanh, String locationId,
+                             String tuNgay, String denNgay) {}
 
     /* ════════════════════════ Danh sách & phễu ════════════════════════ */
 
@@ -89,7 +98,8 @@ public class LeadQueryService {
         int page = Math.max(1, p.page());
         int size = Math.min(Math.max(1, p.pageSize()), 200);
 
-        SqlFilter f = baseFilter(actor, p.search(), p.maNguon(), p.saleId(), p.locationId());
+        SqlFilter f = baseFilter(actor, p.search(), p.maNguon(), p.saleId(), p.locationId(),
+                p.tuNgay(), p.denNgay());
         List<String> stages = LeadFlow.stagesCuaBuoc(p.buoc());
         if (stages != null) {
             f.and("l.stage in (:stages)").param("stages", stages);
@@ -117,9 +127,10 @@ public class LeadQueryService {
 
     @Transactional(readOnly = true)
     @PreAuthorize(READ)
-    public LeadViews.PheuLead pheu(String search, String maNguon, String saleId, String locationId) {
+    public LeadViews.PheuLead pheu(String search, String maNguon, String saleId, String locationId,
+                                   String tuNgay, String denNgay) {
         LeadActorResolver.Actor actor = actors.current();
-        SqlFilter f = baseFilter(actor, search, maNguon, saleId, locationId);
+        SqlFilter f = baseFilter(actor, search, maNguon, saleId, locationId, tuNgay, denNgay);
 
         Map<String, Long> theoStage = new LinkedHashMap<>();
         LeadFlow.STAGES.forEach(s -> theoStage.put(s, 0L));
@@ -214,9 +225,25 @@ public class LeadQueryService {
     }
 
     private SqlFilter baseFilter(LeadActorResolver.Actor actor, String search, String maNguon,
-                                 String saleId, String locationId) {
+                                 String saleId, String locationId, String tuNgay, String denNgay) {
         SqlFilter f = new SqlFilter();
         f.and("l.tenant_id = :t").param("t", actor.tenantId());
+
+        /* Khoảng NGÀY TẠO lead, hai đầu tính cả, theo giờ Việt Nam (lead chưa gắn CLB
+           nên không lấy múi giờ CLB được). */
+        LocalDate tu = ngayLoc(tuNgay, "tuNgay");
+        LocalDate den = ngayLoc(denNgay, "denNgay");
+        if (tu != null && den != null && tu.isAfter(den)) {
+            throw ProblemException.field(400, "Khoảng ngày không hợp lệ.", "denNgay",
+                    "Ngày kết thúc phải từ ngày bắt đầu trở đi.");
+        }
+        ZoneId vn = ZoneId.of(LeadFlow.MUI_GIO_MAC_DINH);
+        if (tu != null) {
+            f.and("l.created_at >= :taoTu").param("taoTu", tu.atStartOfDay(vn).toOffsetDateTime());
+        }
+        if (den != null) {
+            f.and("l.created_at < :taoDen").param("taoDen", den.plusDays(1).atStartOfDay(vn).toOffsetDateTime());
+        }
 
         Set<Long> scope = actor.branchScope();
         if (scope != null) {
@@ -277,6 +304,17 @@ public class LeadQueryService {
         return f;
     }
 
+    /** Ngày lọc dạng yyyy-MM-dd; trống = không lọc, sai định dạng = 400. */
+    private static LocalDate ngayLoc(String v, String field) {
+        String s = LeadFlow.trimToNull(v);
+        if (s == null) return null;
+        try {
+            return LocalDate.parse(s);
+        } catch (DateTimeParseException e) {
+            throw ProblemException.field(400, "Ngày không hợp lệ.", field, "Ngày phải có dạng YYYY-MM-DD.");
+        }
+    }
+
     /** Mệnh đề WHERE + tham số cho native query. */
     private static final class SqlFilter {
         private final List<String> parts = new ArrayList<>();
@@ -317,7 +355,8 @@ public class LeadQueryService {
                 .map(LeadQueryService::nguonView).toList();
 
         List<LeadViews.NguonChiTiet> chiTiet = em.createQuery(
-                        "select d from SourceDetail d where d.tenant.id = :t order by d.id", SourceDetail.class)
+                        "select d from SourceDetail d left join d.source s where d.tenant.id = :t "
+                                + "and d.isActive = true and (s is null or s.isActive = true) order by d.id", SourceDetail.class)
                 .setParameter("t", t).getResultList().stream()
                 .map(LeadQueryService::nguonChiTietView).toList();
 
@@ -332,7 +371,8 @@ public class LeadQueryService {
         List<LeadViews.NhanVienRutGon> hlv = nhanVien(actor, loc,
                 List.of("COACH"), List.of("PT", "GIAO_VIEN"));
 
-        return new LeadViews.DanhMucLead(nguon, chiTiet, sale, hlv, dichVu, lyDoKhongDangKy(t));
+        return new LeadViews.DanhMucLead(nguon, chiTiet, sale, hlv, dichVu, lyDoKhongDangKy(t),
+                danhMucHoSo.quanTam(t), danhMucHoSo.mucTieu(t));
     }
 
     /**
@@ -485,7 +525,11 @@ public class LeadQueryService {
     public LeadViews.LeadChiTiet chiTiet(LeadActorResolver.Actor actor, Long leadId) {
         List<LeadViews.LeadTomTat> views = toViews(actor, List.of(leadId));
         if (views.isEmpty()) throw ProblemException.notFound("Không tìm thấy lead.");
-        return new LeadViews.LeadChiTiet(views.getFirst(), suKien(actor.tenantId(), leadId));
+        LeadViews.LeadTomTat view = views.getFirst();
+        Customer khach = em.find(Customer.class, Long.valueOf(view.khachHang().id()));
+        LeadHoSoMoRong.Doc hs = hoSoMoRong.doc(khach);
+        return new LeadViews.LeadChiTiet(view, suKien(actor.tenantId(), leadId),
+                new LeadViews.HoSoMoRong(hs.giaTri(), hs.khongApDung()));
     }
 
     @Transactional(readOnly = true)
@@ -583,6 +627,9 @@ public class LeadQueryService {
                     l.getSource() == null ? null : nguonView(l.getSource()),
                     l.getSourceDetail() == null ? null : nguonChiTietView(l.getSourceDetail()),
                     l.getNeedNote(),
+                    danhMucHoSo.doc(l.getInterests()),
+                    danhMucHoSo.doc(l.getGoals()),
+                    l.getMonthlyBudget() == null ? null : l.getMonthlyBudget().longValue(),
                     l.getInterestedService() == null ? null : str(l.getInterestedService().getId()),
                     l.getInterestedService() == null ? null : l.getInterestedService().getName(),
                     l.getAssignedSale() == null ? null : str(l.getAssignedSale().getId()),
@@ -743,7 +790,8 @@ public class LeadQueryService {
         return new LeadViews.KhachHang(str(k.getId()), k.getCustomerCode(), k.getFullName(),
                 k.getPhone(), k.getFacebookUrl(), k.getFacebookPsid(),
                 k.getHasPhone() != null ? k.getHasPhone() : (k.getPhone() != null && !k.getPhone().isBlank()),
-                k.getNotes());
+                k.getNotes(),
+                k.getEmail());
     }
 
     static LeadViews.NguonLead nguonView(LeadSource s) {

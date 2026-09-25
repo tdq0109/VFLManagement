@@ -4,7 +4,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.util.List;
 
-/** Thân request các lệnh ghi của tab Voucher. */
+/**
+ * Thân request các lệnh ghi của tab Voucher.
+ *
+ * Hệ thống chỉ bán một mức giá niêm yết (từ 26/09/2026): không còn cờ cho phép /
+ * duyệt giảm dưới giá sàn — client cũ còn gửi thì bị bỏ qua (ignoreUnknown).
+ */
 public final class VoucherCommands {
 
     private VoucherCommands() {}
@@ -29,7 +34,6 @@ public final class VoucherCommands {
             Long donToiThieu,
             Integer gioiHanTong,
             Integer gioiHanMoiKhach,
-            Boolean choPhaSan,
             Boolean kichHoat,
             List<String> sanPhamIds) {}
 
@@ -67,7 +71,5 @@ public final class VoucherCommands {
             String khachHangId,
             String sanPhamId,
             Long soTien,
-            String hopDongId,
-            /* Giám đốc bấm duyệt lượt phá sàn. */
-            Boolean duyetPhaSan) {}
+            String hopDongId) {}
 }

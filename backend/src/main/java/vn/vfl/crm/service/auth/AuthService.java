@@ -99,24 +99,37 @@ public class AuthService {
 
         // 3. Select active tenant
         User activeUser;
-        if (request.getTenantId() != null) {
+        String tenantCode = request.getTenantCode() == null ? "" : request.getTenantCode().trim();
+        if (!tenantCode.isEmpty()) {
+            // Màn đăng nhập nhập mã doanh nghiệp
+            activeUser = validUsers.stream()
+                    .filter(u -> u.getTenant().getCode().equalsIgnoreCase(tenantCode))
+                    .findFirst()
+                    .orElseThrow(() -> new TenantNotFoundException(
+                            "Tài khoản không thuộc doanh nghiệp " + tenantCode.toUpperCase() + "."));
+        } else if (request.getTenantId() != null) {
             // User specified a tenant
             activeUser = validUsers.stream()
                     .filter(u -> u.getTenant().getId().equals(request.getTenantId()))
                     .findFirst()
                     .orElseThrow(() -> new TenantNotFoundException("User does not belong to this tenant"));
         } else {
-            // Default to first tenant
-            activeUser = validUsers.getFirst();
+            /* Cùng email + mật khẩu ở nhiều doanh nghiệp mà không nhập mã: ưu tiên
+               doanh nghiệp còn dùng được, rồi nơi đăng nhập gần nhất. */
+            activeUser = validUsers.stream()
+                    .sorted(Comparator
+                            .comparing((User u) -> !u.getTenant().dangHoatDong())
+                            .thenComparing(User::getLastLoginAt,
+                                    Comparator.nullsLast(Comparator.reverseOrder())))
+                    .findFirst()
+                    .orElseThrow();
         }
 
         // 4. Check if user and tenant are active
         if (!activeUser.getIsActive()) {
             throw new DisabledException("Account is disabled");
         }
-        if (!"active".equals(activeUser.getTenant().getStatus())) {
-            throw new TenantNotFoundException("Tenant is not active");
-        }
+        kiemTenantDungDuoc(activeUser.getTenant());
 
         // 5. Build principal with roles & permissions
         TenantUserPrincipal principal = buildPrincipal(activeUser, validUsers);
@@ -173,6 +186,12 @@ public class AuthService {
 
         if (!user.getIsActive()) {
             throw new DisabledException("Account is disabled");
+        }
+        /* Doanh nghiệp bị tạm ngưng / hết hạn dùng thử giữa phiên: không cấp token mới. */
+        try {
+            kiemTenantDungDuoc(user.getTenant());
+        } catch (TenantNotFoundException e) {
+            throw new TokenRefreshException(e.getMessage());
         }
 
         // Load all tenant users for this login
@@ -290,6 +309,16 @@ public class AuthService {
     // ═══════════════════════════════════════════════════════════════
     // INTERNAL HELPERS
     // ═══════════════════════════════════════════════════════════════
+
+    /** Doanh nghiệp phải đang hoạt động và (nếu dùng thử) chưa hết hạn. */
+    private static void kiemTenantDungDuoc(Tenant tenant) {
+        if (!"active".equals(tenant.getStatus())) {
+            throw new TenantNotFoundException("Doanh nghiệp " + tenant.getCode() + " đang tạm ngưng.");
+        }
+        if (tenant.hetHanDungThu()) {
+            throw new TenantNotFoundException("Doanh nghiệp " + tenant.getCode() + " đã hết hạn dùng thử.");
+        }
+    }
 
     /**
      * Build TenantUserPrincipal with roles, permissions, and tenant list.
