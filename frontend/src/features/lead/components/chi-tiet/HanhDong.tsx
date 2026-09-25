@@ -8,7 +8,16 @@ import { ApiError } from '@/lib/api';
 import { money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useLocationScope, ALL_LOCATIONS } from '@/components/shell/LocationProvider';
-import { useHopDongChoChot, useSanPhamBanDuoc } from '../../hooks/useLead';
+import { useHopDongChoChot } from '../../hooks/useLead';
+import { HopDongForm } from '@/features/hop-dong/components/HopDongForm';
+import { useCreateHopDong } from '@/features/hop-dong/hooks/useHopDongMutations';
+import {
+  useKhuyenMaiDangChay,
+  useSanPhamBanDuoc as useSanPhamBanDuocHopDong,
+} from '@/features/hop-dong/hooks/useNguonChon';
+import type { HopDong } from '@/features/hop-dong/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { keys } from '@/lib/query/keys';
 import {
   useCapNhatLichHen,
   useChotDangKy,
@@ -17,7 +26,6 @@ import {
   useDongLead,
   useGhiNhanDen,
   useKetQuaTapThu,
-  useLapHopDong,
   useThuTienHopDong,
 } from '../../hooks/useLeadMutations';
 import { mocGoiY, sangODatetime, tuODatetime } from '../../thoiGian';
@@ -417,258 +425,58 @@ export function KetQuaTapThuForm({ lead, tapThu, onXong }: FormProps & { tapThu:
 
 /* ---------------- Bước 6: chốt đăng ký (Done MBS/PT) ---------------- */
 
-/** Một dòng sản phẩm đang soạn. Không có đơn giá: cả hệ bán đúng giá niêm
-    yết, nên đơn giá luôn đọc từ sản phẩm chứ không cho sửa.
+/* Lập hợp đồng TỪ màn Lead — dùng CHÍNH form của màn Hợp đồng.
 
-    `key` là khoá React ổn định: khoá theo chỉ số thì xoá một dòng ở giữa sẽ
-    làm ô số lượng của dòng dưới nhận nhầm trạng thái của dòng trên. */
-interface DongSoan {
-  key: number;
-  sanPhamId: string;
-  soLuong: number;
-}
-
-let dongKeTiep = 0;
-const dongTrong = (): DongSoan => ({ key: (dongKeTiep += 1), sanPhamId: '', soLuong: 1 });
-
-/* Lập hợp đồng NGAY TẠI màn Lead.
-
-   Màn Hợp đồng (/ban-hang/hop-dong) chọn người mua từ danh sách HỘI VIÊN, mà
-   khách của một lead new_sale chưa phải hội viên — hội viên chỉ sinh ra sau khi
-   chốt (đổ về MBS). Nên đây là chỗ duy nhất lập được hợp đồng cho họ.
-
-   Đơn giá LUÔN là giá niêm yết (chưa VAT) của sản phẩm — cả hệ bán một giá.
-   Vẫn gửi `donGia` = giá niêm yết cho tương thích ngược; backend bỏ qua nó.
-
-   Mọi kiểm tra ở đây chỉ để chặn sớm và hiện lý do; backend kiểm lại hết. */
+   Trước đây Lead có form riêng: tự tính tổng ở frontend, không có khuyến mãi / giảm giá, không
+   có người dùng chung gói Family, và đi đường ghi riêng (LeadHopDongService) bỏ qua quy trình
+   báo giá → phát hành → ký → thu → xác nhận. Nay cùng một form, cùng bộ tính giá của backend
+   (preview + quoteDigest), cùng lệnh tạo POST /v1/contracts — chỉ khác: khách cố định là khách
+   của lead, và `leadId` đi kèm để backend gắn đơn vào lead (kiểm lead cùng khách, còn mở; lead
+   chưa có CLB nhận CLB bán). Xác nhận thanh toán ở màn Hợp đồng tự chuyển lead sang Won. */
 function LapHopDongForm({
   lead,
   onXong,
   onHuy,
 }: {
   lead: LeadChiTiet;
-  onXong: (hopDong: HopDongRutGon) => void;
+  onXong: (hopDong: HopDong) => void;
   onHuy: () => void;
 }) {
   const t = useT();
-  const lap = useLapHopDong();
-  const bangGia = useSanPhamBanDuoc(true);
-  const { clb, setClb, options } = useClbThaoTac(lead);
-  const [dong, setDong] = useState<DongSoan[]>(() => [dongTrong()]);
-  const [ghiChu, setGhiChu] = useState('');
-  const [thuNgay, setThuNgay] = useState(true);
-  /* null = chưa ai sửa, số tiền thu bám theo tổng hợp đồng. */
-  const [soTien, setSoTien] = useState<number | null>(null);
-  const [phuongThuc, setPhuongThuc] = useState<PhuongThucThu>('tien-mat');
-  const [khoaThu] = useState(khoaChongLap);
-
-  const ds = bangGia.data ?? [];
-  const spCua = (id: string) => ds.find((s) => s.id === id);
-  /* Dòng đủ để gửi: đã chọn sản phẩm có trong bảng giá, kèm giá niêm yết. */
-  const dongDay = dong.flatMap((d) => {
-    const sp = spCua(d.sanPhamId);
-    return sp && d.soLuong > 0 && sp.giaNiemYet > 0 ? [{ ...d, sp }] : [];
-  });
-  const tong = dongDay.reduce((s, d) => s + d.sp.giaNiemYet * d.soLuong, 0);
-  /* Giá niêm yết ĐÃ GỒM VAT (backend tách thuế ra khỏi gross, không cộng thêm): đây là phần
-     VAT nằm TRONG tổng, không phải khoản cộng vào. */
-  const vat = dongDay.reduce((s, d) => {
-    const gross = d.sp.giaNiemYet * d.soLuong;
-    return s + gross - gross / (1 + d.sp.thueSuat);
-  }, 0);
-  const tienThu = soTien ?? tong;
-  const chanGui = dongDay.length === 0 || (thuNgay && (tienThu <= 0 || tienThu > tong));
-
-  const suaDong = (i: number, thay: Partial<DongSoan>) =>
-    setDong((truoc) => truoc.map((d, j) => (j === i ? { ...d, ...thay } : d)));
+  const { clb, options } = useClbThaoTac(lead);
+  /* Mốc của lần mở form: bấm Lưu hai lần là MỘT hợp đồng, mở form mới là hợp đồng khác
+     (xem HopDongScreen.moPhienSoan). */
+  const [phien] = useState(khoaChongLap);
+  const sanPhamChon = useSanPhamBanDuocHopDong(clb || undefined, true);
+  const khuyenMaiChon = useKhuyenMaiDangChay(true);
+  const tao = useCreateHopDong();
 
   return (
-    <form
-      className="space-y-3 rounded-control border border-line bg-surface p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (chanGui) return;
-        lap.mutate(
-          {
-            id: lead.id,
-            input: {
-              locationId: clb || undefined,
-              dong: dongDay.map((d) => ({
-                sanPhamId: d.sanPhamId,
-                soLuong: d.soLuong,
-                donGia: d.sp.giaNiemYet,
-              })),
-              ghiChu: ghiChu.trim() || undefined,
-              thuTien:
-                thuNgay && tienThu > 0
-                  ? { soTien: tienThu, phuongThuc, idempotencyKey: khoaThu }
-                  : undefined,
-            },
-          },
-          { onSuccess: (kq) => onXong(kq.hopDong) },
-        );
-      }}
-    >
+    <div className="space-y-2 rounded-control border border-line bg-surface p-3">
       <p className="text-sm font-semibold text-ink">{t('lead.hanhDong.lapHopDong')}</p>
-      <p className="text-xs text-muted">{t('lead.hanhDong.lapHopDongGoiY')}</p>
-
-      <ChonClb
-        id="hd-clb"
-        nhan={t('lead.hanhDong.clbKyHopDong')}
-        clb={clb}
-        setClb={setClb}
-        options={options}
-        loi={loiCua(lap.error, 'locationId')}
+      <HopDongForm
+        hoiVienSearch=""
+        onHoiVienSearchChange={() => {}}
+        khachHangOptions={[]}
+        khachCoDinh={{
+          id: lead.khachHang.id,
+          hoTen: lead.khachHang.hoTen,
+          soDienThoai: lead.khachHang.soDienThoai ?? null,
+        }}
+        sanPham={sanPhamChon.data?.items ?? []}
+        khuyenMai={khuyenMaiChon.data ?? []}
+        locations={options}
+        locationMacDinh={clb || undefined}
+        fieldErrors={tao.error instanceof ApiError ? tao.error.fieldErrors : undefined}
+        loiLuu={tao.error}
+        submitting={tao.isPending}
+        onSubmit={(input) => {
+          tao.reset();
+          tao.mutate({ input: { ...input, leadId: lead.id }, phien }, { onSuccess: onXong });
+        }}
+        onCancel={onHuy}
       />
-
-      {bangGia.isLoading ? (
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          {t('state.dangTai')}
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {dong.map((d, i) => {
-            const sp = spCua(d.sanPhamId);
-            return (
-              <li key={d.key} className="space-y-1 rounded-control border border-line p-2">
-                <div className="flex items-start gap-2">
-                  <select
-                    aria-label={t('lead.hopDong.sanPham')}
-                    className="field min-w-0 flex-1 text-sm"
-                    value={d.sanPhamId}
-                    onChange={(e) => suaDong(i, { sanPhamId: e.target.value })}
-                  >
-                    <option value="">{t('lead.hopDong.chonSanPham')}</option>
-                    {ds.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.ten}
-                      </option>
-                    ))}
-                  </select>
-                  {dong.length > 1 ? (
-                    <button
-                      type="button"
-                      className="mt-1 text-xs font-semibold text-muted hover:text-bad"
-                      onClick={() => setDong((truoc) => truoc.filter((_, j) => j !== i))}
-                    >
-                      {t('lead.hopDong.boDong')}
-                    </button>
-                  ) : null}
-                </div>
-                {sp ? (
-                  <div className="flex items-end gap-2">
-                    <label className="w-16 shrink-0 text-xs text-muted">
-                      {t('lead.hopDong.soLuong')}
-                      <input
-                        type="number"
-                        min={1}
-                        className="field mt-0.5 text-sm"
-                        value={d.soLuong}
-                        onChange={(e) => suaDong(i, { soLuong: Math.max(1, Number(e.target.value) || 1) })}
-                      />
-                    </label>
-                    <p className="min-w-0 flex-1 pb-2 text-xs text-muted">
-                      {t('lead.hopDong.giaNiemYet', { tien: money(sp.giaNiemYet) })}
-                    </p>
-                    <p className="shrink-0 pb-2 text-sm font-medium tabular-nums text-ink">
-                      {money(sp.giaNiemYet * d.soLuong)}
-                    </p>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      <button
-        type="button"
-        className="text-xs font-semibold text-brand hover:underline"
-        onClick={() => setDong((truoc) => [...truoc, dongTrong()])}
-      >
-        + {t('lead.hopDong.themDong')}
-      </button>
-
-      <div className="flex items-baseline justify-between border-t border-line pt-2 text-sm">
-        <span className="font-medium text-ink">{t('lead.hopDong.tong')}</span>
-        <span className="text-right">
-          <span className="block font-semibold tabular-nums text-ink">{money(tong)}</span>
-          {vat > 0 ? (
-            <span className="block text-xs text-muted">
-              {t('lead.hopDong.gomVat', { tien: money(Math.round(vat)) })}
-            </span>
-          ) : null}
-        </span>
-      </div>
-
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input
-          type="checkbox"
-          className="accent-brand"
-          checked={thuNgay}
-          onChange={(e) => setThuNgay(e.target.checked)}
-        />
-        {t('lead.hopDong.thuNgay')}
-      </label>
-
-      {thuNgay ? (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <FormField
-            label={t('lead.hopDong.soTien')}
-            htmlFor="hd-tien"
-            error={loiCua(lap.error, 'soTien')}
-          >
-            <MoneyInput
-              id="hd-tien"
-              className="text-sm"
-              value={tienThu}
-              onValueChange={(v) => setSoTien(v)}
-            />
-          </FormField>
-          <FormField
-            label={t('lead.hopDong.phuongThuc')}
-            htmlFor="hd-pt"
-            error={loiCua(lap.error, 'phuongThuc')}
-          >
-            <select
-              id="hd-pt"
-              className="field text-sm"
-              value={phuongThuc}
-              onChange={(e) => setPhuongThuc(e.target.value as PhuongThucThu)}
-            >
-              {PHUONG_THUC_THU.map((p) => (
-                <option key={p} value={p}>
-                  {t(`quay.phuongThuc.${p}`)}
-                </option>
-              ))}
-            </select>
-          </FormField>
-        </div>
-      ) : (
-        /* Hợp đồng chưa thu tiền thì chốt không được — nói ngay, đừng để người
-           dùng bấm Chốt Done rồi mới gặp nút xám. */
-        <p className="text-xs text-muted">{t('lead.hopDong.chuaThuThiChuaChot')}</p>
-      )}
-
-      <FormField label={t('lead.hopDong.ghiChu')} htmlFor="hd-gc" error={loiCua(lap.error, 'dong')}>
-        <input
-          id="hd-gc"
-          className="field text-sm"
-          value={ghiChu}
-          onChange={(e) => setGhiChu(e.target.value)}
-        />
-      </FormField>
-
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" type="button" onClick={onHuy}>
-          {t('action.huy')}
-        </Button>
-        <Button size="sm" type="submit" disabled={chanGui || lap.isPending}>
-          {lap.isPending ? t('state.dangLuu') : t('lead.hopDong.luuNut')}
-        </Button>
-      </div>
-    </form>
+    </div>
   );
 }
 
@@ -748,6 +556,7 @@ export function ChotForm({ lead, onXong }: FormProps) {
   const ds = useHopDongChoChot(lead.id, true);
   const [hopDongId, setHopDongId] = useState('');
   const [dangLap, setDangLap] = useState(false);
+  const queryClient = useQueryClient();
   const { options } = useLocationScope();
   const tenClb = (id: string) => options.find((o) => o.id === id)?.name ?? id;
   const danhSach = ds.data ?? [];
@@ -817,10 +626,11 @@ export function ChotForm({ lead, onXong }: FormProps) {
         <LapHopDongForm
           lead={lead}
           onHuy={() => setDangLap(false)}
-          onXong={(hd) => {
-            /* Chưa có phiếu thu thì radio đang khoá — chọn sẵn chỉ làm nút Chốt
-               sáng lên rồi backend từ chối. */
-            if (hd.phieuThuId) setHopDongId(hd.id);
+          onXong={() => {
+            /* Hợp đồng vừa lập là báo giá: phát hành, ký, thu và xác nhận ở màn Hợp đồng. Làm mới
+               danh sách hợp đồng của lead để nó hiện ngay ở đây. */
+            void queryClient.invalidateQueries({ queryKey: keys.lead.hopDongChoChot(lead.id) });
+            void queryClient.invalidateQueries({ queryKey: keys.lead.all });
             setDangLap(false);
           }}
         />

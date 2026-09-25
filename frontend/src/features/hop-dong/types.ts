@@ -265,6 +265,8 @@ export interface HopDongInput {
    * Chỉ để hiển thị và để liên kết sang màn Hội viên; không lệnh nào của backend cần nó.
    */
   hoiVienId?: string;
+  /** Lead mà hợp đồng này chốt (lập từ màn Lead). Backend kiểm lead cùng khách, còn mở. */
+  leadId?: string;
   locationId: string;
   /**
    * Loại hợp đồng. Bỏ trống = `new`.

@@ -77,6 +77,7 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
           },
         }
       : { customerId: Number(input.customerId) }),
+    ...(input.leadId ? { leadId: Number(input.leadId) } : {}),
     channel: 'contract',
     /* Loại hợp đồng. Backend nhận new|renew|upgrade|extension và TỪ CHỐI giá trị lạ — gõ sai mà
        được lưu thành `new` là một hợp đồng sai loại không ai biết. */

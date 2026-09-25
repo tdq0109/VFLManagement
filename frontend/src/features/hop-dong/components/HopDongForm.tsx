@@ -49,6 +49,13 @@ interface Props {
   submitting?: boolean;
   /** Bỏ trống thì dùng "Lưu báo giá". */
   submitLabel?: string;
+  /**
+   * Khách đã biết trước — lập hợp đồng từ màn Lead. Có thì form không cho tìm / đổi khách và
+   * không cho chọn "khách mới": hợp đồng thuộc đúng khách của lead.
+   */
+  khachCoDinh?: { id: string; hoTen: string; soDienThoai?: string | null };
+  /** CLB chọn sẵn khi tạo (vd CLB của lead); bỏ trống = CLB đầu tiên trong danh sách. */
+  locationMacDinh?: string;
   onSubmit: (input: HopDongInput) => void;
   onCancel: () => void;
 }
@@ -69,6 +76,8 @@ export function HopDongForm({
   loiLuu,
   submitting = false,
   submitLabel,
+  khachCoDinh,
+  locationMacDinh,
   onSubmit,
   onCancel,
 }: Props) {
@@ -108,9 +117,9 @@ export function HopDongForm({
   }
 
   const loiChung = docLoi(loiLuu);
-  const [khachHangId, setKhachHangId] = useState(defaultValue?.customerId ?? '');
+  const [khachHangId, setKhachHangId] = useState(defaultValue?.customerId ?? khachCoDinh?.id ?? '');
   /* Khách mới chỉ có ở lúc TẠO: sửa báo giá thì khách đã gắn vào đơn, không đổi ở đây. */
-  const choKhachMoi = !defaultValue;
+  const choKhachMoi = !defaultValue && !khachCoDinh;
   const [cheDoKhach, setCheDoKhach] = useState<'co-san' | 'moi'>('co-san');
   const laKhachMoi = choKhachMoi && cheDoKhach === 'moi';
   const [khachMoi, setKhachMoi] = useState<KhachMoiInput>({
@@ -129,7 +138,10 @@ export function HopDongForm({
     defaultValue?.loaiHopDong ?? 'new',
   );
   const [locationId, setLocationId] = useState(
-    defaultValue?.locationId ?? locations[0]?.id ?? '',
+    defaultValue?.locationId
+      ?? (locationMacDinh && locations.some((l) => l.id === locationMacDinh) ? locationMacDinh : undefined)
+      ?? locations[0]?.id
+      ?? '',
   );
   const [dong, setDong] = useState<DongHopDong[]>(defaultValue?.dong ?? []);
   const [gia, setGia] = useState<ChonNguonGiam>(() => {
@@ -208,7 +220,10 @@ export function HopDongForm({
           },
           ...khachHangOptions,
         ]
-      : khachHangOptions;
+      : khachCoDinh && !khachHangOptions.some((k) => k.id === khachCoDinh.id)
+        ? [{ id: khachCoDinh.id, hoTen: khachCoDinh.hoTen, soDienThoai: khachCoDinh.soDienThoai ?? null },
+           ...khachHangOptions]
+        : khachHangOptions;
   const dsKhachChoDong = laKhachMoi
     ? [
         {
@@ -412,6 +427,13 @@ export function HopDongForm({
             ) : null}
           </div>
         </fieldset>
+      ) : khachCoDinh ? (
+        <FormField label={t('chung.khachHang')} htmlFor={`${uid}-kh`}>
+          <p id={`${uid}-kh`} className="field bg-surface text-ink">
+            {khachCoDinh.hoTen}
+            {khachCoDinh.soDienThoai ? ` · ${khachCoDinh.soDienThoai}` : ''}
+          </p>
+        </FormField>
       ) : (
         <>
           <FormField label={t('hopDong.timKhachHang')} htmlFor={`${uid}-tim`}>
