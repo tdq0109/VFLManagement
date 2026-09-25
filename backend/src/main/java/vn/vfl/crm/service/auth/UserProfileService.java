@@ -142,6 +142,8 @@ public class UserProfileService {
         info.setPlatformAdmin(user != null && Boolean.TRUE.equals(user.getIsPlatformAdmin())
                 && tenant != null && Boolean.TRUE.equals(tenant.getIsPlatform()));
 
+        info.setEmployeeId(user == null || user.getEmployee() == null
+                ? null : String.valueOf(user.getEmployee().getId()));
         info.setFullName(fullName);
         info.setEmail(email);
         info.setRole(feRole(principal.getRoles()));

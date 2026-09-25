@@ -46,6 +46,11 @@ public class TokenResponse {
 
         /** Họ tên nhân viên gắn với tài khoản (hoặc login nếu chưa gắn). */
         private String fullName;
+        /**
+         * id NHÂN VIÊN gắn với tài khoản (null nếu chưa gắn). Khác {@code id} (id tài khoản):
+         * lead gắn theo leads.assigned_sale_id = employees.id, nên lọc "lead của tôi" phải dùng số này.
+         */
+        private String employeeId;
         private String email;
 
         /**
