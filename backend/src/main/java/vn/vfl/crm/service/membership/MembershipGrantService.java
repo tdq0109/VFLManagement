@@ -87,6 +87,23 @@ public class MembershipGrantService {
 
     @Transactional
     public GrantResponse grant(GrantRequest req) {
+        return grant(req, true);
+    }
+
+    /**
+     * Cấp gói như hệ quả của lệnh xác nhận thanh toán.
+     *
+     * <p>Caller phải là {@code ContractPaymentConfirmationService}, nơi đã kiểm
+     * {@code PAYMENT_CONFIRM} tại đúng CLB bán. Không đòi thêm {@code MEMBER_MANAGE}: đây
+     * không phải một quyết định cấp gói thủ công thứ hai. Endpoint công khai vẫn gọi
+     * {@link #grant(GrantRequest)} và giữ nguyên hàng rào quyền của nó.
+     */
+    @Transactional
+    public GrantResponse grantAfterPayment(GrantRequest req) {
+        return grant(req, false);
+    }
+
+    private GrantResponse grant(GrantRequest req, boolean requireGrantPermission) {
         TenantUserPrincipal principal = requirePrincipal();
         Long tenantId = principal.getActiveTenantId();
 
@@ -103,7 +120,9 @@ public class MembershipGrantService {
         Long branchId = order.getBranch().getId();
 
         // ── 2. Permission at the selling branch, no ADMIN bypass ────────
-        permissionEvaluator.requirePermission(principal, PERM_GRANT, branchId);
+        if (requireGrantPermission) {
+            permissionEvaluator.requirePermission(principal, PERM_GRANT, branchId);
+        }
 
         // ── 3. The order must be confirmed ──────────────────────────────
         if (!"confirmed".equals(order.getStatus())) {

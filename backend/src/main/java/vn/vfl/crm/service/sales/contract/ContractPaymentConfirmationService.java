@@ -297,7 +297,7 @@ public class ContractPaymentConfirmationService {
             /* Khoá chống lặp ổn định theo dòng đơn: bấm lại nút không cấp gói lần hai, và
                MembershipGrantService còn có khoá tự nhiên (tenant, order_item, instance). */
             req.setIdempotencyKey(khoaCapGoi(idempotencyKey, item.getId()));
-            var ra = grantService.grant(req);
+            var ra = grantService.grantAfterPayment(req);
             /* Một dòng đơn có thể sinh NHIỀU gói (instanceCount > 1 khi bán nhiều suất), nên
                gom hết chứ không lấy một. */
             if (ra != null && ra.getMemberships() != null) {

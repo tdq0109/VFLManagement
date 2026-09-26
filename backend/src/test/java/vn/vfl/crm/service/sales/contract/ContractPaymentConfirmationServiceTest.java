@@ -123,7 +123,7 @@ class ContractPaymentConfirmationServiceTest {
         given(contractRepository.khoaDeGhi(TENANT, CONTRACT)).willReturn(Optional.of(contract));
         given(contractRepository.save(any())).willAnswer(i -> i.getArgument(0));
         given(paymentRepository.save(any())).willAnswer(i -> i.getArgument(0));
-        given(grantService.grant(any())).willReturn(
+        given(grantService.grantAfterPayment(any())).willReturn(
                 GrantResponse.builder().memberships(List.of()).instanceCount(1)
                         .idempotentReplay(false).build());
         given(membershipRepository.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(anyLong(), anyLong()))
@@ -167,7 +167,7 @@ class ContractPaymentConfirmationServiceTest {
         assertThatThrownBy(() -> service.xacNhanDaThanhToan(CONTRACT, "k1"))
                 .isInstanceOf(InsufficientScopeException.class);
 
-        verify(grantService, never()).grant(any());
+        verify(grantService, never()).grantAfterPayment(any());
         verify(paymentRepository, never()).save(any());
     }
 
@@ -184,7 +184,7 @@ class ContractPaymentConfirmationServiceTest {
         assertThatThrownBy(() -> service.xacNhanDaThanhToan(CONTRACT, "k1"))
                 .isInstanceOf(FieldValidationException.class);
 
-        verify(grantService, never()).grant(any());
+        verify(grantService, never()).grantAfterPayment(any());
     }
 
     /** Gói vừa cấp, ở trạng thái pending — thứ luồng mới sẽ cố kích hoạt ngay. */
@@ -197,7 +197,7 @@ class ContractPaymentConfirmationServiceTest {
     }
 
     private void capGoiTraVe(long membershipId) {
-        given(grantService.grant(any())).willReturn(GrantResponse.builder()
+        given(grantService.grantAfterPayment(any())).willReturn(GrantResponse.builder()
                 .memberships(List.of(vn.vfl.crm.dto.membership.MembershipResponse.builder()
                         .id(String.valueOf(membershipId)).build()))
                 .instanceCount(1).idempotentReplay(false).build());
@@ -257,7 +257,7 @@ class ContractPaymentConfirmationServiceTest {
         goi.setStatus("scheduled");
         goi.setValidFrom(java.time.OffsetDateTime.now().plusDays(30));
         goi.setScheduledActivationAt(goi.getValidFrom());
-        given(grantService.grant(any())).willReturn(GrantResponse.builder()
+        given(grantService.grantAfterPayment(any())).willReturn(GrantResponse.builder()
                 .memberships(List.of(vn.vfl.crm.dto.membership.MembershipResponse.builder()
                         .id("513").build()))
                 .instanceCount(1).idempotentReplay(false).build());
@@ -379,7 +379,7 @@ class ContractPaymentConfirmationServiceTest {
         service.xacNhanDaThanhToan(CONTRACT, "k1");
 
         assertThat(phieu.getStatus()).isEqualTo("confirmed");
-        verify(grantService).grant(any());
+        verify(grantService).grantAfterPayment(any());
         // Bằng chứng ký vẫn được ghi — nếu không, lần bấm sau sẽ lại thấy hợp đồng chưa ký.
         assertThat(contract.getSignedAt()).isNotNull();
         assertThat(contract.getSignatureMode()).isEqualTo("paper");
@@ -397,7 +397,7 @@ class ContractPaymentConfirmationServiceTest {
         assertThat(contract.getStatus()).isEqualTo("signed");
         assertThat(contract.getCompletedAt()).isNotNull();
         assertThat(contract.getCompletedBy()).isEqualTo(USER);
-        verify(grantService).grant(any());
+        verify(grantService).grantAfterPayment(any());
     }
 
     @Test
@@ -411,7 +411,7 @@ class ContractPaymentConfirmationServiceTest {
         assertThat(res.daHoanTat()).isFalse();
         assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.AWAITING_PAYMENT);
         assertThat(res.conPhaiThu()).isEqualByComparingTo(new BigDecimal("6000000.00"));
-        verify(grantService, never()).grant(any());
+        verify(grantService, never()).grantAfterPayment(any());
     }
 
     @Test
@@ -427,7 +427,7 @@ class ContractPaymentConfirmationServiceTest {
 
         assertThat(res.daThu()).isEqualByComparingTo(new BigDecimal("7000000.00"));
         assertThat(res.daHoanTat()).isFalse();
-        verify(grantService, never()).grant(any());
+        verify(grantService, never()).grantAfterPayment(any());
     }
 
     @Test
@@ -484,7 +484,7 @@ class ContractPaymentConfirmationServiceTest {
 
         assertThat(res.idempotentReplay()).isTrue();
         assertThat(res.daHoanTat()).isTrue();
-        verify(grantService, never()).grant(any());
+        verify(grantService, never()).grantAfterPayment(any());
         verify(paymentRepository, never()).save(any());
     }
 
@@ -508,7 +508,7 @@ class ContractPaymentConfirmationServiceTest {
         service.xacNhanDaThanhToan(CONTRACT, "nut-xac-nhan-abc");
 
         ArgumentCaptor<GrantRequest> req = ArgumentCaptor.forClass(GrantRequest.class);
-        verify(grantService).grant(req.capture());
+        verify(grantService).grantAfterPayment(req.capture());
         assertThat(req.getValue().getIdempotencyKey())
                 .isEqualTo("nut-xac-nhan-abc:item:" + ITEM);
         assertThat(req.getValue().getOrderItemId()).isEqualTo(ITEM);
@@ -530,7 +530,7 @@ class ContractPaymentConfirmationServiceTest {
         service.xacNhanDaThanhToan(CONTRACT, "family-1");
 
         ArgumentCaptor<GrantRequest> req = ArgumentCaptor.forClass(GrantRequest.class);
-        verify(grantService).grant(req.capture());
+        verify(grantService).grantAfterPayment(req.capture());
         assertThat(req.getValue().getParticipants())
                 .extracting(GrantRequest.Participant::getCustomerId)
                 .containsExactly(900L, 901L);

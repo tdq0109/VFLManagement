@@ -241,6 +241,22 @@ class MembershipGrantServiceTest {
         verify(memberProvisioningService, never()).ensureMemberForCustomer(anyLong(), anyLong());
     }
 
+    @Test
+    @DisplayName("grant after confirmed payment does not require MEMBER_MANAGE again")
+    void grantAfterPaymentUsesTheCallersPaymentAuthority() {
+        given(orderItemRepository.findByTenantIdAndId(TENANT, ORDER_ITEM))
+                .willReturn(Optional.of(orderItem("confirmed", "membership", 1)));
+        given(customerRepository.findByTenantIdAndId(TENANT, PAYER))
+                .willReturn(Optional.of(customer(PAYER)));
+        denied();
+
+        GrantResponse response = service.grantAfterPayment(request());
+
+        assertThat(response.getMemberships()).hasSize(1);
+        verify(permissionEvaluator, never())
+                .requirePermission(any(), eq("MEMBER_MANAGE"), eq(BRANCH));
+    }
+
     // ═══════════════════════════════════════════════════════════════════
     // Happy path
     // ═══════════════════════════════════════════════════════════════════

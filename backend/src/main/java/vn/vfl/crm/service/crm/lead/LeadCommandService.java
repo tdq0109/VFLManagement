@@ -29,7 +29,9 @@ import vn.vfl.crm.entity.platform.Employee;
 import vn.vfl.crm.entity.platform.ServiceType;
 import vn.vfl.crm.entity.sales.Order;
 import vn.vfl.crm.entity.sales.Payment;
+import vn.vfl.crm.entity.sales.Contract;
 import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.service.sales.contract.ContractPaymentConfirmationService;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -83,15 +85,19 @@ public class LeadCommandService {
     private final LeadDanhMucHoSo danhMucHoSo;
     private final LeadLichSu lichSu;
     private final LeadHoSoMoRong hoSoMoRong;
+    private final ContractPaymentConfirmationService contractPaymentConfirmationService;
 
     public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
-                              LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu, LeadHoSoMoRong hoSoMoRong) {
+                              LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu,
+                              LeadHoSoMoRong hoSoMoRong,
+                              ContractPaymentConfirmationService contractPaymentConfirmationService) {
         this.actors = actors;
         this.query = query;
         this.events = events;
         this.danhMucHoSo = danhMucHoSo;
         this.lichSu = lichSu;
         this.hoSoMoRong = hoSoMoRong;
+        this.contractPaymentConfirmationService = contractPaymentConfirmationService;
     }
 
     /* ════════════════════════ Tạo lead & hồ sơ ════════════════════════ */
@@ -712,7 +718,16 @@ public class LeadCommandService {
             throw ProblemException.field(400, "Hợp đồng không thuộc khách này.",
                     "hopDongId", "Hợp đồng không thuộc khách này.");
         }
-        String maHopDong = maHopDong(order);
+        Contract contract = em.createQuery("select c from Contract c where c.order.id = :o "
+                        + "and c.tenant.id = :t order by c.id", Contract.class)
+                .setParameter("o", order.getId())
+                .setParameter("t", actor.tenantId())
+                .setMaxResults(1)
+                .getResultStream().findFirst().orElse(null);
+        if (contract == null) {
+            throw ProblemException.conflict("Đơn hàng chưa có hợp đồng để chốt.");
+        }
+        String maHopDong = contract.getContractNo();
         if ("cancelled".equals(order.getStatus())) {
             throw ProblemException.conflict("Hợp đồng " + maHopDong + " đã huỷ.");
         }
@@ -741,7 +756,15 @@ public class LeadCommandService {
                         "clb", order.getBranch().getName()), null);
         doiStage(actor, lead, "won", null, order, phieu);
 
-        // Đổ về MBS ngay sau khi won (làm ở tầng ứng dụng, không dùng trigger DB).
+        /* Chốt Lead phải hoàn tất CÙNG một aggregate với màn Hợp đồng. Bản cũ chỉ đổi Lead
+           sang won và tạo hồ sơ Member, để contract ở draft/awaiting_payment và không cấp
+           Membership nào dù UI báo "tự tạo hội viên và gói". Orchestrator này đã xử lý đủ
+           tiền, ký, cấp/kích hoạt gói, idempotency và trạng thái completed. */
+        em.flush();
+        contractPaymentConfirmationService.xacNhanDaThanhToan(
+                contract.getId(), "lead-chot:" + lead.getId() + ":" + contract.getId());
+
+        // Ghi mốc Đổ về MBS sau khi orchestrator đã tạo/dùng lại hồ sơ hội viên.
         veMbs(actor, lead);
         return xong(actor, lead);
     }

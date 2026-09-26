@@ -293,6 +293,27 @@ class OrderDiscountPersistenceTest {
     }
 
     @Test
+    @DisplayName("digest hợp đồng gia hạn dùng đúng loại, không bị tính lại như hợp đồng mới")
+    void digestGiaHanDungDungLoaiHopDong() {
+        CreateOrderRequest r = reqDong(null, null, null, null);
+        r.setContractType("extension");
+
+        ContractPricing.Line line = new ContractPricing.Line(
+                5L, PV, 1,
+                new BigDecimal("20000000.00"), new BigDecimal("20000000.00"), null,
+                new BigDecimal("0.08"));
+        ContractPricing.Request pricing = new ContractPricing.Request(
+                BRANCH, ContractPricing.ContractType.EXTENSION, List.of(line),
+                ContractPricing.DiscountSource.NONE, null, null, null, true, false);
+        r.setQuoteDigest(vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
+                .tinh(pricing, null).fingerprint());
+
+        service.createOrder(r);
+
+        verify(orderItemRepository).save(any());
+    }
+
+    @Test
     @DisplayName("vượt trần 30% bị từ chối ở chính lệnh tạo, không chỉ ở preview")
     void vuotTranBiTuChoiKhiTao() {
         // Ẩn ô nhập trên giao diện không ngăn được một request gửi thẳng.

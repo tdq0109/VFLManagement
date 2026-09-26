@@ -571,15 +571,17 @@ public class OrderService {
                     pv.getTaxRate() == null ? BigDecimal.ZERO : pv.getTaxRate()));
         }
 
+        var contractType = vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType
+                .from(req.getContractType());
         var program = source == vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.PROGRAM
                 ? promotionEligibility.doc(tenantId, req.getPromotionId(), branchId,
-                        vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType.NEW,
+                        contractType,
                         OffsetDateTime.now())
                 : null;
 
         var pricingReq = new vn.vfl.crm.service.sales.pricing.ContractPricing.Request(
                 branchId,
-                vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType.NEW,
+                contractType,
                 lines,
                 source,
                 req.getPromotionId() == null ? null : Long.valueOf(req.getPromotionId().trim()),
