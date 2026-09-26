@@ -31,7 +31,7 @@ public class Customer {
     @JoinColumn(name = "tenant_id", nullable = false)
     private Tenant tenant;
 
-    /** Sinh bởi DB: 'CUS' || lpad(nextval('customer_code_seq'), 4, '0'). */
+    /** Sinh bởi DB: 'CUS-' + nextval('customer_code_seq'), tối thiểu 4 chữ số (V27). */
     @Generated(event = EventType.INSERT)
     @Column(name = "customer_code", nullable = false, length = 30, insertable = false, updatable = false)
     private String customerCode;
