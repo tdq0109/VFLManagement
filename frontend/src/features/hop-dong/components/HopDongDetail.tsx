@@ -84,18 +84,24 @@ export function HopDongDetail({
   /* Nhóm Hợp đồng chưa chuyển i18n; `t` ở đây chỉ để đọc bảng nhãn phương
      thức thanh toán, vốn đã thành khoá cùng nhóm Quầy. */
   const t = useT();
-  const ke = buocKeTiep(hopDong.trangThai);
-  const lyDoChan = ke ? viSaoKhongChuyenDuoc(hopDong, ke, actor) : null;
-  const huyDuoc = viSaoKhongChuyenDuoc(hopDong, 'da-huy', actor) === null;
   const daThu = tienDaThu(hopDong);
   /* Tiền đã ghi phiếu nhưng chưa ai xác minh — hiện riêng, không tính là đã thu. */
   const choXacMinh = tienChoXacMinh(hopDong);
+  const daHoanTat = daThuDu(hopDong);
+  /* Hợp đồng cũ có thể đã được xác minh tiền trước khi workflow được chốt bán. Vì
+     `cho-xac-minh` chỉ tồn tại khi còn phiếu pending, đừng bắt người dùng gửi lại một phiếu
+     đã confirmed; bước thật tiếp theo của backend là phát hành. */
+  const ke =
+    hopDong.trangThai === 'cho-thu-tien' && daHoanTat && choXacMinh === 0
+      ? 'da-phat-hanh'
+      : buocKeTiep(hopDong.trangThai);
+  const lyDoChan = ke ? viSaoKhongChuyenDuoc(hopDong, ke, actor) : null;
+  const huyDuoc = viSaoKhongChuyenDuoc(hopDong, 'da-huy', actor) === null;
   /* Bước ký có khung ký tay riêng, nút của nó thay cho nút đi tiếp chung —
      nếu không thì cùng một hành động có hai nút, một cái nuốt mất chữ ký. */
   const dangKy = ke === 'da-ky' && lyDoChan === null;
   /* Đã thu đủ nghĩa là không còn gì để xác nhận. Dùng cùng hàm mà bảng tổng tiền dùng, để
      nút và con số trên màn không bao giờ nói hai chuyện khác nhau. */
-  const daHoanTat = daThuDu(hopDong);
 
   return (
     <div className="space-y-4">

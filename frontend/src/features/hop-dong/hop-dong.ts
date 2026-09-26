@@ -31,7 +31,12 @@ import {
     trước khi có bút toán đảo là cách nhanh nhất để mất dấu tiền. */
 export const CHUYEN_TIEP: Record<TrangThaiHopDong, readonly TrangThaiHopDong[]> = {
   'bao-gia': ['cho-thu-tien', 'da-huy'],
-  'cho-thu-tien': ['cho-xac-minh', 'da-huy'],
+  /* `cho-xac-minh` là trạng thái SUY RA từ phiếu pending, không phải một mốc được lưu.
+     Dữ liệu nhập cũ có thể đã có phiếu confirmed khi hợp đồng vẫn ở awaiting_payment;
+     khi đó phải cho đi thẳng tới phát hành, nếu không màn chỉ bày nút gửi một phiếu không
+     còn tồn tại và backend trả INVALID_TRANSITION. Điều kiện đủ tiền + PAYMENT_CONFIRM vẫn
+     được kiểm ở viSaoKhongChuyenDuoc và kiểm lại tại backend. */
+  'cho-thu-tien': ['cho-xac-minh', 'da-phat-hanh', 'da-huy'],
   'cho-xac-minh': ['da-phat-hanh', 'da-huy'],
   'da-phat-hanh': ['da-ky'],
   'da-ky': ['dang-hieu-luc'],
