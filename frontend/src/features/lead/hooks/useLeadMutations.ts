@@ -9,6 +9,7 @@ import type {
   CapNhatLichHenInput,
   CapNhatViecInput,
   ChotDangKyInput,
+  ChuyenGiaiDoanInput,
   HoSoMoRongInput,
   TaoViecInput,
   ViecLead,
@@ -214,6 +215,14 @@ export function useDongLead() {
   return useLenhLead(
     (v: { id: string; input: DongLeadInput }) => leadApi.dongLead(v.id, v.input),
     'lead.tb.daDong',
+  );
+}
+
+/** CRM-10: sale chuyển giai đoạn (chỉ tiến). */
+export function useChuyenGiaiDoan() {
+  return useLenhLead(
+    (v: { id: string; input: ChuyenGiaiDoanInput }) => leadApi.chuyenGiaiDoan(v.id, v.input),
+    'lead.tb.daChuyenGiaiDoan',
   );
 }
 

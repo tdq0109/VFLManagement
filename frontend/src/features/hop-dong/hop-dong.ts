@@ -39,13 +39,17 @@ export const CHUYEN_TIEP: Record<TrangThaiHopDong, readonly TrangThaiHopDong[]> 
   'cho-thu-tien': ['cho-xac-minh', 'da-phat-hanh', 'da-huy'],
   'cho-xac-minh': ['da-phat-hanh', 'da-huy'],
   'da-phat-hanh': ['da-ky'],
-  'da-ky': ['dang-hieu-luc'],
-  /* Kích hoạt tay xong thì bấm "Đang hiệu lực" để đóng hợp đồng. Backend uỷ thác lệnh này
-     cho chính `xacNhanDaThanhToan`, mà cấp gói và kích hoạt đều idempotent — nên nó chỉ còn
-     việc đóng hợp đồng, không cấp thêm gói nào. */
-  'cho-kich-hoat': ['dang-hieu-luc'],
-  'dang-hieu-luc': [],
+  /* Ký xong backend tự chốt (6.12): gói hẹn ngày → 'cho-kich-hoat', gói bắt đầu hôm nay →
+     'da-kich-hoat' ngay trong lệnh ký. Cạnh 'da-ky' → 'da-kich-hoat' chỉ còn cho hợp đồng ký
+     khi CHƯA cấp gói (dữ liệu trước đợt C): lệnh đó cấp + kích hoạt. */
+  'da-ky': ['da-kich-hoat'],
+  /* "Thử kích hoạt" — cho gói còn vướng điều kiện. Backend uỷ thác cho `xacNhanDaThanhToan`
+     (cấp gói và kích hoạt đều idempotent); gói chỉ hẹn ngày thì không có gì để bấm, hợp đồng
+     tự sang 'da-kich-hoat' khi lượt quét kích hoạt gói tới ngày. */
+  'cho-kich-hoat': ['da-kich-hoat'],
+  'da-kich-hoat': [],
   'da-huy': [],
+  'da-cham-dut': [],
   'tam-dung': [],
 };
 
@@ -63,8 +67,19 @@ export const MA_QUYEN_CHUYEN: Partial<Record<TrangThaiHopDong, string>> = {
   'cho-thu-tien': 'ORDER_CREATE',
   'da-phat-hanh': 'PAYMENT_CONFIRM',
   'da-ky': 'SALES_WRITE',
-  'dang-hieu-luc': 'MEMBER_MANAGE',
+  'da-kich-hoat': 'MEMBER_MANAGE',
   'da-huy': 'SALES_WRITE',
+};
+
+/**
+ * Mã huỷ theo BƯỚC hiện tại (ORD-03) — khớp `QuyenHopDong.huyTheoTrangThai` ở backend:
+ * báo giá → ORDER_CANCEL_DRAFT (vẫn nhận mã chốt cũ); đã chốt chưa thu → ORDER_CANCEL_CONFIRMED
+ * (Quản lý CLB). Có một mã bất kỳ trong danh sách là đủ.
+ */
+export const MA_QUYEN_HUY: Partial<Record<TrangThaiHopDong, readonly string[]>> = {
+  'bao-gia': ['ORDER_CANCEL_DRAFT', 'CONTRACT_CONFIRM', 'SALES_WRITE'],
+  'cho-thu-tien': ['ORDER_CANCEL_CONFIRMED'],
+  'cho-xac-minh': ['ORDER_CANCEL_CONFIRMED'],
 };
 
 /** Cấp bậc tối thiểu để thực hiện từng bước chuyển. Chỉ để chặn sớm và ẩn
@@ -77,10 +92,11 @@ export const QUYEN_CHUYEN: Record<TrangThaiHopDong, Role> = {
   'da-phat-hanh': 'accountant',
   'da-ky': 'staff',
   'cho-kich-hoat': 'staff',
-  'dang-hieu-luc': 'staff',
+  'da-kich-hoat': 'staff',
   /* Huỷ trước phát hành: trưởng nhóm. Huỷ sau phát hành là hoá đơn đã ghi,
      cần Giám đốc và một bút toán đảo — chưa làm. */
   'da-huy': 'leader',
+  'da-cham-dut': 'manager',
   'tam-dung': 'manager',
 };
 
@@ -91,11 +107,11 @@ export const BUOC_HOP_DONG: { khoa: string; trangThai: readonly TrangThaiHopDong
   { khoa: 'hopDong.buoc.thuTien', trangThai: ['cho-thu-tien'] },
   { khoa: 'hopDong.buoc.xacMinh', trangThai: ['cho-xac-minh'] },
   { khoa: 'hopDong.buoc.phatHanhKy', trangThai: ['da-phat-hanh', 'da-ky'] },
-  /* Năm bước theo §16.1 của thiết kế: Báo giá → Thu tiền → Xác minh → Kích hoạt → Hoàn tất.
-     `cho-kich-hoat` tách thành bước riêng chứ không gộp vào bước cuối nữa: khi nó xuất hiện,
-     người dùng cần thấy rõ việc còn lại nằm ở KÍCH HOẠT, không phải ở hợp đồng. */
+  /* QĐ10 (họp 15/10): sau ký là "Chờ kích hoạt" (gói chưa tới ngày), bước cuối là "Đã kích
+     hoạt" (thay "Hoàn tất / Hiệu lực"). `cho-kich-hoat` là bước riêng: khi nó xuất hiện, người
+     dùng cần thấy việc còn lại nằm ở KÍCH HOẠT GÓI, không phải ở giấy tờ. */
   { khoa: 'hopDong.buoc.kichHoat', trangThai: ['cho-kich-hoat'] },
-  { khoa: 'hopDong.buoc.hieuLuc', trangThai: ['dang-hieu-luc'] },
+  { khoa: 'hopDong.buoc.hieuLuc', trangThai: ['da-kich-hoat'] },
 ];
 
 // Tiền
@@ -214,6 +230,8 @@ type HopDongDeKiem = Pick<HopDong, 'trangThai' | 'dong' | 'nguoiLapId'> & {
   thanhToan: readonly ThanhToanHopDong[];
   khuyenMai?: KhuyenMaiApDung;
   ngayBatDau?: string;
+  /** ORD-01: yêu cầu duyệt giảm tay phải xong trước Chờ thu tiền. */
+  duyetGiamTay?: HopDong['duyetGiamTay'];
   /* Quyền được kiểm TẠI CLB bán: có PAYMENT_CONFIRM ở CLB A không cho xác minh tiền của
      CLB B. Cùng phạm vi mà backend dùng. */
   locationId?: string;
@@ -249,8 +267,14 @@ export function viSaoKhongChuyenDuoc(
   const coDuLieuQuyen =
     (actor.permissions?.length ?? 0) > 0 ||
     Object.keys(actor.branchPermissions ?? {}).length > 0;
+  /* Huỷ: mã theo bước hiện tại (ORD-03), không phải một mã cho mọi bước. */
+  const maHuy = den === 'da-huy' ? MA_QUYEN_HUY[tu] : undefined;
 
-  if (maQuyen && coDuLieuQuyen) {
+  if (maHuy && coDuLieuQuyen) {
+    if (!maHuy.some((m) => coQuyenTaiClb(actor, m, hd.locationId))) {
+      return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maHuy[0] ?? '' } };
+    }
+  } else if (maQuyen && coDuLieuQuyen) {
     if (!coQuyenTaiClb(actor, maQuyen, hd.locationId)) {
       return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maQuyen } };
     }
@@ -262,6 +286,10 @@ export function viSaoKhongChuyenDuoc(
   }
 
   if (den === 'cho-thu-tien') {
+    /* ORD-02: yêu cầu duyệt giảm tay phải xong trước Chờ thu tiền (backend chặn lại bằng
+       PENDING_DISCOUNT_APPROVAL). */
+    if (hd.duyetGiamTay === 'cho-duyet') return { khoa: 'dcHopDong.chan.choDuyetGiamTay' };
+    if (hd.duyetGiamTay === 'tu-choi') return { khoa: 'dcHopDong.chan.giamTayBiTuChoi' };
     if (hd.dong.length === 0) return { khoa: 'hopDong.chan.chuaCoSanPham' };
     if (hd.dong.some((d) => d.soLuong < 1)) return { khoa: 'hopDong.chan.soLuongNhoHon1' };
     if (tinhTongHopDong(hd.dong).tong <= 0) {
@@ -286,7 +314,7 @@ export function viSaoKhongChuyenDuoc(
      không đòi ngày bắt đầu trước khi hoàn tất. Bản cũ đòi `ngayBatDau` — trường mà backend chưa
      từng trả — nên nút Hoàn tất bị khoá vĩnh viễn với mọi hợp đồng dừng ở "Đã ký". Điều kiện
      thật là đã thu đủ; backend kiểm lại. */
-  if (den === 'dang-hieu-luc' && !daThuDu(hd)) {
+  if (den === 'da-kich-hoat' && !daThuDu(hd)) {
     return { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } };
   }
 
@@ -316,9 +344,9 @@ export function trangThaiHienThi(
   hd: Pick<HopDong, 'trangThai'> & { ngayKetThuc?: string },
   homNay: Date = new Date(),
 ): TrangThaiHienThi {
-  if (hd.trangThai !== 'dang-hieu-luc') return hd.trangThai;
+  if (hd.trangThai !== 'da-kich-hoat') return hd.trangThai;
   if (hd.ngayKetThuc && toIsoDate(homNay) > hd.ngayKetThuc) return 'het-han';
-  return 'dang-hieu-luc';
+  return 'da-kich-hoat';
 }
 
 /** Hợp đồng còn sửa được nội dung không. Sau khi chốt bán là chứng từ, chỉ đi

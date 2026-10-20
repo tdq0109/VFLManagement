@@ -6,10 +6,10 @@ import {
   chuanHoaSdt,
   chuyenDuoc,
   dangMo,
+  laSau,
   khopLocNhanh,
   loiLienHe,
   loiSdt,
-  stageTapThu,
   STAGES,
   thuocBuoc,
   LOC_NHANH,
@@ -166,9 +166,12 @@ function locDanhSach(p: Omit<LeadListParams, 'page' | 'pageSize'>): LeadChiTiet[
 const KHONG_GIA_LAP =
   'Thao tác hợp đồng/thu tiền không có dữ liệu mẫu — cần backend thật (xem src/lib/manHinh.ts).';
 
-const THU_TU_STAGE: Record<LeadStage, number> = {
-  new: 0, caring: 1, booked: 2, visited: 3, trial_club: 4, trial_pt: 5, won: 6, lost: 7,
-};
+const THU_TU_STAGE = Object.fromEntries(STAGES.map((s, i) => [s, i])) as Record<LeadStage, number>;
+
+/** Sự kiện chỉ đẩy tới giai đoạn phía sau (BR-41) — giống LeadCommandService.tienToi. */
+function tienToi(l: LeadChiTiet, den: LeadStage): void {
+  if (laSau(l.stage, den)) doiStage(l, den);
+}
 
 export const leadMockApi: LeadApi = {
   list: (p) =>
@@ -346,10 +349,9 @@ export const leadMockApi: LeadApi = {
       if (input.walkIn) {
         l.luotDen = { id: id('cv'), denLuc: now, leTanTen: nguoiDung, saleTen: sale?.hoTen };
         themSuKien(l, { loai: 'den-clb', moTaKhoa: 'lead.sk.walkIn' });
-        doiStage(l, 'visited');
-      } else if (sale) {
-        doiStage(l, 'caring');
       }
+      if (sale) doiStage(l, 'assigned');
+      if (input.walkIn) tienToi(l, 'visited');
       return l;
     }),
 
@@ -406,7 +408,7 @@ export const leadMockApi: LeadApi = {
           moTaThamSo: { ten: sale.hoTen },
           noiDung: input.lyDo.trim() || undefined,
         });
-        if (l.stage === 'new') doiStage(l, 'caring');
+        if (l.stage === 'new') doiStage(l, 'assigned');
         l.capNhatLuc = bayGio();
       }
     }),
@@ -430,7 +432,7 @@ export const leadMockApi: LeadApi = {
         l.henChamSocLuc = undefined;
       }
       /* Sale đã liên hệ thì lead không còn là "Lead mới". */
-      if (l.stage === 'new' && input.loai !== 'note') {
+      if (input.loai !== 'note' && laSau(l.stage, 'contacted')) {
         if (!l.saleId) {
           const s = DANH_MUC.sale.find((x) => x.hoTen === nguoiDung) ?? DANH_MUC.sale.find((x) => x.locationId === l.locationId);
           if (s) {
@@ -438,7 +440,7 @@ export const leadMockApi: LeadApi = {
             l.saleTen = s.hoTen;
           }
         }
-        doiStage(l, 'caring');
+        doiStage(l, 'contacted');
       }
       l.capNhatLuc = now;
       return l;
@@ -454,9 +456,6 @@ export const leadMockApi: LeadApi = {
       else if (Date.parse(input.batDau) < Date.now() - 5 * 60_000) errors.batDau = ['Giờ hẹn đã qua.'];
       if (!nv) errors.nhanVienId = ['Chọn nhân viên tư vấn.'];
       if (Object.keys(errors).length) loi(400, 'Lịch hẹn chưa hợp lệ.', errors);
-      if (!chuyenDuoc(l.stage, 'booked') && l.stage !== 'booked') {
-        loi(409, 'Lead ở bước này không đặt hẹn tư vấn được.');
-      }
       const batDau = new Date(input.batDau);
       l.lichHen = {
         id: id('ap'),
@@ -473,8 +472,7 @@ export const leadMockApi: LeadApi = {
         l.saleTen = nv!.hoTen;
       }
       themSuKien(l, { loai: 'lich-hen', moTaKhoa: 'lead.sk.datHen', moTaThamSo: { luc: l.lichHen.batDau }, noiDung: l.lichHen.ghiChu });
-      if (l.stage === 'new') doiStage(l, 'caring');
-      doiStage(l, 'booked');
+      tienToi(l, 'appointment');
       return l;
     }),
 
@@ -503,7 +501,7 @@ export const leadMockApi: LeadApi = {
         noiDung: input.ghiChu,
       });
       /* Hẹn không thành thì quay về chăm sóc; giữ lịch cũ làm lịch sử. */
-      if (l.stage === 'booked') doiStage(l, 'caring', input.ghiChu);
+      if (l.stage === 'appointment') doiStage(l, 'contacted', input.ghiChu);
       l.henChamSocLuc = new Date(Date.now() + 24 * 3600_000).toISOString();
       return l;
     }),
@@ -512,7 +510,6 @@ export const leadMockApi: LeadApi = {
     tre(() => {
       const l = timLead(leadId);
       yeuCauDangMo(l);
-      if (!chuyenDuoc(l.stage, 'visited')) loi(409, 'Lead đã qua bước lên CLB.');
       const sale = DANH_MUC.sale.find((s) => s.id === input.saleId);
       const pt = DANH_MUC.hlv.find((s) => s.id === input.ptId);
       l.luotDen = {
@@ -523,17 +520,18 @@ export const leadMockApi: LeadApi = {
         ptTen: pt?.hoTen,
         ketQua: input.ghiChu?.trim() || undefined,
       };
-      if (l.lichHen?.trangThai === 'scheduled') l.lichHen.trangThai = 'arrived';
+      const theoHen = l.lichHen?.trangThai === 'scheduled';
+      if (l.lichHen && theoHen) l.lichHen.trangThai = 'arrived';
       if (sale && !l.saleId) {
         l.saleId = sale.id;
         l.saleTen = sale.hoTen;
       }
       themSuKien(l, {
         loai: 'den-clb',
-        moTaKhoa: l.stage === 'booked' ? 'lead.sk.denTheoHen' : 'lead.sk.walkIn',
+        moTaKhoa: theoHen ? 'lead.sk.denTheoHen' : 'lead.sk.walkIn',
         noiDung: l.luotDen.ketQua,
       });
-      doiStage(l, 'visited');
+      tienToi(l, 'visited');
       l.henChamSocLuc = new Date(Date.now() + 24 * 3600_000).toISOString();
       return l;
     }),
@@ -542,8 +540,6 @@ export const leadMockApi: LeadApi = {
     tre(() => {
       const l = timLead(leadId);
       yeuCauDangMo(l);
-      const den = stageTapThu(input.loai);
-      if (!chuyenDuoc(l.stage, den)) loi(409, 'Khách cần lên CLB trước khi tập thử.');
       if (!input.batDau) loi(400, 'Chọn giờ tập thử.', { batDau: ['Chọn giờ tập thử.'] });
       if (input.loai === 'pt' && !input.hlvId) loi(400, 'Buổi PT cần HLV.', { hlvId: ['Chọn HLV cho buổi PT.'] });
       const hlv = DANH_MUC.hlv.find((h) => h.id === input.hlvId);
@@ -560,7 +556,7 @@ export const leadMockApi: LeadApi = {
       };
       l.henChamSocLuc = l.tapThu.batDau;
       themSuKien(l, { loai: 'tap-thu', moTaKhoa: 'lead.sk.datTapThu', moTaThamSo: { ma: l.tapThu.maTapThu } });
-      doiStage(l, den);
+      tienToi(l, 'trial');
       return l;
     }),
 
@@ -584,7 +580,6 @@ export const leadMockApi: LeadApi = {
     tre(() => {
       const l = timLead(leadId);
       yeuCauDangMo(l);
-      if (!chuyenDuoc(l.stage, 'won')) loi(409, 'Khách cần lên CLB trước khi chốt đăng ký.');
       const d = db();
       const h = d.hopDong.find((x) => x.id === input.hopDongId);
       if (!h || h.khachHangId !== l.khachHang.id) {
@@ -608,6 +603,18 @@ export const leadMockApi: LeadApi = {
       l.laHoiVien = true;
       l.maHoiVien = ma;
       themSuKien(l, { loai: 'hoi-vien', moTaKhoa: 'lead.sk.daVeMbs', moTaThamSo: { ma } });
+      return l;
+    }),
+
+  chuyenGiaiDoan: (leadId, input) =>
+    tre(() => {
+      const l = timLead(leadId);
+      yeuCauDangMo(l);
+      if (input.giaiDoan === 'won') loi(409, 'Thành công chỉ do hệ thống đặt khi khoản thu đầu tiên được xác nhận.');
+      if (!laSau(l.stage, input.giaiDoan)) loi(409, 'Chỉ chuyển được tới giai đoạn phía sau.');
+      if (input.giaTriDuKien !== undefined) l.giaTriDuKien = input.giaTriDuKien || null;
+      if (input.ngayDuKienChot) l.ngayDuKienChot = input.ngayDuKienChot;
+      doiStage(l, input.giaiDoan, input.lyDo);
       return l;
     }),
 
@@ -665,7 +672,7 @@ export const leadMockApi: LeadApi = {
         suKien: [],
       };
       themSuKien(l, { loai: 'stage', denStage: 'new', moTaKhoa: 'lead.sk.coHoiMoi', moTaThamSo: { id: cu.id } });
-      if (l.saleId) doiStage(l, 'caring');
+      if (l.saleId) doiStage(l, 'assigned');
       d.leads.unshift(l);
       return l;
     }),

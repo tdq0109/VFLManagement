@@ -136,7 +136,13 @@ export function useHopDongChoChot(id: string, enabled: boolean) {
 
 /** Dò khách cũ theo SĐT / PSID khi đang nhập form thêm lead. Chỉ gọi khi đã
     đủ dữ liệu để khớp (SĐT đủ 10 số hoặc có PSID). */
-export function useTimKhach(q: { soDienThoai?: string; facebookPsid?: string }) {
+/** Dò khách cũ. locationId + dichVuQuanTamId: chỉ trả lead mở trùng đúng CLB và loại nhu cầu (SRS 6.4). */
+export function useTimKhach(q: {
+  soDienThoai?: string;
+  facebookPsid?: string;
+  locationId?: string;
+  dichVuQuanTamId?: string;
+}) {
   const enabled = Boolean(
     (q.soDienThoai && /^0\d{9}$/.test(q.soDienThoai)) || (q.facebookPsid && q.facebookPsid.length >= 5),
   );

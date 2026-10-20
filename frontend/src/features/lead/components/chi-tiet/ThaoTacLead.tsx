@@ -9,6 +9,7 @@ import {
   Dumbbell,
   Handshake,
   MapPin,
+  MoveRight,
   MessageSquarePlus,
   Pencil,
   RefreshCw,
@@ -24,6 +25,7 @@ import { GhiChamSocForm } from './GhiChamSocForm';
 import {
   CapNhatHenForm,
   ChotForm,
+  ChuyenGiaiDoanForm,
   DenClbForm,
   DongLeadForm,
   KetQuaTapThuForm,
@@ -60,6 +62,7 @@ export const ICON_THAO_TAC: Record<LoaiThaoTac, LucideIcon> = {
   'sua-ho-so': Pencil,
   'do-mbs': RefreshCw,
   'co-hoi-moi': RotateCcw,
+  'chuyen-giai-doan': MoveRight,
 };
 
 /* ---------------- hộp thoại ---------------- */
@@ -130,6 +133,9 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
       break;
     case 'dong':
       noiDung = <DongLeadForm {...fp} />;
+      break;
+    case 'chuyen-giai-doan':
+      noiDung = <ChuyenGiaiDoanForm {...fp} />;
       break;
     default:
       noiDung = null;

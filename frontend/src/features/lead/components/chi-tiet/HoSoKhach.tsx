@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { Button, ChonNhieuThe, FormField, MoneyInput } from '@/components/ui';
+import { Button, ChonNhieuThe, FormField, MoneyInput, toast } from '@/components/ui';
 import { useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -121,6 +121,13 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
     return new Set(n && n !== 'nhuCau' ? [n] : []);
   });
   const [loi, setLoi] = useState<Record<string, string>>({});
+  /* SYS-06: đổi họ tên, hoặc SĐT / email ĐANG CÓ, thì ghi lý do (họ tên khoá sau hợp đồng ký sẽ
+     thành yêu cầu chờ Quản lý CLB duyệt). Điền ô đang trống không cần lý do. */
+  const [lyDoSua, setLyDoSua] = useState('');
+  const canLyDo =
+    hoTen.trim() !== k.hoTen ||
+    (Boolean(k.soDienThoai) && chuanHoaSdt(soDienThoai) !== k.soDienThoai) ||
+    (Boolean(k.email) && email.trim().toLowerCase() !== (k.email ?? '').toLowerCase());
 
   const loiMay = luu.error instanceof ApiError ? luu.error : null;
   const hien = (f: string) => loi[f] ?? loiMay?.fieldError(f);
@@ -225,8 +232,14 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
         nguonId: nguonId || undefined,
         nguonChiTietId: nguonChiTietId || undefined,
         hoSoMoRong: doiMoRong,
+        lyDoSua: canLyDo ? lyDoSua.trim() || undefined : undefined,
       },
-    }, { onSuccess: onXong });
+    }, {
+      onSuccess: (moi) => {
+        if (moi.khachHang.hoTen !== hoTen.trim()) toast.info(t('lead.hoSo.daGuiYeuCauDoiTen'), 7000);
+        onXong();
+      },
+    });
   }
 
   /* Một ô hồ sơ mở rộng (không phải ô đồng ý). */
@@ -282,6 +295,16 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
         <FormField label={t('lead.truong.facebook')} htmlFor="hs-fb" error={hien('facebookUrl')}>
           <input id="hs-fb" className="field" value={facebookUrl} onChange={(e) => setFacebookUrl(e.target.value)} />
         </FormField>
+        {canLyDo ? (
+          <FormField
+            label={t('lead.hoSo.lyDoSua')}
+            htmlFor="hs-ly-do"
+            hint={t('lead.hoSo.lyDoSuaGoiY')}
+            error={hien('lyDoSua')}
+          >
+            <input id="hs-ly-do" className="field" value={lyDoSua} onChange={(e) => setLyDoSua(e.target.value)} />
+          </FormField>
+        ) : null}
       </Nhom>
 
       <Nhom tieuDe={t('lead.hoSo.nhom.nhuCau')}>

@@ -103,7 +103,7 @@ export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle
                     <div className="truncate text-xs text-muted">
                       {l.khachHang.maKhach}
                       {hienClb || !l.locationId ? ` · ${l.locationTen ?? t('lead.chuaGanClb')}` : ''}
-                      {l.loaiCoHoi === 'renewal' ? ` · ${t('lead.coHoi.renewal')}` : ''}
+                      {l.loaiCoHoi !== 'new_sale' ? ` · ${t(`lead.coHoi.${l.loaiCoHoi}`)}` : ''}
                     </div>
                   </div>
                 </div>

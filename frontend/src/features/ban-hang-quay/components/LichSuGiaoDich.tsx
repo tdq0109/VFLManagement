@@ -1,6 +1,7 @@
 import { Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime, money } from '@/lib/format';
+import { BienNhanNut } from '@/features/tien';
 import { PHUONG_THUC_KHOA, type GiaoDich } from '../types';
 
 interface Props {
@@ -34,7 +35,15 @@ export function LichSuGiaoDich({ giaoDich, canHuy, onHuy }: Props) {
       <tbody>
         {rows.map((g) => (
           <tr key={g.id} className={g.daHuy ? 'opacity-60' : undefined}>
-            <Td className="font-medium text-ink">{g.maGiaoDich}</Td>
+            <Td className="font-medium text-ink">
+              {g.maGiaoDich}
+              {/* Đợt C: phiếu chi hoàn tiền (PAY-09) ra từ két — đánh dấu để không nhầm với phiếu thu. */}
+              {g.tongTien < 0 ? (
+                <Pill tone="warn" className="ml-1">
+                  {t('dcTien.quay.phieuChi')}
+                </Pill>
+              ) : null}
+            </Td>
             <Td className="whitespace-nowrap tabular-nums">{fmtDateTime(g.luc).slice(11)}</Td>
             <Td className="max-w-48 truncate">
               {g.dong.map((d) => `${d.ten} ×${d.soLuong}`).join(', ')}
@@ -46,17 +55,34 @@ export function LichSuGiaoDich({ giaoDich, canHuy, onHuy }: Props) {
             </Td>
             <Td align="right">
               {g.daHuy ? (
-                <Pill tone="bad" title={g.lyDoHuy}>
+                <Pill tone="bad" title={g.lyDoHuy ?? undefined}>
                   {t('quay.daHuyGd')}
                 </Pill>
-              ) : canHuy ? (
-                <button
-                  type="button"
-                  onClick={() => onHuy(g)}
-                  className="text-xs font-medium text-bad hover:underline"
+              ) : g.yeuCauHuy ? (
+                /* Đã gửi yêu cầu huỷ: giao dịch vẫn tính tiền cho tới khi người khác duyệt. */
+                <Pill
+                  tone="warn"
+                  title={t('quay.huy.choDuyetTitle', {
+                    nguoi: g.yeuCauHuy.nguoiYeuCauTen,
+                    lyDo: g.yeuCauHuy.lyDo,
+                  })}
                 >
-                  {t('quay.huyGd')}
-                </button>
+                  {t('quay.huy.choDuyet')}
+                </Pill>
+              ) : canHuy && g.nguon !== 'khac' ? (
+                <span className="inline-flex items-center gap-2">
+                  {/* Đợt C — PAY-08: in / in lại biên nhận của phiếu thu. */}
+                  <BienNhanNut phieuThuId={g.id} />
+                  <button
+                    type="button"
+                    onClick={() => onHuy(g)}
+                    className="text-xs font-medium text-bad hover:underline"
+                  >
+                    {t('quay.huyGd')}
+                  </button>
+                </span>
+              ) : g.tongTien > 0 ? (
+                <BienNhanNut phieuThuId={g.id} />
               ) : null}
             </Td>
           </tr>

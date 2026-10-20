@@ -22,6 +22,8 @@ interface Props {
   locations?: Location[];
   onSubmit: (input: KhachHangInput) => void;
   onCancel: () => void;
+  /** Form SỬA: họ tên đã khoá vì khách có hợp đồng ký (SYS-06). */
+  khoaTen?: boolean;
 }
 
 export function KhachHangForm({
@@ -32,6 +34,7 @@ export function KhachHangForm({
   locations,
   onSubmit,
   onCancel,
+  khoaTen = false,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -44,7 +47,9 @@ export function KhachHangForm({
     ngaySinh: defaultValue?.ngaySinh ?? '',
     diaChi: defaultValue?.diaChi ?? '',
     ghiChu: defaultValue?.ghiChu ?? '',
+    lyDo: '',
   });
+  const laSua = !locations;
 
   function set<K extends keyof KhachHangInput>(key: K, value: KhachHangInput[K]) {
     setV((prev) => ({ ...prev, [key]: value }));
@@ -61,6 +66,7 @@ export function KhachHangForm({
       ngaySinh: v.ngaySinh || undefined,
       diaChi: v.diaChi?.trim() || undefined,
       ghiChu: v.ghiChu?.trim() || undefined,
+      lyDo: laSua ? v.lyDo?.trim() || undefined : undefined,
     });
   }
 
@@ -94,6 +100,7 @@ export function KhachHangForm({
         label={t('chung.hoTen')}
         htmlFor={`${uid}-hoTen`}
         error={fieldErrors.fullName ?? fieldErrors.hoTen}
+        hint={laSua && khoaTen ? t('khachHang.srs.hoTenDaKhoaGoiY') : undefined}
         required
       >
         <input
@@ -180,6 +187,22 @@ export function KhachHangForm({
           onChange={(e) => set('ghiChu', e.target.value)}
         />
       </FormField>
+
+      {laSua ? (
+        <FormField
+          label={t('khachHang.srs.lyDoSua')}
+          htmlFor={`${uid}-lyDo`}
+          error={fieldErrors.lyDo}
+          hint={t('khachHang.srs.lyDoSuaGoiY')}
+        >
+          <input
+            id={`${uid}-lyDo`}
+            className="field"
+            value={v.lyDo ?? ''}
+            onChange={(e) => set('lyDo', e.target.value)}
+          />
+        </FormField>
+      ) : null}
 
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="ghost" onClick={onCancel}>

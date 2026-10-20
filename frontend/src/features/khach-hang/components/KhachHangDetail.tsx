@@ -2,7 +2,9 @@
 
 import { Button, Card, Pill, QueryState, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { CongNoKhachHang } from '@/features/tien';
 import type { GoiCuaKhachHang, KhachHang } from '../types';
+import { HoSoSrsKhu } from './HoSoSrsKhu';
 
 interface Props {
   khachHang: KhachHang;
@@ -11,6 +13,10 @@ interface Props {
   goiError: boolean;
   onEdit: () => void;
   canEdit?: boolean;
+  /** Phạm vi truy vấn (khoá cache theo quyền), dùng cho phần hồ sơ SRS. */
+  scope: object;
+  /** Mở một hồ sơ khác (người giám hộ, hồ sơ giữ lại). */
+  onMoHoSo: (id: string) => void;
 }
 
 function dong(nhan: string, gia: string | null | undefined) {
@@ -29,6 +35,8 @@ export function KhachHangDetail({
   goiError,
   onEdit,
   canEdit = true,
+  scope,
+  onMoHoSo,
 }: Props) {
   const t = useT();
   const chuaCoGoi = !goiLoading && !goiError && (goi?.length ?? 0) === 0;
@@ -36,6 +44,11 @@ export function KhachHangDetail({
   return (
     <div className="space-y-4">
       <Card className="p-4">
+        {kh.ngungDung ? (
+          <div className="pb-2">
+            <Pill tone="bad">{t('khachHang.srs.ngungDung')}</Pill>
+          </div>
+        ) : null}
         {dong(t('khachHang.ma'), kh.maKhachHang)}
         {dong(t('chung.hoTen'), kh.hoTen)}
         {dong(t('chung.dienThoai'), kh.soDienThoai)}
@@ -45,11 +58,18 @@ export function KhachHangDetail({
         {dong(t('chung.diaChi'), kh.diaChi)}
         {dong(t('khachHang.nguon'), kh.nguon)}
         {dong(t('chung.ghiChu'), kh.ghiChu)}
-        {canEdit ? <div className="pt-3">
+        {canEdit && !kh.ngungDung ? <div className="pt-3">
           <Button variant="ghost" size="sm" onClick={onEdit}>
             {t('action.sua')}
           </Button>
         </div> : null}
+      </Card>
+
+      <HoSoSrsKhu khachHang={kh} scope={scope} canEdit={canEdit} onMoHoSo={onMoHoSo} />
+
+      {/* Đợt C — PAY-12: các đơn còn nợ của khách (backend kiểm quyền xem khách). */}
+      <Card className="p-4">
+        <CongNoKhachHang khachHangId={kh.id} />
       </Card>
 
       <Card className="p-4">

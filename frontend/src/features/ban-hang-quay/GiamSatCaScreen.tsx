@@ -13,6 +13,7 @@ import { ChiTietCa } from './components/ChiTietCa';
 import { ChuoiCaNgay } from './components/ChuoiCaNgay';
 import { SoGiaoDichBang } from './components/SoGiaoDichBang';
 import { TongHopGiamSatCards } from './components/TongHopGiamSatCards';
+import { YeuCauHuyPanel } from './components/YeuCauHuyPanel';
 import { doiSoatTheoChuoi, ngayCanChuY, soGiaoDich, tongHopGiamSat } from './giamSat';
 import { KHUNG_THEO_KIEU, type KieuKhung } from './khungCa';
 import { useDanhSachCa } from './hooks/useGiamSatCa';
@@ -124,6 +125,9 @@ export function GiamSatCaScreen() {
           </span>
         </div>
       </Card>
+
+      {/* Huỷ phiếu thu có duyệt (PAY-13): người giám sát duyệt ngay tại đây. */}
+      <YeuCauHuyPanel locationId={locationId} />
 
       <QueryState
         isLoading={caQuery.isLoading}

@@ -1,4 +1,4 @@
-import { Table, Td, Th } from '@/components/ui';
+import { Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { KhachHang } from '../types';
 
@@ -27,7 +27,10 @@ export function KhachHangTable({ rows, onRowClick }: Props) {
             onClick={() => onRowClick(kh.id)}
             className="cursor-pointer hover:bg-brand-tint"
           >
-            <Td className="font-medium text-ink">{kh.maKhachHang}</Td>
+            <Td className="font-medium text-ink">
+              {kh.maKhachHang}
+              {kh.ngungDung ? <Pill tone="bad" className="ml-2">{t('khachHang.srs.ngungDung')}</Pill> : null}
+            </Td>
             <Td>{kh.hoTen}</Td>
             {/* Backend đã che liên hệ theo quyền người gọi; FE hiển thị nguyên
                 những gì nhận được, không tự che thêm và cũng không tự bỏ che. */}

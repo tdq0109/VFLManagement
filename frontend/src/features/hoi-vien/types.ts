@@ -258,6 +258,28 @@ export interface MembershipFreeze {
   createdAt: string;
   /** BE-08 response does not expose this yet. */
   updatedAt?: string;
+  /** Đợt C (MEM-05/06): trạng thái suy ra — xem `TrangThaiBaoLuu`. */
+  trangThaiBaoLuu?: TrangThaiBaoLuu;
+  /** Số ngày của khoảng khoá; đã mở lại = số ngày THỰC khoá (số ngày được cộng). */
+  soNgay?: number;
+  /** Gói PT khoá THEO gói hội viên: id bảo lưu gốc. */
+  theoBaoLuuId?: string;
+  moLaiDuoc?: boolean;
+  duyetDuoc?: boolean;
+}
+
+export type TrangThaiBaoLuu = 'cho-duyet' | 'cho-bat-dau' | 'dang-khoa' | 'da-mo-lai' | 'tu-choi' | 'da-huy';
+
+/** Bên khởi xướng huỷ gói (MEM-10). */
+export type BenKhoiXuongHuy = 'khach' | 'clb';
+
+/** Một yêu cầu hoàn gắn với yêu cầu huỷ gói (đọc từ API nhóm Tiền). */
+export interface HoanTheoHuyGoi {
+  id: string;
+  soTien: number;
+  /** cho-duyet | cho-bdh-duyet | da-duyet | da-chi | tu-choi | da-huy */
+  trangThai: string;
+  soPhieuChi?: string;
 }
 
 export type MembershipChangeType =
@@ -310,6 +332,10 @@ export interface MembershipChangeRequest {
   idempotencyKey: string;
   allowedActions: Record<string, ActionAvailability>;
   preview?: MembershipChangePreview;
+  /** Đợt C: đơn sinh ra gói + CLB bán — truyền cho `YeuCauHoanForm` sau khi huỷ gói. */
+  orderId?: string;
+  locationId?: string;
+  cancelInitiator?: BenKhoiXuongHuy;
 }
 
 export interface StaffAssignment {
@@ -397,6 +423,8 @@ export interface ChangeRequestSubmitCommand {
   targetProductVersionId?: string;
   transferFeeAmount?: string;
   transferFeeReason?: string;
+  /** Huỷ gói: bắt buộc. */
+  cancelInitiator?: BenKhoiXuongHuy;
 }
 
 export interface ChangeDecisionCommand {

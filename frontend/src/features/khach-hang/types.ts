@@ -21,6 +21,10 @@ export interface KhachHang {
   updatedAt: string | null;
   /** Backend cảnh báo trùng khi tạo — không chặn, vì hai người có thể chung SĐT. */
   canhBaoTrung: CanhBaoTrung[];
+  /** SYS-11: hồ sơ đã ngừng dùng (archived). */
+  ngungDung: boolean;
+  /** SYS-06: lần sửa vừa rồi tạo yêu cầu đổi họ tên chờ duyệt (NAME_LOCKED_NEEDS_APPROVAL). */
+  ketQuaDoiTen: string | null;
 }
 
 export interface CanhBaoTrung {
@@ -41,6 +45,11 @@ export interface KhachHangInput {
   ngaySinh?: string;
   diaChi?: string;
   ghiChu?: string;
+  /** SYS-06 (sửa): bắt buộc khi đổi SĐT / ngày sinh / email / địa chỉ đang có, hoặc họ tên đã khoá. */
+  lyDo?: string;
+  /** SYS-01 (tạo): SĐT trùng hồ sơ khác và người tạo xác nhận là người khác. */
+  nguoiKhac?: boolean;
+  lyDoNguoiKhac?: string;
 }
 
 export interface KhachHangListParams {
@@ -58,3 +67,112 @@ export interface GoiCuaKhachHang {
   hieuLucTu: string | null;
   hieuLucDen: string | null;
 }
+
+/* ---------- Hồ sơ khách theo SRS v1.0 (SYS-01/06/07/08/10/11) ---------- */
+
+/** Một hồ sơ khớp khi dò trùng / tra cứu. daChe = ngoài phạm vi: chỉ họ tên + SĐT che, không có id. */
+export interface KhachTimThay {
+  id?: string;
+  maKhach?: string;
+  hoTen: string;
+  soDienThoai?: string;
+  daChe: boolean;
+  ngungDung: boolean;
+}
+
+export interface KhachRutGon {
+  id: string;
+  maKhach: string;
+  hoTen: string;
+}
+
+export interface YeuCauDoiTen {
+  id: string;
+  khachHangId: string;
+  maKhach?: string;
+  hoTenCu?: string;
+  hoTenMoi: string;
+  lyDo: string;
+  trangThai: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  nguoiYeuCau?: string;
+  yeuCauLuc: string;
+  nguoiDuyet?: string;
+  duyetLuc?: string;
+  ghiChuDuyet?: string;
+}
+
+export type LoaiDongY = 'data_processing' | 'marketing';
+
+export interface TrangThaiDongY {
+  dongY: boolean;
+  luc?: string;
+  nguoiGhi?: string;
+}
+
+export interface DongDongY {
+  id: string;
+  loai: LoaiDongY;
+  dongY: boolean;
+  mucDich?: string;
+  nguon?: string;
+  ghiChu?: string;
+  nguoiGhi?: string;
+  luc: string;
+}
+
+export interface GiamHo {
+  id: string;
+  maKhach: string;
+  hoTen: string;
+  soDienThoai?: string;
+  quanHe?: string;
+}
+
+export interface NgungDung {
+  luc: string;
+  lyDo?: string;
+  nguoi?: string;
+  giuLai?: KhachRutGon;
+}
+
+export interface HoSoSrs {
+  khoaTen: boolean;
+  yeuCauDoiTenDangCho?: YeuCauDoiTen;
+  duyetDoiTenDuoc: boolean;
+  ngungDungDuoc: boolean;
+  dongYDuLieu?: TrangThaiDongY;
+  dongYTiepThi?: TrangThaiDongY;
+  lichSuDongY: DongDongY[];
+  tuoi?: number;
+  canGiamHo: boolean;
+  giamHo?: GiamHo;
+  duocGiamHo: KhachRutGon[];
+  ngungDung?: NgungDung;
+}
+
+export interface GhiDongYInput {
+  loai: LoaiDongY;
+  dongY: boolean;
+  mucDich?: string;
+  ghiChu?: string;
+}
+
+export interface GanGiamHoInput {
+  /** Trống = bỏ liên kết. */
+  nguoiGiamHoId?: string;
+  quanHe?: string;
+}
+
+export interface NgungDungInput {
+  giuLaiId: string;
+  lyDo: string;
+}
+
+export interface DuyetDoiTenInput {
+  dongY: boolean;
+  ghiChu?: string;
+}
+
+/** Mã lỗi SRS backend trả trong ProblemDetails.code. */
+export const MA_TRUNG_SDT = 'DUPLICATE_PHONE_WARNING';
+export const MA_KHOA_TEN = 'NAME_LOCKED_NEEDS_APPROVAL';

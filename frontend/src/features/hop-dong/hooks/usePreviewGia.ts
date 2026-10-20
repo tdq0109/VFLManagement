@@ -53,14 +53,16 @@ export function inputPreview(args: {
   promotionId?: string | null;
   manualAmount?: string | null;
   manualReason?: string | null;
+  /** Hợp đồng đang sửa (đợt C): backend cộng voucher đã tiêu cho đơn vào trần 30%. */
+  hopDongId?: string | null;
 }): PreviewGiaInput | null {
   if (!args.branchId || args.lines.length === 0) return null;
 
-  /* Nguồn 'manual' chưa nhập đủ số tiền và lý do thì KHÔNG hỏi giá: backend sẽ trả 422 và
-     người dùng nhận một lỗi đỏ ngay khi vừa chọn kiểu giảm, trước cả khi kịp gõ. */
-  if (args.discountSource === 'manual' && (!args.manualAmount || !args.manualReason?.trim())) {
-    return null;
-  }
+  /* Giảm tay chưa nhập đủ số tiền và lý do thì KHÔNG hỏi giá: backend sẽ trả 400/422 và người
+     dùng nhận một lỗi đỏ ngay khi vừa bật ô giảm tay, trước cả khi kịp gõ. Đợt C: giảm tay đi
+     được cùng KM, nên kiểm theo dữ liệu chứ không chỉ theo `discountSource`. */
+  if (args.discountSource === 'manual' && !args.manualAmount) return null;
+  if (args.manualAmount && !args.manualReason?.trim()) return null;
   if (args.discountSource === 'program' && !args.promotionId) return null;
 
   return {
@@ -71,5 +73,6 @@ export function inputPreview(args: {
     promotionId: args.promotionId ?? undefined,
     manualAmount: args.manualAmount ?? undefined,
     manualReason: args.manualReason ?? undefined,
+    hopDongId: args.hopDongId ?? undefined,
   };
 }

@@ -5,8 +5,8 @@ import { AtSign, Phone, PhoneOff, UserCheck } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { soBuocCua, TONG_STAGE, type TongStage } from '../flow';
-import type { KhachHang, LeadStage, LeadTomTat, NguonLead } from '../types';
+import { chuanHoaStage, soBuocCua, TONG_BUOC, TONG_STAGE, type TongStage } from '../flow';
+import type { KhachHang, LeadStageLichSu, LeadTomTat, NguonLead } from '../types';
 import { viecKeTiep, type TongViec } from '../viecKeTiep';
 
 /* Mảnh hiển thị nhỏ dùng chung cho bảng, bảng Kanban và chi tiết. */
@@ -26,12 +26,13 @@ export function StagePill({
   laHoiVien,
   className,
 }: {
-  stage: LeadStage;
+  /** Dòng thời gian có thể mang giá trị cũ (trước V31): giữ nhãn cũ, tô màu theo giai đoạn mới. */
+  stage: LeadStageLichSu;
   laHoiVien?: boolean;
   className?: string;
 }) {
   const t = useT();
-  const tone = TONG_CLASS[TONG_STAGE[stage]];
+  const tone = TONG_CLASS[TONG_STAGE[chuanHoaStage(stage)]];
   return (
     <span
       className={cn(
@@ -152,7 +153,7 @@ export function ViecKeTiepText({ lead, now, className }: { lead: LeadTomTat; now
   return <span className={cn('text-sm', TONG_VIEC[v.tong], className)}>{t(v.khoa, { ...v.thamSo, luc })}</span>;
 }
 
-/** Thanh 7 nấc: lead đang ở bước mấy của Lead Flow. */
+/** Thanh 9 nấc: lead đang ở bước mấy trong 9 giai đoạn. */
 export function TienTrinhMini({ lead }: { lead: Pick<LeadTomTat, 'stage' | 'laHoiVien'> }) {
   const t = useT();
   const buoc = soBuocCua(lead);
@@ -161,10 +162,10 @@ export function TienTrinhMini({ lead }: { lead: Pick<LeadTomTat, 'stage' | 'laHo
     <span
       className="mt-1 flex gap-0.5"
       role="img"
-      aria-label={t('lead.buocSo', { so: buoc, tong: 7 })}
-      title={t('lead.buocSo', { so: buoc, tong: 7 })}
+      aria-label={t('lead.buocSo', { so: buoc, tong: TONG_BUOC })}
+      title={t('lead.buocSo', { so: buoc, tong: TONG_BUOC })}
     >
-      {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+      {Array.from({ length: TONG_BUOC }, (_, k) => k + 1).map((i) => (
         <span key={i} className={cn('h-1 w-3 rounded-full', i <= buoc ? mau : 'bg-line')} />
       ))}
     </span>

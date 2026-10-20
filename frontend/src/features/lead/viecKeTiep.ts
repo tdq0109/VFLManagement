@@ -31,14 +31,14 @@ export function viecKeTiep(l: LeadTomTat, now: Date): ViecKeTiep {
 
   if (!l.saleId) return { khoa: 'lead.viec.giaoSale', tong: 'canh-bao' };
 
-  if (l.stage === 'booked' && l.lichHen?.trangThai === 'scheduled') {
+  if (l.lichHen?.trangThai === 'scheduled') {
     const qua = Date.parse(l.lichHen.batDau) < now.getTime();
     return qua
       ? { khoa: 'lead.viec.henQuaGio', luc: mocLich(l.lichHen.batDau, now), tong: 'gap' }
       : { khoa: 'lead.viec.henTuVan', luc: mocLich(l.lichHen.batDau, now), tong: 'binh-thuong' };
   }
 
-  if ((l.stage === 'trial_club' || l.stage === 'trial_pt') && l.tapThu) {
+  if (l.tapThu) {
     if (l.tapThu.trangThai === 'booked') {
       const qua = Date.parse(l.tapThu.batDau) < now.getTime();
       return {
@@ -58,12 +58,13 @@ export function viecKeTiep(l: LeadTomTat, now: Date): ViecKeTiep {
 
   switch (l.stage) {
     case 'new':
+    case 'assigned':
       return { khoa: 'lead.viec.lienHeDau', tong: 'canh-bao' };
-    case 'caring':
+    case 'contacted':
       return l.henChamSocLuc
         ? { khoa: 'lead.viec.goiLai', luc: mocLich(l.henChamSocLuc, now), tong: 'binh-thuong' }
         : { khoa: 'lead.viec.chuaHen', tong: 'canh-bao' };
-    case 'booked':
+    case 'appointment':
       return { khoa: 'lead.viec.thieuLichHen', tong: 'gap' };
     case 'visited':
       return { khoa: 'lead.viec.moiTapThu', tong: 'binh-thuong' };

@@ -1,3 +1,4 @@
+import { STAGES_MO } from './flow';
 import type { BoLocLead, PheuLead } from './types';
 
 /* Hàng việc của Sale/PT — dùng chung cho thẻ "Việc hôm nay" ở màn Hiệu suất
@@ -24,7 +25,7 @@ export function boLocCuaViec(viec: ViecSale): Pick<BoLocLead, 'buoc' | 'locNhanh
     case 'hen-hom-nay':
       return { locNhanh: 'hen-hom-nay' };
     case 'lead-moi':
-      return { buoc: 'new' };
+      return { buoc: 'assigned' };
     case 'qua-han':
       return { locNhanh: 'qua-han' };
     case 'cho-chot':
@@ -46,11 +47,11 @@ export function soViec(pheu: PheuLead | undefined, viec: ViecSale): number | und
     case 'chua-co-so':
       return pheu.locNhanh[viec];
     case 'lead-moi':
-      return s.new;
+      return s.assigned;
     case 'cho-chot':
-      return s.trial_club + s.trial_pt;
+      return s.trial;
     case 'tat-ca':
-      return s.new + s.caring + s.booked + s.visited + s.trial_club + s.trial_pt;
+      return STAGES_MO.reduce((a, st) => a + (s[st] ?? 0), 0);
   }
 }
 

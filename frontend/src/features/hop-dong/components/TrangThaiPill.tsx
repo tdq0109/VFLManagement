@@ -13,9 +13,11 @@ const TONE: Record<TrangThaiHienThi, 'ok' | 'warn' | 'bad' | 'default'> = {
   'da-ky': 'default',
   /* Cùng tông với cho-xac-minh: việc chưa xong, có người phải làm gì đó tiếp. */
   'cho-kich-hoat': 'warn',
-  'dang-hieu-luc': 'ok',
+  'da-kich-hoat': 'ok',
   'het-han': 'bad',
   'da-huy': 'bad',
+  /* Mọi gói đã huỷ — kết thúc trước hạn, cùng tông với huỷ. */
+  'da-cham-dut': 'bad',
   'tam-dung': 'warn',
 };
 

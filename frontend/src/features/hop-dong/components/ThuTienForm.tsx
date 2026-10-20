@@ -11,13 +11,23 @@ import {
 import { KhoiChuyenKhoan } from '@/packages/vietqr';
 import { money } from '@/lib/format';
 import type { TaiKhoanNhanTien } from '@/lib/api/types';
-import { conPhaiThu, viSaoKhongThuDuoc } from '../hop-dong';
+import { BienNhanNut } from '@/features/tien';
+import { useCongNoHopDong } from '@/features/tien/hooks/useTien';
+import { conPhaiThu } from '../hop-dong';
 import { lyDoThanhChu } from '../lyDo';
-import type { HopDong, ThanhToanInput } from '../types';
+import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
 
 /* Ghi phiếu thu cho hợp đồng. Mặc định điền đúng phần còn phải thu vì thu một
-   lần đủ là trường hợp thường gặp nhất. Thu từng phần vẫn gõ được, thu thừa thì
-   chặn — thu thừa và trả góp cần bút toán riêng, chưa làm. */
+   lần đủ là trường hợp thường gặp nhất. Thu từng phần vẫn gõ được.
+
+   Đợt C (c_tien):
+   - "Còn phải thu" lấy từ API công nợ (PAY-12, v_cong_no_don) — còn phải trả trừ phần đang chờ
+     xác minh, đúng con số backend dùng để cắt phiếu — thay cho tự cộng ở FE. Khi API chưa trả
+     (đang tải / không có quyền xem) mới lùi về cách tính cũ.
+   - Thu thừa (PAY-19, QĐ13) không còn bị chặn: phiếu ghi đúng số còn phải thu; tiền mặt dư là
+     tiền thối lại ngay, chuyển khoản / thẻ dư thành yêu cầu hoàn "trả thừa" chờ duyệt. Form nói
+     trước điều đó cho người thu.
+   - Sau khi thu, phiếu đã xác nhận mới nhất có nút "In biên nhận" (PAY-08). */
 
 interface Props {
   hopDong: HopDong;
@@ -40,12 +50,18 @@ export function ThuTienForm({
   /* Xem ghi chú cùng loại ở `HopDongDetail`. */
   const t = useT();
   const uid = useId();
-  const con = conPhaiThu(hopDong);
-  const [soTien, setSoTien] = useState<number>(con);
+  const congNo = useCongNoHopDong(hopDong.id).data;
+  const con = congNo && congNo.tinhTrang !== 'khong-tinh' ? congNo.conThuDuoc : conPhaiThu(hopDong);
+  /* null = chưa gõ: theo số còn phải thu (kể cả khi API công nợ về sau lần vẽ đầu). */
+  const [soTienNhap, setSoTien] = useState<number | null>(null);
+  const soTien = soTienNhap ?? con;
   const [phuongThuc, setPhuongThuc] = useState<PhuongThuc>('tien-mat');
   const [ghiChu, setGhiChu] = useState('');
 
-  const lyDo = viSaoKhongThuDuoc(hopDong, soTien);
+  const lyDo = viSaoKhongThu(hopDong.trangThai, soTien, con);
+  const ghiNhan = Math.min(soTien, con);
+  const du = Math.max(0, soTien - con);
+  const phieuMoiNhat = [...hopDong.thanhToan].reverse().find((p) => p.daXacMinh && !p.daHuy);
 
   return (
     <div className="space-y-3 rounded-control border border-line p-3">
@@ -115,16 +131,40 @@ export function ThuTienForm({
         />
       ) : null}
 
-      {/* `lyDo` là LÝ DO (khoá + tham số) do `viSaoKhongThuDuoc()` trả về. */}
+      {/* `lyDo` là LÝ DO (khoá + tham số) do `viSaoKhongThu()` trả về. */}
       {lyDo ? <p className="text-xs text-warn">{lyDoThanhChu(t, lyDo)}</p> : null}
+
+      {!lyDo && du > 0 ? (
+        <p className="rounded-control bg-pill-warn-bg px-2 py-1.5 text-xs text-pill-warn-fg">
+          {t(phuongThuc === 'tien-mat' ? 'dcTien.thuThua.thoiLai' : 'dcTien.thuThua.lapHoan', {
+            ghiNhan: money(ghiNhan),
+            du: money(du),
+          })}
+        </p>
+      ) : null}
 
       <Button
         className="w-full"
         disabled={lyDo !== null || submitting}
         onClick={() => onSubmit({ soTien, phuongThuc, ghiChu: ghiChu.trim() || undefined })}
       >
-        {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(soTien) })}
+        {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(ghiNhan) })}
       </Button>
+
+      {phieuMoiNhat ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span>{t('dcTien.bienNhan.phieuVuaThu', { soTien: money(phieuMoiNhat.soTien) })}</span>
+          <BienNhanNut phieuThuId={phieuMoiNhat.id} nhanDai />
+        </div>
+      ) : null}
     </div>
   );
+}
+
+/** Vì sao chưa ghi phiếu được. Thu vượt KHÔNG còn là lý do chặn (PAY-19) — phần dư được tách. */
+function viSaoKhongThu(trangThai: HopDong['trangThai'], soTien: number, con: number): LyDoChan | null {
+  if (trangThai !== 'cho-thu-tien') return { khoa: 'hopDong.chanThu.saiBuoc' };
+  if (!Number.isFinite(soTien) || soTien <= 0) return { khoa: 'hopDong.chanThu.soTienPhaiLonHon0' };
+  if (con <= 0) return { khoa: 'hopDong.chanThu.daThuDu' };
+  return null;
 }

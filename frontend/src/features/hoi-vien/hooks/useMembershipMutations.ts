@@ -120,6 +120,15 @@ export function useCancelMembershipFreeze() {
   });
 }
 
+/** Đợt C: duyệt / từ chối bảo lưu và mở lại sớm (MEM-05/06). */
+export function useDecideMembershipFreeze() {
+  return useMembershipMutation({
+    mutationFn: (variables: { freezeId: string; action: 'approve' | 'reject' | 'resume'; reason?: string }) =>
+      hoiVienApi.decideFreeze(variables.freezeId, variables.action, variables.reason),
+    successKey: 'dcGoi.toast.baoLuuCapNhat',
+  });
+}
+
 export function useSubmitMembershipChange() {
   return useMembershipMutation({
     mutationFn: (command: ChangeRequestSubmitCommand) => hoiVienApi.submitChange(command),

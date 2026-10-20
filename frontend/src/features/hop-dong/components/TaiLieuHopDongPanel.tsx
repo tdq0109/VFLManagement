@@ -28,7 +28,13 @@ interface Props {
 
 /* Trạng thái mà nội dung đã khoá và lẽ ra đã có PDF. Trước phát hành chỉ có xem trước;
    hợp đồng huỷ thì không in (backend cũng chặn). */
-const DA_QUA_PHAT_HANH = new Set(['da-phat-hanh', 'da-ky', 'cho-kich-hoat', 'dang-hieu-luc']);
+const DA_QUA_PHAT_HANH = new Set([
+  'da-phat-hanh',
+  'da-ky',
+  'cho-kich-hoat',
+  'da-kich-hoat',
+  'da-cham-dut',
+]);
 
 /** Còn thiếu bản nào so với tiến trình không — tức bấm "Xem hợp đồng" sẽ tạo tệp. Backend
     là nơi quyết định cuối; đây chỉ để biết bày nút nào. */

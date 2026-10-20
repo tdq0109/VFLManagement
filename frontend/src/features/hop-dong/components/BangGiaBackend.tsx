@@ -96,19 +96,28 @@ export function BangGiaBackend({ preview, dangTinh, daCu, daThu, className }: Pr
 
       <Dong label={t('hopDong.gia.tamTinh')} value={tien(preview.baseAmount)} />
 
-      {preview.discountSource === 'program' && preview.promotionCode ? (
+      {/* Từng nguồn theo đúng thứ tự áp của PAY-02: khuyến mại → voucher → giảm tay. Backend đợt C
+          trả số của TỪNG nguồn; backend cũ chỉ có `sourceDiscount` của một nguồn duy nhất. */}
+      {preview.promotionCode ? (
         <Dong
           label={t('hopDong.gia.chuongTrinh', { ma: preview.promotionCode })}
-          value={`- ${tien(preview.sourceDiscount)}`}
+          value={`- ${tien(preview.giamKhuyenMai ?? preview.sourceDiscount)}`}
           nhan="giam"
         />
       ) : null}
 
-      {preview.discountSource === 'manual' ? (
+      {Number(preview.giamVoucher ?? 0) > 0 ? (
         <Dong
-          label={t('hopDong.gia.giamNhapTay')}
-          value={`- ${tien(preview.sourceDiscount)}`}
-          nhan="giam"
+          label={t('dcGiam.gia.voucherDaTieu')}
+          value={`(${tien(preview.giamVoucher)})`}
+        />
+      ) : null}
+
+      {Number(preview.giamTay ?? 0) > 0 || (preview.discountSource === 'manual' && !preview.giamTay) ? (
+        <Dong
+          label={preview.canDuyet ? t('dcGiam.gia.giamTayChoDuyet') : t('hopDong.gia.giamNhapTay')}
+          value={`- ${tien(preview.giamTay ?? preview.sourceDiscount)}`}
+          nhan={preview.canDuyet ? 'canh-bao' : 'giam'}
         />
       ) : null}
 

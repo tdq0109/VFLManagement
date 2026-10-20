@@ -34,6 +34,8 @@ import type {
   StaffAssignmentCommand,
   UsageAdjustmentCommand,
   UsageLedgerEntry,
+  TrangThaiBaoLuu,
+  HoanTheoHuyGoi,
 } from './types';
 
 const PROFILE_BASE = '/v1/memberships';
@@ -168,6 +170,11 @@ interface FreezeWire {
   approvedAt?: string | null;
   createdAt: string;
   updatedAt?: string | null;
+  trangThaiBaoLuu?: string | null;
+  soNgay?: number | null;
+  theoBaoLuuId?: string | number | null;
+  moLaiDuoc?: boolean | null;
+  duyetDuoc?: boolean | null;
 }
 
 interface ChangeRequestWire {
@@ -191,6 +198,9 @@ interface ChangeRequestWire {
   appliedAt?: string | null;
   updatedAt?: string | null;
   idempotencyKey: string;
+  orderId?: string | number | null;
+  locationId?: string | number | null;
+  cancelInitiator?: string | null;
   allowedActions?: Record<string, { allowed: boolean; reason?: string | null }> | null;
   preview?: {
     currentValidUntil?: string | null;
@@ -483,7 +493,18 @@ function mapFreeze(wire: FreezeWire): MembershipFreeze {
     approvedAt: wire.approvedAt ?? undefined,
     createdAt: wire.createdAt,
     updatedAt: wire.updatedAt ?? undefined,
+    trangThaiBaoLuu: mapTrangThaiBaoLuu(wire.trangThaiBaoLuu),
+    soNgay: wire.soNgay ?? undefined,
+    theoBaoLuuId: wire.theoBaoLuuId == null ? undefined : String(wire.theoBaoLuuId),
+    moLaiDuoc: wire.moLaiDuoc === true,
+    duyetDuoc: wire.duyetDuoc === true,
   };
+}
+
+const TRANG_THAI_BAO_LUU: readonly TrangThaiBaoLuu[] = ['cho-duyet', 'cho-bat-dau', 'dang-khoa', 'da-mo-lai', 'tu-choi', 'da-huy'];
+
+function mapTrangThaiBaoLuu(value?: string | null): TrangThaiBaoLuu | undefined {
+  return TRANG_THAI_BAO_LUU.find((x) => x === value);
 }
 
 function mapChangeType(value: string): MembershipChangeType {
@@ -518,6 +539,9 @@ function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
     appliedAt: wire.appliedAt ?? undefined,
     updatedAt: wire.updatedAt ?? undefined,
     idempotencyKey: wire.idempotencyKey,
+    orderId: wire.orderId == null ? undefined : String(wire.orderId),
+    locationId: wire.locationId == null ? undefined : String(wire.locationId),
+    cancelInitiator: wire.cancelInitiator === 'khach' || wire.cancelInitiator === 'clb' ? wire.cancelInitiator : undefined,
     allowedActions: Object.fromEntries(
       Object.entries(wire.allowedActions ?? {}).map(([key, value]) => [key, { allowed: value.allowed, reason: value.reason ?? undefined }]),
     ),
@@ -631,6 +655,27 @@ export const hoiVienApi = {
   },
   async cancelFreeze(freezeId: string, reason?: string): Promise<MembershipFreeze> {
     return mapFreeze(unwrap(await api.post<ApiEnvelope<FreezeWire>>(`/v1/membership-freezes/${freezeId}/cancel`, { reason })));
+  },
+  /** Đợt C: duyệt / từ chối bảo lưu (PACKAGE_CHANGE_APPROVE) và mở lại sớm (PACKAGE_RESUME — MEM-06). */
+  async decideFreeze(freezeId: string, action: 'approve' | 'reject' | 'resume', reason?: string): Promise<MembershipFreeze> {
+    return mapFreeze(unwrap(await api.post<ApiEnvelope<FreezeWire>>(`/v1/membership-freezes/${freezeId}/${action}`, { reason })));
+  },
+  /**
+   * Yêu cầu hoàn gắn một yêu cầu huỷ gói (API của nhóm Tiền — PAY-09). Chỉ đọc vài trường để hiện
+   * trạng thái trên màn huỷ gói; chấp nhận cả mảng lẫn trang.
+   */
+  async refundsOfChange(changeRequestId: string): Promise<HoanTheoHuyGoi[]> {
+    const raw = (await api.get<unknown>('/v1/refund-requests', { query: { changeRequestId } })) as unknown;
+    const body = raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: unknown }).data : raw;
+    const list = Array.isArray(body)
+      ? body
+      : body && typeof body === 'object' && Array.isArray((body as { content?: unknown }).content)
+        ? (body as { content: unknown[] }).content
+        : [];
+    return list.map((x) => {
+      const r = x as { id?: string | number; soTien?: string | number; trangThai?: string; phieuChi?: { so?: string } | null };
+      return { id: String(r.id ?? ''), soTien: Number(r.soTien ?? 0), trangThai: r.trangThai ?? '', soPhieuChi: r.phieuChi?.so ?? undefined };
+    });
   },
   async changeRequests(params: { page: number; pageSize: number; status?: string; membershipId?: string }): Promise<Paged<MembershipChangeRequest>> {
     const wire = unwrap(await api.get<ApiEnvelope<SpringPageWire<ChangeRequestWire>>>(CHANGE_BASE, {

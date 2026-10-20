@@ -35,7 +35,14 @@
                        NhanSuController          /api/v1/nhan-su
                        EmployeeController        /api/v1/employees
       /tai-khoan     → TaiKhoanController        /api/v1/accounts
-      /quan-tri/doanh-nghiep → TenantAdminController /api/v1/quan-tri/tenant */
+      /quan-tri/doanh-nghiep → TenantAdminController /api/v1/quan-tri/tenant
+      /lich-pt       → LichPtController          /api/v1/lich-pt
+      /clb           → ClbController             /api/v1/clb
+      /ban-hang/quay, /ban-hang/giam-sat-ca
+                     → PosController             /api/v1/pos (ca thu ngân, bán tại quầy, huỷ phiếu)
+      /ban-hang/duyet-giam → DuyetGiamTayController /api/v1/duyet-giam (đợt C, ORD-01)
+      /ban-hang/hoan-tien  → TienController       /api/v1/refund-requests (+ /api/v1/cong-no,
+                                                  /api/v1/payments/{id}/bien-nhan) (đợt C) */
 const MAN_CO_API: readonly string[] = [
   '/lead',
   '/san-pham',
@@ -50,6 +57,12 @@ const MAN_CO_API: readonly string[] = [
      báo sai còn tệ hơn không cảnh báo, vì nó dạy người dùng bỏ qua dải đó. */
   '/ban-hang/hop-dong',
   '/quan-tri/doanh-nghiep',
+  '/lich-pt',
+  '/clb',
+  '/ban-hang/quay',
+  '/ban-hang/giam-sat-ca',
+  '/ban-hang/duyet-giam',
+  '/ban-hang/hoan-tien',
 ];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.
@@ -78,8 +91,16 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
   { href: '/dat-lich', api: ['/v1/schedules', '/v1/dat-lich'] },
   { href: '/ban-hang/quay', api: ['/v1/pos', '/v1/ban-hang-quay'] },
   { href: '/ban-hang/giam-sat-ca', api: ['/v1/pos', '/v1/ban-hang-quay'] },
-  { href: '/ban-hang/hop-dong', api: ['/v1/orders', '/v1/contracts', '/v1/hop-dong'] },
+  { href: '/ban-hang/duyet-giam', api: ['/v1/duyet-giam'] },
+  { href: '/ban-hang/hoan-tien', api: ['/v1/refund-requests'] },
+  {
+    href: '/ban-hang/hop-dong',
+    api: ['/v1/orders', '/v1/contracts', '/v1/hop-dong', '/v1/cong-no', '/v1/payments'],
+  },
   { href: '/quan-tri/doanh-nghiep', api: ['/v1/quan-tri'] },
+  /* Tab "Lịch làm của tôi" gọi /v1/nhan-su/xep-ca/cua-toi. */
+  { href: '/lich-pt', api: ['/v1/lich-pt', '/v1/nhan-su'] },
+  { href: '/clb', api: ['/v1/clb'] },
 ];
 
 function khop(duongDan: string, tienTo: string): boolean {

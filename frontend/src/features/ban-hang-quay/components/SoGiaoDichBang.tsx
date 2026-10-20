@@ -40,7 +40,15 @@ export function SoGiaoDichBang({ dong, anCotCa = false }: Props) {
             <Td className="whitespace-nowrap text-xs">{fmtDateTime(g.luc)}</Td>
             {anCotCa ? null : <Td className="text-xs">{g.maCa}</Td>}
             {anCotCa ? null : <Td className="text-xs">{g.thuNganTen}</Td>}
-            <Td className="font-medium text-ink">{g.maGiaoDich}</Td>
+            <Td className="font-medium text-ink">
+              {g.maGiaoDich}
+              {/* Đợt C: phiếu chi hoàn tiền tiền mặt (PAY-09) — số âm trong ca. */}
+              {g.tongTien < 0 ? (
+                <Pill tone="warn" className="ml-1">
+                  {t('dcTien.quay.phieuChi')}
+                </Pill>
+              ) : null}
+            </Td>
             <Td className="text-xs">
               {g.dong.map((d) => `${d.ten} ×${d.soLuong}`).join(', ') || '—'}
             </Td>

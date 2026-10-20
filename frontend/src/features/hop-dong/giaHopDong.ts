@@ -17,7 +17,10 @@
 /** Số tiền dạng chuỗi thập phân, ví dụ `"20000000.00"`. */
 export type TienChuoi = string;
 
-/** Nguồn giảm giá. D09: một hợp đồng chọn ĐÚNG MỘT, không cộng dồn. */
+/**
+ * Nguồn giảm CHÍNH của yêu cầu. Đợt C (PAY-02, QĐ2 họp 15/10): khuyến mại và giảm tay CỘNG DỒN —
+ * `program` kèm được `manualAmount`, `manual` kèm được `promotionId`; `none` không kèm gì.
+ */
 export type NguonGiam = 'none' | 'program' | 'manual';
 
 /**
@@ -43,12 +46,23 @@ export interface PreviewGiaInput {
   contractType?: LoaiHopDong;
   lines: readonly DongPreviewInput[];
   discountSource: NguonGiam;
-  /** Bắt buộc khi discountSource = 'program'. */
+  /** Bắt buộc khi discountSource = 'program'; tuỳ chọn với 'manual' (cộng dồn). */
   promotionId?: string;
-  /** Bắt buộc khi discountSource = 'manual'. */
+  /** Bắt buộc khi discountSource = 'manual'; tuỳ chọn với 'program' (cộng dồn). */
   manualAmount?: TienChuoi;
-  /** Bắt buộc khi discountSource = 'manual'. */
+  /** Bắt buộc khi có manualAmount. */
   manualReason?: string;
+  /** Hợp đồng đang sửa — để backend tính voucher đã tiêu cho đơn vào trần 30%. */
+  hopDongId?: string;
+}
+
+/** Hạn mức giảm tay của người đang lập tại CLB (RV-T25). Tỷ lệ 0..1. */
+export interface HanMucGiamTay {
+  tyLe: number;
+  vaiTro: 'sale' | 'quan-ly' | 'ban-dieu-hanh';
+  saleToiDa: number;
+  quanLyToiDa: number;
+  tranTong: number;
 }
 
 export interface DongPreviewKetQua {
@@ -111,6 +125,23 @@ export interface PreviewGia {
 
   /** Lý do một chương trình không áp được, hoặc ghi chú tính toán. */
   notes?: readonly string[];
+
+  /* ── Đợt C (PAY-02, ORD-01) — backend cũ không trả, nên đều tuỳ chọn ── */
+  /** Phần giảm của chương trình khuyến mại. */
+  giamKhuyenMai?: TienChuoi;
+  /** Voucher đã tiêu cho đơn: KHÔNG trừ vào giá hợp đồng, chỉ chiếm trần 30%. */
+  giamVoucher?: TienChuoi;
+  /** Phần giảm tay. */
+  giamTay?: TienChuoi;
+  /** Giảm dòng + KM + voucher + giảm tay — con số so với capAmount. */
+  tongChiuTran?: TienChuoi;
+  hanMucNguoiLap?: HanMucGiamTay;
+  /** Giảm tay / giá niêm yết. */
+  tyLeGiamTay?: string;
+  /** Giảm tay vượt hạn mức người lập → lưu sẽ lập yêu cầu duyệt, chưa chốt bán được. */
+  canDuyet?: boolean;
+  /** L1 = Quản lý CLB duyệt; L2 = Ban điều hành. */
+  capDuyet?: 'L1' | 'L2';
 }
 
 /**

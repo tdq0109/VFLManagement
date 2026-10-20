@@ -146,10 +146,11 @@ export function useXacNhanDaThanhToan() {
             toast.ok(t('hopDong.xacNhan.daXuLyTruocDo'));
             break;
           case 'ACTIVATED':
-            toast.ok(t('hopDong.xacNhan.daHoanTat'));
+            toast.ok(t('dcHopDong.xacNhan.daKichHoat'));
             break;
           case 'SCHEDULED':
-            toast.ok(t('hopDong.xacNhan.hieuLucSau'));
+            /* QĐ10: hợp đồng nay LƯU "Chờ kích hoạt" tới ngày bắt đầu của gói. */
+            toast.ok(t('dcHopDong.xacNhan.choKichHoat'));
             break;
           case 'AWAITING_ACTIVATION':
             /* Tông `bad` và để lâu hơn, dù không lệnh nào thất bại: hệ thống đã cầm tiền mà

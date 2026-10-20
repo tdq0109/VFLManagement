@@ -15,6 +15,7 @@ import type {
   DongCaInput,
   KetQuaChuyenCa,
   MoCaInput,
+  YeuCauHuy,
 } from '../types';
 
 /* Toàn bộ logic ghi của quầy. Mọi thao tác đều làm mới ca đang mở: bán một vé
@@ -82,8 +83,10 @@ export function useBanHang(locationId: string) {
   );
 }
 
+/** Gửi yêu cầu huỷ giao dịch (PAY-13). Giao dịch chưa huỷ ngay: chờ người khác duyệt. */
 export function useHuyGiaoDich(locationId: string) {
   const lamMoi = useLamMoiCa();
+  const qc = useQueryClient();
   const t = useT();
   const baoLoi = useBaoLoiGhi();
   return useMotLuot(
@@ -91,8 +94,45 @@ export function useHuyGiaoDich(locationId: string) {
       mutationFn: (vars: { caId: string; giaoDichId: string; lyDo: string }) =>
         banHangQuayApi.huyGiaoDich(vars.caId, vars.giaoDichId, vars.lyDo),
       onSuccess: async () => {
-        await lamMoi(locationId);
-        toast.ok(t('quay.daHuyGiaoDich'));
+        await Promise.all([
+          lamMoi(locationId),
+          qc.invalidateQueries({ queryKey: [...keys.banHangQuay.all, 'yeu-cau-huy'] }),
+        ]);
+        toast.ok(t('quay.daGuiYeuCauHuy'));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
+/** Duyệt / từ chối / rút một yêu cầu huỷ. Làm mới cả ca lẫn hàng chờ. */
+export function useQuyetYeuCauHuy() {
+  const qc = useQueryClient();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (vars: { id: string; viec: 'duyet' | 'tu-choi' | 'rut'; ghiChu?: string }) =>
+        vars.viec === 'duyet'
+          ? banHangQuayApi.duyetHuy(vars.id, vars.ghiChu)
+          : vars.viec === 'tu-choi'
+            ? banHangQuayApi.tuChoiHuy(vars.id, vars.ghiChu ?? '')
+            : banHangQuayApi.rutHuy(vars.id),
+      onSuccess: async (yc: YeuCauHuy, vars) => {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: keys.banHangQuay.all }),
+          invalidateAffected(qc, 'banVeQuay'),
+        ]);
+        toast.ok(
+          t(
+            vars.viec === 'duyet'
+              ? 'quay.huy.daDuyet'
+              : vars.viec === 'tu-choi'
+                ? 'quay.huy.daTuChoi'
+                : 'quay.huy.daRut',
+            { ma: yc.maGiaoDich },
+          ),
+        );
       },
       onError: baoLoi,
     }),

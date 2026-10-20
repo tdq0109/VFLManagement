@@ -11,8 +11,16 @@ export const ROLE_RANK = {
   ctv: 10,
   staff: 20,
   coach: 20,
+  /* 6 vai trò theo SRS v1.0 (GĐ 1, 13/10/2026). Khớp UserProfileService / NhanVienService.RANK
+     ở backend. Bậc chỉ để ẩn/hiện; quyền thật do grant quyết định. */
+  sale: 20,
+  reception: 20,
+  cashier: 20,
+  marketing: 25,
   leader: 30,
+  pt_manager: 32,
   accountant: 35,
+  chief_accountant: 38,
   manager: 40,
   director: 60,
   ceo: 100,
@@ -33,8 +41,14 @@ export const ROLE_KHOA: Record<Role, string> = {
   ctv: 'vaiTro.ctv',
   staff: 'vaiTro.staff',
   coach: 'vaiTro.coach',
+  sale: 'vaiTro.sale',
+  reception: 'vaiTro.reception',
+  cashier: 'vaiTro.cashier',
+  marketing: 'vaiTro.marketing',
   leader: 'vaiTro.leader',
+  pt_manager: 'vaiTro.pt_manager',
   accountant: 'vaiTro.accountant',
+  chief_accountant: 'vaiTro.chief_accountant',
   manager: 'vaiTro.manager',
   director: 'vaiTro.director',
   ceo: 'vaiTro.ceo',
@@ -42,7 +56,10 @@ export const ROLE_KHOA: Record<Role, string> = {
 };
 
 /** Vai trò xếp từ thấp lên cao, để dựng danh sách chọn và ma trận quyền. */
-export const ROLE_ORDER: Role[] = ['ctv', 'staff', 'coach', 'leader', 'accountant', 'manager', 'director', 'ceo', 'admin'];
+export const ROLE_ORDER: Role[] = [
+  'ctv', 'staff', 'coach', 'sale', 'reception', 'cashier', 'marketing', 'leader', 'pt_manager',
+  'accountant', 'chief_accountant', 'manager', 'director', 'ceo', 'admin',
+];
 
 export function rankOf(role: string): number {
   return (ROLE_RANK as Record<string, number>)[role] ?? 0;

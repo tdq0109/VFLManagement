@@ -21,6 +21,7 @@ import { keys } from '@/lib/query/keys';
 import {
   useCapNhatLichHen,
   useChotDangKy,
+  useChuyenGiaiDoan,
   useDatLichHen,
   useDatTapThu,
   useDongLead,
@@ -29,6 +30,7 @@ import {
   useThuTienHopDong,
 } from '../../hooks/useLeadMutations';
 import { mocGoiY, sangODatetime, tuODatetime } from '../../thoiGian';
+import { giaiDoanChuyenTay } from '../../flow';
 
 /* Khoá chống lặp cho một lần thu: sinh MỘT lần cho mỗi lượt điền form, giữ nguyên khi bấm lại
    (mạng chập chờn, lỗi giữa chừng) để backend nhận ra đó là cùng một lần thu, không ghi hai
@@ -41,6 +43,7 @@ import type {
   HopDongRutGon,
   KetQuaTapThu,
   LeadChiTiet,
+  LeadStage,
   LichHen,
   LoaiTapThu,
   PhuongThucThu,
@@ -270,7 +273,7 @@ export function DenClbForm({ lead, danhMuc, onXong }: FormProps) {
         );
       }}
     >
-      <KhungForm tieuDe={lead.stage === 'booked' ? t('lead.hanhDong.daDen') : t('lead.hanhDong.walkIn')}>
+      <KhungForm tieuDe={lead.lichHen?.trangThai === 'scheduled' ? t('lead.hanhDong.daDen') : t('lead.hanhDong.walkIn')}>
         <ChonClb id="dc-clb" clb={clb} setClb={setClb} options={options} loi={loiCua(ghi.error, 'locationId')} />
         <FormField label={t('lead.truong.denLuc')} htmlFor="dc-luc">
           <input id="dc-luc" type="datetime-local" className="field text-sm" value={denLuc} onChange={(e) => setDenLuc(e.target.value)} />
@@ -718,6 +721,72 @@ export function DongLeadForm({ lead, danhMuc, onXong }: FormProps) {
           </Button>
         </div>
       </div>
+    </form>
+  );
+}
+
+/* ---------------- CRM-10: sale chuyển giai đoạn ---------------- */
+
+/** Chỉ tiến tới giai đoạn chưa đóng phía sau. Thành công do hệ thống đặt khi khoản thu đầu
+    tiên được xác nhận; Không thành công có thao tác riêng vì cần lý do. */
+export function ChuyenGiaiDoanForm({ lead, onXong }: FormProps) {
+  const t = useT();
+  const chuyen = useChuyenGiaiDoan();
+  const chon = giaiDoanChuyenTay(lead.stage);
+  const [giaiDoan, setGiaiDoan] = useState<LeadStage | ''>(chon[0] ?? '');
+  const [giaTri, setGiaTri] = useState<number | null>(lead.giaTriDuKien ?? null);
+  const [ngay, setNgay] = useState(lead.ngayDuKienChot ?? '');
+  const [lyDo, setLyDo] = useState('');
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!giaiDoan) return;
+        chuyen.mutate(
+          {
+            id: lead.id,
+            input: {
+              giaiDoan,
+              lyDo: lyDo.trim() || undefined,
+              giaTriDuKien: giaTri ?? undefined,
+              ngayDuKienChot: ngay || undefined,
+            },
+          },
+          { onSuccess: onXong },
+        );
+      }}
+    >
+      <KhungForm tieuDe={t('lead.hanhDong.chuyenGiaiDoan')}>
+        <p className="text-sm text-muted">{t('lead.giaiDoan.goiY')}</p>
+        <FormField label={t('lead.giaiDoan.moi')} htmlFor="gd-moi" required error={loiCua(chuyen.error, 'giaiDoan')}>
+          <select
+            id="gd-moi"
+            className="field text-sm"
+            value={giaiDoan}
+            onChange={(e) => setGiaiDoan(e.target.value as LeadStage)}
+            required
+          >
+            {chon.map((s) => (
+              <option key={s} value={s}>
+                {t(`lead.stage.${s}`)}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <div className="grid grid-cols-2 gap-2">
+          <FormField label={t('lead.giaiDoan.giaTri')} htmlFor="gd-gt" error={loiCua(chuyen.error, 'giaTriDuKien')}>
+            <MoneyInput id="gd-gt" className="text-sm" value={giaTri} onValueChange={setGiaTri} />
+          </FormField>
+          <FormField label={t('lead.giaiDoan.ngay')} htmlFor="gd-ng" error={loiCua(chuyen.error, 'ngayDuKienChot')}>
+            <input id="gd-ng" type="date" className="field text-sm" value={ngay} onChange={(e) => setNgay(e.target.value)} />
+          </FormField>
+        </div>
+        <FormField label={t('lead.truong.ghiChu')} htmlFor="gd-gc">
+          <input id="gd-gc" className="field text-sm" value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+        </FormField>
+        <NutForm pending={chuyen.isPending} nhan={t('lead.giaiDoan.nut')} onHuy={onXong} />
+      </KhungForm>
     </form>
   );
 }

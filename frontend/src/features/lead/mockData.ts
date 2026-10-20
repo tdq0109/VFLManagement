@@ -1,9 +1,10 @@
+import { chuanHoaStage } from './flow';
 import type {
   DanhMucLead,
   HopDongRutGon,
   KhachHang,
   LeadChiTiet,
-  LeadStage,
+  LeadStageLichSu,
   NguonChiTiet,
   NguonLead,
   SuKienLead,
@@ -113,7 +114,7 @@ export function taoKhoMau(now: Date): KhoMau {
     evSeq += 1;
     return { id: `ev-${evSeq}`, ...e };
   };
-  const stageEv = (tu: LeadStage | undefined, den: LeadStage, at: string, ai: string, noiDung?: string) =>
+  const stageEv = (tu: LeadStageLichSu | undefined, den: LeadStageLichSu, at: string, ai: string, noiDung?: string) =>
     ev({ loai: 'stage', luc: at, tuStage: tu, denStage: den, nguoiThucHien: ai, noiDung });
 
   const kh = (
@@ -175,7 +176,8 @@ export function taoKhoMau(now: Date): KhoMau {
     id: string,
     khId: string,
     loc: 'q1' | 'q7',
-    stage: LeadStage,
+    /* Dữ liệu mẫu viết theo bộ cũ; quy về 9 giai đoạn SRS như migration V31. */
+    stage: LeadStageLichSu,
     o: {
       nguon: string;
       ct?: string;
@@ -194,7 +196,7 @@ export function taoKhoMau(now: Date): KhoMau {
       khachHang: khOf(khId),
       locationId: loc,
       locationTen: LOCATION_TEN[loc] ?? loc,
-      stage,
+      stage: chuanHoaStage(stage),
       loaiCoHoi: 'new_sale',
       nguon: nguon(o.nguon),
       nguonChiTiet: o.ct ? ct(o.ct) : undefined,

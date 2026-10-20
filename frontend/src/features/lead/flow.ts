@@ -1,24 +1,32 @@
-import type { BuocPheu, LeadStage, LeadTomTat, LoaiTapThu, LocNhanh } from './types';
+import type { BuocPheu, LeadStage, LeadStageLichSu, LeadTomTat, LocNhanh } from './types';
 
-/* Luật của Lead Flow — hàm thuần, không React, không t().
+/* Luật giai đoạn Lead theo SRS v1.0 (mục 6.4, CRM-10, BR-41) — hàm thuần, không React, không t().
 
-   Page / Báo cáo Data → 1 Lead mới → 2 Sale take care → 3 Đã book hẹn →
-   4 Đã lên CLB → 5 Trial Club / PT → 6 Done MBS/PT | Không đăng ký → 7 Đổ về MBS.
+   1 Mới → 2 Đã giao → 3 Đang liên hệ → 4 Đã hẹn → 5 Đã đến CLB → 6 Trải nghiệm →
+   7 Đang tư vấn → 8 Thành công | Không thành công → 9 Đổ về MBS.
 
-   Ngoài luồng chính: lost từ bất kỳ bước đang mở nào; walk-in đi thẳng
-   new → visited. Đây là bản sao để ẩn/hiện nút — DB (CHECK constraint + view
-   v_lead_funnel) và .NET mới là nơi chặn thật. */
+   - Được chuyển tới BẤT KỲ giai đoạn chưa đóng phía sau, không cần đi lần lượt.
+   - Lùi duy nhất: Đã hẹn → Đang liên hệ khi huỷ hẹn / khách không đến (hệ thống tự làm).
+   - Thành công chỉ do hệ thống đặt khi khoản thu đầu tiên được xác nhận.
+   - Không thành công từ mọi giai đoạn chưa đóng, có lý do.
+
+   Đây là bản sao để ẩn/hiện nút — DB (ck_leads_stage, V31) và backend (LeadFlow.java)
+   mới là nơi chặn thật. */
 
 export const STAGES: readonly LeadStage[] = [
   'new',
-  'caring',
-  'booked',
+  'assigned',
+  'contacted',
+  'appointment',
   'visited',
-  'trial_club',
-  'trial_pt',
+  'trial',
+  'consulting',
   'won',
   'lost',
 ];
+
+/** Bảy giai đoạn chưa đóng, theo thứ tự. */
+export const STAGES_MO: readonly LeadStage[] = STAGES.slice(0, 7);
 
 /** Giá trị lọc "chưa giao sale" gửi lên API ở tham số saleId. */
 export const SALE_CHUA_GIAO = '__none';
@@ -27,7 +35,22 @@ export function dangMo(stage: LeadStage): boolean {
   return stage !== 'won' && stage !== 'lost';
 }
 
-/** Bảy bước của sơ đồ, theo đúng thứ tự vẽ. `stages` là các giá trị DB thuộc bước. */
+/** Lịch sử trước V31 còn giá trị cũ — quy về giai đoạn SRS tương ứng. */
+export function chuanHoaStage(stage: LeadStageLichSu): LeadStage {
+  switch (stage) {
+    case 'caring':
+      return 'contacted';
+    case 'booked':
+      return 'appointment';
+    case 'trial_club':
+    case 'trial_pt':
+      return 'trial';
+    default:
+      return stage;
+  }
+}
+
+/** Chín bước của sơ đồ, theo đúng thứ tự vẽ. `stages` là các giá trị DB thuộc bước. */
 export interface BuocFlow {
   so: number;
   buoc: BuocPheu;
@@ -37,68 +60,60 @@ export interface BuocFlow {
   moTaKhoa: string;
 }
 
+/** Bước gộp Thành công / Không thành công, và bước Đổ về MBS. */
+export const SO_BUOC_KET_QUA = 8;
+export const SO_BUOC_MBS = 9;
+export const TONG_BUOC = 9;
+
+const buocDon = (so: number, stage: LeadStage): BuocFlow => ({
+  so,
+  buoc: stage,
+  stages: [stage],
+  nhanKhoa: `lead.buoc.${stage}`,
+  moTaKhoa: `lead.buoc.${stage}MoTa`,
+});
+
 export const BUOC_FLOW: readonly BuocFlow[] = [
-  { so: 1, buoc: 'new', stages: ['new'], nhanKhoa: 'lead.buoc.new', moTaKhoa: 'lead.buoc.newMoTa' },
-  { so: 2, buoc: 'caring', stages: ['caring'], nhanKhoa: 'lead.buoc.caring', moTaKhoa: 'lead.buoc.caringMoTa' },
-  { so: 3, buoc: 'booked', stages: ['booked'], nhanKhoa: 'lead.buoc.booked', moTaKhoa: 'lead.buoc.bookedMoTa' },
-  { so: 4, buoc: 'visited', stages: ['visited'], nhanKhoa: 'lead.buoc.visited', moTaKhoa: 'lead.buoc.visitedMoTa' },
-  { so: 5, buoc: 'trial', stages: ['trial_club', 'trial_pt'], nhanKhoa: 'lead.buoc.trial', moTaKhoa: 'lead.buoc.trialMoTa' },
-  { so: 6, buoc: 'won', stages: ['won', 'lost'], nhanKhoa: 'lead.buoc.ketQua', moTaKhoa: 'lead.buoc.ketQuaMoTa' },
-  { so: 7, buoc: 'mbs', stages: ['won'], nhanKhoa: 'lead.buoc.mbs', moTaKhoa: 'lead.buoc.mbsMoTa' },
+  ...STAGES_MO.map((s, i) => buocDon(i + 1, s)),
+  { so: SO_BUOC_KET_QUA, buoc: 'won', stages: ['won', 'lost'], nhanKhoa: 'lead.buoc.ketQua', moTaKhoa: 'lead.buoc.ketQuaMoTa' },
+  { so: SO_BUOC_MBS, buoc: 'mbs', stages: ['won'], nhanKhoa: 'lead.buoc.mbs', moTaKhoa: 'lead.buoc.mbsMoTa' },
 ];
 
-/** Số thứ tự bước (1–7) mà lead đang đứng. lost tính ở bước 6. */
-export function soBuocCua(lead: Pick<LeadTomTat, 'stage' | 'laHoiVien'>): number {
-  switch (lead.stage) {
-    case 'new':
-      return 1;
-    case 'caring':
-      return 2;
-    case 'booked':
-      return 3;
-    case 'visited':
-      return 4;
-    case 'trial_club':
-    case 'trial_pt':
-      return 5;
+/** Số thứ tự bước (1–9) mà lead đang đứng. lost tính ở bước 8. */
+export function soBuocCua(lead: { stage: LeadStageLichSu; laHoiVien: boolean }): number {
+  const stage = chuanHoaStage(lead.stage);
+  switch (stage) {
     case 'won':
-      return lead.laHoiVien ? 7 : 6;
+      return lead.laHoiVien ? SO_BUOC_MBS : SO_BUOC_KET_QUA;
     case 'lost':
-      return 6;
+      return SO_BUOC_KET_QUA;
+    default:
+      return STAGES_MO.indexOf(stage) + 1;
   }
 }
 
 /** Lead có thuộc một nhóm bước trên phễu không. */
 export function thuocBuoc(lead: Pick<LeadTomTat, 'stage' | 'laHoiVien'>, buoc: BuocPheu): boolean {
-  switch (buoc) {
-    case 'trial':
-      return lead.stage === 'trial_club' || lead.stage === 'trial_pt';
-    case 'mbs':
-      return lead.stage === 'won' && lead.laHoiVien;
-    default:
-      return lead.stage === buoc;
-  }
+  if (buoc === 'mbs') return lead.stage === 'won' && lead.laHoiVien;
+  return lead.stage === buoc;
 }
 
-/** Các bước chuyển hợp lệ. booked → caring là khi khách vắng / huỷ hẹn. */
-const CHUYEN: Record<LeadStage, readonly LeadStage[]> = {
-  new: ['caring', 'visited', 'lost'],
-  caring: ['booked', 'visited', 'lost'],
-  booked: ['visited', 'caring', 'lost'],
-  visited: ['trial_club', 'trial_pt', 'won', 'lost'],
-  trial_club: ['trial_pt', 'won', 'lost'],
-  trial_pt: ['won', 'lost'],
-  won: [],
-  lost: [],
-};
+/** `den` là giai đoạn chưa đóng nằm sau `tu`. */
+export function laSau(tu: LeadStage, den: LeadStage): boolean {
+  return STAGES_MO.includes(den) && STAGES.indexOf(den) > STAGES.indexOf(tu);
+}
 
+/** Bước chuyển hợp lệ ở mức luật (gồm cả bước hệ thống tự làm). */
 export function chuyenDuoc(tu: LeadStage, den: LeadStage): boolean {
-  return CHUYEN[tu].includes(den);
+  if (!dangMo(tu) || tu === den) return false;
+  if (den === 'won' || den === 'lost') return true;
+  if (tu === 'appointment' && den === 'contacted') return true;
+  return laSau(tu, den);
 }
 
-/** session_kind quyết định stage sau buổi tập thử. */
-export function stageTapThu(loai: LoaiTapThu): LeadStage {
-  return loai === 'pt' ? 'trial_pt' : 'trial_club';
+/** Giai đoạn sale tự chuyển tới được (CRM-10): chưa đóng, phía sau giai đoạn hiện tại. */
+export function giaiDoanChuyenTay(tu: LeadStage): LeadStage[] {
+  return dangMo(tu) ? STAGES_MO.filter((s) => laSau(tu, s)) : [];
 }
 
 /** Tông màu của stage, ánh xạ sang token Tailwind ở StagePill. */
@@ -106,11 +121,12 @@ export type TongStage = 'neutral' | 'brand' | 'info' | 'warn' | 'violet' | 'ok' 
 
 export const TONG_STAGE: Record<LeadStage, TongStage> = {
   new: 'neutral',
-  caring: 'brand',
-  booked: 'info',
+  assigned: 'neutral',
+  contacted: 'brand',
+  appointment: 'info',
   visited: 'warn',
-  trial_club: 'violet',
-  trial_pt: 'violet',
+  trial: 'violet',
+  consulting: 'brand',
   won: 'ok',
   lost: 'bad',
 };
@@ -122,16 +138,14 @@ export const TONG_STAGE: Record<LeadStage, TongStage> = {
 export function kiemTraLech(lead: LeadTomTat): string[] {
   const loi: string[] = [];
   switch (lead.stage) {
-    case 'booked':
+    case 'appointment':
       if (!lead.lichHen) loi.push('lead.lech.bookedKhongCoHen');
       break;
     case 'visited':
       if (!lead.luotDen) loi.push('lead.lech.visitedKhongCoLuotDen');
       break;
-    case 'trial_club':
-    case 'trial_pt':
+    case 'trial':
       if (!lead.tapThu) loi.push('lead.lech.trialKhongCoBuoi');
-      else if (stageTapThu(lead.tapThu.loai) !== lead.stage) loi.push('lead.lech.trialSaiLoai');
       break;
     case 'won':
       if (!lead.hopDong) loi.push('lead.lech.wonKhongCoHopDong');
@@ -161,18 +175,11 @@ export function quaHanChamSoc(lead: LeadTomTat, now: Date): boolean {
   return new Date(lead.henChamSocLuc).getTime() < now.getTime();
 }
 
+/** Hẹn tư vấn / buổi thử hôm nay của lead đang mở, ở bất kỳ giai đoạn nào (khớp backend). */
 export function coHenHomNay(lead: LeadTomTat, now: Date): boolean {
-  if (lead.stage === 'booked' && lead.lichHen?.trangThai === 'scheduled') {
-    if (cungNgay(new Date(lead.lichHen.batDau), now)) return true;
-  }
-  if (
-    (lead.stage === 'trial_club' || lead.stage === 'trial_pt') &&
-    lead.tapThu?.trangThai === 'booked' &&
-    cungNgay(new Date(lead.tapThu.batDau), now)
-  ) {
-    return true;
-  }
-  return false;
+  if (!dangMo(lead.stage)) return false;
+  if (lead.lichHen?.trangThai === 'scheduled' && cungNgay(new Date(lead.lichHen.batDau), now)) return true;
+  return lead.tapThu?.trangThai === 'booked' && cungNgay(new Date(lead.tapThu.batDau), now);
 }
 
 export function khopLocNhanh(lead: LeadTomTat, loc: LocNhanh, now: Date): boolean {

@@ -8,9 +8,18 @@ import { ApiError } from '@/lib/api';
 import { KhachHangDetail } from './components/KhachHangDetail';
 import { KhachHangForm } from './components/KhachHangForm';
 import { KhachHangTable } from './components/KhachHangTable';
-import { useGoiCuaKhachHang, useKhachHangDetail, useKhachHangList } from './hooks/useKhachHang';
+import { TrungSdtHop } from './components/TrungSdtHop';
+import { YeuCauDoiTenDrawer } from './components/YeuCauDoiTenDrawer';
+import { khachHangApi } from './api';
+import {
+  useGoiCuaKhachHang,
+  useHoSoSrs,
+  useKhachHangDetail,
+  useKhachHangList,
+  useYeuCauDoiTen,
+} from './hooks/useKhachHang';
 import { useCreateKhachHang, useUpdateKhachHang } from './hooks/useKhachHangMutations';
-import type { KhachHangInput } from './types';
+import { MA_TRUNG_SDT, type KhachHangInput, type KhachTimThay } from './types';
 import { useHoiVienPermissions } from '@/features/hoi-vien/hooks/useHoiVienPermissions';
 
 /* Màn Khách hàng.
@@ -50,6 +59,9 @@ export function KhachHangScreen() {
   const [dangTao, setDangTao] = useState(false);
   const [dangSua, setDangSua] = useState(false);
   const [chonId, setChonId] = useState<string | null>(null);
+  /* SYS-01: SĐT trùng — chờ người tạo chọn đúng người / người khác. */
+  const [trung, setTrung] = useState<{ input: KhachHangInput; ds: KhachTimThay[] } | null>(null);
+  const [moYeuCau, setMoYeuCau] = useState(false);
 
   const params = useMemo(
     () => ({ page, pageSize: PAGE_SIZE, search: search || undefined }),
@@ -59,6 +71,9 @@ export function KhachHangScreen() {
   const list = useKhachHangList(params, permissions.queryScope, canRead);
   const detail = useKhachHangDetail(chonId, permissions.queryScope, canRead);
   const goi = useGoiCuaKhachHang(chonId, permissions.queryScope, canRead);
+  const hoSoSrs = useHoSoSrs(chonId, permissions.queryScope, canRead);
+  const yeuCau = useYeuCauDoiTen(permissions.queryScope, canRead);
+  const soYeuCau = yeuCau.data?.length ?? 0;
 
   const createMut = useCreateKhachHang();
   const updateMut = useUpdateKhachHang();
@@ -70,13 +85,45 @@ export function KhachHangScreen() {
     setSearch(searchInput.trim());
   }
 
-  function taoMoi(input: KhachHangInput) {
+  function ghiTao(input: KhachHangInput) {
     createMut.mutate(input, {
       onSuccess: (kh) => {
+        setTrung(null);
         setDangTao(false);
         setChonId(kh.id);
       },
+      onError: (err) => {
+        // Hồ sơ trùng xuất hiện giữa lúc dò và lúc gửi: dò lại rồi hỏi.
+        if (err instanceof ApiError && err.status === 409 && err.problem.code === MA_TRUNG_SDT && !input.nguoiKhac) {
+          void hoiTrung(input);
+        }
+      },
     });
+  }
+
+  async function hoiTrung(input: KhachHangInput): Promise<boolean> {
+    try {
+      const ds = await khachHangApi.trungSdt(input.soDienThoai);
+      if (ds.length > 0) {
+        setTrung({ input, ds });
+        return true;
+      }
+    } catch {
+      // Dò lỗi thì để máy chủ kiểm khi tạo.
+    }
+    return false;
+  }
+
+  async function taoMoi(input: KhachHangInput) {
+    if (input.soDienThoai && (await hoiTrung(input))) return;
+    ghiTao(input);
+  }
+
+  function moHoSo(id: string) {
+    setTrung(null);
+    setDangTao(false);
+    setDangSua(false);
+    setChonId(id);
   }
 
   function luuSua(input: KhachHangInput) {
@@ -93,7 +140,16 @@ export function KhachHangScreen() {
       <PageHeader
         title={t('khachHang.tieuDe')}
         description={t('khachHang.moTa')}
-        actions={canCreate ? <Button onClick={() => setDangTao(true)}>{t('khachHang.them')}</Button> : null}
+        actions={
+          <div className="flex gap-2">
+            {soYeuCau > 0 ? (
+              <Button variant="ghost" onClick={() => setMoYeuCau(true)}>
+                {t('khachHang.srs.yeuCauDoiTenNut', { so: soYeuCau })}
+              </Button>
+            ) : null}
+            {canCreate ? <Button onClick={() => setDangTao(true)}>{t('khachHang.them')}</Button> : null}
+          </div>
+        }
       />
 
       <form onSubmit={timKiem} className="flex gap-2">
@@ -137,10 +193,30 @@ export function KhachHangScreen() {
           submitting={createMut.isPending}
           submitLabelKhoa="action.them"
           locations={clbTaoDuoc}
-          onSubmit={taoMoi}
+          onSubmit={(input) => void taoMoi(input)}
           onCancel={() => setDangTao(false)}
         />
       </Drawer>
+
+      <TrungSdtHop
+        open={trung !== null}
+        ds={trung?.ds ?? []}
+        pending={createMut.isPending}
+        loiLyDo={fieldErrorsOf(createMut.error)?.lyDoNguoiKhac}
+        onMoHoSo={moHoSo}
+        onNguoiKhac={(lyDo) => trung && ghiTao({ ...trung.input, nguoiKhac: true, lyDoNguoiKhac: lyDo })}
+        onDong={() => setTrung(null)}
+      />
+
+      <YeuCauDoiTenDrawer
+        open={moYeuCau}
+        onOpenChange={setMoYeuCau}
+        ds={yeuCau.data ?? []}
+        onMoHoSo={(id) => {
+          setMoYeuCau(false);
+          moHoSo(id);
+        }}
+      />
 
       {/* Chi tiết + sửa */}
       <Drawer
@@ -168,6 +244,8 @@ export function KhachHangScreen() {
               goiError={goi.isError}
               onEdit={() => setDangSua(true)}
               canEdit={canWrite}
+              scope={permissions.queryScope}
+              onMoHoSo={moHoSo}
               /* Sang màn hội viên kèm sẵn khách hàng, không sinh khách hàng mới. */
             />
           )}
@@ -184,6 +262,7 @@ export function KhachHangScreen() {
               }}
               fieldErrors={fieldErrorsOf(updateMut.error)}
               submitting={updateMut.isPending}
+              khoaTen={hoSoSrs.data?.khoaTen}
               onSubmit={luuSua}
               onCancel={() => setDangSua(false)}
             />

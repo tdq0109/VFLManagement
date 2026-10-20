@@ -16,15 +16,37 @@ export type TrangThaiHopDong =
   | 'cho-xac-minh'
   | 'da-phat-hanh'
   | 'da-ky'
-  /* SUY RA ở backend, không lưu cột: đã thu đủ và đã cấp gói, nhưng gói chưa sống vì P02
-     chưa cho kích hoạt. Cùng cơ chế với 'cho-xac-minh'.
-
-     Trước quyết định 24/09 trạng thái này không tồn tại và hợp đồng nhảy thẳng sang
-     'dang-hieu-luc' trong khi gói vẫn "Chờ kích hoạt" — hai màn nói hai chuyện. */
+  /* Đã ký, gói đã cấp nhưng chưa sống (hẹn ngày bắt đầu, hoặc vướng điều kiện kích hoạt).
+     Từ V35 (QĐ10) là trạng thái LƯU ở backend (`awaiting_activation`), không còn suy từ gói.
+     Không ai bấm để tới: hệ thống đặt sau khi ký, và tự sang 'da-kich-hoat' khi gói sống. */
   | 'cho-kich-hoat'
-  | 'dang-hieu-luc'
+  /* Gói của hợp đồng đã sống (QĐ10, thay tên cũ 'dang-hieu-luc' "Hoàn tất / Hiệu lực").
+     Backend cũ có thể còn trả 'dang-hieu-luc' — chuanHoaHopDong() đổi về tên này. */
+  | 'da-kich-hoat'
   | 'da-huy'
+  /* CRM-12: mọi gói của hợp đồng đã huỷ. Điểm dừng, chỉ luồng huỷ gói đưa tới. */
+  | 'da-cham-dut'
   | 'tam-dung';
+
+/** Tên cũ của 'da-kich-hoat' mà backend trước đợt C trả về. */
+const TEN_CU: Record<string, TrangThaiHopDong> = { 'dang-hieu-luc': 'da-kich-hoat' };
+
+/** Đổi tên trạng thái cũ về từ vựng hiện hành — để hợp đồng đọc từ backend cũ vẫn vẽ đúng. */
+export function chuanHoaTrangThai(tt: string): TrangThaiHopDong {
+  return TEN_CU[tt] ?? (tt as TrangThaiHopDong);
+}
+
+/** Chuẩn hoá một hợp đồng vừa đọc từ backend (trạng thái + nhật ký). */
+export function chuanHoaHopDong(hd: HopDong): HopDong {
+  const tt = chuanHoaTrangThai(hd.trangThai);
+  const lichSuCu = (hd.lichSu ?? []).some((m) => m.trangThai !== chuanHoaTrangThai(m.trangThai));
+  if (tt === hd.trangThai && !lichSuCu) return hd;
+  return {
+    ...hd,
+    trangThai: tt,
+    lichSu: (hd.lichSu ?? []).map((m) => ({ ...m, trangThai: chuanHoaTrangThai(m.trangThai) })),
+  };
+}
 
 export const TRANG_THAI_HOP_DONG_KHOA: Record<TrangThaiHopDong, string> = {
   'bao-gia': 'hopDong.trangThai.bao-gia',
@@ -33,8 +55,9 @@ export const TRANG_THAI_HOP_DONG_KHOA: Record<TrangThaiHopDong, string> = {
   'da-phat-hanh': 'hopDong.trangThai.da-phat-hanh',
   'da-ky': 'hopDong.trangThai.da-ky',
   'cho-kich-hoat': 'hopDong.trangThai.cho-kich-hoat',
-  'dang-hieu-luc': 'hopDong.trangThai.dang-hieu-luc',
+  'da-kich-hoat': 'hopDong.trangThai.da-kich-hoat',
   'da-huy': 'hopDong.trangThai.da-huy',
+  'da-cham-dut': 'hopDong.trangThai.da-cham-dut',
   'tam-dung': 'hopDong.trangThai.tam-dung',
 };
 
@@ -45,7 +68,8 @@ export const TRANG_THAI_HOP_DONG_ORDER: TrangThaiHopDong[] = [
   'da-phat-hanh',
   'da-ky',
   'cho-kich-hoat',
-  'dang-hieu-luc',
+  'da-kich-hoat',
+  'da-cham-dut',
   'tam-dung',
   'da-huy',
 ];
@@ -70,8 +94,9 @@ export const HANH_DONG_KHOA: Record<TrangThaiHopDong, string> = {
   'da-phat-hanh': 'hopDong.hanhDong.da-phat-hanh',
   'da-ky': 'hopDong.hanhDong.da-ky',
   'cho-kich-hoat': 'hopDong.hanhDong.cho-kich-hoat',
-  'dang-hieu-luc': 'hopDong.hanhDong.dang-hieu-luc',
+  'da-kich-hoat': 'hopDong.hanhDong.da-kich-hoat',
   'da-huy': 'hopDong.hanhDong.da-huy',
+  'da-cham-dut': 'hopDong.hanhDong.da-cham-dut',
   'tam-dung': 'hopDong.hanhDong.tam-dung',
 };
 
@@ -218,6 +243,28 @@ export interface HopDong {
   goiDaCap?: GoiDaCap[];
   /** Bản PDF in lúc phát hành / lúc ký; rỗng khi chưa phát hành. */
   taiLieu?: TaiLieuHopDong[];
+  /** Hành động backend cho phép (đã lọc quyền huỷ theo bước — ORD-03). Gợi ý hiển thị. */
+  allowedActions?: string[];
+  /** ORD-01: tình trạng duyệt giảm tay — chặn Chốt bán khi 'cho-duyet' / 'tu-choi'. */
+  duyetGiamTay?: TinhTrangDuyetGiamTay;
+  /** 6.12: ngày bắt đầu dự kiến của hợp đồng Chờ kích hoạt. */
+  ngayBatDauDuKien?: IsoDateTime;
+  /** Từng nguồn giảm cấp hợp đồng (KM + giảm tay cộng dồn từ đợt C). */
+  nguonGiam?: NguonGiamHopDong[];
+  tongGiamNguon?: Vnd;
+  /** CRM-12: ngày và lý do chấm dứt (mọi gói đã huỷ). */
+  ngayChamDut?: IsoDateTime;
+  lyDoChamDut?: string;
+}
+
+export type TinhTrangDuyetGiamTay = 'khong-can' | 'cho-duyet' | 'da-duyet' | 'tu-choi';
+
+export interface NguonGiamHopDong {
+  nguon: 'program' | 'manual';
+  soTien: Vnd;
+  ma?: string;
+  ten?: string;
+  lyDo?: string;
 }
 
 export interface HopDongListParams {

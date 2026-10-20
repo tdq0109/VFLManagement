@@ -1,10 +1,17 @@
 import { api } from '@/lib/api';
 import type { Paged } from '@/lib/api/types';
 import type {
+  DuyetDoiTenInput,
+  GanGiamHoInput,
+  GhiDongYInput,
   GoiCuaKhachHang,
+  HoSoSrs,
   KhachHang,
   KhachHangInput,
   KhachHangListParams,
+  KhachTimThay,
+  NgungDungInput,
+  YeuCauDoiTen,
 } from './types';
 
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Khách hàng.
@@ -42,6 +49,8 @@ interface CustomerWire {
   sourceName: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  ngungDung?: boolean | null;
+  ketQuaDoiTen?: string | null;
   duplicateWarnings?: {
     customerId: number | string;
     customerCode: string;
@@ -79,6 +88,8 @@ function mapKhachHang(w: CustomerWire): KhachHang {
     nguon: w.sourceName,
     createdAt: w.createdAt,
     updatedAt: w.updatedAt,
+    ngungDung: Boolean(w.ngungDung),
+    ketQuaDoiTen: w.ketQuaDoiTen ?? null,
     canhBaoTrung: (w.duplicateWarnings ?? []).map((d) => ({
       customerId: String(d.customerId),
       maKhachHang: d.customerCode,
@@ -123,6 +134,8 @@ export const khachHangApi = {
     return api
       .post<ApiEnvelope<CustomerWire>>(BASE, {
         ...toWire(input),
+        nguoiKhac: input.nguoiKhac || undefined,
+        lyDoNguoiKhac: input.nguoiKhac ? input.lyDoNguoiKhac?.trim() || undefined : undefined,
         /* Backend BẮT BUỘC CLB tiếp nhận: khách không gắn CLB nào nằm ngoài phạm vi của mọi
            người. Bản trước không gửi trường này nên mọi lần tạo đều bị từ chối. */
         branchId: input.locationId ? Number(input.locationId) : undefined,
@@ -134,9 +147,45 @@ export const khachHangApi = {
   /** PATCH, không phải PUT: backend nhận cập nhật từng phần. */
   update(id: string, input: KhachHangInput): Promise<KhachHang> {
     return api
-      .patch<ApiEnvelope<CustomerWire>>(`${BASE}/${id}`, toWire(input))
+      .patch<ApiEnvelope<CustomerWire>>(`${BASE}/${id}`, { ...toWire(input), lyDo: input.lyDo?.trim() || undefined })
       .then(unwrap)
       .then(mapKhachHang);
+  },
+
+  /* ---------- SRS v1.0: các endpoint mới trả JSON thẳng, không bọc ApiResponse ---------- */
+
+  /** SYS-01: hồ sơ đang dùng cùng SĐT (khách ngoài phạm vi bị che). */
+  trungSdt(sdt: string, boQuaId?: string): Promise<KhachTimThay[]> {
+    return api.get(`${BASE}/trung-sdt`, { query: { sdt, boQuaId } });
+  },
+
+  /** SYS-10: tra cứu toàn công ty theo tên / SĐT / mã. */
+  traCuu(q: string): Promise<KhachTimThay[]> {
+    return api.get(`${BASE}/tra-cuu`, { query: { q } });
+  },
+
+  hoSoSrs(id: string): Promise<HoSoSrs> {
+    return api.get(`${BASE}/${id}/ho-so-srs`);
+  },
+
+  ghiDongY(id: string, input: GhiDongYInput): Promise<HoSoSrs> {
+    return api.post(`${BASE}/${id}/dong-y`, input);
+  },
+
+  ganGiamHo(id: string, input: GanGiamHoInput): Promise<HoSoSrs> {
+    return api.put(`${BASE}/${id}/giam-ho`, input);
+  },
+
+  ngungDung(id: string, input: NgungDungInput): Promise<HoSoSrs> {
+    return api.post(`${BASE}/${id}/ngung-dung`, input);
+  },
+
+  yeuCauDoiTen(): Promise<YeuCauDoiTen[]> {
+    return api.get(`${BASE}/yeu-cau-doi-ten`);
+  },
+
+  duyetDoiTen(yeuCauId: string, input: DuyetDoiTenInput): Promise<YeuCauDoiTen> {
+    return api.post(`${BASE}/yeu-cau-doi-ten/${yeuCauId}/duyet`, input);
   },
 
   /** Gói khách hàng đang giữ: đã mua, hoặc được ghi tên trong gói người khác mua. */

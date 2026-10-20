@@ -12,7 +12,8 @@ export interface UserProfile {
   email?: string;
   /** id NHÂN VIÊN gắn với tài khoản (khác `id` là id tài khoản). Lead gắn theo id nhân viên. */
   employeeId?: string;
-  /** Mã vai trò: ctv | staff | coach | leader | accountant | manager | director | ceo */
+  /** Mã vai trò (xem ROLE_RANK): ctv | staff | coach | sale | reception | cashier | marketing | leader |
+      pt_manager | accountant | chief_accountant | manager | director | ceo | admin */
   role: string;
   /** Các CLB ngu?i này du?c phép thao tác. */
   locations: Location[];

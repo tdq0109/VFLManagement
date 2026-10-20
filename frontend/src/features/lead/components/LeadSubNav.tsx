@@ -4,18 +4,18 @@ import type { ReactNode } from 'react';
 import { ChevronRight, Database, Layers, MessagesSquare } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { BUOC_FLOW, TONG_STAGE } from '../flow';
+import { BUOC_FLOW, SO_BUOC_KET_QUA, STAGES_MO, TONG_STAGE } from '../flow';
 import { phanTram, tiLe } from '../hieuSuat';
 import type { BuocPheu, ChiSoHieuSuat, LeadStage, PheuLead } from '../types';
 import { TONG_CLASS } from './NhanLead';
 
 /* Thanh điều hướng của màn = chính sơ đồ Lead Flow.
 
-   Mỗi ô là một bước (1–7) kèm số lead đang đứng ở bước đó; bấm để lọc danh
-   sách. Bước 5 tách Club / PT, bước 6 tách Done / Không đăng ký, bước 7 đếm
-   lead đã đổ về MBS và cảnh báo lead chốt rồi mà chưa về.
+   Mỗi ô là một giai đoạn SRS (1–9) kèm số lead đang đứng ở đó; bấm để lọc
+   danh sách. Bước 8 tách Thành công / Không thành công, bước 9 đếm lead đã
+   đổ về MBS và cảnh báo lead chốt rồi mà chưa về.
 
-   Quản lý trở lên: `chuyenDoi` thay dòng mã stage ở bước 1–4 bằng số đã qua
+   Quản lý trở lên: `chuyenDoi` thay dòng mã stage ở các bước đầu bằng số đã qua
    bước trong kỳ và tỉ lệ so với bước trước; `children` (HieuSuatBanHang) nằm
    ngay dưới hàng bước, cùng một khung. */
 
@@ -29,8 +29,7 @@ interface Props {
 }
 
 function tongMo(p: PheuLead): number {
-  const s = p.theoStage;
-  return s.new + s.caring + s.booked + s.visited + s.trial_club + s.trial_pt;
+  return STAGES_MO.reduce((a, s) => a + (p.theoStage[s] ?? 0), 0);
 }
 
 export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Props) {
@@ -44,8 +43,8 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
   const phuChuyenDoi: Partial<Record<BuocPheu, string>> = c
     ? {
         new: t('lead.pheu.nhan', { so: c.leadNhan }),
-        caring: quaBuoc(c.daLienHe, c.leadNhan),
-        booked: quaBuoc(c.daBookHen, c.daLienHe),
+        contacted: quaBuoc(c.daLienHe, c.leadNhan),
+        appointment: quaBuoc(c.daBookHen, c.daLienHe),
         visited: quaBuoc(c.daLenClb, c.daBookHen),
       }
     : {};
@@ -101,27 +100,7 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
               <span key="m-0" className="mx-1 w-px shrink-0 self-stretch bg-line" aria-hidden />
             );
 
-          if (b.buoc === 'trial') {
-            return [
-              mui,
-              <O
-                key={b.so}
-                soBuoc={b.so}
-                tone={TONG_STAGE.trial_club}
-                active={buoc === 'trial'}
-                onClick={() => onChonBuoc('trial')}
-                tieuDe={t('lead.pheu.trial')}
-                so={so('trial_club') + so('trial_pt')}
-                phu={
-                  <span className="tabular-nums">
-                    {t('lead.pheu.club')} {so('trial_club')} · {t('lead.pheu.pt')} {so('trial_pt')}
-                  </span>
-                }
-              />,
-            ];
-          }
-
-          if (b.so === 6) {
+          if (b.so === SO_BUOC_KET_QUA) {
             return [
               mui,
               <div key={b.so} className="flex min-w-[176px] flex-1 flex-col rounded-control border border-line bg-bg/60 p-1">

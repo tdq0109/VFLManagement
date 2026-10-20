@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api';
 import { fmtDateTime, money } from '@/lib/format';
 import { taiKhoanNhanTienCua } from '@/lib/locations';
 import { cn } from '@/lib/utils';
+import { BienNhanNut } from '@/features/tien';
 import { BangHang } from './components/BangHang';
 import { ChotNgayPanel } from './components/ChotNgayPanel';
 import { DoiSoatCa } from './components/DoiSoatCa';
@@ -56,6 +57,8 @@ export function BanHangQuayScreen() {
   const [khachTen, setKhachTen] = useState('');
   const [khachSdt, setKhachSdt] = useState('');
   const [huyGd, setHuyGd] = useState<GiaoDich | null>(null);
+  /* Đợt C — PAY-08: giao dịch vừa bán, để in biên nhận ngay tại quầy. */
+  const [vuaBan, setVuaBan] = useState<GiaoDich | null>(null);
   const [lyDoHuy, setLyDoHuy] = useState('');
 
   const caQuery = useCaDangMo(locationId);
@@ -69,6 +72,16 @@ export function BanHangQuayScreen() {
   const huyMut = useHuyGiaoDich(locationId ?? '');
 
   const ca = caQuery.data ?? null;
+
+  /* Chốt ngày là việc của người đối soát (kế toán / quản lý — SHIFT_RECONCILE tại CLB này),
+     khớp CaThuNganService.chotNgay. Thu ngân / lễ tân không thấy nút để khỏi bấm vào 403. */
+  const quyenTaiClb = new Set([
+    ...(user.permissions ?? []),
+    ...(locationId ? (user.branchPermissions?.[locationId] ?? []) : []),
+  ]);
+  const chotNgayDuoc = quyenTaiClb.has('SHIFT_RECONCILE');
+  /* Mở ca / bán: SHIFT_OPEN_CLOSE (POS_OPERATE là mã cũ tương đương). Kế toán chỉ đối soát. */
+  const lamCaDuoc = quyenTaiClb.has('SHIFT_OPEN_CLOSE') || quyenTaiClb.has('POS_OPERATE');
 
   /* Ngày làm việc hiện tại tính theo khung ca chứ không theo lịch: ca đêm mở
      22h hôm trước vẫn thuộc ngày hôm trước. Xem khungCa.ts::ngayLamViec. */
@@ -128,7 +141,12 @@ export function BanHangQuayScreen() {
           khachSdt: khachSdt.trim() || undefined,
         },
       },
-      { onSuccess: dongGio },
+      {
+        onSuccess: (gd: GiaoDich) => {
+          setVuaBan(gd);
+          dongGio();
+        },
+      },
     );
   }
 
@@ -144,7 +162,7 @@ export function BanHangQuayScreen() {
     { id: 'ban-hang', label: t('quay.tabBanHang') },
     { id: 'giao-dich', label: t('quay.tabGiaoDich', { so: ca?.giaoDich.length ?? 0 }) },
     { id: 'doi-soat', label: t('quay.tabDoiSoat') },
-    { id: 'chot-ngay', label: t('quay.chotNgay.tab') },
+    ...(chotNgayDuoc ? [{ id: 'chot-ngay' as const, label: t('quay.chotNgay.tab') }] : []),
   ];
 
   return (
@@ -156,32 +174,38 @@ export function BanHangQuayScreen() {
     >
       {!ca ? (
         <div className="space-y-4">
-          <MoCaForm
-            locationName={locationName}
-            khungHienTai={canhBaoMoCa}
-            dungSaiMuon={DUNG_SAI_MO_MUON}
-            fieldErrors={fieldErrorsOf(moCaMut.error)}
-            submitting={moCaMut.isPending}
-            onSubmit={(tienDauCa) => {
-              moCaMut.reset();
-              moCaMut.mutate({ locationId, tienDauCa });
-            }}
-          />
+          {lamCaDuoc ? (
+            <MoCaForm
+              locationName={locationName}
+              khungHienTai={canhBaoMoCa}
+              dungSaiMuon={DUNG_SAI_MO_MUON}
+              fieldErrors={fieldErrorsOf(moCaMut.error)}
+              submitting={moCaMut.isPending}
+              onSubmit={(tienDauCa) => {
+                moCaMut.reset();
+                moCaMut.mutate({ locationId, tienDauCa });
+              }}
+            />
+          ) : (
+            <Card className="text-center text-sm text-muted">{t('quay.chuaCoCaMo')}</Card>
+          )}
 
           {/* Chưa mở ca vẫn phải chốt được ngày: ca cuối đóng xong là màn quay
               về đây, mà ngày thì vẫn còn chờ người xác nhận. */}
-          <ChotNgayPanel
-            ngay={ngayHomNay}
-            locationName={locationName}
-            chuoi={chuoiNgay}
-            khung={KHUNG}
-            daChot={ngayQuery.data?.chotNgay ?? null}
-            submitting={chotNgayMut.isPending}
-            onChotNgay={(ghiChu) => {
-              chotNgayMut.reset();
-              chotNgayMut.mutate({ ngay: ngayHomNay, locationId, ghiChu });
-            }}
-          />
+          {chotNgayDuoc ? (
+            <ChotNgayPanel
+              ngay={ngayHomNay}
+              locationName={locationName}
+              chuoi={chuoiNgay}
+              khung={KHUNG}
+              daChot={ngayQuery.data?.chotNgay ?? null}
+              submitting={chotNgayMut.isPending}
+              onChotNgay={(ghiChu) => {
+                chotNgayMut.reset();
+                chotNgayMut.mutate({ ngay: ngayHomNay, locationId, ghiChu });
+              }}
+            />
+          ) : null}
         </div>
       ) : (
         <div className="space-y-4">
@@ -201,6 +225,11 @@ export function BanHangQuayScreen() {
                 <Pill tone="warn">
                   {t('quay.moCa.nhanMuon', { soPhut: caMoMuonSoPhut ?? 0 })}
                 </Pill>
+              ) : null}
+              {/* Ca đang mở của người khác: người nhận ca đếm két cùng người giao rồi bấm
+                  Chuyển ca ở tab Đối soát. Bán vào ca người khác thì backend chặn. */}
+              {ca.cuaToi === false ? (
+                <Pill tone="warn">{t('quay.caNguoiKhac', { ten: ca.thuNganTen })}</Pill>
               ) : null}
             </div>
             <div className="text-sm">
@@ -241,23 +270,33 @@ export function BanHangQuayScreen() {
                 <BangHang hang={hangQuery.data ?? []} onChon={themMon} />
               </QueryState>
 
-              <GioHang
-                taiKhoanNhanTien={taiKhoanCuaCa}
-                noiDungChuyenKhoan={ca.maCa}
-                gio={gio}
-                phuongThuc={phuongThuc}
-                khachTen={khachTen}
-                khachSdt={khachSdt}
-                lyDoKhongBan={lyDoKhongBan}
-                submitting={banHangMut.isPending}
-                fieldErrors={fieldErrorsOf(banHangMut.error)}
-                onDoiSoLuong={(id, sl) => setGio((g) => doiSoLuong(g, id, sl))}
-                onDoiPhuongThuc={setPhuongThuc}
-                onDoiKhachTen={setKhachTen}
-                onDoiKhachSdt={setKhachSdt}
-                onXoaGio={dongGio}
-                onThuTien={thuTien}
-              />
+              <div className="space-y-3">
+                <GioHang
+                  taiKhoanNhanTien={taiKhoanCuaCa}
+                  noiDungChuyenKhoan={ca.maCa}
+                  gio={gio}
+                  phuongThuc={phuongThuc}
+                  khachTen={khachTen}
+                  khachSdt={khachSdt}
+                  lyDoKhongBan={lyDoKhongBan}
+                  submitting={banHangMut.isPending}
+                  fieldErrors={fieldErrorsOf(banHangMut.error)}
+                  onDoiSoLuong={(id, sl) => setGio((g) => doiSoLuong(g, id, sl))}
+                  onDoiPhuongThuc={setPhuongThuc}
+                  onDoiKhachTen={setKhachTen}
+                  onDoiKhachSdt={setKhachSdt}
+                  onXoaGio={dongGio}
+                  onThuTien={thuTien}
+                />
+                {vuaBan ? (
+                  <Card className="flex items-center justify-between gap-2 text-sm">
+                    <span>
+                      {t('dcTien.quay.vuaBan', { ma: vuaBan.maGiaoDich, soTien: money(vuaBan.tongTien) })}
+                    </span>
+                    <BienNhanNut phieuThuId={vuaBan.id} nhanDai />
+                  </Card>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
@@ -327,13 +366,13 @@ export function BanHangQuayScreen() {
         title={t('quay.huyGiaoDichNay')}
         description={
           huyGd
-            ? t('quay.huyGdCanhBao', {
+            ? t('quay.huy.canhBaoGui', {
                 ma: huyGd.maGiaoDich,
                 soTien: money(huyGd.tongTien),
               })
             : undefined
         }
-        confirmLabel={t('quay.huyGiaoDich')}
+        confirmLabel={t('quay.huy.guiYeuCau')}
         danger
         pending={huyMut.isPending}
         onConfirm={() => {

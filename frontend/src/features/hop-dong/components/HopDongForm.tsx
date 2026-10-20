@@ -17,7 +17,7 @@ import { inputPreview, usePreviewGia } from '../hooks/usePreviewGia';
 import { LOAI_HOP_DONG, type LoaiHopDong } from '../giaHopDong';
 import { BangGiaBackend, BangPhanBoDong } from './BangGiaBackend';
 import { DongSanPham } from './DongSanPham';
-import { NguonGiamPanel, type ChonNguonGiam } from './NguonGiamPanel';
+import { NguonGiamPanel, nguonCua, type ChonNguonGiam } from './NguonGiamPanel';
 
 /* Form lập / sửa báo giá. Chỉ dùng khi hợp đồng còn ở bước bao-gia, sau đó nó
    là chứng từ và chỉ đi theo máy trạng thái. Mọi danh sách do màn truyền vào. */
@@ -145,15 +145,18 @@ export function HopDongForm({
   );
   const [dong, setDong] = useState<DongHopDong[]>(defaultValue?.dong ?? []);
   const [gia, setGia] = useState<ChonNguonGiam>(() => {
-    if (defaultValue?.discountSource === 'manual') {
-      return {
-        nguon: 'manual',
-        soTienGiam: defaultValue.manualAmount,
-        lyDoGiam: defaultValue.manualReason,
-      };
-    }
+    /* Đợt C: hợp đồng có thể mang CẢ KM lẫn giảm tay — backend trả promotionId từ dòng program và
+       manualAmount/manualReason từ dòng manual, kể cả khi discountSource = 'program'. */
     const promotionId = defaultValue?.promotionId ?? defaultValue?.khuyenMai?.id;
-    return promotionId ? { nguon: 'program', khuyenMaiId: promotionId } : { nguon: 'none' };
+    const coGiamTay = !!defaultValue?.manualAmount && Number(defaultValue.manualAmount) > 0;
+    const dau = {
+      apKhuyenMai: !!promotionId,
+      khuyenMaiId: promotionId,
+      apGiamTay: coGiamTay,
+      soTienGiam: coGiamTay ? defaultValue?.manualAmount : undefined,
+      lyDoGiam: coGiamTay ? defaultValue?.manualReason : undefined,
+    };
+    return { ...dau, nguon: nguonCua(dau) };
   });
   const [ngayBatDau, setNgayBatDau] = useState(defaultValue?.ngayBatDau ?? '');
   const [ngayKetThuc, setNgayKetThuc] = useState(defaultValue?.ngayKetThuc ?? '');
@@ -198,11 +201,14 @@ export function HopDongForm({
       contractType: loaiHopDong,
       lines,
       discountSource: gia.nguon,
-      promotionId: gia.khuyenMaiId,
-      manualAmount: gia.soTienGiam,
-      manualReason: gia.lyDoGiam,
+      promotionId: gia.apKhuyenMai ? gia.khuyenMaiId : undefined,
+      manualAmount: gia.apGiamTay ? gia.soTienGiam : undefined,
+      manualReason: gia.apGiamTay ? gia.lyDoGiam : undefined,
+      /* Sửa báo giá: backend cộng voucher đã tiêu cho đơn vào trần, và vân tay preview phải khớp
+         lệnh lưu (lệnh lưu cũng tính voucher). */
+      hopDongId: defaultValue?.id,
     });
-  }, [dong, gia, locationId, loaiHopDong, sanPham]);
+  }, [dong, gia, locationId, loaiHopDong, sanPham, defaultValue?.id]);
   const preview = usePreviewGia(previewInput);
   /* Khai sau `preview` — nó đọc `preview.error`. */
   const loiPreview = preview.isError ? docLoi(preview.error) : [];
@@ -258,11 +264,11 @@ export function HopDongForm({
       locationId,
       loaiHopDong,
       dong,
-      khuyenMai: gia.nguon === 'program' ? km : undefined,
+      khuyenMai: gia.apKhuyenMai ? km : undefined,
       discountSource: gia.nguon,
-      promotionId: gia.nguon === 'program' ? gia.khuyenMaiId : undefined,
-      manualAmount: gia.nguon === 'manual' ? gia.soTienGiam : undefined,
-      manualReason: gia.nguon === 'manual' ? gia.lyDoGiam?.trim() : undefined,
+      promotionId: gia.apKhuyenMai ? gia.khuyenMaiId : undefined,
+      manualAmount: gia.apGiamTay ? gia.soTienGiam : undefined,
+      manualReason: gia.apGiamTay ? gia.lyDoGiam?.trim() : undefined,
       quoteDigest: preview.data?.quoteDigest,
       ngayBatDau: ngayBatDau || undefined,
       ngayKetThuc: ngayKetThuc || undefined,
@@ -534,7 +540,10 @@ export function HopDongForm({
         onChange={setGia}
         khuyenMai={khuyenMai}
         preview={preview.data}
-        duocGiamTay={coQuyenTaiClb(user, 'CONTRACT_DISCOUNT_MANUAL', locationId)}
+        duocGiamTay={
+          coQuyenTaiClb(user, 'DISCOUNT_MANUAL', locationId)
+          || coQuyenTaiClb(user, 'CONTRACT_DISCOUNT_MANUAL', locationId)
+        }
         duocApChuongTrinh={coQuyenTaiClb(user, 'PROMOTION_APPLY', locationId)}
         fieldErrors={fieldErrors}
         disabled={submitting}

@@ -3,13 +3,14 @@
 import { Check, Minus, X } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { BUOC_FLOW, soBuocCua } from '../../flow';
+import { BUOC_FLOW, SO_BUOC_KET_QUA, SO_BUOC_MBS, soBuocCua } from '../../flow';
 import { mocLich } from '../../thoiGian';
 import type { LeadChiTiet } from '../../types';
 
-/* Tiến trình của MỘT lead trên 7 bước, kèm thời điểm vào từng bước lấy từ
+/* Tiến trình của MỘT lead trên 9 bước, kèm thời điểm vào từng bước lấy từ
    lead_stage_history. Bước không có dấu vết mà lead đã vượt qua (walk-in bỏ
-   bước 2–3, đăng ký ngay không tập thử) hiện là "Bỏ qua". */
+   Đã giao – Đã hẹn, nhảy giai đoạn, đăng ký ngay không tập thử) hiện là "Bỏ qua".
+   Dòng lịch sử trước V31 mang giá trị cũ được quy về giai đoạn mới (chuanHoaStage). */
 
 type TrangThai = 'xong' | 'hien-tai' | 'bo-qua' | 'chua' | 'that-bai';
 
@@ -22,35 +23,35 @@ export function TienTrinhLead({ lead, now }: { lead: LeadChiTiet; now: Date }) {
   for (const e of lead.suKien) {
     let so: number | null = null;
     if (e.loai === 'stage' && e.denStage) so = soBuocCua({ stage: e.denStage, laHoiVien: false });
-    if (e.loai === 'hoi-vien') so = 7;
+    if (e.loai === 'hoi-vien') so = SO_BUOC_MBS;
     if (so !== null) vaoLuc.set(so, e.luc);
   }
 
   /* Lead đóng giữa chừng: các bước sau bước xa nhất từng tới là "chưa tới",
      không phải "bỏ qua". */
-  const xaNhat = Math.max(0, ...[...vaoLuc.keys()].filter((so) => so < 6));
+  const xaNhat = Math.max(0, ...[...vaoLuc.keys()].filter((so) => so < SO_BUOC_KET_QUA));
 
   function trangThai(so: number): TrangThai {
     if (lead.stage === 'lost') {
-      if (so === 6) return 'that-bai';
-      if (so > 6 || so > xaNhat) return 'chua';
+      if (so === SO_BUOC_KET_QUA) return 'that-bai';
+      if (so > SO_BUOC_KET_QUA || so > xaNhat) return 'chua';
     }
-    if (so === hienTai) return lead.stage === 'won' && so === 7 ? 'xong' : 'hien-tai';
+    if (so === hienTai) return lead.stage === 'won' && so === SO_BUOC_MBS ? 'xong' : 'hien-tai';
     if (so < hienTai) return vaoLuc.has(so) ? 'xong' : 'bo-qua';
     return 'chua';
   }
 
   return (
-    <ol className="grid grid-cols-7 gap-0" aria-label={t('lead.chiTiet.tienTrinh')}>
+    <ol className="grid grid-cols-9 gap-0" aria-label={t('lead.chiTiet.tienTrinh')}>
       {BUOC_FLOW.map((b, i) => {
         const tt = trangThai(b.so);
         const luc = vaoLuc.get(b.so);
         const nhan =
-          b.so === 6 && lead.stage === 'lost'
+          b.so === SO_BUOC_KET_QUA && lead.stage === 'lost'
             ? t('lead.stage.lost')
-            : b.so === 6 && lead.stage === 'won'
+            : b.so === SO_BUOC_KET_QUA && lead.stage === 'won'
               ? t('lead.stage.won')
-              : b.so === 5 && lead.tapThu
+              : b.buoc === 'trial' && lead.tapThu
                 ? t(`lead.stage.trial_${lead.tapThu.loai}`)
                 : t(b.nhanKhoa);
         return (

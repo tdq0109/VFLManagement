@@ -7,21 +7,35 @@ import { cn } from '@/lib/utils';
 import type { NguonGiam, PreviewGia } from '../giaHopDong';
 import { soTien } from '../giaHopDong';
 
-/* Chọn nguồn giảm giá cho hợp đồng.
+/* Chọn khoản giảm cho hợp đồng.
 
-   D09 — Phase 1 chỉ MỘT nguồn giảm cho một hợp đồng: chọn chương trình HOẶC nhập số tiền,
-   không cộng dồn. Đó là lý do đây là ba nút radio chứ không phải hai ô nhập song song: giao
-   diện phải nói ra luật, không để người dùng điền cả hai rồi mới nhận lỗi từ backend.
+   Đợt C (PAY-02, ORD-01, QĐ2 họp 15/10): khuyến mại và giảm tay CỘNG DỒN, thứ tự áp
+   KM → voucher → giảm tay. Vì vậy đây là HAI ô bật/tắt độc lập chứ không còn ba nút radio
+   "một nguồn" (D09 cũ). Giảm tay vượt hạn mức của người lập (Sale 5%, Quản lý CLB 15% — RV-T25)
+   vẫn lưu được báo giá nhưng phải chờ duyệt mới chốt bán được: panel báo trước điều đó từ
+   preview (`canDuyet`, `capDuyet`) để người bán không bất ngờ ở bước sau.
 
    Trần 30% do BACKEND quyết định. Con số trần hiển thị ở đây lấy từ chính phản hồi preview
    (`capAmount`), không tự nhân 0,3 ở frontend — nếu chính sách đổi thì chỗ hiển thị đổi theo
    mà không ai phải nhớ sửa hai nơi. */
 
 export interface ChonNguonGiam {
+  /** Nguồn chính gửi backend — luôn suy bằng {@link nguonCua}, không đặt tay. */
   nguon: NguonGiam;
   khuyenMaiId?: string;
   soTienGiam?: string;
   lyDoGiam?: string;
+  /** Ô "Khuyến mại" đang bật (có thể chưa chọn chương trình). */
+  apKhuyenMai?: boolean;
+  /** Ô "Giảm tay" đang bật (có thể chưa nhập số). */
+  apGiamTay?: boolean;
+}
+
+/** Nguồn chính: có KM → 'program' (kèm giảm tay nếu bật), chỉ giảm tay → 'manual', còn lại 'none'. */
+export function nguonCua(g: Omit<ChonNguonGiam, 'nguon'>): NguonGiam {
+  if (g.apKhuyenMai) return 'program';
+  if (g.apGiamTay) return 'manual';
+  return 'none';
 }
 
 interface KhuyenMaiChon {
@@ -62,7 +76,7 @@ interface Props {
   /** Kết quả preview của backend; undefined khi chưa tính xong. */
   preview?: PreviewGia;
   /**
-   * Người dùng có grant `CONTRACT_DISCOUNT_MANUAL` không.
+   * Người dùng có grant `DISCOUNT_MANUAL` (mã cũ `CONTRACT_DISCOUNT_MANUAL`) không.
    *
    * Ẩn ô nhập KHÔNG phải cơ chế bảo vệ — backend từ chối bằng 403 dù frontend có hiện hay
    * không. Nó chỉ để người không có quyền không phải gõ xong rồi mới biết mình không được.
@@ -90,49 +104,51 @@ export function NguonGiamPanel({
   const uid = useId();
 
   const tran = preview ? soTien(preview.capAmount) : undefined;
-  const conLai = preview ? soTien(preview.remainingDiscountRoom) : undefined;
-  const phanTramDaGiam = preview ? Number(preview.effectiveRate) * 100 : 0;
+  /* Voucher đã tiêu cho đơn chiếm trần dù không trừ vào giá (G11) — dư địa tính trên tongChiuTran
+     khi backend có trả. */
+  const daChiuTran = preview ? soTien(preview.tongChiuTran ?? preview.discountAmount) : 0;
+  const conLai = preview && tran !== undefined ? tran - daChiuTran : undefined;
+  const base = preview ? soTien(preview.baseAmount) : 0;
+  const phanTramDaGiam = base > 0 ? (daChiuTran / base) * 100 : 0;
+  const hanMuc = preview?.hanMucNguoiLap;
 
-  function chonNguon(nguon: NguonGiam) {
-    /* Đổi nguồn thì XOÁ dữ liệu của nguồn cũ. Giữ lại sẽ khiến payload mang cả
-       `khuyenMaiId` lẫn `soTienGiam`, và backend từ chối đúng — nhưng người dùng sẽ không
-       hiểu vì sao, vì trên màn chỉ còn một ô. */
-    onChange({ nguon });
+  function doi(moi: Omit<ChonNguonGiam, 'nguon'>) {
+    /* Tắt một ô thì XOÁ dữ liệu của nó: giữ lại sẽ gửi lên một khoản giảm người dùng không còn
+       nhìn thấy trên màn. */
+    const sach = {
+      ...moi,
+      khuyenMaiId: moi.apKhuyenMai ? moi.khuyenMaiId : undefined,
+      soTienGiam: moi.apGiamTay ? moi.soTienGiam : undefined,
+      lyDoGiam: moi.apGiamTay ? moi.lyDoGiam : undefined,
+    };
+    onChange({ ...sach, nguon: nguonCua(sach) });
   }
 
   return (
     <fieldset className={cn('space-y-3', className)} disabled={disabled}>
       <legend className="text-sm font-medium text-ink">{t('hopDong.nguonGiam.tieuDe')}</legend>
+      <p className="text-xs text-muted">{t('dcGiam.thuTuApDung')}</p>
 
-      <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={t('hopDong.nguonGiam.tieuDe')}>
-        <Radio
+      <div className="flex flex-wrap gap-4">
+        <HopChon
           id={`${uid}-program`}
-          name={`${uid}-nguon`}
-          checked={gia.nguon === 'program'}
-          onChange={() => chonNguon('program')}
+          checked={!!gia.apKhuyenMai}
+          onChange={(v) => doi({ ...gia, apKhuyenMai: v })}
           label={t('hopDong.nguonGiam.chuongTrinh')}
           disabled={!duocApChuongTrinh}
           hint={duocApChuongTrinh ? undefined : t('hopDong.nguonGiam.thieuQuyenApDung')}
         />
-        <Radio
+        <HopChon
           id={`${uid}-manual`}
-          name={`${uid}-nguon`}
-          checked={gia.nguon === 'manual'}
-          onChange={() => chonNguon('manual')}
+          checked={!!gia.apGiamTay}
+          onChange={(v) => doi({ ...gia, apGiamTay: v })}
           label={t('hopDong.nguonGiam.nhapTay')}
           disabled={!duocGiamTay}
           hint={duocGiamTay ? undefined : t('hopDong.nguonGiam.thieuQuyenNhapTay')}
         />
-        <Radio
-          id={`${uid}-none`}
-          name={`${uid}-nguon`}
-          checked={gia.nguon === 'none'}
-          onChange={() => chonNguon('none')}
-          label={t('hopDong.nguonGiam.khong')}
-        />
       </div>
 
-      {gia.nguon === 'program' ? (
+      {gia.apKhuyenMai ? (
         <FormField
           label={t('hopDong.nguonGiam.chonChuongTrinh')}
           htmlFor={`${uid}-km`}
@@ -143,7 +159,7 @@ export function NguonGiamPanel({
             id={`${uid}-km`}
             className="w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink"
             value={gia.khuyenMaiId ?? ''}
-            onChange={(e) => onChange({ ...gia, khuyenMaiId: e.target.value || undefined })}
+            onChange={(e) => doi({ ...gia, khuyenMaiId: e.target.value || undefined })}
           >
             <option value="">{t('hopDong.nguonGiam.chuaChon')}</option>
             {khuyenMai.map((km) => (
@@ -155,7 +171,7 @@ export function NguonGiamPanel({
         </FormField>
       ) : null}
 
-      {gia.nguon === 'manual' ? (
+      {gia.apGiamTay ? (
         <div className="space-y-3">
           <FormField
             label={t('hopDong.nguonGiam.soTien')}
@@ -163,15 +179,20 @@ export function NguonGiamPanel({
             required
             error={fieldErrors.manualAmount}
             hint={
-              tran === undefined
-                ? undefined
-                : t('hopDong.nguonGiam.toiDa', { so: dinhDang(tran) })
+              hanMuc
+                ? t('dcGiam.hanMucCuaBan', {
+                    pt: phanTram(hanMuc.tyLe),
+                    so: dinhDang(Math.floor(base * hanMuc.tyLe)),
+                  })
+                : tran === undefined
+                  ? undefined
+                  : t('hopDong.nguonGiam.toiDa', { so: dinhDang(tran) })
             }
           >
             <MoneyInput
               id={`${uid}-so-tien`}
               value={Number(gia.soTienGiam ?? 0)}
-              onValueChange={(v) => onChange({ ...gia, soTienGiam: v > 0 ? String(v) : undefined })}
+              onValueChange={(v) => doi({ ...gia, soTienGiam: v > 0 ? String(v) : undefined })}
             />
           </FormField>
 
@@ -189,9 +210,20 @@ export function NguonGiamPanel({
               maxLength={500}
               className="w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink"
               value={gia.lyDoGiam ?? ''}
-              onChange={(e) => onChange({ ...gia, lyDoGiam: e.target.value })}
+              onChange={(e) => doi({ ...gia, lyDoGiam: e.target.value })}
             />
           </FormField>
+
+          {/* ORD-01: vượt hạn mức vẫn lưu được báo giá, nhưng chốt bán / thu tiền bị chặn tới khi
+              được duyệt. Nói trước ở đây, đừng để người bán phát hiện ở nút Chốt bán. */}
+          {preview?.canDuyet ? (
+            <p role="status" className="rounded-control bg-pill-warn-bg px-3 py-2 text-xs text-pill-warn-fg">
+              {t('dcGiam.vuotHanMuc', {
+                pt: phanTram(Number(preview.tyLeGiamTay ?? 0)),
+                cap: t(preview.capDuyet === 'L2' ? 'dcGiam.cap.L2' : 'dcGiam.cap.L1'),
+              })}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -223,9 +255,8 @@ export function NguonGiamPanel({
   );
 }
 
-function Radio({
+function HopChon({
   id,
-  name,
   checked,
   onChange,
   label,
@@ -233,9 +264,8 @@ function Radio({
   hint,
 }: {
   id: string;
-  name: string;
   checked: boolean;
-  onChange: () => void;
+  onChange: (v: boolean) => void;
   label: string;
   disabled?: boolean;
   hint?: string;
@@ -250,12 +280,11 @@ function Radio({
       title={hint}
     >
       <input
-        type="radio"
+        type="checkbox"
         id={id}
-        name={name}
         checked={checked}
         disabled={disabled}
-        onChange={onChange}
+        onChange={(e) => onChange(e.target.checked)}
         className="h-4 w-4 accent-brand"
       />
       {label}
@@ -265,4 +294,9 @@ function Radio({
 
 function dinhDang(v: number): string {
   return new Intl.NumberFormat('vi-VN').format(v);
+}
+
+/** 0.05 → "5", 0.125 → "12,5". */
+function phanTram(tyLe: number): string {
+  return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(tyLe * 100);
 }

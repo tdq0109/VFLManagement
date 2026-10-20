@@ -72,11 +72,13 @@ export function moTaChenhLech(lech: number): string {
 
 /** Vì sao chưa bán được — khoá i18n, null nghĩa là bán được. */
 export function viSaoKhongBanDuoc(
-  ca: Pick<CaThuNgan, 'trangThai'> | null,
+  ca: Pick<CaThuNgan, 'trangThai' | 'cuaToi'> | null,
   dong: readonly DongHang[],
 ): string | null {
   if (!ca) return 'quay.khongBan.chuaMoCa';
   if (ca.trangThai === 'da-dong') return 'quay.khongBan.caDaDong';
+  /* Ca đang mở của người khác: phải nhận ca (Chuyển ca) trước khi bán. */
+  if (ca.cuaToi === false) return 'quay.khongBan.caNguoiKhac';
   if (dong.length === 0) return 'quay.khongBan.gioTrong';
   if (dong.some((d) => d.soLuong < 1)) return 'quay.khongBan.soLuongNhoHon1';
   return null;

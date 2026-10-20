@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
+  CalendarClock,
   CalendarOff,
   Medal,
   Settings2,
@@ -20,6 +22,7 @@ import { CaiDatKhu } from './components/khu/CaiDatKhu';
 import { DanhSachKhu } from './components/khu/DanhSachKhu';
 import { NghiPhepKhu } from './components/khu/NghiPhepKhu';
 import { ProSkillKhu } from './components/khu/ProSkillKhu';
+import { XepCaKhu } from './components/khu/XepCaKhu';
 import { useChoDuyet } from './hooks/useNhanSu';
 
 /* Màn Nhân sự — nội dung theo commercial-console, bố cục dựng lại.
@@ -30,6 +33,7 @@ import { useChoDuyet } from './hooks/useNhanSu';
      Danh sách      danh bạ + thao tác hàng loạt; bấm một người mở hồ sơ nhiều tab
                     (Hồ sơ · Công việc & quyền · Lương & BH · Nghỉ phép)
      Nghỉ & OFF     Chờ duyệt (đầu tiên, có số đếm) · Đơn nghỉ · Đăng ký · Công bù
+     Xếp ca         lưới nhân viên × tuần, mẫu ca, giờ hoạt động CLB (Lịch PT đọc ca này)
      Bảng lương     BHXH · Lương cơ bản · Hoa hồng & lương tổng · Lương dạy lớp · Phiếu lương
      Pro Skill HLV  thẻ hồ sơ chuyên môn của HLV
      Phân quyền     ma trận chức năng × chức vụ
@@ -38,11 +42,12 @@ import { useChoDuyet } from './hooks/useNhanSu';
    Khu hiện theo chức vụ (backend vẫn chặn thật): Bảng lương và Cài đặt từ Quản
    lý CLB trở lên. CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
 
-type Khu = 'danh-sach' | 'nghi-phep' | 'bang-luong' | 'pro-skill' | 'phan-quyen' | 'cai-dat';
+type Khu = 'danh-sach' | 'nghi-phep' | 'xep-ca' | 'bang-luong' | 'pro-skill' | 'phan-quyen' | 'cai-dat';
 
 const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role }[] = [
   { id: 'danh-sach', icon: Users },
   { id: 'nghi-phep', icon: CalendarOff },
+  { id: 'xep-ca', icon: CalendarClock, minRole: 'leader' },
   { id: 'bang-luong', icon: Wallet, minRole: 'manager' },
   { id: 'pro-skill', icon: Medal },
   { id: 'phan-quyen', icon: ShieldCheck },
@@ -52,7 +57,10 @@ const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role }[] = [
 export function NhanVienScreen() {
   const t = useT();
   const actor = useSession();
-  const [khu, setKhu] = useState<Khu>('danh-sach');
+  const khuTuUrl = useSearchParams().get('khu');
+  const [khu, setKhu] = useState<Khu>(() =>
+    KHU.some((k) => k.id === khuTuUrl) ? (khuTuUrl as Khu) : 'danh-sach',
+  );
   const choDuyet = useChoDuyet();
   const soChoDuyet = choDuyet.data?.length ?? 0;
 
@@ -89,6 +97,7 @@ export function NhanVienScreen() {
 
       {khu === 'danh-sach' ? <DanhSachKhu /> : null}
       {khu === 'nghi-phep' ? <NghiPhepKhu /> : null}
+      {khu === 'xep-ca' && ds.some((k) => k.id === 'xep-ca') ? <XepCaKhu /> : null}
       {khu === 'bang-luong' ? <BangLuongKhu /> : null}
       {khu === 'pro-skill' ? <ProSkillKhu /> : null}
       {khu === 'phan-quyen' ? <MaTranPhanQuyen /> : null}

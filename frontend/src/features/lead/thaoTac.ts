@@ -1,4 +1,4 @@
-import { dangMo } from './flow';
+import { dangMo, giaiDoanChuyenTay } from './flow';
 import type { LeadChiTiet } from './types';
 
 /* Thao tác làm được trên MỘT lead, theo đúng bước hiện tại — hàm thuần.
@@ -29,7 +29,8 @@ export type LoaiThaoTac =
   | 'ghi-cham-soc'
   | 'sua-ho-so'
   | 'do-mbs'
-  | 'co-hoi-moi';
+  | 'co-hoi-moi'
+  | 'chuyen-giai-doan';
 
 export interface ThaoTac {
   id: LoaiThaoTac;
@@ -58,6 +59,7 @@ export const CO_FORM: ReadonlySet<LoaiThaoTac> = new Set<LoaiThaoTac>([
   'dong',
   'ghi-cham-soc',
   'sua-ho-so',
+  'chuyen-giai-doan',
 ]);
 
 const tt = (id: LoaiThaoTac, nhanKhoa: string, nguyHiem?: boolean): ThaoTac => ({ id, nhanKhoa, nguyHiem });
@@ -86,15 +88,20 @@ export function keHoachThaoTac(
       }
       phu.push(tt('den-clb', 'lead.hanhDong.walkIn'));
       break;
-    case 'caring':
+    case 'assigned':
+      chinh = tt('ghi-cham-soc', 'lead.thaoTac.goiCuocDau');
+      goiYKhoa = 'lead.buocTiep.assigned';
+      phu.push(tt('lich-hen', 'lead.hanhDong.datHen'), tt('den-clb', 'lead.hanhDong.denKhongHen'));
+      break;
+    case 'contacted':
       chinh = tt('lich-hen', 'lead.hanhDong.datHen');
-      goiYKhoa = 'lead.buocTiep.caring';
+      goiYKhoa = 'lead.buocTiep.contacted';
       phu.push(tt('den-clb', 'lead.hanhDong.denKhongHen'));
       break;
-    case 'booked':
+    case 'appointment':
       if (lead.lichHen?.trangThai === 'scheduled') {
         chinh = tt('den-clb', 'lead.hanhDong.daDen');
-        goiYKhoa = 'lead.buocTiep.booked';
+        goiYKhoa = 'lead.buocTiep.appointment';
         phu.push(
           tt('doi-hen', 'lead.hanhDong.doiHen'),
           tt('vang-hen', 'lead.hanhDong.vangHen', true),
@@ -102,7 +109,7 @@ export function keHoachThaoTac(
         );
       } else {
         chinh = tt('lich-hen', 'lead.hanhDong.taoHenBu');
-        goiYKhoa = 'lead.buocTiep.bookedThieuHen';
+        goiYKhoa = 'lead.buocTiep.appointmentThieuHen';
         phu.push(tt('den-clb', 'lead.hanhDong.daDen'));
       }
       break;
@@ -111,8 +118,7 @@ export function keHoachThaoTac(
       goiYKhoa = 'lead.buocTiep.visited';
       phu.push(tt('chot', 'lead.hanhDong.dangKyLuon'));
       break;
-    case 'trial_club':
-    case 'trial_pt':
+    case 'trial':
       if (tapThuCho) {
         chinh = tt('ket-qua-tap', 'lead.hanhDong.ketQuaTapThu');
         goiYKhoa = 'lead.buocTiep.trialCho';
@@ -124,7 +130,12 @@ export function keHoachThaoTac(
           phu.push(tt('tap-thu', 'lead.hanhDong.datLaiTapThu'));
         }
       }
-      if (lead.stage === 'trial_club') phu.push(tt('tap-thu-pt', 'lead.hanhDong.themBuoiPt'));
+      if (lead.tapThu?.loai === 'club') phu.push(tt('tap-thu-pt', 'lead.hanhDong.themBuoiPt'));
+      break;
+    case 'consulting':
+      chinh = tt('chot', 'lead.hanhDong.chot');
+      goiYKhoa = 'lead.buocTiep.consulting';
+      if (!lead.tapThu) phu.push(tt('tap-thu', 'lead.hanhDong.datTapThu'));
       break;
     case 'won':
       if (!lead.laHoiVien) chinh = tt('do-mbs', 'lead.mbs.doNut');
@@ -137,6 +148,10 @@ export function keHoachThaoTac(
   }
 
   const mo = dangMo(lead.stage);
+  // CRM-10: sale tự chuyển tới giai đoạn phía sau (vd. Đang tư vấn) khi không có sự kiện nào đẩy.
+  if (mo && giaiDoanChuyenTay(lead.stage).length > 0) {
+    phu.push(tt('chuyen-giai-doan', 'lead.hanhDong.chuyenGiaiDoan'));
+  }
   if (mo && coGiaoSale && chinh?.id !== 'giao-sale') {
     phu.push(tt('giao-sale', lead.saleId ? 'lead.hanhDong.doiSale' : 'lead.hanhDong.giaoSale'));
   }

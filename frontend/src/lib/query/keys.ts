@@ -18,6 +18,10 @@ export const keys = {
     list: (params: object, scope: object) => ['khach-hang', 'list', scope, params] as const,
     detail: (id: string, scope: object) => ['khach-hang', 'detail', scope, id] as const,
     packages: (id: string, scope: object) => ['khach-hang', 'packages', scope, id] as const,
+    /** SRS v1.0: khoá tên, đồng ý, giám hộ, ngừng dùng. */
+    hoSoSrs: (id: string, scope: object) => ['khach-hang', 'ho-so-srs', scope, id] as const,
+    yeuCauDoiTen: (scope: object) => ['khach-hang', 'yeu-cau-doi-ten', scope] as const,
+    traCuu: (q: string, scope: object) => ['khach-hang', 'tra-cuu', scope, q] as const,
   },
 
   hoiVien: {
@@ -143,6 +147,8 @@ export const keys = {
     /* Ngày làm việc của quầy: mọi ca trong ngày + trạng thái chốt. */
     ngayLamViec: (ngay: string, locationId: string) =>
       ['ban-hang-quay', 'ngay', ngay, locationId] as const,
+    /* Yêu cầu huỷ phiếu thu (PAY-13) theo CLB / trạng thái. */
+    yeuCauHuy: (params: object) => ['ban-hang-quay', 'yeu-cau-huy', params] as const,
   },
   lead: {
     all: ['lead'] as const,
@@ -169,6 +175,32 @@ export const keys = {
     viec: (id: string) => ['lead', 'viec', id] as const,
     viecCuaToi: ['lead', 'viec-cua-toi'] as const,
     lichSu: (id: string) => ['lead', 'lich-su', id] as const,
+    /* Màn vận hành CRM (lịch hẹn, lễ tân, tập thử, SLA) — dưới tiền tố 'lead' để mọi lệnh
+       ghi trên lead làm mới luôn. */
+    lich: (params: object) => ['lead', 'lich', params] as const,
+    leTan: (params: object) => ['lead', 'le-tan', params] as const,
+    tapThu: (params: object) => ['lead', 'tap-thu', params] as const,
+    sla: (params: object) => ['lead', 'sla', params] as const,
+  },
+  /* Cụm Lịch PT — một tiền tố, mọi lệnh ghi (đặt, đổi, check-in, hoàn thành…) làm mới cả cụm. */
+  /* Xếp ca làm việc + giờ hoạt động CLB (khu Xếp ca của Nhân sự). */
+  xepCa: {
+    all: ['xep-ca'] as const,
+    bang: (params: object) => ['xep-ca', 'bang', params] as const,
+  },
+  /* Quản lý CLB (SYS-02): danh sách + chi tiết; lưu giờ hoạt động ở Xếp ca cũng làm mới nhóm này. */
+  clb: {
+    all: ['clb'] as const,
+    ds: () => ['clb', 'ds'] as const,
+    chiTiet: (id: string) => ['clb', 'chi-tiet', id] as const,
+  },
+  lichPt: {
+    all: ['lich-pt'] as const,
+    danhMuc: (locationId?: string) => ['lich-pt', 'danh-muc', locationId ?? 'all'] as const,
+    lich: (params: object) => ['lich-pt', 'lich', params] as const,
+    goi: (params: object) => ['lich-pt', 'goi', params] as const,
+    khungTrong: (params: object) => ['lich-pt', 'khung-trong', params] as const,
+    lichSu: (entitlementId: string, participantId?: string) => ['lich-pt', 'lich-su', entitlementId, participantId ?? ''] as const,
   },
   hopDong: {
     all: ['hop-dong'] as const,
@@ -179,8 +211,25 @@ export const keys = {
        Giá hợp đồng không phải thứ được phép hiện sai một nhịp. */
     previewGia: (input: object) => ['hop-dong', 'preview-gia', input] as const,
   },
+  /* Đợt C (c_donhang) — duyệt giảm tay vượt hạn mức (ORD-01). */
+  duyetGiam: {
+    all: ['duyet-giam'] as const,
+    list: (params: object) => ['duyet-giam', 'list', params] as const,
+    hopDong: (hopDongId: string) => ['duyet-giam', 'hop-dong', hopDongId] as const,
+  },
   congNo: {
     all: ['cong-no'] as const,
+  },
+  /* Đợt C — nhóm Tiền (c_tien): biên nhận PAY-08, công nợ PAY-12, yêu cầu hoàn PAY-09.
+     Công nợ nằm dưới tiền tố 'cong-no' để mọi chỗ đang quét keys.congNo.all (thu tiền hợp
+     đồng, bán quầy) tự làm mới công nợ hợp đồng / khách. */
+  tien: {
+    all: ['tien'] as const,
+    bienNhan: (phieuThuId: string) => ['tien', 'bien-nhan', phieuThuId] as const,
+    congNoHopDong: (hopDongId: string) => ['cong-no', 'hop-dong', hopDongId] as const,
+    congNoKhach: (khachHangId: string) => ['cong-no', 'khach-hang', khachHangId] as const,
+    hoan: (params: object) => ['tien', 'hoan', params] as const,
+    phieuThuGoc: (orderId: string) => ['tien', 'phieu-thu-goc', orderId] as const,
   },
   tongQuan: {
     /* Mọi sự kiện nghiệp vụ đều invalidate nhánh này → dashboard tự làm mới.
@@ -218,7 +267,7 @@ export const AFFECTED_BY = {
   datLichThayDoi: [keys.datLich.all, keys.tongQuan.all],
   /* Bán hàng đụng tới nhánh sản phẩm: cột doanh số 30 ngày và thẻ "chưa bán
      được cái nào" của màn Sản phẩm tính từ chính hợp đồng và giao dịch quầy. */
-  banHopDong: [keys.hopDong.all, keys.hoiVien.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all],
+  banHopDong: [keys.hopDong.all, keys.hoiVien.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all, keys.duyetGiam.all],
   leadThayDoi: [keys.lead.all, keys.tongQuan.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
@@ -230,6 +279,9 @@ export const AFFECTED_BY = {
   /* Tạo / sửa / tạm ngưng / xoá doanh nghiệp. */
   tenantThayDoi: [keys.quanTriTenant.all],
   banVeQuay: [keys.banHangQuay.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all],
+  /* Yêu cầu hoàn đổi trạng thái / được chi: phiếu chi vào ca (tiền mặt kỳ vọng), công nợ
+     (hoàn thu nhầm làm tăng còn phải trả) và danh sách phiếu trên hợp đồng. */
+  hoanTienThayDoi: [keys.tien.all, keys.congNo.all, keys.banHangQuay.all, keys.hopDong.all, keys.tongQuan.all],
 } as const;
 
 export type DomainEvent = keyof typeof AFFECTED_BY;

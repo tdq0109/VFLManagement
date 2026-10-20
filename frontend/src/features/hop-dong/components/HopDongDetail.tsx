@@ -33,6 +33,9 @@ import { TaiLieuHopDongPanel } from './TaiLieuHopDongPanel';
 import { PhuLucPanel } from './PhuLucPanel';
 import { ThuTienForm } from './ThuTienForm';
 import { TrangThaiPill } from './TrangThaiPill';
+/* ĐIỂM MÓC ĐỢT C (giám sát): khu của c_tien và c_donhang — không xoá dòng import / thẻ gắn. */
+import { BienNhanNut, CongNoHopDong } from '@/features/tien';
+import { DuyetGiamTayKhu } from './DuyetGiamTayKhu';
 
 /* Chi tiết hợp đồng + nút đi tiếp trong máy trạng thái.
 
@@ -91,12 +94,22 @@ export function HopDongDetail({
   /* Hợp đồng cũ có thể đã được xác minh tiền trước khi workflow được chốt bán. Vì
      `cho-xac-minh` chỉ tồn tại khi còn phiếu pending, đừng bắt người dùng gửi lại một phiếu
      đã confirmed; bước thật tiếp theo của backend là phát hành. */
+  /* "Chờ kích hoạt" chỉ còn việc cho người bấm khi có gói VƯỚNG điều kiện (pending) — bấm là
+     thử kích hoạt lại. Gói chỉ hẹn ngày (scheduled) thì không có nút: hợp đồng tự sang "Đã kích
+     hoạt" khi lượt quét kích hoạt gói tới ngày (QĐ10). */
+  const coGoiVuong = (hopDong.goiDaCap ?? []).some((g) => g.trangThai === 'pending');
   const ke =
     hopDong.trangThai === 'cho-thu-tien' && daHoanTat && choXacMinh === 0
       ? 'da-phat-hanh'
-      : buocKeTiep(hopDong.trangThai);
+      : hopDong.trangThai === 'cho-kich-hoat' && !coGoiVuong
+        ? null
+        : buocKeTiep(hopDong.trangThai);
   const lyDoChan = ke ? viSaoKhongChuyenDuoc(hopDong, ke, actor) : null;
-  const huyDuoc = viSaoKhongChuyenDuoc(hopDong, 'da-huy', actor) === null;
+  /* Nút huỷ: backend lọc sẵn theo mã huỷ của bước hiện tại (ORD-03) trong allowedActions —
+     dùng nó khi có, để người chắc chắn nhận 403 không thấy một nút không quay lại được. */
+  const huyDuoc =
+    viSaoKhongChuyenDuoc(hopDong, 'da-huy', actor) === null &&
+    (hopDong.allowedActions ? hopDong.allowedActions.includes('da-huy') : true);
   /* Bước ký có khung ký tay riêng, nút của nó thay cho nút đi tiếp chung —
      nếu không thì cùng một hành động có hai nút, một cái nuốt mất chữ ký. */
   const dangKy = ke === 'da-ky' && lyDoChan === null;
@@ -127,6 +140,12 @@ export function HopDongDetail({
             ? `${fmtDate(hopDong.ngayBatDau)} → ${hopDong.ngayKetThuc ? fmtDate(hopDong.ngayKetThuc) : '—'}`
             : '—'}
         </Muc>
+        {hopDong.trangThai === 'cho-kich-hoat' && hopDong.ngayBatDauDuKien ? (
+          <Muc label={t('dcHopDong.ngayBatDauDuKien')}>{fmtDate(hopDong.ngayBatDauDuKien)}</Muc>
+        ) : null}
+        {hopDong.ngayChamDut ? (
+          <Muc label={t('dcHopDong.ngayChamDut')}>{fmtDate(hopDong.ngayChamDut)}</Muc>
+        ) : null}
         {hopDong.nguoiXacMinhTen ? (
           <Muc label={t('hopDong.keToanXacMinh')}>{hopDong.nguoiXacMinhTen}</Muc>
         ) : null}
@@ -170,6 +189,15 @@ export function HopDongDetail({
         khuyenMai={hopDong.khuyenMai}
         daThu={daThu}
         choXacMinh={choXacMinh}
+        nguonGiam={hopDong.nguonGiam}
+      />
+
+      {/* ĐIỂM MÓC ĐỢT C — PAY-12 công nợ (c_tien), ORD-01 duyệt giảm tay (c_donhang). */}
+      <CongNoHopDong hopDongId={hopDong.id} locationId={hopDong.locationId} />
+      <DuyetGiamTayKhu
+        hopDongId={hopDong.id}
+        locationId={hopDong.locationId}
+        trangThai={hopDong.trangThai}
       />
 
       {hopDong.thanhToan.length > 0 ? (
@@ -195,6 +223,8 @@ export function HopDongDetail({
                 >
                   {money(tt.soTien)}
                 </span>
+                {/* ĐIỂM MÓC ĐỢT C — PAY-08 in biên nhận (c_tien). */}
+                <BienNhanNut phieuThuId={tt.id} daHuy={!!tt.daHuy} />
               </li>
             ))}
           </ul>
@@ -236,6 +266,12 @@ export function HopDongDetail({
             {hopDong.chuKy.nguoiKyTen ?? hopDong.hoiVienTen} · {fmtDateTime(hopDong.chuKy.luc)}
           </p>
         </div>
+      ) : null}
+
+      {hopDong.lyDoChamDut ? (
+        <p className="rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
+          {t('dcHopDong.lyDoChamDut', { lyDo: hopDong.lyDoChamDut })}
+        </p>
       ) : null}
 
       {hopDong.ghiChu ? (

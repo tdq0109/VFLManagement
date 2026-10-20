@@ -41,18 +41,37 @@ export interface DongHang {
   soLuong: number;
 }
 
+/** Yêu cầu huỷ đang chờ duyệt của một giao dịch (PAY-13). */
+export interface YeuCauHuyDangCho {
+  id: string;
+  lyDo: string;
+  nguoiYeuCauId: string;
+  nguoiYeuCauTen: string;
+  luc: IsoDateTime;
+}
+
+/** Nguồn của giao dịch trong ca: bán tại quầy, phiếu thu tiền mặt của hợp đồng, phiếu chi. */
+export type NguonGiaoDich = 'quay' | 'hop-dong' | 'khac';
+
 export interface GiaoDich {
   id: string;
   maGiaoDich: string;
   dong: DongHang[];
+  /** Âm với phiếu chi (hoàn tiền mặt từ két). */
   tongTien: Vnd;
   phuongThuc: PhuongThuc;
   /** Khách vãng lai: để trống nếu khách không cho thông tin. */
-  khachTen?: string;
-  khachSdt?: string;
+  khachTen?: string | null;
+  khachSdt?: string | null;
   luc: IsoDateTime;
+  /** Chỉ true khi yêu cầu huỷ đã được DUYỆT — lúc đó mới rơi khỏi mọi tổng. */
   daHuy: boolean;
-  lyDoHuy?: string;
+  lyDoHuy?: string | null;
+  nguon?: NguonGiaoDich;
+  thuNganId?: string;
+  thuNganTen?: string;
+  /** Có yêu cầu huỷ đang chờ duyệt: giao dịch VẪN tính tiền cho tới khi được duyệt. */
+  yeuCauHuy?: YeuCauHuyDangCho | null;
 }
 
 export interface CaThuNgan {
@@ -68,9 +87,19 @@ export interface CaThuNgan {
   tienDauCa: Vnd;
   /** Tiền mặt đếm được lúc đóng ca. Chỉ có khi đã đóng. */
   tienDemCuoiCa?: Vnd;
-  ghiChuDongCa?: string;
+  ghiChuDongCa?: string | null;
   trangThai: TrangThaiCa;
   giaoDich: GiaoDich[];
+  /** Ca do chính người đang đăng nhập giữ. Ca đang mở của người khác vẫn trả về để người
+      nhận ca bấm Chuyển ca, nhưng không bán vào được. */
+  cuaToi?: boolean;
+  /** Ngày làm việc 'YYYY-MM-DD' (ngày mở ca theo giờ CLB). */
+  ngayLamViec?: string;
+  nhanTuCaId?: string | null;
+  nguoiDongTen?: string | null;
+  /** Số backend tính, để đối chiếu — màn vẫn tự tính từ giaoDich. */
+  tienMatKyVong?: Vnd;
+  soYeuCauHuyCho?: number;
 }
 
 /** Sản phẩm bán được tại quầy (vé ngày, phụ kiện…). */
@@ -79,6 +108,8 @@ export interface HangQuay {
   maSanPham: string;
   ten: string;
   gia: Vnd;
+  /** day_pass | pool_ticket | retail */
+  loai?: string;
 }
 
 export interface MoCaInput {
@@ -152,7 +183,45 @@ export interface ChotNgay {
   chotLuc: IsoDateTime;
   nguoiChotId: string;
   nguoiChotTen: string;
-  ghiChu?: string;
+  ghiChu?: string | null;
+  soCa?: number;
+  tienMat?: Vnd;
+  chuyenKhoan?: Vnd;
+  the?: Vnd;
+  tienMatKyVong?: Vnd;
+  tienMatDem?: Vnd;
+  chenhLech?: number;
+}
+
+/* Huỷ phiếu thu nhập sai (PAY-13): người lập gửi yêu cầu, người khác duyệt. */
+
+export type TrangThaiYeuCauHuy = 'cho-duyet' | 'da-duyet' | 'tu-choi' | 'da-rut';
+
+export interface YeuCauHuy {
+  id: string;
+  trangThai: TrangThaiYeuCauHuy;
+  giaoDichId: string;
+  maGiaoDich: string;
+  tongTien: Vnd;
+  phuongThuc: PhuongThuc;
+  nguon: NguonGiaoDich;
+  caId?: string | null;
+  maCa?: string | null;
+  locationId: string;
+  locationName?: string;
+  lyDo: string;
+  nguoiYeuCauId: string;
+  nguoiYeuCauTen: string;
+  luc: IsoDateTime;
+  nguoiLapPhieuId: string;
+  nguoiLapPhieuTen: string;
+  nguoiQuyetId?: string | null;
+  nguoiQuyetTen?: string | null;
+  quyetLuc?: IsoDateTime | null;
+  ghiChuQuyet?: string | null;
+  /** Người đang đăng nhập duyệt / từ chối được yêu cầu này (có quyền, không phải người gửi
+      hay người lập phiếu). */
+  duyetDuoc: boolean;
 }
 
 export interface ChotNgayInput {

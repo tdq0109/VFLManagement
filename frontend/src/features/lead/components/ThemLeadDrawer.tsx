@@ -68,9 +68,23 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
   const sdtChuan = chuanHoaSdt(soDienThoai);
   const sdtDo = useDebouncedValue(sdtChuan, 350);
   const psidDo = useDebouncedValue(laPage ? facebookPsid.trim() : '', 350);
-  const tim = useTimKhach({ soDienThoai: sdtDo || undefined, facebookPsid: psidDo || undefined });
+  const tim = useTimKhach({
+    soDienThoai: sdtDo || undefined,
+    facebookPsid: psidDo || undefined,
+    locationId: locationId || undefined,
+    dichVuQuanTamId: locationId ? dichVuId || undefined : undefined,
+  });
   const khachCu = tim.data ?? null;
-  const biChan = Boolean(khachCu?.leadDangMo);
+  /* SYS-01: trùng SĐT chỉ cảnh báo — người tạo chọn "đúng người này" (mặc định) hoặc "người
+     khác" kèm lý do. Trùng PSID thì không có lựa chọn: PSID là của đúng một người. */
+  const [nguoiKhac, setNguoiKhac] = useState(false);
+  const [lyDoNguoiKhac, setLyDoNguoiKhac] = useState('');
+  const trungPsid = Boolean(psidDo && khachCu?.khachHang.facebookPsid === psidDo);
+  const choNguoiKhac = Boolean(khachCu && sdtDo && !trungPsid);
+  const laNguoiKhac = choNguoiKhac && nguoiKhac;
+  /* SRS 6.4: chỉ chặn khi lead mở trùng đúng CLB + loại nhu cầu đang chọn (máy chủ chỉ trả lead
+     đó khi đã có CLB). Chưa chọn CLB thì lead mở chỉ là thông tin. */
+  const biChan = Boolean(khachCu?.leadDangMo) && !laNguoiKhac && Boolean(locationId);
 
   /* Kiểm tra phía màn (DB kiểm lại lần nữa) */
   const loiMay = tao.error instanceof ApiError ? tao.error : null;
@@ -83,8 +97,9 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
     const lh = loiLienHe(soDienThoai, facebookUrl, facebookPsid);
     if (lh) e.lienHe = t(lh);
     if (walkIn && !locationId) e.locationId = t('lead.loi.walkInCanClb');
+    if (laNguoiKhac && !lyDoNguoiKhac.trim()) e.lyDoNguoiKhac = t('lead.them.canLyDoNguoiKhac');
     return e;
-  }, [nguonId, hoTen, soDienThoai, facebookUrl, facebookPsid, locationId, walkIn, t]);
+  }, [nguonId, hoTen, soDienThoai, facebookUrl, facebookPsid, locationId, walkIn, laNguoiKhac, lyDoNguoiKhac, t]);
   const hopLe = Object.values(loi).every((v) => !v);
   const hien = (k: string) => (daGui ? loi[k] : undefined) ?? loiMay?.fieldError(k);
 
@@ -104,7 +119,9 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
       locationId: locationId || undefined,
       saleId: saleId || undefined,
       walkIn,
-      khachHangId: khachCu && !khachCu.leadDangMo ? khachCu.khachHang.id : undefined,
+      khachHangId: khachCu && !khachCu.leadDangMo && !laNguoiKhac ? khachCu.khachHang.id : undefined,
+      nguoiKhac: laNguoiKhac || undefined,
+      lyDoNguoiKhac: laNguoiKhac ? lyDoNguoiKhac.trim() : undefined,
     };
     tao.mutate(input, {
       onSuccess: (lead) => {
@@ -114,7 +131,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
     });
   }
 
-  const stageDuKien = walkIn ? 'visited' : saleId ? 'caring' : 'new';
+  const stageDuKien = walkIn ? 'visited' : saleId ? 'assigned' : 'new';
 
   return (
     <Drawer
@@ -267,12 +284,38 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
                 <p className="font-semibold">
                   {t('lead.them.khachCu', { ma: khachCu.khachHang.maKhach, ten: khachCu.khachHang.hoTen })}
                 </p>
-                {khachCu.leadDangMo ? (
+                {khachCu.daChe ? (
+                  <p className="text-xs">{t('lead.them.khachClbKhac', { sdt: khachCu.khachHang.soDienThoai ?? '' })}</p>
+                ) : null}
+                {choNguoiKhac ? (
+                  <div className="flex flex-wrap gap-3 text-xs" role="radiogroup" aria-label={t('lead.them.laAi')}>
+                    <label className="flex items-center gap-1">
+                      <input type="radio" checked={!nguoiKhac} onChange={() => setNguoiKhac(false)} />
+                      {t('lead.them.dungNguoiNay')}
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <input type="radio" checked={nguoiKhac} onChange={() => setNguoiKhac(true)} />
+                      {t('lead.them.nguoiKhac')}
+                    </label>
+                  </div>
+                ) : null}
+                {laNguoiKhac ? (
+                  <FormField label={t('lead.them.lyDoNguoiKhac')} htmlFor="tl-nk" required error={hien('lyDoNguoiKhac')}>
+                    <input
+                      id="tl-nk"
+                      className="field text-sm"
+                      value={lyDoNguoiKhac}
+                      onChange={(e) => setLyDoNguoiKhac(e.target.value)}
+                      placeholder={t('lead.them.lyDoNguoiKhacGoiY')}
+                    />
+                  </FormField>
+                ) : khachCu.leadDangMo ? (
                   <>
                     <p className="flex flex-wrap items-center gap-1">
                       {t('lead.them.dangCoLeadMo', { clb: khachCu.leadDangMo.locationTen ?? t('lead.chuaGanClb') })}
                       <StagePill stage={khachCu.leadDangMo.stage} />
                     </p>
+                    {biChan ? <p className="text-xs">{t('lead.them.trungNhuCau')}</p> : null}
                     <Button size="sm" variant="ghost" onClick={() => onMoLead(khachCu.leadDangMo!.id)}>
                       {t('lead.them.moLeadDo')}
                     </Button>

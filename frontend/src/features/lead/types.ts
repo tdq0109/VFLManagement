@@ -1,25 +1,33 @@
 import type { PageQuery, Vnd } from '@/lib/api/types';
 
 /* Kiểu dữ liệu của màn Khách tiềm năng, khớp schema SAU migration
-   20260916_lead_flow_alignment (Lead Flow 8 stage).
+   V31__lead_9_giai_doan_srs (9 giai đoạn SRS v1.0).
 
    Giá trị stage giữ nguyên chuỗi của DB (leads.stage, ck_leads_stage) — không
    dịch sang tên tiếng Việt ở tầng dữ liệu, để .NET và frontend nói cùng một
    thứ tiếng. Nhãn hiện lên màn lấy từ i18n: t(`lead.stage.${stage}`). */
 
-/** leads.stage — đúng 8 giá trị ck_leads_stage cho phép. */
+/** leads.stage — đúng 9 giá trị ck_leads_stage cho phép (SRS v1.0 mục 6.4). */
 export type LeadStage =
   | 'new'
-  | 'caring'
-  | 'booked'
+  | 'assigned'
+  | 'contacted'
+  | 'appointment'
   | 'visited'
-  | 'trial_club'
-  | 'trial_pt'
+  | 'trial'
+  | 'consulting'
   | 'won'
   | 'lost';
 
+/** Giá trị cũ (trước V31) chỉ còn trong lead_stage_history. */
+export type LeadStageCu = 'caring' | 'booked' | 'trial_club' | 'trial_pt';
+
+/** Giá trị có thể gặp trên dòng thời gian. */
+export type LeadStageLichSu = LeadStage | LeadStageCu;
+
 /** leads.opportunity_type */
-export type LoaiCoHoi = 'new_sale' | 'renewal';
+/** leads.opportunity_type — upsell = Bán thêm (khách đang là hội viên, RV-Q26). */
+export type LoaiCoHoi = 'new_sale' | 'upsell' | 'renewal';
 
 /** lead_sources.code. PAGE và DATA_REPORT là hai nguồn của flow, migration tạo
     sẵn; các mã khác do vận hành thêm nên để string. */
@@ -97,7 +105,7 @@ export interface LuotDen {
   ketQua?: string;
 }
 
-/** Loại buổi tập thử: sessions.session_kind = 'pt' → trial_pt, còn lại → trial_club. */
+/** Loại buổi tập thử: sessions.session_kind = 'pt' → PT, còn lại → Club. */
 export type LoaiTapThu = 'club' | 'pt';
 
 /** bookings.status của buổi tập thử. */
@@ -172,6 +180,9 @@ export interface LeadTomTat {
   maHoiVien?: string;
   taoLuc: string;
   capNhatLuc: string;
+  /** CRM-10: giá trị dự kiến (đồng) và ngày dự kiến chốt 'YYYY-MM-DD'. */
+  giaTriDuKien?: Vnd | null;
+  ngayDuKienChot?: string | null;
 }
 
 /** lead_activities.activity_type */
@@ -206,8 +217,8 @@ export interface SuKienLead {
   loai: LoaiSuKien;
   luc: string;
   nguoiThucHien?: string;
-  tuStage?: LeadStage;
-  denStage?: LeadStage;
+  tuStage?: LeadStageLichSu;
+  denStage?: LeadStageLichSu;
   loaiHoatDong?: LoaiHoatDong;
   ketQua?: KetQuaHoatDong;
   /** Nội dung đã là chữ người dùng nhập (ghi chú, lý do) — hiện nguyên văn. */
@@ -300,16 +311,8 @@ export interface ThayDoiTruong {
 
 /* ---------- Truy vấn ---------- */
 
-/** Nhóm bước trên phễu. trial gộp trial_club + trial_pt; mbs = won đã là hội viên. */
-export type BuocPheu =
-  | 'new'
-  | 'caring'
-  | 'booked'
-  | 'visited'
-  | 'trial'
-  | 'won'
-  | 'lost'
-  | 'mbs';
+/** Nhóm bước trên phễu: mỗi giai đoạn một bước; mbs = won đã là hội viên. */
+export type BuocPheu = LeadStage | 'mbs';
 
 export type LocNhanh =
   | 'chua-co-so'
@@ -544,6 +547,8 @@ export interface DanhMucLead {
     ux_customers_tenant_facebook_psid / ux_leads_one_open_per_customer). */
 export interface KetQuaTimKhach {
   khachHang: KhachHang;
+  /** SYS-10: khách ngoài CLB của người tra — chỉ họ tên và SĐT che. */
+  daChe?: boolean;
   leadDangMo?: { id: string; stage: LeadStage; locationTen?: string | null };
 }
 
@@ -565,6 +570,9 @@ export interface TaoLeadInput {
   walkIn?: boolean;
   /** Dùng lại khách cũ tìm được thay vì tạo customers mới. */
   khachHangId?: string;
+  /** SYS-01: SĐT trùng hồ sơ khác, người tạo xác nhận là NGƯỜI KHÁC (kèm lý do). */
+  nguoiKhac?: boolean;
+  lyDoNguoiKhac?: string;
 }
 
 export interface HoSoInput {
@@ -587,6 +595,8 @@ export interface HoSoInput {
   ghiChuKhach?: string;
   /** Hồ sơ mở rộng — chỉ các ô đổi, lưu cùng lệnh. Không gửi = không đụng tới. */
   hoSoMoRong?: HoSoMoRongInput;
+  /** SYS-06: lý do khi đổi SĐT / email đang có, hoặc đổi họ tên đã khoá. */
+  lyDoSua?: string;
 }
 
 export interface GiaoSaleInput {
@@ -696,4 +706,13 @@ export interface ChotDangKyInput {
 
 export interface DongLeadInput {
   lyDo: string;
+}
+
+/** CRM-10: sale chuyển giai đoạn (chỉ tiến, không gồm Thành công / Không thành công). */
+export interface ChuyenGiaiDoanInput {
+  giaiDoan: LeadStage;
+  lyDo?: string;
+  /** 0 = xoá ước tính. */
+  giaTriDuKien?: Vnd;
+  ngayDuKienChot?: string;
 }

@@ -3,34 +3,28 @@
 import { useMemo } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { BUOC_FLOW, thuocBuoc, TONG_STAGE } from '../flow';
+import { BUOC_FLOW, SO_BUOC_KET_QUA, STAGES, thuocBuoc, TONG_STAGE } from '../flow';
 import type { BuocPheu, LeadTomTat } from '../types';
 import { LeadCard } from './LeadCard';
 import { TONG_CLASS } from './NhanLead';
 
-/* Kiểu xem Kanban: mỗi cột là một bước của Lead Flow. Bước 6 tách hai cột
-   Done / Không đăng ký; lead Done đã về MBS mang nhãn MBS ngay trên thẻ nên
-   không cần cột riêng cho bước 7.
+/* Kiểu xem Kanban: mỗi cột là một giai đoạn SRS. Bước 8 tách hai cột
+   Thành công / Không thành công; lead Thành công đã về MBS mang nhãn MBS ngay
+   trên thẻ nên không cần cột riêng cho bước 9.
 
    Không kéo-thả để đổi bước: mỗi lần chuyển bước cần bằng chứng (lịch hẹn,
    lượt đến, buổi tập thử, hợp đồng) nên phải đi qua form trong chi tiết. */
 
 const COT: readonly { buoc: BuocPheu; so: number; nhanKhoa: string }[] = [
-  ...BUOC_FLOW.filter((b) => b.so <= 5).map((b) => ({ buoc: b.buoc, so: b.so, nhanKhoa: b.nhanKhoa })),
-  { buoc: 'won', so: 6, nhanKhoa: 'lead.stage.won' },
-  { buoc: 'lost', so: 6, nhanKhoa: 'lead.stage.lost' },
+  ...BUOC_FLOW.filter((b) => b.so < SO_BUOC_KET_QUA).map((b) => ({ buoc: b.buoc, so: b.so, nhanKhoa: b.nhanKhoa })),
+  { buoc: 'won', so: SO_BUOC_KET_QUA, nhanKhoa: 'lead.stage.won' },
+  { buoc: 'lost', so: SO_BUOC_KET_QUA, nhanKhoa: 'lead.stage.lost' },
 ];
 
-const TONG_COT: Record<BuocPheu, keyof typeof TONG_CLASS> = {
-  new: TONG_STAGE.new,
-  caring: TONG_STAGE.caring,
-  booked: TONG_STAGE.booked,
-  visited: TONG_STAGE.visited,
-  trial: TONG_STAGE.trial_club,
-  won: 'ok',
-  lost: 'bad',
+const TONG_COT = {
+  ...Object.fromEntries(STAGES.map((s) => [s, TONG_STAGE[s]])),
   mbs: 'ok',
-};
+} as Record<BuocPheu, keyof typeof TONG_CLASS>;
 
 interface Props {
   leads: LeadTomTat[];
@@ -82,7 +76,7 @@ export function KanbanBoard({ leads, now, activeId, hienClb, onOpen }: Props) {
                     now={now}
                     active={activeId === l.id}
                     hienClb={hienClb}
-                    hienStage={c.buoc === 'trial' || c.buoc === 'won'}
+                    hienStage={c.buoc === 'won'}
                     onOpen={() => onOpen(l.id)}
                   />
                 ))

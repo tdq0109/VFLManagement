@@ -46,6 +46,10 @@ export const NAV: readonly NavItem[] = [
     anTuRole: 'manager',
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
   },
+  /* Vận hành CRM (LeadVanHanhController): MỘT mục menu, bốn tab bên trong — Lịch hẹn, Lễ tân,
+     Tập thử, Cảnh báo SLA (/lead/van-hanh/*). Cùng hai mã quyền đọc lead với các mục trên; mỗi
+     người chỉ thấy lead trong tầm của mình, chỉnh ngưỡng SLA chỉ Quản lý trở lên. */
+  { labelKey: 'nav.vanHanhCrm', href: '/lead/van-hanh', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
   {
     labelKey: 'nav.khachHang',
@@ -73,12 +77,47 @@ export const NAV: readonly NavItem[] = [
     permissionTenantAny: ['ACCOUNT_VIEW', 'ACCOUNT_MANAGE'],
   },
   { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },
-  { labelKey: 'nav.datLich', href: '/dat-lich' },
-  { labelKey: 'nav.banHangQuay', href: '/ban-hang/quay' },
-  /* Giám sát ca nhìn ca của người khác nên đặt từ cấp leader — thu ngân chỉ
-     thấy ca của chính mình ở màn Bán vé ngày. Đây chỉ là ẩn mục menu, backend
-     .NET mới là nơi chặn thật (mock trả 403 cho staff). */
-  { labelKey: 'nav.giamSatCa', href: '/ban-hang/giam-sat-ca', minRole: 'leader' },
+  /* Quản lý CLB (SYS-02, ClbController /api/v1/clb): danh mục CLB, giờ hoạt động, tài khoản nhận CK,
+     gói khả dụng, phạm vi truy cập. Tác nhân SRS là Quản trị viên — khớp `ClbService.QUYEN`
+     (ADMIN được cấp BRANCH_MANAGE). */
+  { labelKey: 'nav.clb', href: '/clb', permissionAny: ['BRANCH_MANAGE'] },
+  /* Lịch PT (LichPtController, /api/v1/lich-pt): một mục, ba tab — Buổi hôm nay, Lịch HLV, Gói PT.
+     Thay mục "Đặt lịch" cũ (màn chạy dữ liệu mẫu /v1/schedules, chưa có backend); trang /dat-lich
+     vẫn còn nhưng không nằm trên menu nữa. Gác bằng MEMBER_VIEW — đúng mã LichPtService kiểm để xem;
+     đặt / đổi / huỷ cần thêm ACCESS_CHECKIN hoặc MEMBER_MANAGE, backend kiểm theo CLB. */
+  { labelKey: 'nav.lichPt', href: '/lich-pt', permissionAny: ['MEMBER_VIEW'] },
+  /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
+     thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
+     POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
+  {
+    labelKey: 'nav.banHangQuay',
+    href: '/ban-hang/quay',
+    permissionAny: ['SHIFT_OPEN_CLOSE', 'SHIFT_RECONCILE', 'POS_OPERATE'],
+  },
+  /* Giám sát ca nhìn ca của người khác: người đối soát (SHIFT_RECONCILE) và người duyệt huỷ
+     phiếu (PAYMENT_VOID_APPROVE). Thu ngân thấy ca của mình ở màn Bán vé ngày. Backend kiểm
+     lại theo CLB. */
+  {
+    labelKey: 'nav.giamSatCa',
+    href: '/ban-hang/giam-sat-ca',
+    permissionAny: ['SHIFT_RECONCILE', 'PAYMENT_VOID_APPROVE'],
+  },
+  /* Duyệt giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam). Người duyệt
+     L1 (Quản lý CLB) / L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt. Người lập xem / rút
+     yêu cầu của mình ngay trên chi tiết hợp đồng, không cần mục menu. */
+  {
+    labelKey: 'dcGiam.nav',
+    href: '/ban-hang/duyet-giam',
+    permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2'],
+  },
+  /* Hàng chờ hoàn tiền (PAY-09, đợt C — TienController /api/v1/refund-requests): Quản lý CLB lập,
+     Kế toán trưởng / Ban điều hành duyệt, Thu ngân / Kế toán chi. Backend kiểm lại theo CLB.
+     FINANCE_WRITE là mã cũ tương đương REFUND_REQUEST + REFUND_PAY. */
+  {
+    labelKey: 'dcTien.nav.hoanTien',
+    href: '/ban-hang/hoan-tien',
+    permissionAny: ['REFUND_REQUEST', 'REFUND_APPROVE', 'REFUND_APPROVE_EXEC', 'REFUND_PAY', 'FINANCE_WRITE'],
+  },
   /* Gác bằng QUYỀN THẬT, không bằng cấp bậc vai trò.
   
      `minRole: 'staff'` để lọt tài khoản KHÔNG có vai trò nào: `mapBackendUserInfo` lùi về

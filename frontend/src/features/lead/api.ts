@@ -5,6 +5,7 @@ import type {
   ChotDangKyInput,
   DanhMucLead,
   DenClbInput,
+  ChuyenGiaiDoanInput,
   DongLeadInput,
   GiaoSaleInput,
   HoSoInput,
@@ -53,7 +54,12 @@ export interface LeadApi {
   list(params: LeadListParams): Promise<Paged<LeadTomTat>>;
   pheu(params: Omit<LeadListParams, 'page' | 'pageSize' | 'buoc' | 'locNhanh'>): Promise<PheuLead>;
   danhMuc(locationId?: string): Promise<DanhMucLead>;
-  timKhach(q: { soDienThoai?: string; facebookPsid?: string }): Promise<KetQuaTimKhach | null>;
+  timKhach(q: {
+    soDienThoai?: string;
+    facebookPsid?: string;
+    locationId?: string;
+    dichVuQuanTamId?: string;
+  }): Promise<KetQuaTimKhach | null>;
   detail(id: string): Promise<LeadChiTiet>;
   hopDongChoChot(id: string): Promise<HopDongRutGon[]>;
   sanPhamBanDuoc(): Promise<SanPhamBan[]>;
@@ -71,6 +77,8 @@ export interface LeadApi {
   thuTienHopDong(id: string, hopDongId: string, input: ThuTienInput): Promise<KetQuaLapHopDong>;
   chotDangKy(id: string, input: ChotDangKyInput): Promise<LeadChiTiet>;
   dongLead(id: string, input: DongLeadInput): Promise<LeadChiTiet>;
+  /** CRM-10: chuyển tới giai đoạn phía sau. */
+  chuyenGiaiDoan(id: string, input: ChuyenGiaiDoanInput): Promise<LeadChiTiet>;
   doVeMbs(id: string): Promise<LeadChiTiet>;
   moCoHoiMoi(id: string): Promise<LeadChiTiet>;
 }
@@ -127,6 +135,7 @@ const leadDotnetApi: LeadApi = {
     api.post(`${BASE}/${id}/hop-dong/${hopDongId}/thu-tien`, input),
   chotDangKy: (id, input) => api.post(`${BASE}/${id}/chot`, input),
   dongLead: (id, input) => api.post(`${BASE}/${id}/dong`, input),
+  chuyenGiaiDoan: (id, input) => api.post(`${BASE}/${id}/giai-doan`, input),
   doVeMbs: (id) => api.post(`${BASE}/${id}/do-mbs`),
   moCoHoiMoi: (id) => api.post(`${BASE}/${id}/co-hoi-moi`),
 };
