@@ -27,7 +27,7 @@ public class ProductVersionService {
     private final AuditService auditService;
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CATALOG_MANAGE')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PRICE_MANAGE')")
     public ProductVersionResponse create(Long productId, CreateVersionRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Tenant tenant = new Tenant();

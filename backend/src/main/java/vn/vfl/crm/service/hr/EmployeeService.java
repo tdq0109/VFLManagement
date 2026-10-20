@@ -24,7 +24,7 @@ public class EmployeeService {
     private final AuditService auditService;
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('HR_MANAGE')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('STAFF_MANAGE')")
     public EmployeeResponse create(CreateEmployeeRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Tenant tenant = new Tenant();
@@ -59,7 +59,7 @@ public class EmployeeService {
     }
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('HR_MANAGE')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('STAFF_MANAGE')")
     public EmployeeResponse update(Long id, UpdateEmployeeRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Employee emp = employeeRepository.findByTenantIdAndId(tenantId, id)

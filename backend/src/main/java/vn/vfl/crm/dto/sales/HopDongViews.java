@@ -17,7 +17,7 @@ import java.util.List;
  *
  * <h2>Hai lớp trạng thái, một trường hiển thị</h2>
  *
- * Nguồn sự thật ở DB là {@code contracts.workflow_status} (6 trạng thái, FL07) cộng với tình
+ * Nguồn sự thật ở DB là {@code contracts.workflow_status} (8 trạng thái từ V35) cộng với tình
  * trạng phiếu thu. Frontend dùng 8 trạng thái, trong đó {@code cho-xac-minh} là trạng thái
  * <strong>suy ra</strong> — "đã ghi phiếu thu, chưa ai xác minh" — chứ không phải một cột
  * trong bảng. FL07 nói đúng điều đó: <em>"Pending verification tính từ tình trạng phiếu và
@@ -159,7 +159,38 @@ public final class HopDongViews {
             /** Gói hội viên sinh từ hợp đồng này; rỗng khi chưa cấp. */
             List<GoiDaCap> goiDaCap,
             /** Bản PDF đã lưu (phát hành, đã ký); rỗng khi chưa phát hành. */
-            List<TaiLieuHopDong> taiLieu) {
+            List<TaiLieuHopDong> taiLieu,
+            /**
+             * ORD-01: tình trạng duyệt giảm tay của báo giá — {@code khong-can} | {@code cho-duyet} |
+             * {@code da-duyet} | {@code tu-choi}. FE chặn nút Chốt bán khi {@code cho-duyet} /
+             * {@code tu-choi}; backend chặn lại bằng {@code PENDING_DISCOUNT_APPROVAL}.
+             */
+            String duyetGiamTay,
+            /**
+             * 6.12: hợp đồng "Chờ kích hoạt" hiện ngày bắt đầu dự kiến = ngày bắt đầu sớm nhất của
+             * các gói chưa sống (ngày hẹn trên gói, hoặc ngày hẹn trên dòng đơn khi gói còn vướng).
+             * Null ở mọi trạng thái khác.
+             */
+            String ngayBatDauDuKien,
+            /**
+             * Từng nguồn giảm của đơn (đợt C: KM và giảm tay CỘNG DỒN — tối đa hai dòng
+             * {@code contract_discounts}). Rỗng khi không có giảm hoặc người xem không có quyền tiền.
+             */
+            List<NguonGiam> nguonGiam,
+            /** Tổng các nguồn giảm cấp hợp đồng (VND); null khi không có quyền tiền. */
+            Long tongGiamNguon,
+            /** CRM-12: ngày hợp đồng chấm dứt (mọi gói đã huỷ). */
+            String ngayChamDut,
+            String lyDoChamDut) {
+    }
+
+    /**
+     * Một nguồn giảm cấp hợp đồng. {@code nguon}: {@code program} | {@code manual}.
+     * {@code soTien} = phần giảm của chính nguồn đó ({@code source_discount}); {@code ma}/{@code ten}
+     * là snapshot chương trình, {@code lyDo} là lý do giảm tay.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NguonGiam(String nguon, long soTien, String ma, String ten, String lyDo) {
     }
 
     /**

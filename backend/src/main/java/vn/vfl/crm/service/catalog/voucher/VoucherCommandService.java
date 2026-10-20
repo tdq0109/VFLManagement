@@ -43,10 +43,11 @@ import static vn.vfl.crm.service.catalog.voucher.VoucherFlow.*;
 @Service
 public class VoucherCommandService {
 
-    static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_MANAGE')";
+    /* GĐ 1 (SRS v1.0): VOUCHER_MANAGE / VOUCHER_APPLY. Ai giữ PRODUCT_MANAGE vẫn quản lý được, ai
+       giữ ORDER_CREATE / POS_OPERATE vẫn tiêu mã được — xem MaQuyenSrs. */
+    static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('VOUCHER_MANAGE')";
     /** Tiêu mã là việc của người bán, không phải người quản danh mục. */
-    static final String REDEEM = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('ORDER_CREATE') "
-            + "or hasAuthority('POS_OPERATE')";
+    static final String REDEEM = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('VOUCHER_APPLY')";
 
     private static final String MSG_KHONG_HOP_LE = "Dữ liệu chưa hợp lệ.";
     private static final int MAX_MOT_LAN = 1000;
@@ -176,7 +177,9 @@ public class VoucherCommandService {
             Voucher v = Voucher.builder()
                     .tenant(tenant).campaign(c).code(ma)
                     .customer(khach.isEmpty() ? null : khach.get(i))
-                    .status("active").issuedAt(now()).issuedBy(nguoiPhat)
+                    /* `issued` — giá trị ck_vouchers_status nhận cho mã chưa dùng. Mặc định `active`
+                       của entity bị DB từ chối: phát mã lẻ từng trả 500. */
+                    .status("issued").issuedAt(now()).issuedBy(nguoiPhat)
                     .build();
             em.persist(v);
             moi.add(v);
@@ -225,6 +228,13 @@ public class VoucherCommandService {
         Tenant tenant = tenant();
         long soTien = in == null || in.soTien() == null ? 0L : in.soTien();
 
+        Order hopDong = trimToNull(in == null ? null : in.hopDongId()) == null ? null
+                : hopDong(tenant.getId(), parseId(in.hopDongId(), "hợp đồng"));
+        if (hopDong != null) {
+            VoucherViews.KetQuaKiemMa daTieu = kiemDonTruocKhiTieu(tenant.getId(), hopDong, in.ma());
+            if (daTieu != null) return daTieu;
+        }
+
         VoucherQueryService.DanhGia d = queries.danhGia(tenant.getId(),
                 in == null ? null : in.ma(),
                 in == null ? null : in.khachHangId(),
@@ -239,8 +249,9 @@ public class VoucherCommandService {
 
         Customer khach = trimToNull(in == null ? null : in.khachHangId()) == null ? null
                 : khachHang(tenant.getId(), parseId(in.khachHangId(), "khách hàng"));
-        Order hopDong = trimToNull(in == null ? null : in.hopDongId()) == null ? null
-                : hopDong(tenant.getId(), parseId(in.hopDongId(), "hợp đồng"));
+        if (hopDong != null) {
+            kiemTranCuaDon(tenant.getId(), hopDong.getId(), d.tienGiam());
+        }
 
         VoucherRedemption r = VoucherRedemption.builder()
                 .tenant(tenant)
@@ -268,6 +279,72 @@ public class VoucherCommandService {
                 queries.dotView(d.dot(), List.of(), 0, 0),
                 d.ma() == null ? null : str(d.ma().getId()),
                 d.tienGiam(), d.buoi(), d.thang(), d.ngay());
+    }
+
+    /**
+     * Luật PAY-10 khi tiêu mã cho một đơn:
+     * <ul>
+     *   <li>Đơn đã huỷ thì không tiêu.</li>
+     *   <li>Chống chạy lặp: đơn đã có lượt CHƯA đảo của chính mã này → trả lại kết quả cũ, không trừ
+     *       lượt lần hai (bấm "Áp dụng" hai lần, mạng chập chờn).</li>
+     *   <li>Mỗi đơn một voucher: đơn đã có lượt của mã khác → 409.</li>
+     * </ul>
+     * Khoá dòng đơn để hai lần tiêu cùng lúc cho cùng đơn xếp hàng.
+     *
+     * @return kết quả cũ nếu là lần gọi lặp; null nếu được tiêu tiếp
+     */
+    private VoucherViews.KetQuaKiemMa kiemDonTruocKhiTieu(Long tenantId, Order don, String maVao) {
+        Object tt = em.createNativeQuery("select status from orders where tenant_id = :t and id = :o for update")
+                .setParameter("t", tenantId).setParameter("o", don.getId()).getSingleResult();
+        if ("cancelled".equals(tt)) {
+            throw new ProblemException(409, "Đơn đã huỷ, không áp voucher được.", null, "VOUCHER_NOT_APPLICABLE");
+        }
+        String ma = trimToNull(maVao) == null ? "" : maVao.trim().toUpperCase(Locale.ROOT);
+        List<VoucherRedemption> daCo = em.createQuery("""
+                        select r from VoucherRedemption r join fetch r.campaign left join fetch r.voucher
+                         where r.tenant.id = :t and r.order.id = :o and r.reversedAt is null
+                        """, VoucherRedemption.class)
+                .setParameter("t", tenantId).setParameter("o", don.getId()).getResultList();
+        for (VoucherRedemption r : daCo) {
+            String maDaTieu = r.getVoucher() != null ? r.getVoucher().getCode() : r.getCampaign().getCode();
+            if (ma.equals(maDaTieu == null ? null : maDaTieu.toUpperCase(Locale.ROOT))) {
+                return new VoucherViews.KetQuaKiemMa(
+                        true, null,
+                        queries.dotView(r.getCampaign(), List.of(), 0, 0),
+                        r.getVoucher() == null ? null : str(r.getVoucher().getId()),
+                        vnd(r.getDiscountAmount()), r.getBonusSessions(), r.getBonusMonths(), r.getBonusDays());
+            }
+        }
+        if (!daCo.isEmpty()) {
+            throw new ProblemException(409, "Mỗi đơn chỉ dùng một voucher — đơn này đã dùng mã khác.",
+                    null, "VOUCHER_NOT_APPLICABLE");
+        }
+        return null;
+    }
+
+    /**
+     * PAY-02 / PAY-10: KM + voucher + giảm tay ≤ 30% giá niêm yết. Giảm đã nằm trên dòng đơn
+     * ({@code discount_amount} + phần theo {@code discount_rate}) cộng voucher mới phải còn trong trần.
+     * Đơn chưa có dòng (base 0) thì không có gì để so.
+     */
+    private void kiemTranCuaDon(Long tenantId, Long orderId, long giamMoi) {
+        if (giamMoi <= 0) return;
+        Object[] r = (Object[]) em.createNativeQuery("""
+                        select coalesce(sum(quantity * unit_price_gross), 0),
+                               coalesce(sum(discount_amount + round(quantity * unit_price_gross * discount_rate, 2)), 0)
+                          from order_items where tenant_id = :t and order_id = :o
+                        """)
+                .setParameter("t", tenantId).setParameter("o", orderId).getSingleResult();
+        BigDecimal base = new BigDecimal(r[0].toString());
+        if (base.signum() <= 0) return;
+        BigDecimal daGiam = new BigDecimal(r[1].toString());
+        BigDecimal tran = base.multiply(new BigDecimal("0.30")).setScale(0, RoundingMode.HALF_UP);
+        BigDecimal tong = daGiam.add(BigDecimal.valueOf(giamMoi));
+        if (tong.compareTo(tran) > 0) {
+            throw new ProblemException(409, "Voucher làm tổng giảm " + tong.setScale(0, RoundingMode.HALF_UP)
+                    .toPlainString() + " vượt trần 30% giá niêm yết của đơn (tối đa " + tran.toPlainString() + ").",
+                    null, "DISCOUNT_CAP_EXCEEDED");
+        }
     }
 
     /* ════════════════════════ Kiểm tra dữ liệu ════════════════════════ */

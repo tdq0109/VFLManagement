@@ -17,6 +17,8 @@ import vn.vfl.crm.entity.platform.User;
 import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.repository.*;
 import vn.vfl.crm.service.AuditService;
+import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.service.crm.lead.LeadFlow;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -96,13 +98,21 @@ public class LeadService {
         String fromStage = lead.getStage();
         String toStage = req.getNewStage();
 
-        // won stage can only be set by system (payment confirmation)
-        if ("won".equals(toStage)) {
-            throw new IllegalArgumentException("Won stage is set automatically on payment confirmation");
-        }
-
-        if ("lost".equals(toStage) && (req.getReason() == null || req.getReason().isBlank())) {
-            throw new IllegalArgumentException("Reason required for lost stage");
+        // SRS v1.0 CRM-10 / BR-41 — cùng luật với màn Lead (LeadFlow): chỉ tiến, won do hệ thống.
+        if ("lost".equals(toStage)) {
+            if (!LeadFlow.dangMo(fromStage)) {
+                throw new ProblemException(409, "Lead đã đóng.", null, LeadFlow.LOI_CHUYEN);
+            }
+            if (req.getReason() == null || req.getReason().isBlank()) {
+                throw new IllegalArgumentException("Reason required for lost stage");
+            }
+        } else {
+            String loi = LeadFlow.loiChuyenTay(fromStage, toStage);
+            if (loi != null) {
+                throw new ProblemException(409, LeadFlow.LOI_WON.equals(loi)
+                        ? "Won stage is set automatically on payment confirmation"
+                        : "Only a later open stage is allowed", null, loi);
+            }
         }
 
         lead.setStage(toStage);

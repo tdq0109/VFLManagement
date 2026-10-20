@@ -42,6 +42,17 @@ public class FreezeController {
         return ResponseEntity.ok(ApiResponse.ok(freezeService.reject(freezeId, req)));
     }
 
+    /**
+     * Mở lại sớm (MEM-06): khách quay lại trước ngày kết thúc khoá. Quyền {@code PACKAGE_RESUME}
+     * (Lễ tân). Cộng đúng số ngày THỰC đã khoá; gọi lại khi gói đã mở → 409 RESUME_NOT_ALLOWED.
+     */
+    @PostMapping("/{freezeId}/resume")
+    public ResponseEntity<ApiResponse<MembershipFreezeResponse>> resume(
+            @PathVariable Long freezeId,
+            @Valid @RequestBody(required = false) FreezeDecisionRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(freezeService.resume(freezeId, req)));
+    }
+
     @PostMapping("/{freezeId}/cancel")
     public ResponseEntity<ApiResponse<MembershipFreezeResponse>> cancel(
             @PathVariable Long freezeId,

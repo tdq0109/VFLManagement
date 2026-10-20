@@ -33,6 +33,15 @@ public class PaymentService {
     private final LeadService leadService;
     private final AuditService auditService;
     private final PhanBoThanhToan phanBoThanhToan;
+    /** PAY-15: phiếu tiền mặt vào ca thu ngân đang mở của CLB (V28 cash_sessions). */
+    private final vn.vfl.crm.service.pos.GanCaThuNgan ganCa;
+    /** PAY-19: phiếu chỉ ghi đúng số còn phải thu; phần dư chuyển khoản / thẻ → yêu cầu hoàn trả thừa. */
+    private final vn.vfl.crm.service.tien.ThuThuaService thuThua;
+    /** PAY-12: số còn phải thu đọc từ v_cong_no_don (một công thức duy nhất). */
+    private final vn.vfl.crm.service.tien.CongNoService congNo;
+    /** ĐIỂM MÓC ĐỢT C — sự kiện "khoản thu đã xác nhận" (biên nhận PAY-08). Trường, không qua constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.SuKienTien suKienTien;
 
     @Transactional
     /* Lập phiếu thu và XÁC MINH phiếu thu là hai quyền khác nhau (V7).
@@ -58,9 +67,15 @@ public class PaymentService {
             throw new IllegalStateException("Can only pay for confirmed orders");
         }
 
-        // Generate receipt number
-        Integer maxSeq = paymentRepository.findMaxReceiptNoSequence(tenantId);
-        int nextSeq = (maxSeq != null ? maxSeq : 0) + 1;
+        /* PAY-19 (đợt C): không còn chặn cứng thu vượt — phiếu ghi min(số đưa, còn thu được), phần dư
+           chuyển khoản / thẻ thành yêu cầu hoàn trả thừa sau khi phiếu đã lưu; tiền mặt dư là tiền thối. */
+        var tach = thuThua.tach(order, req.getAmount(), congNo.conThuDuoc(tenantId, order.getId()),
+                req.getMethod(), "amount");
+
+        // Số phiếu RCP-nnnnn: khoá cấp số của tenant (như mọi đường lập phiếu khác) rồi lấy số kế tiếp của dãy.
+        paymentRepository.lockReceiptNo(tenantId);
+        Long maxSeq = paymentRepository.maxSoRcp(tenantId);
+        long nextSeq = (maxSeq != null ? maxSeq : 0L) + 1;
         String receiptNo = String.format("RCP-%05d", nextSeq);
 
         User receivedBy = new User();
@@ -69,7 +84,7 @@ public class PaymentService {
         Payment payment = Payment.builder()
                 .tenant(tenant).receiptNo(receiptNo).order(order)
                 .direction("receipt").method(req.getMethod())
-                .status("pending").amount(req.getAmount())
+                .status("pending").amount(tach.ghiNhan())
                 .paidAt(req.getPaidAt() != null ? req.getPaidAt() : OffsetDateTime.now())
                 .receivedBy(receivedBy)
                 .externalReference(req.getExternalReference())
@@ -78,11 +93,18 @@ public class PaymentService {
                 .build();
 
         payment = paymentRepository.save(payment);
+        ganCa.ganPhieuMoi(tenantId, order.getBranch().getId(), payment.getId(), payment.getMethod(), "receipt");
         /* Xem PhanBoThanhToan: phần kích hoạt gói đọc payment_allocations chứ không đọc
            payments, nên một phiếu không được chia sẽ không bao giờ đẩy gói qua ngưỡng. */
         phanBoThanhToan.phanBo(payment, order);
+        if (tach.coDu()) thuThua.sauKhiGhiPhieu(payment, tach.phanDu(), payment.getMethod());
         auditService.log("Payment", payment.getId(), "RECORD", null, req);
-        return toResponse(payment);
+        PaymentResponse ra = toResponse(payment);
+        if (tach.coDu()) {
+            if ("cash".equals(payment.getMethod())) ra.setTienThoi(tach.phanDu());
+            else ra.setPhanDuChoHoan(tach.phanDu());
+        }
+        return ra;
     }
 
     @Transactional
@@ -112,46 +134,27 @@ public class PaymentService {
         }
 
         auditService.log("Payment", payment.getId(), "CONFIRM", "pending", "confirmed");
+        // ĐIỂM MÓC ĐỢT C — PAY-07/PAY-08: khoản thu xác nhận → biên nhận (c_tien nghe).
+        if ("receipt".equals(payment.getDirection())) {
+            vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien, new vn.vfl.crm.service.tien.KhoanThuDaXacNhan(
+                    tenantId, payment.getId(), payment.getOrder().getId()));
+        }
         return toResponse(payment);
     }
 
+    /**
+     * API hoàn tiền cũ — ĐÃ ĐÓNG ở đợt C.
+     *
+     * <p>Bản cũ ghi thẳng một phiếu hoàn {@code confirmed} chỉ với FINANCE_WRITE: không người duyệt, không
+     * gắn huỷ gói, không vào ca. PAY-09 đòi Kế toán trưởng duyệt (và Ban điều hành khi vượt ngưỡng) và
+     * không ai tự duyệt — một lối tắt như thế làm luật đó vô nghĩa. Màn hình chưa từng gọi endpoint này;
+     * hoàn tiền nay đi qua {@code /api/v1/refund-requests} ({@code HoanTienService}).
+     */
     @Transactional
     @PreAuthorize("hasAuthority('FINANCE_WRITE')")
     public PaymentResponse recordRefund(Long originalPaymentId, BigDecimal amount, String reason) {
-        Long tenantId = TenantContext.getCurrentTenantId();
-        Payment original = paymentRepository.findByTenantIdAndId(tenantId, originalPaymentId)
-                .orElseThrow(() -> new IllegalArgumentException("Original payment not found"));
-
-        if (!"confirmed".equals(original.getStatus())) {
-            throw new IllegalStateException("Can only refund confirmed payments");
-        }
-        if (amount.compareTo(original.getAmount()) > 0) {
-            throw new IllegalArgumentException("Refund cannot exceed original payment amount");
-        }
-
-        Tenant tenant = new Tenant();
-        tenant.setId(tenantId);
-        User receivedBy = new User();
-        receivedBy.setId(TenantContext.getCurrentUserId());
-
-        Integer maxSeq = paymentRepository.findMaxReceiptNoSequence(tenantId);
-        String receiptNo = String.format("RCP-%05d", (maxSeq != null ? maxSeq : 0) + 1);
-
-        Payment refund = Payment.builder()
-                .tenant(tenant).receiptNo(receiptNo).order(original.getOrder())
-                .direction("refund").originalPayment(original)
-                .method(original.getMethod())
-                .status("confirmed").amount(amount)
-                .paidAt(OffsetDateTime.now())
-                .confirmedAt(OffsetDateTime.now())
-                .receivedBy(receivedBy).confirmedBy(receivedBy)
-                .idempotencyKey("REFUND-" + originalPaymentId + "-" + System.currentTimeMillis())
-                .notes(reason)
-                .build();
-
-        refund = paymentRepository.save(refund);
-        auditService.log("Payment", refund.getId(), "REFUND", null, reason);
-        return toResponse(refund);
+        throw vn.vfl.crm.exception.ProblemException.gone(
+                "Hoàn tiền phải qua yêu cầu hoàn có duyệt (POST /api/v1/refund-requests).", "REFUND_NEEDS_APPROVAL");
     }
 
     @Transactional(readOnly = true)

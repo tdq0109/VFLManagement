@@ -150,7 +150,10 @@ public final class LeadViews {
             boolean laHoiVien,
             String maHoiVien,
             String taoLuc,
-            String capNhatLuc) {}
+            String capNhatLuc,
+            /* CRM-10 */
+            Long giaTriDuKien,
+            String ngayDuKienChot) {}
 
     /** Một dòng trên dòng thời gian. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -227,5 +230,6 @@ public final class LeadViews {
     public record LeadDangMo(String id, String stage, String locationTen) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record KetQuaTimKhach(KhachHang khachHang, LeadDangMo leadDangMo) {}
+    /** daChe = khách ngoài CLB của người tra (SYS-10): SĐT đã che, không có Facebook / email / ghi chú. */
+    public record KetQuaTimKhach(KhachHang khachHang, boolean daChe, LeadDangMo leadDangMo) {}
 }

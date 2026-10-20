@@ -66,19 +66,27 @@ import java.util.regex.Pattern;
 public class NhanVienService {
 
     static final String READ = "hasAnyRole('ADMIN','DIRECTOR','MANAGER','LEADER') or hasAuthority('EMPLOYEE_VIEW')";
-    static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER','LEADER') or hasAuthority('EMPLOYEE_MANAGE')";
+    /* GĐ 1 (SRS v1.0): STAFF_MANAGE. Ai giữ EMPLOYEE_MANAGE / HR_MANAGE vẫn được tính (MaQuyenSrs). */
+    static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER','LEADER') or hasAuthority('STAFF_MANAGE')";
 
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     /** Vai trò FE → app_roles.code. */
-    static final Map<String, String> FE_TO_DB = Map.of(
-            "ctv", "CTV", "staff", "STAFF", "coach", "COACH", "leader", "LEADER",
-            "accountant", "ACCOUNTANT", "manager", "MANAGER", "director", "DIRECTOR", "ceo", "ADMIN");
+    static final Map<String, String> FE_TO_DB = Map.ofEntries(
+            Map.entry("ctv", "CTV"), Map.entry("staff", "STAFF"), Map.entry("coach", "COACH"),
+            Map.entry("sale", "SALE"), Map.entry("reception", "RECEPTION"), Map.entry("cashier", "CASHIER"),
+            Map.entry("marketing", "MARKETING"), Map.entry("leader", "LEADER"),
+            Map.entry("pt_manager", "PT_MANAGER"), Map.entry("accountant", "ACCOUNTANT"),
+            Map.entry("chief_accountant", "CHIEF_ACCOUNTANT"), Map.entry("manager", "MANAGER"),
+            Map.entry("director", "DIRECTOR"), Map.entry("ceo", "ADMIN"));
 
-    /** Khớp ROLE_RANK của lib/auth/permissions.ts. */
-    static final Map<String, Integer> RANK = Map.of(
-            "ctv", 10, "staff", 20, "coach", 20, "leader", 30,
-            "accountant", 35, "manager", 40, "director", 60, "ceo", 100);
+    /** Khớp ROLE_RANK của lib/auth/permissions.ts. 6 vai trò SRS v1.0 thêm ngày 13/10/2026. */
+    static final Map<String, Integer> RANK = Map.ofEntries(
+            Map.entry("ctv", 10), Map.entry("staff", 20), Map.entry("coach", 20),
+            Map.entry("sale", 20), Map.entry("reception", 20), Map.entry("cashier", 20),
+            Map.entry("marketing", 25), Map.entry("leader", 30), Map.entry("pt_manager", 32),
+            Map.entry("accountant", 35), Map.entry("chief_accountant", 38), Map.entry("manager", 40),
+            Map.entry("director", 60), Map.entry("ceo", 100));
 
     private static final Map<String, String> TRANG_THAI_FE = Map.of(
             "active", "dang-lam", "on_leave", "nghi-phep", "terminated", "da-nghi");

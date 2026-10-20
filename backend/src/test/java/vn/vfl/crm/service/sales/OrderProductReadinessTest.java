@@ -80,6 +80,9 @@ class OrderProductReadinessTest {
     @Mock private PromotionRepository promotionRepository;
     @Mock private ProductReadinessService productReadiness;
 
+    /* SYS-01/08: kiểm người trả tiền / người dùng gói khi bán theo hợp đồng (SRS v1.0). */
+    @Mock private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
+
     @InjectMocks private OrderService service;
 
     @BeforeEach

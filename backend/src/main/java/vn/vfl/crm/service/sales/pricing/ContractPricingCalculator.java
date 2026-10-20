@@ -3,6 +3,7 @@ package vn.vfl.crm.service.sales.pricing;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.Breakdown;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource;
+import vn.vfl.crm.service.sales.pricing.ContractPricing.KetQuaCongDon;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.Line;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.LineBreakdown;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.Program;
@@ -94,10 +95,107 @@ public final class ContractPricingCalculator {
             throw ProblemException.badRequest("Hợp đồng phải có ít nhất một dòng gói.");
         }
 
-        ProblemException.Errors errors = new ProblemException.Errors();
         List<String> notes = new ArrayList<>();
 
         // ── 1. Base và khoản giảm của từng dòng ──────────────────────────────────────────
+        DongDaTinh d = tinhDong(req, program);
+        BigDecimal base = d.base();
+        BigDecimal lineDiscount = d.lineDiscount();
+        BigDecimal eligibleBase = d.eligibleBase();
+        List<BigDecimal> lineBases = d.lineBases();
+        List<BigDecimal> lineDiscounts = d.lineDiscounts();
+
+        // ── 2. Khoản giảm cấp hợp đồng ───────────────────────────────────────────────────
+        kiemNguon(req);
+        BigDecimal sourceDiscount = switch (req.source()) {
+            case NONE -> BigDecimal.ZERO.setScale(TIEN_SCALE);
+            case MANUAL -> {
+                if (!req.mayDiscountManually()) {
+                    throw new ProblemException(403,
+                            "Nhập trực tiếp số tiền giảm cần quyền CONTRACT_DISCOUNT_MANUAL.");
+                }
+                yield vnd(req.manualAmount());
+            }
+            case PROGRAM -> giamChuongTrinh(program, eligibleBase, notes);
+        };
+
+        // ── 3. Trần 30% trên TỔNG khoản giảm ─────────────────────────────────────────────
+        BigDecimal discount = vnd(lineDiscount.add(sourceDiscount));
+        BigDecimal cap = vnd(base.multiply(CAP_RATE));
+        kiemTran(base, discount, discount, cap, null);
+
+        return ketQua(req, program, lines, base, eligibleBase, lineDiscount, sourceDiscount,
+                discount, cap, lineBases, lineDiscounts, notes,
+                req.source() == DiscountSource.MANUAL ? req.manualReason() : null, req.source(), "");
+    }
+
+    /**
+     * Tính giá có CỘNG DỒN khoản giảm — đợt C (PAY-02, ORD-01, PAY-10/PAY-11, QĐ2 họp 15/10).
+     *
+     * <h3>Khác {@link #tinh} ở đâu</h3>
+     * <ul>
+     *   <li>Chương trình khuyến mại VÀ số tiền giảm tay đi cùng nhau được (D09 hết hiệu lực). Thứ
+     *       tự áp: khuyến mại → voucher → giảm tay. Giảm tay là số tiền tuyệt đối nên thứ tự không
+     *       đổi con số; nó quyết định cách đọc: "trần còn lại cho giảm tay" là sau KM và voucher.</li>
+     *   <li>Trần 30% tính trên {@code giảm dòng + KM + voucher + giảm tay}. Voucher KHÔNG trừ vào
+     *       giá hợp đồng (giả định G11) nhưng phần đã tiêu cho đơn chiếm trần — nếu không thì KM 20%
+     *       + voucher 10% + giảm tay 10% lọt được 40%. Vượt trần: 409 {@code DISCOUNT_CAP_EXCEEDED}.</li>
+     *   <li>Thiếu lý do giảm tay: 400 {@code REASON_REQUIRED} (ORD-01).</li>
+     * </ul>
+     *
+     * <h3>Tương thích</h3>
+     * {@code source = NONE} vẫn không được kèm dữ liệu giảm; {@code PROGRAM} bắt buộc có
+     * chương trình, {@code MANUAL} bắt buộc có số tiền. Không có voucher và chỉ một nguồn thì kết quả
+     * — kể cả vân tay — trùng hệt {@link #tinh}: preview cũ còn trong tay người dùng vẫn khớp.
+     *
+     * @param voucherDaTieu tổng giảm của các lượt voucher CHƯA ĐẢO đã tiêu cho đơn; null = 0
+     */
+    public static KetQuaCongDon tinhCongDon(Request req, Program program, BigDecimal voucherDaTieu) {
+        Objects.requireNonNull(req, "request");
+        List<Line> lines = req.lines();
+        if (lines == null || lines.isEmpty()) {
+            throw ProblemException.badRequest("Hợp đồng phải có ít nhất một dòng gói.");
+        }
+
+        List<String> notes = new ArrayList<>();
+        DongDaTinh d = tinhDong(req, program);
+
+        DiscountSource s = req.source() == null ? DiscountSource.NONE : req.source();
+        boolean coProgram = req.promotionId() != null;
+        boolean coManual = req.manualAmount() != null && req.manualAmount().signum() != 0;
+        kiemNguonCongDon(s, coProgram, coManual, req);
+
+        // KM → voucher → giảm tay (PAY-02).
+        BigDecimal giamKm = coProgram ? giamChuongTrinh(program, d.eligibleBase(), notes)
+                : BigDecimal.ZERO.setScale(TIEN_SCALE);
+        BigDecimal giamVoucher = voucherDaTieu == null || voucherDaTieu.signum() <= 0
+                ? BigDecimal.ZERO.setScale(TIEN_SCALE) : vnd(voucherDaTieu);
+        BigDecimal giamTay = coManual ? vnd(req.manualAmount()) : BigDecimal.ZERO.setScale(TIEN_SCALE);
+
+        BigDecimal sourceDiscount = vnd(giamKm.add(giamTay));
+        BigDecimal discount = vnd(d.lineDiscount().add(sourceDiscount));
+        BigDecimal chiuTran = vnd(discount.add(giamVoucher));
+        BigDecimal cap = vnd(d.base().multiply(CAP_RATE));
+        kiemTran(d.base(), discount, chiuTran, cap, giamVoucher);
+
+        DiscountSource nguon = coProgram ? DiscountSource.PROGRAM
+                : coManual ? DiscountSource.MANUAL : DiscountSource.NONE;
+        String themVanTay = giamVoucher.signum() > 0 ? ";v=" + giamVoucher.toPlainString() : "";
+        Breakdown tong = ketQua(req, program, lines, d.base(), d.eligibleBase(), d.lineDiscount(),
+                sourceDiscount, discount, cap, d.lineBases(), d.lineDiscounts(), notes,
+                coManual ? req.manualReason() : null, nguon, themVanTay);
+        return new KetQuaCongDon(tong, giamKm, giamVoucher, giamTay, chiuTran);
+    }
+
+    /** Kết quả bước 1 (base và giảm từng dòng) — chung cho {@link #tinh} và {@link #tinhCongDon}. */
+    private record DongDaTinh(BigDecimal base, BigDecimal lineDiscount, BigDecimal eligibleBase,
+                              List<BigDecimal> lineBases, List<BigDecimal> lineDiscounts) {
+    }
+
+    private static DongDaTinh tinhDong(Request req, Program program) {
+        List<Line> lines = req.lines();
+        ProblemException.Errors errors = new ProblemException.Errors();
+
         BigDecimal base = BigDecimal.ZERO;
         BigDecimal lineDiscount = BigDecimal.ZERO;
         BigDecimal eligibleBase = BigDecimal.ZERO;
@@ -150,59 +248,50 @@ public final class ContractPricingCalculator {
         }
         errors.throwIfAny("Dòng hợp đồng chưa hợp lệ.");
 
-        base = vnd(base);
-        lineDiscount = vnd(lineDiscount);
-        eligibleBase = vnd(eligibleBase);
+        return new DongDaTinh(vnd(base), vnd(lineDiscount), vnd(eligibleBase), lineBases, lineDiscounts);
+    }
 
-        // ── 2. Khoản giảm cấp hợp đồng ───────────────────────────────────────────────────
-        kiemNguon(req);
-        BigDecimal sourceDiscount = switch (req.source()) {
-            case NONE -> BigDecimal.ZERO.setScale(TIEN_SCALE);
-            case MANUAL -> {
-                if (!req.mayDiscountManually()) {
-                    throw new ProblemException(403,
-                            "Nhập trực tiếp số tiền giảm cần quyền CONTRACT_DISCOUNT_MANUAL.");
-                }
-                yield vnd(req.manualAmount());
-            }
-            case PROGRAM -> {
-                if (program == null) {
-                    throw ProblemException.badRequest("Chương trình khuyến mãi không áp dụng được.");
-                }
-                if (eligibleBase.signum() == 0) {
-                    notes.add("Không dòng gói nào thuộc phạm vi chương trình " + program.code() + ".");
-                    yield BigDecimal.ZERO.setScale(TIEN_SCALE);
-                }
-                yield switch (program.kind()) {
-                    /* Phần trăm tính trên phần base THUỘC PHẠM VI chương trình, nhưng trần vẫn
-                       là trần của TOÀN hợp đồng — hai con số khác nhau, kiểm cả hai.
+    /** Số giảm của chương trình trên phần base thuộc phạm vi của nó. */
+    private static BigDecimal giamChuongTrinh(Program program, BigDecimal eligibleBase, List<String> notes) {
+        if (program == null) {
+            throw ProblemException.badRequest("Chương trình khuyến mãi không áp dụng được.");
+        }
+        if (eligibleBase.signum() == 0) {
+            notes.add("Không dòng gói nào thuộc phạm vi chương trình " + program.code() + ".");
+            return BigDecimal.ZERO.setScale(TIEN_SCALE);
+        }
+        return switch (program.kind()) {
+            /* Phần trăm tính trên phần base THUỘC PHẠM VI chương trình, nhưng trần vẫn
+               là trần của TOÀN hợp đồng — hai con số khác nhau, kiểm cả hai.
 
-                       `value` là 0..100, không phải 0..1 — xem ck_promotions_value ở V6 và
-                       D-SPEC-03. Chia 100 ở đây, một lần, thay vì để mỗi chỗ gọi tự nhớ. */
-                    case "percent" -> vnd(eligibleBase.multiply(program.value())
-                            .divide(new BigDecimal("100"), 10, RoundingMode.HALF_UP));
-                    case "amount" -> {
-                        BigDecimal v = vnd(program.value());
-                        /* Chương trình số tiền cố định không được vượt chính phần base mà nó
-                           áp lên, nếu không hợp đồng âm tiền trước cả khi chạm trần. */
-                        if (v.compareTo(eligibleBase) > 0) {
-                            notes.add("Chương trình " + program.code() + " giảm "
-                                    + v.toPlainString() + " nhưng phạm vi chỉ có "
-                                    + eligibleBase.toPlainString() + "; lấy theo phạm vi.");
-                            yield eligibleBase;
-                        }
-                        yield v;
-                    }
-                    default -> throw ProblemException.badRequest(
-                            "Kiểu giảm giá không hợp lệ: " + program.kind());
-                };
+               `value` là 0..100, không phải 0..1 — xem ck_promotions_value ở V6 và
+               D-SPEC-03. Chia 100 ở đây, một lần, thay vì để mỗi chỗ gọi tự nhớ. */
+            case "percent" -> vnd(eligibleBase.multiply(program.value())
+                    .divide(new BigDecimal("100"), 10, RoundingMode.HALF_UP));
+            case "amount" -> {
+                BigDecimal v = vnd(program.value());
+                /* Chương trình số tiền cố định không được vượt chính phần base mà nó
+                   áp lên, nếu không hợp đồng âm tiền trước cả khi chạm trần. */
+                if (v.compareTo(eligibleBase) > 0) {
+                    notes.add("Chương trình " + program.code() + " giảm "
+                            + v.toPlainString() + " nhưng phạm vi chỉ có "
+                            + eligibleBase.toPlainString() + "; lấy theo phạm vi.");
+                    yield eligibleBase;
+                }
+                yield v;
             }
+            default -> throw ProblemException.badRequest(
+                    "Kiểu giảm giá không hợp lệ: " + program.kind());
         };
+    }
 
-        // ── 3. Trần 30% trên TỔNG khoản giảm ─────────────────────────────────────────────
-        BigDecimal discount = vnd(lineDiscount.add(sourceDiscount));
-        BigDecimal cap = vnd(base.multiply(CAP_RATE));
-
+    /**
+     * Trần 30% trên tổng khoản giảm. {@code chiuTran} = {@code discount} (+ voucher đã tiêu ở bản
+     * cộng dồn). {@code voucher} khác null nghĩa là gọi từ {@link #tinhCongDon}: lỗi vượt trần mang mã
+     * {@code DISCOUNT_CAP_EXCEEDED} (PAY-02); bản cũ giữ nguyên lỗi không mã.
+     */
+    private static void kiemTran(BigDecimal base, BigDecimal discount, BigDecimal chiuTran, BigDecimal cap,
+                                 BigDecimal voucher) {
         if (discount.signum() < 0) {
             throw ProblemException.badRequest("Số tiền giảm không được âm.");
         }
@@ -215,16 +304,28 @@ public final class ContractPricingCalculator {
                         "Giá trị hợp đồng bằng 0 nên không áp được khoản giảm nào. "
                                 + "Gói miễn phí phải đi qua nguồn cấp gói đã duyệt.");
             }
-        } else if (discount.compareTo(cap) > 0) {
-            throw new ProblemException(409,
-                    "Tổng giảm " + discount.toPlainString() + " vượt trần 30% của giá trị hợp đồng "
-                            + "trước giảm (" + base.toPlainString() + "), tối đa "
-                            + cap.toPlainString() + ".");
+        } else if (chiuTran.compareTo(cap) > 0) {
+            String msg = "Tổng giảm " + chiuTran.toPlainString() + " vượt trần 30% của giá trị hợp đồng "
+                    + "trước giảm (" + base.toPlainString() + "), tối đa " + cap.toPlainString()
+                    + (voucher != null && voucher.signum() > 0
+                    ? " (đã tính voucher " + voucher.toPlainString() + " đã tiêu cho đơn)." : ".");
+            if (voucher == null) {
+                throw new ProblemException(409, msg);
+            }
+            throw new ProblemException(409, msg, null, "DISCOUNT_CAP_EXCEEDED");
         }
         if (discount.compareTo(base) > 0) {
             throw ProblemException.badRequest("Số tiền giảm vượt giá trị hợp đồng.");
         }
+    }
 
+    /** Bước 4: phân bổ khoản giảm cấp hợp đồng xuống dòng, tách thuế, dựng kết quả + vân tay. */
+    private static Breakdown ketQua(Request req, Program program, List<Line> lines,
+                                    BigDecimal base, BigDecimal eligibleBase, BigDecimal lineDiscount,
+                                    BigDecimal sourceDiscount, BigDecimal discount, BigDecimal cap,
+                                    List<BigDecimal> lineBases, List<BigDecimal> lineDiscounts,
+                                    List<String> notes, String manualReason, DiscountSource nguon,
+                                    String themVanTay) {
         BigDecimal effectiveRate = base.signum() == 0
                 ? BigDecimal.ZERO.setScale(6)
                 : discount.divide(base, 6, RoundingMode.HALF_UP);
@@ -270,13 +371,13 @@ public final class ContractPricingCalculator {
         BigDecimal totalNet = totalGross.subtract(totalTax);
 
         Breakdown bd = new Breakdown(
-                base, eligibleBase, req.source(),
+                base, eligibleBase, nguon,
                 program == null ? null : program.id(),
                 program == null ? null : program.code(),
                 program == null ? null : program.name(),
                 program == null ? null : program.kind(),
                 program == null ? null : program.value(),
-                req.source() == DiscountSource.MANUAL ? req.manualReason() : null,
+                manualReason,
                 lineDiscount, sourceDiscount, discount, cap, effectiveRate,
                 totalGross, totalTax, totalNet,
                 List.copyOf(out), "", List.copyOf(notes));
@@ -286,7 +387,49 @@ public final class ContractPricingCalculator {
                 bd.promotionCode(), bd.promotionName(), bd.promotionKind(), bd.promotionValue(),
                 bd.manualReason(), bd.lineDiscount(), bd.sourceDiscount(), bd.discountAmount(),
                 bd.capAmount(), bd.effectiveRate(), bd.totalGross(), bd.totalTax(), bd.totalNet(),
-                bd.lines(), fingerprint(req, bd), bd.notes());
+                bd.lines(), themVanTay.isEmpty() ? fingerprint(req, bd) : bam(fingerprintInput(req, bd) + themVanTay),
+                bd.notes());
+    }
+
+    /**
+     * Kiểm dữ liệu nguồn giảm của bản cộng dồn. Giữ đúng các lỗi cũ cho trường hợp một nguồn;
+     * thêm: thiếu lý do giảm tay → 400 {@code REASON_REQUIRED}; giảm tay cần {@code DISCOUNT_MANUAL}.
+     */
+    private static void kiemNguonCongDon(DiscountSource s, boolean coProgram, boolean coManual, Request req) {
+        switch (s) {
+            case NONE -> {
+                if (coProgram || coManual) {
+                    throw ProblemException.badRequest(
+                            "Không chọn nguồn giảm thì không được gửi kèm chương trình hoặc số tiền giảm.");
+                }
+            }
+            case PROGRAM -> {
+                if (!coProgram) {
+                    throw ProblemException.field(422, "Thiếu chương trình khuyến mãi.",
+                            "promotionId", "Chọn chương trình.");
+                }
+            }
+            case MANUAL -> {
+                if (req.manualAmount() == null || req.manualAmount().signum() <= 0) {
+                    throw ProblemException.field(422, "Số tiền giảm không hợp lệ.",
+                            "manualAmount", "Nhập số tiền giảm lớn hơn 0.");
+                }
+            }
+        }
+        if (coManual) {
+            if (req.manualAmount().signum() < 0) {
+                throw ProblemException.field(422, "Số tiền giảm không hợp lệ.",
+                        "manualAmount", "Nhập số tiền giảm lớn hơn 0.");
+            }
+            if (req.manualReason() == null || req.manualReason().isBlank()) {
+                throw new ProblemException(400, "Thiếu lý do giảm giá.",
+                        java.util.Map.of("manualReason", List.of("Nhập lý do giảm giá.")), "REASON_REQUIRED");
+            }
+            if (!req.mayDiscountManually()) {
+                throw new ProblemException(403,
+                        "Nhập trực tiếp số tiền giảm cần quyền DISCOUNT_MANUAL (mã cũ CONTRACT_DISCOUNT_MANUAL).");
+            }
+        }
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -411,6 +554,10 @@ public final class ContractPricingCalculator {
      * input giống hệt nhưng discount khác, và chỉ băm input sẽ không phát hiện ra.
      */
     static String fingerprint(Request req, Breakdown bd) {
+        return bam(fingerprintInput(req, bd));
+    }
+
+    private static String fingerprintInput(Request req, Breakdown bd) {
         StringBuilder sb = new StringBuilder();
         sb.append("b=").append(req.branchId())
                 .append(";t=").append(req.contractType())
@@ -426,9 +573,13 @@ public final class ContractPricingCalculator {
         sb.append(";base=").append(bd.baseAmount().toPlainString())
                 .append(";disc=").append(bd.discountAmount().toPlainString())
                 .append(";gross=").append(bd.totalGross().toPlainString());
+        return sb.toString();
+    }
+
+    private static String bam(String s) {
         try {
             byte[] h = MessageDigest.getInstance("SHA-256")
-                    .digest(sb.toString().getBytes(StandardCharsets.UTF_8));
+                    .digest(s.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(h);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 không khả dụng", e);

@@ -18,7 +18,7 @@ public class CreateLeadRequest {
     private Long sourceDetailId;
     private Long assignedSaleId;
     private Long interestedServiceId;
-    /** CHECK leads.opportunity_type: new_sale | renewal */
+    /** CHECK leads.opportunity_type: new_sale | upsell | renewal (renewal cần gói nguồn) */
     @NotBlank
     @Pattern(regexp = "new_sale|renewal", message = "opportunityType must be new_sale or renewal")
     private String opportunityType;

@@ -56,9 +56,10 @@ import java.util.*;
 public class CheckInService {
 
     /** Operating the gate. Seeded today. */
-    public static final String PERM_CHECKIN = "ACCESS_CHECKIN";
+    /** SRS v1.0 CHK-01 (GĐ 1). Ai giữ mã cũ ACCESS_CHECKIN vẫn được tính — xem MaQuyenSrs. */
+    public static final String PERM_CHECKIN = "CHECKIN_PERFORM";
     /** Reading who is inside. Separate from operating the gate. */
-    public static final String PERM_READ = "ACCESS_CHECKIN";
+    public static final String PERM_READ = "CHECKIN_PERFORM";
 
     private final AccessTokenRepository tokenRepository;
     private final AccessVisitRepository visitRepository;

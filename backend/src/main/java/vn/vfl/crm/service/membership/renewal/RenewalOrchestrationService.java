@@ -67,7 +67,7 @@ public class RenewalOrchestrationService {
 
     /** A renewal opportunity is still open while its lead has not been closed either way. */
     private static final List<String> OPEN_LEAD_STAGES =
-            List.of("new", "contacted", "appointment", "visited", "trial", "consulting");
+            List.of("new", "assigned", "contacted", "appointment", "visited", "trial", "consulting");
 
     private final MembershipRepository membershipRepository;
     private final ProductVersionRepository productVersionRepository;

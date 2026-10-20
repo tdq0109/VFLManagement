@@ -50,8 +50,13 @@ public class HopDongController {
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String trangThai,
-            @RequestParam(required = false) String locationId) {
-        return queryService.list(page, pageSize, search, trangThai, locationId);
+            @RequestParam(required = false) String locationId,
+            /* `status` là tên tham số mà hợp đồng giao diện đợt C công bố (cho-kich-hoat |
+               da-kich-hoat | dang-hieu-luc | da-cham-dut…); `trangThai` là tên FE đang gửi. Nhận
+               cả hai, `trangThai` thắng khi có cả hai. */
+            @RequestParam(required = false) String status) {
+        String loc = trangThai != null && !trangThai.isBlank() ? trangThai : status;
+        return queryService.list(page, pageSize, search, loc, locationId);
     }
 
     /**
@@ -155,6 +160,26 @@ public class HopDongController {
     @PostMapping("/{id}/document")
     public HopDongViews.HopDong taoTaiLieu(@PathVariable Long id) {
         return commandService.taoTaiLieu(id);
+    }
+
+    /** Thân của {@code POST /{id}/kiem-cham-dut}. */
+    public record KiemChamDut(String lyDo) {
+    }
+
+    /**
+     * POST /api/v1/contracts/{id}/kiem-cham-dut — đối soát: nếu MỌI gói của hợp đồng đã huỷ thì
+     * chuyển hợp đồng sang "Đã chấm dứt" (CRM-12). Idempotent: đã chấm dứt / còn gói chưa huỷ thì
+     * không đổi gì.
+     *
+     * <p>Đường chính là luồng áp dụng huỷ gói (c_goi gọi {@code HopDongChamDutService} trong cùng
+     * transaction). Endpoint này để gỡ hợp đồng kẹt khi gói bị huỷ bằng đường khác (dữ liệu cũ,
+     * sửa tay) — và là đường kiểm thử của móc chấm dứt. Quyền: {@code PACKAGE_CHANGE_APPLY} tại
+     * CLB bán (người áp dụng huỷ gói).
+     */
+    @PostMapping("/{id}/kiem-cham-dut")
+    public HopDongViews.HopDong kiemChamDut(@PathVariable Long id,
+                                            @RequestBody(required = false) KiemChamDut body) {
+        return commandService.kiemChamDut(id, body == null ? null : body.lyDo());
     }
 
     private static ResponseEntity<byte[]> pdf(HopDongPdfService.TepTaiVe tep) {

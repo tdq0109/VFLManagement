@@ -44,6 +44,9 @@ public class MembershipScheduleService {
 
     private final MembershipRepository membershipRepository;
     private final AuditService auditService;
+    /** ĐIỂM MÓC ĐỢT C — ORD-02/AC-107: gói hẹn tới ngày → hợp đồng Đã kích hoạt (c_hopdong nghe). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.SuKienTien suKienTien;
 
     @PersistenceContext
     private EntityManager em;
@@ -100,11 +103,20 @@ public class MembershipScheduleService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void chuyenMotGoi(Long tenantId, Membership m, OffsetDateTime bayGio) {
+        /* Tích hợp đợt C: transaction REQUIRES_NEW là kết nối mới — GUC tenant do kichHoatDenHan đặt
+           không sang đây. Đặt lại để RLS đúng và để các bean @Transactional nghe sự kiện GoiDaKichHoat
+           (hợp đồng → Đã kích hoạt) chạy được trong ngữ cảnh hệ thống (TenantContextAspect). */
+        em.createNativeQuery("SELECT set_config('crm.tenant_id', :t, true)")
+                .setParameter("t", String.valueOf(tenantId))
+                .getSingleResult();
         m.setStatus("active");
         /* Xoá mốc hẹn: `ck_memberships_scheduled_at` buộc nó chỉ tồn tại cùng `scheduled`, và
            để lại sẽ khiến lượt quét sau nhặt đúng gói này lên lần nữa. */
         m.setScheduledActivationAt(null);
         membershipRepository.save(m);
+        // ĐIỂM MÓC ĐỢT C — cùng transaction REQUIRES_NEW của gói: hợp đồng Chờ kích hoạt → Đã kích hoạt.
+        vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien, new vn.vfl.crm.service.tien.GoiDaKichHoat(
+                tenantId, m.getId(), m.getOrderItem() == null ? null : m.getOrderItem().getId()));
 
         /* Người thực hiện là HỆ THỐNG (lượt theo lịch không có người đăng nhập): ghi audit theo
            tenant của chính gói, actor để trống. */

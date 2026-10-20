@@ -62,9 +62,20 @@ public class HopDongCommandService {
     private final vn.vfl.crm.service.sales.OrderService orderService;
     private final vn.vfl.crm.repository.OperationRequestRepository operationRequestRepository;
     private final vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan;
+    /** PAY-15: phiếu thu tiền mặt vào ca thu ngân đang mở của CLB. */
+    private final vn.vfl.crm.service.pos.GanCaThuNgan ganCa;
     private final vn.vfl.crm.service.sales.contract.pdf.HopDongPdfService pdfService;
     private final vn.vfl.crm.service.customer.CustomerService customerService;
     private final vn.vfl.crm.service.crm.lead.LeadCommandService leadCommandService;
+    /* ── ĐIỂM MÓC ĐỢT C (giám sát đặt sẵn — không xoá, không đổi chữ ký lời gọi) ──
+       ORD-01 duyệt giảm tay (c_donhang), PAY-10 trả lượt voucher (c_donhang), PAY-19 thu thừa (c_tien). */
+    private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
+    private final vn.vfl.crm.service.catalog.voucher.TraLuotVoucherService traLuotVoucher;
+    private final vn.vfl.crm.service.tien.ThuThuaService thuThua;
+    /** Tích hợp đợt C: "còn thu được" lấy từ v_cong_no_don (PAY-12) — một nguồn với màn công nợ. */
+    private final vn.vfl.crm.service.tien.CongNoService congNoService;
+    /** CRM-12: chấm dứt hợp đồng khi mọi gói đã huỷ (đường đối soát {@link #kiemChamDut}). */
+    private final HopDongChamDutService chamDutService;
 
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
@@ -125,6 +136,12 @@ public class HopDongCommandService {
             }
         }
 
+        /* Quyền lập hợp đồng TẠI CLB bán (cùng phạm vi với sửa báo giá). Trước đợt C lệnh này chỉ
+           dựa @PreAuthorize cấp tenant của OrderService.createOrder — có quyền ở CLB A là lập hộ
+           được ở CLB B. */
+        if (req.getBranchId() != null) {
+            QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.TAO, req.getBranchId());
+        }
         if (req.getNewCustomer() != null) {
             taoKhachVaLeadMoi(req);
         }
@@ -159,6 +176,8 @@ public class HopDongCommandService {
         }
 
         auditService.log("Contract", c.getId(), "CREATE", null, c.getContractNo());
+        // ĐIỂM MÓC ĐỢT C — ORD-01: giảm tay vượt hạn mức thì lập yêu cầu duyệt (c_donhang).
+        duyetGiamTay.sauKhiLuuBaoGia(o, c.getId(), principal.getUserId());
         return queryService.detail(c.getId());
     }
 
@@ -220,6 +239,8 @@ public class HopDongCommandService {
         contractRepository.save(c);
 
         auditService.log("Contract", contractId, "UPDATE", hienTai, hienTai);
+        // ĐIỂM MÓC ĐỢT C — ORD-01: báo giá đổi thì yêu cầu duyệt cũ hết giá trị (c_donhang).
+        duyetGiamTay.sauKhiLuuBaoGia(c.getOrder(), contractId, principal.getUserId());
         return queryService.detail(contractId);
     }
 
@@ -249,15 +270,23 @@ public class HopDongCommandService {
             return queryService.detail(contractId);
         }
 
-        // Quyền theo từng lệnh, tại CLB bán.
-        QuyenHopDong.doiHoi(permissionEvaluator, principal, quyenCho(lenh), branchId);
-
         String hienTai = c.getWorkflowStatus();
+
+        /* Quyền theo từng lệnh, tại CLB bán. Huỷ (ORD-03) đòi mã khác nhau theo bước: nháp →
+           ORDER_CANCEL_DRAFT (giữ mã chốt cũ), đã chốt chưa thu → ORDER_CANCEL_CONFIRMED (Quản lý
+           CLB). Kiểm quyền TRƯỚC lý do và tiền: người không có quyền không được biết thêm gì về
+           hợp đồng qua thông báo lỗi. */
+        QuyenHopDong.doiHoi(permissionEvaluator, principal,
+                lenh == Command.VOID_CONTRACT ? QuyenHopDong.huyTheoTrangThai(hienTai) : quyenCho(lenh),
+                branchId);
+
         String ke = ContractWorkflow.next(hienTai, lenh);
         OffsetDateTime luc = OffsetDateTime.now();
 
         switch (lenh) {
             case CONFIRM_SALE -> {
+                // ĐIỂM MÓC ĐỢT C — ORD-02: yêu cầu duyệt giảm tay phải xong trước Chờ thu tiền.
+                duyetGiamTay.kiemTruocChotBan(o);
                 /* Chốt bán khoá nội dung: từ đây không sửa dòng gói nữa. Đơn chuyển sang
                    confirmed vì cấp gói chỉ đi từ đơn đã xác nhận. */
                 o.setStatus("confirmed");
@@ -281,6 +310,9 @@ public class HopDongCommandService {
                    "chữ ký gắn đúng content hash" (FN08) trỏ về một tệp tải về được. In lỗi thì
                    cả lệnh lùi lại — không có hợp đồng đã phát hành mà thiếu chứng từ. */
                 pdfService.phatHanh(c, principal.getUserId());
+                /* AC-023 / MEM-01 (QĐ10): gói sinh khi hợp đồng Đã phát hành — ở trạng thái chờ,
+                   CHƯA kích hoạt (MEM-02 đòi đã ký). Idempotent (AC-024). */
+                confirmationService.capGoiKhiPhatHanh(c, idempotencyKey);
             }
             case SIGN -> {
                 c.setSignedAt(luc);
@@ -295,28 +327,62 @@ public class HopDongCommandService {
                 /* Bản đã ký in lại từ snapshot bản phát hành cộng khối chữ ký; nó cũng đặt
                    content_hash nếu hợp đồng phát hành trước khi có PDF. */
                 pdfService.kyXong(c, principal.getUserId());
+
+                /* 6.12: ký xong thì hệ thống kiểm ngày bắt đầu của gói — Đã ký → Chờ kích hoạt, và
+                   gói bắt đầu hôm nay thì sang Đã kích hoạt NGAY trong cùng thao tác. Lưu `signed`
+                   và flush TRƯỚC: điều kiện CONTRACT_SIGNED của P02 đọc chính dòng hợp đồng. */
+                c.setWorkflowStatus(ke);
+                c.setStatus(ContractWorkflow.documentStatusFor(ke));
+                c.setUpdatedBy(principal.getUserId());
+                contractRepository.save(c);
+                contractRepository.flush();
+                String sauKy = confirmationService.chotSauKy(c, principal);
+                auditService.log("Contract", contractId, lenh.wire(), hienTai, sauKy);
+                return queryService.detail(contractId);
             }
             case COMPLETE -> {
                 /* Hoàn tất = cấp gói + Won + đóng hợp đồng, nguyên tử. Dùng lại đúng service
                    của nút "Xác nhận đã thanh toán" thay vì viết đường cấp gói thứ hai. */
-                confirmationService.xacNhanDaThanhToan(contractId, idempotencyKey);
-                auditService.log("Contract", contractId, "COMPLETE", hienTai, ke);
+                var kq = confirmationService.xacNhanDaThanhToan(contractId, idempotencyKey);
+                /* Ghi trạng thái THẬT sau lệnh: gói còn hẹn ngày thì hợp đồng ở lại
+                   `awaiting_activation`, không phải `completed` như tên lệnh gợi ý. */
+                auditService.log("Contract", contractId, "COMPLETE", hienTai, kq.workflowStatus());
                 return queryService.detail(contractId);
             }
             case VOID_CONTRACT -> {
                 if (in.ghiChu() == null || in.ghiChu().isBlank()) {
-                    throw new FieldValidationException("ghiChu", "Huỷ hợp đồng phải có lý do.");
+                    // ORD-03: REASON_REQUIRED — mã riêng để FE gắn đúng ô lý do.
+                    throw new vn.vfl.crm.exception.ProblemException(400, "Huỷ hợp đồng phải có lý do.",
+                            Map.of("ghiChu", List.of("Nhập lý do huỷ.")), "REASON_REQUIRED");
                 }
-                /* Chỉ huỷ khi chưa có đồng nào đã xác minh. Huỷ một hợp đồng đã thu tiền cần
-                   bút toán đảo, không phải một nút đổi trạng thái. */
-                if (daThu(o.getId()).signum() > 0) {
-                    throw new StateConflictException("BLOCK_WHILE_OPEN",
-                            "Hợp đồng đã có khoản thu được xác minh; huỷ cần bút toán hoàn.");
+                /* ORD-03 / AC-025: đơn đã có khoản thu được xác nhận thì không huỷ trực tiếp — phải
+                   đi qua huỷ gói + hoàn tiền. Xét "có phiếu thu confirmed" chứ không xét số dư
+                   (thu − hoàn): đơn đã thu rồi hoàn hết vẫn là đơn đã có tiền đi qua sổ.
+
+                   G14: phiếu đang CHỜ XÁC MINH cũng chặn — huỷ đơn khi tiền có thể đã về là để lại
+                   một phiếu treo trên đơn đã huỷ. Huỷ / làm thất bại phiếu trước. */
+                boolean coThuXacNhan = false;
+                boolean coPhieuCho = false;
+                for (Payment p : paymentRepository.findByOrderId(o.getId())) {
+                    if (!"receipt".equals(p.getDirection())) continue;
+                    if ("confirmed".equals(p.getStatus())) coThuXacNhan = true;
+                    if ("pending".equals(p.getStatus())) coPhieuCho = true;
+                }
+                if (coThuXacNhan) {
+                    throw new StateConflictException("ORDER_HAS_PAYMENT",
+                            "Hợp đồng đã có khoản thu được xác nhận; không huỷ trực tiếp — dùng huỷ gói + hoàn tiền.");
+                }
+                if (coPhieuCho) {
+                    throw new StateConflictException("ORDER_HAS_PAYMENT",
+                            "Hợp đồng còn phiếu thu đang chờ xác minh; huỷ hoặc làm thất bại phiếu trước khi huỷ đơn.");
                 }
                 o.setStatus("cancelled");
                 orderRepository.save(o);
                 c.setCancelledAt(luc);
                 c.setCancellationReason(in.ghiChu());
+                // ĐIỂM MÓC ĐỢT C — PAY-10/ORD-03: đơn huỷ khi chưa thu thì trả lượt voucher (c_donhang).
+                traLuotVoucher.traLuotChoDon(principal.getActiveTenantId(), o.getId(), in.ghiChu(),
+                        principal.getUserId());
             }
             default -> throw new StateConflictException("INVALID_TRANSITION",
                     "Lệnh không được hỗ trợ: " + lenh.wire());
@@ -328,6 +394,27 @@ public class HopDongCommandService {
         contractRepository.save(c);
 
         auditService.log("Contract", contractId, lenh.wire(), hienTai, ke);
+        return queryService.detail(contractId);
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // Chấm dứt (CRM-12) — đường đối soát
+    // ════════════════════════════════════════════════════════════════════
+
+    /**
+     * Kiểm lại: mọi gói đã huỷ thì hợp đồng "Đã chấm dứt". Dùng chung thân của
+     * {@link HopDongChamDutService} (móc mà luồng huỷ gói gọi) — một định nghĩa "chấm dứt".
+     * Quyền {@code PACKAGE_CHANGE_APPLY} tại CLB bán.
+     */
+    @Transactional
+    public HopDongViews.HopDong kiemChamDut(Long contractId, String lyDo) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        permissionEvaluator.requirePermission(principal,
+                vn.vfl.crm.security.authorization.MaQuyenSrs.PACKAGE_CHANGE_APPLY,
+                c.getOrder().getBranch().getId());
+        chamDutService.chamDutNeuMoiGoiDaHuy(principal.getActiveTenantId(), c.getOrder().getId(),
+                principal.getUserId(), lyDo);
         return queryService.detail(contractId);
     }
 
@@ -350,11 +437,11 @@ public class HopDongCommandService {
         QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.CHOT, c.getOrder().getBranch().getId());
 
         String wf = c.getWorkflowStatus();
-        boolean daQuaPhatHanh = ContractWorkflow.ISSUED.equals(wf) || ContractWorkflow.SIGNED.equals(wf)
-                || ContractWorkflow.COMPLETED.equals(wf);
+        boolean daQuaPhatHanh = ContractWorkflow.ISSUED.equals(wf) || ContractWorkflow.daQuaKy(wf);
         if (!daQuaPhatHanh) {
             throw new StateConflictException("INVALID_TRANSITION",
-                    "Chỉ tạo PDF cho hợp đồng đã phát hành, đã ký hoặc đang hiệu lực (hiện: " + wf + ").");
+                    "Chỉ tạo PDF cho hợp đồng đã phát hành, đã ký, chờ kích hoạt, đã kích hoạt hoặc "
+                            + "đã chấm dứt (hiện: " + wf + ").");
         }
         int soBan = pdfService.taoConThieu(c, principal.getUserId());
         if (soBan > 0) {
@@ -389,27 +476,22 @@ public class HopDongCommandService {
                     "Chọn tiền mặt, chuyển khoản hoặc thẻ.");
         }
         if (ContractWorkflow.COMPLETED.equals(c.getWorkflowStatus())
-                || ContractWorkflow.VOID.equals(c.getWorkflowStatus())) {
+                || ContractWorkflow.laDiemDung(c.getWorkflowStatus())) {
             throw new StateConflictException("INVALID_TRANSITION",
                     "Hợp đồng đã đóng, không ghi thêm phiếu thu.");
         }
 
-        BigDecimal tong = tongHopDong(o.getId());
-        BigDecimal daThu = daThu(o.getId()).add(choXacMinh(o.getId()));
-        BigDecimal con = tong.subtract(daThu).max(BigDecimal.ZERO);
         BigDecimal soTien = BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY);
-        if (soTien.compareTo(con) > 0) {
-            /* Thu dư chưa có quy tắc xử lý (TK07: "Tạm chặn thu dư khi chưa có quy tắc"), nên
-               chặn ở cửa thay vì tạo một khoản treo không ai biết hoàn thế nào. */
-            throw new FieldValidationException("soTien",
-                    "Thu vượt số còn phải thu. Còn lại " + con.toPlainString() + ".");
-        }
 
+        /* Chống lặp TRƯỚC khi so với số còn phải thu: lần gửi lại sau khi phiếu đầu đã lưu thấy
+           "còn phải thu" đã giảm, và nếu so trước thì một lần retry hợp lệ bị báo là thu vượt.
+           Phiếu cũ có thể ghi ít hơn số khách đưa (PAY-19 tách phần dư), nên khớp = cùng phương
+           thức và số đã ghi không vượt số gửi lên. */
         String key = khoa(idempotencyKey, o.getId());
         Payment daCo = paymentRepository.findByTenantIdAndIdempotencyKey(
                 principal.getActiveTenantId(), key).orElse(null);
         if (daCo != null) {
-            boolean khop = daCo.getAmount().compareTo(soTien) == 0
+            boolean khop = daCo.getAmount().compareTo(soTien) <= 0
                     && phuongThuc.equals(daCo.getMethod());
             if (!khop) {
                 throw new StateConflictException("IDEMPOTENCY_CONFLICT",
@@ -417,6 +499,26 @@ public class HopDongCommandService {
             }
             return queryService.detail(contractId);
         }
+
+        // ĐIỂM MÓC ĐỢT C — ORD-01: vượt hạn mức chưa duyệt thì không thu tiền được (c_donhang).
+        duyetGiamTay.kiemTruocChotBan(o);
+
+        /* Tích hợp đợt C: đơn đã chốt → "còn thu được" theo PAY-12 (v_cong_no_don: hoàn do huỷ gói
+           KHÔNG làm tăng nợ, trừ phiếu chờ xác minh) — cùng con số màn công nợ / ThuTienForm hiển thị.
+           Đơn chưa chốt (view không tính nợ) giữ cách tính cũ. */
+        BigDecimal con;
+        if ("confirmed".equals(o.getStatus())) {
+            orderRepository.flush();
+            con = congNoService.conThuDuoc(principal.getActiveTenantId(), o.getId());
+        } else {
+            BigDecimal tong = tongHopDong(o.getId());
+            BigDecimal daThu = daThu(o.getId()).add(choXacMinh(o.getId()));
+            con = tong.subtract(daThu).max(BigDecimal.ZERO);
+        }
+        /* ĐIỂM MÓC ĐỢT C — PAY-19 (c_tien): phiếu chỉ ghi đúng số còn phải thu; phần dư thành yêu
+           cầu hoàn sau khi phiếu đã lưu. Bản nền của ThuThuaService giữ hành vi cũ (chặn thu vượt). */
+        var tach = thuThua.tach(o, soTien, con, phuongThuc, "soTien");
+        soTien = tach.ghiNhan();
 
         User actor = new User();
         actor.setId(principal.getUserId());
@@ -436,11 +538,18 @@ public class HopDongCommandService {
                 .idempotencyKey(key)
                 .notes(in.ghiChu())
                 .build());
+        /* PAY-15: tiền mặt phải vào két — CLB chưa mở ca thì không thu tiền mặt. */
+        ganCa.ganPhieuMoi(principal.getActiveTenantId(), o.getBranch().getId(), phieu.getId(), phuongThuc,
+                "receipt");
 
         /* Chia phiếu xuống các dòng đơn. Thiếu bước này thì tiền đã về vẫn không đẩy được gói
            qua ngưỡng kích hoạt — phần kích hoạt đọc `payment_allocations`, không đọc
            `payments`. Xem PhanBoThanhToan. */
         phanBoThanhToan.phanBo(phieu, o);
+        // ĐIỂM MÓC ĐỢT C — PAY-19: phần dư → yêu cầu hoàn 'tra_thua' (c_tien).
+        if (tach.coDu()) {
+            thuThua.sauKhiGhiPhieu(phieu, tach.phanDu(), phuongThuc);
+        }
 
         auditService.log("Payment", o.getId(), "RECORD", null, soTien.toPlainString());
         return queryService.detail(contractId);
@@ -480,7 +589,10 @@ public class HopDongCommandService {
                 moi.getFullName(), moi.getPhone(), null, null,
                 moi.getSourceId(), moi.getSourceDetailId(),
                 "Lập hợp đồng trực tiếp", null,
-                String.valueOf(req.getBranchId()), null, false, null)).lead();
+                String.valueOf(req.getBranchId()), null, false, null,
+                /* SYS-01: form hợp đồng không có lựa chọn "người khác" — SĐT trùng vẫn trả 409
+                   DUPLICATE_PHONE_WARNING để người bán chọn lại khách có sẵn. */
+                null, null)).lead();
         Long customerId = Long.valueOf(lead.khachHang().id());
 
         customerService.completeNewCustomer(customerId, req.getBranchId(), moi.getEmail(),
@@ -543,7 +655,10 @@ public class HopDongCommandService {
                         null, null, null, null, null, null,
                         "Người sử dụng gói Family" + (p.getRelationshipLabel() == null ? ""
                                 : " (" + p.getRelationshipLabel() + ")"),
-                        req.getBranchId()));
+                        req.getBranchId(),
+                        /* SYS-01: người lập đã chọn "nhập người mới" thay vì chọn hồ sơ có sẵn —
+                           đó chính là xác nhận "người khác" nếu SĐT trùng. */
+                        Boolean.TRUE, "Nhập người mới khi lập hợp đồng (không chọn hồ sơ có sẵn)"));
                 p.setCustomerId(kh.getId());
                 p.setNewCustomer(null);
             }
@@ -600,7 +715,8 @@ public class HopDongCommandService {
             case ISSUE -> java.util.List.of("PAYMENT_CONFIRM");
             case SIGN -> QuyenHopDong.CHOT;
             case COMPLETE -> java.util.List.of("MEMBER_MANAGE");
-            case VOID_CONTRACT -> QuyenHopDong.CHOT;
+            // Huỷ đòi mã theo bước — xem QuyenHopDong.huyTheoTrangThai (bên gọi chọn).
+            case VOID_CONTRACT -> QuyenHopDong.HUY_DA_CHOT;
         };
     }
 

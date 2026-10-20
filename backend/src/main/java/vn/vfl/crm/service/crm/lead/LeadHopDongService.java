@@ -102,10 +102,30 @@ public class LeadHopDongService {
 
     private final PromotionEligibilityService eligibility;
     private final vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan;
+    private final vn.vfl.crm.service.pos.GanCaThuNgan ganCa;
+
+    /* ── ĐIỂM MÓC ĐỢT C (giám sát đặt sẵn) — tiêm bằng trường để không đổi constructor ──
+       PAY-19 thu thừa (c_tien) và sự kiện "khoản thu đã xác nhận" cho biên nhận PAY-08 (c_tien). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.tien.ThuThuaService thuThua;
+    /** Tích hợp đợt C: "còn thu được" theo PAY-12 (v_cong_no_don), một nguồn với màn công nợ. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.tien.CongNoService congNoService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.SuKienTien suKienTien;
+
+    /* ── Đợt C (c_donhang): khoản giảm cộng dồn ghi xuống contract_discounts (PAY-02) và duyệt giảm
+       tay vượt hạn mức (ORD-01). Tiêm bằng trường như các móc trên để không đổi constructor. ── */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.sales.contract.ContractDiscountService contractDiscountService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
 
     public LeadHopDongService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
                               PromotionEligibilityService eligibility,
-                              vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan) {
+                              vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan,
+                              vn.vfl.crm.service.pos.GanCaThuNgan ganCa) {
+        this.ganCa = ganCa;
         this.actors = actors;
         this.query = query;
         this.events = events;
@@ -132,6 +152,10 @@ public class LeadHopDongService {
     /** Lý do giảm ghi xuống dòng: snapshot chương trình hoặc lý do người nhập đã viết. */
     private static String lyDoDong(ContractPricing.Breakdown gia, ContractPricing.LineBreakdown lb) {
         if (lb.lineDiscount().signum() == 0 && lb.allocatedDiscount().signum() == 0) return null;
+        if (gia.promotionId() != null && gia.manualReason() != null) {
+            // Đợt C: KM + giảm tay cộng dồn — ghi cả hai để dòng đơn tự giải thích được số giảm.
+            return "Chương trình " + gia.promotionCode() + " + giảm tay: " + gia.manualReason();
+        }
         return switch (gia.source()) {
             case PROGRAM -> "Chương trình " + gia.promotionCode() + " — " + gia.promotionName();
             case MANUAL -> gia.manualReason();
@@ -211,7 +235,10 @@ public class LeadHopDongService {
             throw ProblemException.field(400, "Hợp đồng chưa có sản phẩm.", "dong", "Chọn ít nhất một sản phẩm.");
         }
         Branch branch = clbChot(actor, lead, in == null ? null : in.locationId());
-        boolean duocGiamTay = TenantContext.hasPermission("CONTRACT_DISCOUNT_MANUAL");
+        /* DISCOUNT_MANUAL (SRS) hoặc mã cũ — Sale theo bộ quyền SRS chỉ giữ mã mới. */
+        boolean duocGiamTay = TenantContext.hasPermission(
+                vn.vfl.crm.security.authorization.MaQuyenSrs.DISCOUNT_MANUAL)
+                || TenantContext.hasPermission("CONTRACT_DISCOUNT_MANUAL");
         /* Khách đã là hội viên thì đây là hợp đồng gia hạn, không phải bán mới. */
         boolean giaHan = laHoiVien(actor.tenantId(), lead);
 
@@ -223,9 +250,10 @@ public class LeadHopDongService {
                 /* Gắn lead ngay: hợp đồng này lập RA TỪ lead, không phải đơn rời. */
                 .lead(lead)
                 .channel(KENH)
-                .status("confirmed")
+                /* Đợt C: đơn ra đời ở Nháp; chỉ chốt (confirmed) sau khi biết giảm tay có phải chờ
+                   duyệt không (ORD-01) — xem cuối hàm. */
+                .status("draft")
                 .currency("VND")
-                .soldAt(now())
                 .createdBy(actor.user())
                 .notes(trimToNull(in == null ? null : in.ghiChu()))
                 .build();
@@ -261,7 +289,10 @@ public class LeadHopDongService {
         errors.throwIfAny("Hợp đồng chưa hợp lệ.");
 
         ContractPricing.DiscountSource nguon = nguonGiam(in);
-        ContractPricing.Program program = nguon == ContractPricing.DiscountSource.PROGRAM
+        /* Đợt C (PAY-02): chương trình đi được cùng giảm tay — đọc khi có khuyenMaiId và nguồn khác none. */
+        boolean coChuongTrinh = in != null && trimToNull(in.khuyenMaiId()) != null
+                && nguon != ContractPricing.DiscountSource.NONE;
+        ContractPricing.Program program = coChuongTrinh
                 ? eligibility.doc(actor.tenantId(), in.khuyenMaiId(), branch.getId(),
                         giaHan ? ContractPricing.ContractType.RENEW : ContractPricing.ContractType.NEW,
                         now())
@@ -272,14 +303,15 @@ public class LeadHopDongService {
                 giaHan ? ContractPricing.ContractType.RENEW : ContractPricing.ContractType.NEW,
                 pricingLines,
                 nguon,
-                nguon == ContractPricing.DiscountSource.PROGRAM && program != null ? program.id() : null,
+                program != null ? program.id() : null,
                 in != null && in.soTienGiam() != null
                         ? BigDecimal.valueOf(in.soTienGiam()).setScale(2, RoundingMode.UNNECESSARY) : null,
                 in == null ? null : in.lyDoGiam(),
                 duocGiamTay,
                 false);
 
-        ContractPricing.Breakdown gia = ContractPricingCalculator.tinh(pricingReq, program);
+        ContractPricing.KetQuaCongDon ketQua = ContractPricingCalculator.tinhCongDon(pricingReq, program, null);
+        ContractPricing.Breakdown gia = ketQua.tong();
 
         /* Preview cũ thì không xác nhận bằng số cũ: tính lại rồi so dấu vân tay. */
         String fpGui = in == null ? null : trimToNull(in.quoteDigest());
@@ -320,27 +352,60 @@ public class LeadHopDongService {
                 .tenant(actor.tenant())
                 .contractNo(soMoi(SO_HOP_DONG, actor.tenantId(), "HD-%05d"))
                 .order(order)
-                /* ck_contracts_1 cho phép new|renew|upgrade|extension — "renewal" thì không.
-                   ck_contracts_2 cho phép draft|signed|terminated|void — "active" thì không. */
+                /* ck_contracts_1 cho phép new|renew|upgrade|extension — "renewal" thì không. */
                 .contractType(giaHan ? "renew" : "new")
-                .status("signed")
-                /* Tiến trình vận hành (FL07): hợp đồng từ Lead đã ký tại quầy, còn lại là thu đủ và
-                   xác nhận. Để mặc định `draft` thì màn Hợp đồng hiện "Báo giá" cho một hợp đồng
-                   đã ký, đã thu tiền. Xác nhận thanh toán (ContractPaymentConfirmationService) đi
-                   tiếp từ đây: thu đủ → cấp gói → completed. */
-                .workflowStatus(vn.vfl.crm.service.sales.contract.ContractWorkflow.AWAITING_PAYMENT)
-                .signedAt(now())
-                .signedByCustomer(lead.getCustomer())
-                .signedByEmployee(actor.employee())
+                .status("draft")
+                .workflowStatus(vn.vfl.crm.service.sales.contract.ContractWorkflow.DRAFT)
+                .createdBy(actor.userId())
                 .build();
         em.persist(contract);
+        em.flush();
+
+        /* ── Đợt C: khoản giảm cấp hợp đồng được GHI (trước đây luồng Lead không ghi
+           contract_discounts — chứng từ in không thấy nguồn giảm), mỗi nguồn một dòng. ── */
+        for (ContractPricing.Breakdown b : ketQua.theoNguon()) {
+            if (b.sourceDiscount() == null || b.sourceDiscount().signum() == 0) continue;
+            boolean laKm = b.source() == ContractPricing.DiscountSource.PROGRAM;
+            contractDiscountService.chot(order, b, null,
+                    laKm && program != null ? em.find(vn.vfl.crm.entity.product.Promotion.class, program.id()) : null,
+                    actor.userId());
+        }
+        em.flush();
+
+        /* ORD-01: giảm tay vượt hạn mức của người lập → hợp đồng ở lại Báo giá (đơn Nháp) chờ duyệt,
+           không nhảy thẳng Chờ thu tiền; thu tiền kèm theo bị từ chối (cả lệnh lùi lại) để không có
+           đồng nào vào sổ cho một giá chưa được duyệt. */
+        var tinhTrang = duyetGiamTay.sauKhiLuuBaoGia(order, contract.getId(), actor.userId());
+        boolean choDuyet = tinhTrang == vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.TinhTrang.CHO_DUYET
+                || tinhTrang == vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.TinhTrang.TU_CHOI;
+        LeadCommands.ThuTien thu = in == null ? null : in.thuTien();
+        boolean coThu = thu != null && thu.soTien() != null && thu.soTien() > 0;
+        if (choDuyet && coThu) {
+            throw new ProblemException(409,
+                    "Giảm tay vượt hạn mức cần duyệt — lập hợp đồng (Báo giá) không kèm thu tiền, chờ duyệt "
+                            + "rồi chốt bán và thu ở màn Hợp đồng.", null, "PENDING_DISCOUNT_APPROVAL");
+        }
+        if (!choDuyet) {
+            order.setStatus("confirmed");
+            order.setSoldAt(now());
+            /* ck_contracts_2 cho phép draft|signed|terminated|void — "active" thì không.
+               Tiến trình vận hành (FL07): hợp đồng từ Lead đã ký tại quầy, còn lại là thu đủ và
+               xác nhận. Để `draft` thì màn Hợp đồng hiện "Báo giá" cho một hợp đồng đã ký, đã thu
+               tiền. Xác nhận thanh toán (ContractPaymentConfirmationService) đi tiếp từ đây: thu đủ →
+               cấp gói → completed. */
+            contract.setStatus("signed");
+            contract.setWorkflowStatus(vn.vfl.crm.service.sales.contract.ContractWorkflow.AWAITING_PAYMENT);
+            contract.setConfirmedAt(now());
+            contract.setSignedAt(now());
+            contract.setSignedByCustomer(lead.getCustomer());
+            contract.setSignedByEmployee(actor.employee());
+        }
 
         events.write(actor, lead, "hop-dong", "lead.sk.lapHopDong",
                 Map.<String, Object>of("ma", contract.getContractNo(), "tien", tienChu(tong),
                         "clb", branch.getName()), null);
 
-        LeadCommands.ThuTien thu = in == null ? null : in.thuTien();
-        if (thu != null && thu.soTien() != null && thu.soTien() > 0) {
+        if (coThu) {
             ghiPhieuThu(actor, lead, order, thu, tong);
         }
         lead.setUpdatedAt(now());
@@ -365,6 +430,12 @@ public class LeadHopDongService {
         }
         if ("cancelled".equals(order.getStatus())) {
             throw ProblemException.conflict("Hợp đồng đã huỷ, không thu tiền được.");
+        }
+        // ORD-01: giảm tay vượt hạn mức chưa duyệt thì không thu (409 PENDING_DISCOUNT_APPROVAL).
+        duyetGiamTay.kiemTruocChotBan(order);
+        if ("draft".equals(order.getStatus())) {
+            throw new ProblemException(409,
+                    "Hợp đồng còn ở Báo giá — chốt bán ở màn Hợp đồng trước khi thu tiền.", null, "INVALID_TRANSITION");
         }
         if (in == null || in.soTien() == null || in.soTien() <= 0) {
             throw ProblemException.field(400, "Số tiền chưa hợp lệ.", "soTien", "Nhập số tiền lớn hơn 0.");
@@ -424,7 +495,8 @@ public class LeadHopDongService {
             BigDecimal soTien = BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY);
             boolean khop = daCo.getOrder() != null
                     && daCo.getOrder().getId().equals(order.getId())
-                    && daCo.getAmount().compareTo(soTien) == 0
+                    // ≤ chứ không =: phiếu có thể ghi ít hơn số khách đưa (PAY-19 tách phần dư).
+                    && daCo.getAmount().compareTo(soTien) <= 0
                     && phuongThuc.equals(daCo.getMethod());
             if (!khop) {
                 throw new ProblemException(409,
@@ -433,13 +505,21 @@ public class LeadHopDongService {
             return;
         }
 
-        long daThu = daThu(order.getId());
-        long con = Math.max(0, tongHopDong - daThu);
-        if (in.soTien() > con) {
-            /* Thu thừa chưa có bút toán hoàn, nên chặn ngay tại cửa. */
-            throw ProblemException.field(400, "Thu vượt quá số còn phải thu.",
-                    "soTien", "Còn phải thu " + con + ".");
+        /* Tích hợp đợt C: đơn đã chốt → số của v_cong_no_don (trừ cả phiếu đang chờ xác minh, hoàn huỷ
+           gói không làm tăng nợ — PAY-12). Flush trước vì đơn / dòng / phiếu có thể vừa được ghi trong
+           chính transaction này (lập hợp đồng kèm thu tiền). Đơn chưa chốt giữ cách tính cũ. */
+        long con;
+        if ("confirmed".equals(order.getStatus())) {
+            em.flush();
+            con = vnd(congNoService.conThuDuoc(actor.tenantId(), order.getId()));
+        } else {
+            long daThu = daThu(order.getId());
+            con = Math.max(0, tongHopDong - daThu);
         }
+        /* ĐIỂM MÓC ĐỢT C — PAY-19 (c_tien): phiếu ghi đúng số còn phải thu, phần dư thành yêu cầu
+           hoàn sau khi lưu phiếu. Bản nền của ThuThuaService giữ hành vi cũ (chặn thu vượt). */
+        var tach = thuThua.tach(order, BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY),
+                BigDecimal.valueOf(con).setScale(2, RoundingMode.UNNECESSARY), phuongThuc, "soTien");
 
         boolean duocXacMinh = TenantContext.hasPermission("PAYMENT_CONFIRM")
                 || TenantContext.hasPermission("FINANCE_WRITE");
@@ -452,7 +532,7 @@ public class LeadHopDongService {
                 .direction("receipt")
                 .method(phuongThuc)
                 .status(duocXacMinh ? "confirmed" : "pending")
-                .amount(BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY))
+                .amount(tach.ghiNhan())
                 .posFee(BigDecimal.ZERO)
                 .paidAt(luc)
                 .confirmedAt(duocXacMinh ? luc : null)
@@ -465,7 +545,15 @@ public class LeadHopDongService {
         /* Phiếu do luồng Lead ghi cũng phải được chia xuống dòng đơn: phần kích hoạt gói đọc
            payment_allocations, không đọc payments. Xem PhanBoThanhToan. */
         em.flush();
+        /* PAY-15: tiền mặt phải vào két — CLB chưa mở ca thì không thu tiền mặt. */
+        ganCa.ganPhieuMoi(actor.tenantId(), order.getBranch().getId(), p.getId(), phuongThuc, "receipt");
         phanBoThanhToan.phanBo(p, order);
+        // ĐIỂM MÓC ĐỢT C — PAY-19 phần dư (c_tien); PAY-08 biên nhận khi phiếu ghi thẳng confirmed.
+        if (tach.coDu()) thuThua.sauKhiGhiPhieu(p, tach.phanDu(), phuongThuc);
+        if (duocXacMinh) {
+            vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien,
+                    new vn.vfl.crm.service.tien.KhoanThuDaXacNhan(actor.tenantId(), p.getId(), order.getId()));
+        }
         events.write(actor, lead, "hop-dong",
                 duocXacMinh ? "lead.sk.thuTien" : "lead.sk.thuTienChoXacMinh",
                 Map.<String, Object>of("phieu", p.getReceiptNo(), "tien", tienChu(in.soTien())), null);

@@ -16,4 +16,6 @@ public class UpdateCustomerRequest {
     @Size(max = 500) private String facebookUrl;
     @Size(max = 100) private String facebookPsid;
     private String notes;
+    /** SYS-06: bắt buộc khi đổi SĐT / ngày sinh / email / địa chỉ đang có, hoặc họ tên đã khoá. */
+    @Size(max = 500) private String lyDo;
 }

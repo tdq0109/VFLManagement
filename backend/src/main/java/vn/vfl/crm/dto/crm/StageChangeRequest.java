@@ -6,10 +6,10 @@ import lombok.*;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor
 public class StageChangeRequest {
-    /** CHECK leads.stage: new | caring | booked | visited | trial_club | trial_pt | lost | won */
+    /** CHECK leads.stage (V31, SRS v1.0): new | assigned | contacted | appointment | visited | trial | consulting | won | lost */
     @NotBlank
-    @Pattern(regexp = "new|caring|booked|visited|trial_club|trial_pt|lost|won",
-             message = "newStage must be one of new, caring, booked, visited, trial_club, trial_pt, lost, won")
+    @Pattern(regexp = "new|assigned|contacted|appointment|visited|trial|consulting|lost|won",
+             message = "newStage must be one of new, assigned, contacted, appointment, visited, trial, consulting, lost, won")
     private String newStage;
     private String reason; // required for lost
 }

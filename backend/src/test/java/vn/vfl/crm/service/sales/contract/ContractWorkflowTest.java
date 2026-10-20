@@ -165,4 +165,48 @@ class ContractWorkflowTest {
             assertThat(ContractWorkflow.documentStatusFor(ContractWorkflow.VOID)).isEqualTo("void");
         }
     }
+    @Nested
+    @DisplayName("Đợt C — Chờ kích hoạt / Đã chấm dứt (V35, QĐ10)")
+    class DotC {
+
+        @Test
+        @DisplayName("COMPLETE chạy được từ awaiting_activation (thử kích hoạt lại)")
+        void completeTuChoKichHoat() {
+            assertThat(ContractWorkflow.next(ContractWorkflow.AWAITING_ACTIVATION, Command.COMPLETE))
+                    .isEqualTo(ContractWorkflow.COMPLETED);
+            assertThat(ContractWorkflow.allowedActions(ContractWorkflow.AWAITING_ACTIVATION))
+                    .containsExactly("complete");
+        }
+
+        @Test
+        @DisplayName("không huỷ, không sửa, không ký lại hợp đồng Chờ kích hoạt")
+        void choKichHoatChiCoComplete() {
+            for (Command c : Command.values()) {
+                if (c == Command.COMPLETE) continue;
+                assertThat(ContractWorkflow.allows(ContractWorkflow.AWAITING_ACTIVATION, c))
+                        .as("lệnh %s", c.wire()).isFalse();
+            }
+        }
+
+        @Test
+        @DisplayName("hợp đồng đã chấm dứt là điểm dừng")
+        void terminatedLaDiemDung() {
+            for (Command c : Command.values()) {
+                assertThat(ContractWorkflow.allows(ContractWorkflow.TERMINATED, c)).isFalse();
+            }
+            assertThat(ContractWorkflow.laDiemDung(ContractWorkflow.TERMINATED)).isTrue();
+            assertThat(ContractWorkflow.laDiemDung(ContractWorkflow.VOID)).isTrue();
+            assertThat(ContractWorkflow.laDiemDung(ContractWorkflow.COMPLETED)).isFalse();
+        }
+
+        @Test
+        @DisplayName("cặp chứng từ khớp ck_contracts_workflow_pair của V35")
+        void capChungTuV35() {
+            assertThat(ContractWorkflow.documentStatusFor(ContractWorkflow.AWAITING_ACTIVATION))
+                    .isEqualTo("signed");
+            assertThat(ContractWorkflow.documentStatusFor(ContractWorkflow.TERMINATED))
+                    .isEqualTo("terminated");
+            assertThat(ContractWorkflow.documentStatusFor(ContractWorkflow.DRAFT)).isEqualTo("draft");
+        }
+    }
 }

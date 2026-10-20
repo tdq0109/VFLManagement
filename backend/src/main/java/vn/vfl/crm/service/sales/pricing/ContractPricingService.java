@@ -62,13 +62,21 @@ public class ContractPricingService {
     private final PermissionEvaluator permissionEvaluator;
     private final PromotionEligibilityService eligibility;
     private final ProductReadinessService productReadiness;
+    /** Đợt C — voucher đã tiêu cho đơn chiếm trần 30% (PAY-02/PAY-10). */
+    private final vn.vfl.crm.service.catalog.voucher.TraLuotVoucherService traLuotVoucher;
+    /** Đợt C — hạn mức giảm tay của người lập (ORD-01, RV-T25). */
+    private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
 
     public ContractPricingService(PermissionEvaluator permissionEvaluator,
                                   PromotionEligibilityService eligibility,
-                                  ProductReadinessService productReadiness) {
+                                  ProductReadinessService productReadiness,
+                                  vn.vfl.crm.service.catalog.voucher.TraLuotVoucherService traLuotVoucher,
+                                  vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay) {
         this.permissionEvaluator = permissionEvaluator;
         this.eligibility = eligibility;
         this.productReadiness = productReadiness;
+        this.traLuotVoucher = traLuotVoucher;
+        this.duyetGiamTay = duyetGiamTay;
     }
 
     @Transactional(readOnly = true)
@@ -181,7 +189,10 @@ public class ContractPricingService {
         }
         errors.throwIfAny("Dòng hợp đồng chưa hợp lệ.");
 
-        Program program = source == DiscountSource.PROGRAM
+        /* Đợt C: chương trình đi kèm được cả nguồn `manual` (cộng dồn). `none` kèm chương trình thì
+           không đọc — bộ tính sẽ từ chối dữ liệu thừa đó. */
+        Program program = req.promotionId() != null && !req.promotionId().isBlank()
+                && source != DiscountSource.NONE
                 ? eligibility.doc(tenantId, req.promotionId(), branchId, contractType, OffsetDateTime.now())
                 : null;
 
@@ -202,11 +213,62 @@ public class ContractPricingService {
                 parseIdOrNull(req.promotionId()),
                 tien(req.manualAmount(), "manualAmount", null),
                 req.manualReason(),
-                permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
+                coQuyenGiamTay(principal, branchId),
                 false);
 
-        Breakdown bd = ContractPricingCalculator.tinh(pricingReq, program);
+        Breakdown bd = ContractPricingCalculator
+                .tinhCongDon(pricingReq, program, voucherDaTieu(tenantId, req.hopDongId())).tong();
         return dich(bd, versions, ghiChuSanPham);
+    }
+
+    /**
+     * Phần bổ sung đợt C cho một preview đã tính: tách khoản giảm theo nguồn và đối chiếu giảm tay với
+     * hạn mức của người đang lập (ORD-01). Không tính lại giá — chỉ đọc kết quả + hạn mức.
+     *
+     * <p>Controller trả nguyên {@code goc} khi hàm này trả null (không có gì để bổ sung).
+     */
+    @Transactional(readOnly = true)
+    public vn.vfl.crm.dto.sales.ContractPricingDtos.PreviewDayDu kemHanMuc(PreviewRequest req, PreviewResponse goc) {
+        if (goc == null) return null;
+        Long branchId = parseId(req.branchId(), "branchId", "CLB không hợp lệ.");
+        Long tenantId = TenantContext.getCurrentPrincipal().getActiveTenantId();
+        BigDecimal base = new BigDecimal(goc.baseAmount());
+        BigDecimal giamTay = tien(req.manualAmount(), "manualAmount", null);
+        giamTay = giamTay == null || giamTay.signum() <= 0 ? BigDecimal.ZERO.setScale(2)
+                : giamTay.setScale(0, RoundingMode.HALF_UP).setScale(2);
+        BigDecimal giamKm = new BigDecimal(goc.sourceDiscount()).subtract(giamTay).max(BigDecimal.ZERO);
+        BigDecimal voucher = voucherDaTieu(tenantId, req.hopDongId()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal chiuTran = new BigDecimal(goc.discountAmount()).add(voucher);
+
+        var hm = duyetGiamTay.hanMucCuaToi(branchId);
+        var pl = vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.phanLoai(base, giamTay, hm);
+        return new vn.vfl.crm.dto.sales.ContractPricingDtos.PreviewDayDu(
+                goc, money(giamKm), money(voucher), money(giamTay), money(chiuTran),
+                hm.view(), pl.tyLe().toPlainString(), pl.canDuyet(), pl.cap());
+    }
+
+    /**
+     * DISCOUNT_MANUAL (SRS) hoặc mã cũ CONTRACT_DISCOUNT_MANUAL. Sale theo bộ quyền SRS chỉ giữ mã mới;
+     * vai trò giữ mã cũ đã được coi như giữ mã mới (MaQuyenSrs.moRong) — kiểm cả hai cho chắc.
+     */
+    private boolean coQuyenGiamTay(TenantUserPrincipal principal, Long branchId) {
+        return permissionEvaluator.hasPermission(principal,
+                vn.vfl.crm.security.authorization.MaQuyenSrs.DISCOUNT_MANUAL, branchId)
+                || permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId);
+    }
+
+    /**
+     * Voucher đã tiêu (chưa đảo) cho đơn của hợp đồng đang sửa. Hợp đồng không thuộc tenant / không
+     * tồn tại → 0: preview không được lộ sự tồn tại của bản ghi tenant khác.
+     */
+    private BigDecimal voucherDaTieu(Long tenantId, String hopDongId) {
+        Long id = parseIdOrNull(hopDongId);
+        if (id == null) return BigDecimal.ZERO;
+        Long orderId = em.createQuery(
+                        "select c.order.id from Contract c where c.id = :id and c.tenant.id = :t", Long.class)
+                .setParameter("id", id).setParameter("t", tenantId)
+                .getResultStream().findFirst().orElse(null);
+        return orderId == null ? BigDecimal.ZERO : traLuotVoucher.giamDaTieu(tenantId, orderId);
     }
 
     // ════════════════════════════════════════════════════════════════════

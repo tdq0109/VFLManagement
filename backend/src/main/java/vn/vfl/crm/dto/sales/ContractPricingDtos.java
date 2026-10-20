@@ -68,20 +68,55 @@ public final class ContractPricingDtos {
             /**
              * {@code none} | {@code program} | {@code manual}.
              *
-             * <p>D09: Phase 1 chọn ĐÚNG MỘT nguồn, không cộng dồn. Gửi kèm dữ liệu của nguồn
-             * còn lại bị từ chối, không phải bị bỏ qua.
+             * <p>Đợt C (PAY-02): {@code program} có thể kèm {@code manualAmount}, {@code manual} có
+             * thể kèm {@code promotionId} — áp cả hai, thứ tự KM → voucher → giảm tay. {@code none}
+             * kèm dữ liệu giảm vẫn bị từ chối, không bị bỏ qua.
              */
             String discountSource,
 
-            /** Bắt buộc khi {@code discountSource = "program"}. */
+            /** Bắt buộc khi {@code discountSource = "program"}; tuỳ chọn với {@code manual}. */
             String promotionId,
 
-            /** Bắt buộc khi {@code discountSource = "manual"}. Chuỗi thập phân. */
+            /** Bắt buộc khi {@code discountSource = "manual"}; tuỳ chọn với {@code program}. */
             String manualAmount,
 
-            /** Bắt buộc khi {@code discountSource = "manual"}. */
+            /** Bắt buộc khi có {@code manualAmount}. */
             @Size(max = 500, message = "Lý do tối đa 500 ký tự")
-            String manualReason) {
+            String manualReason,
+
+            /**
+             * Đợt C: id hợp đồng đang sửa (bỏ trống khi lập mới). Có nó thì preview đọc được voucher đã
+             * tiêu cho đơn — phần chiếm trần 30% (PAY-02) — để vân tay preview khớp lệnh lưu.
+             */
+            String hopDongId) {
+    }
+
+    /**
+     * Preview kèm phần cộng dồn + hạn mức giảm tay (đợt C — PAY-02, ORD-01, RV-T25).
+     *
+     * <p>{@link PreviewResponse} giữ nguyên hình dạng (là hợp đồng dây đã khoá, có kiểm thử riêng); các
+     * trường mới nằm CẠNH nó trong cùng một object JSON nhờ {@code @JsonUnwrapped}.
+     *
+     * @param giamKhuyenMai  phần giảm của chương trình
+     * @param giamVoucher    voucher đã tiêu cho đơn (không trừ vào giá, chỉ chiếm trần — G11)
+     * @param giamTay        phần giảm tay
+     * @param tongChiuTran   giảm dòng + KM + voucher + giảm tay — số so với {@code capAmount}
+     * @param hanMucNguoiLap hạn mức tự áp của người đang lập tại CLB
+     * @param tyLeGiamTay    giảm tay / giá niêm yết, 6 chữ số
+     * @param canDuyet       giảm tay vượt hạn mức → lưu sẽ lập yêu cầu duyệt, chưa chốt bán được
+     * @param capDuyet       {@code L1} (Quản lý CLB) | {@code L2} (Ban điều hành) | null
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PreviewDayDu(
+            @com.fasterxml.jackson.annotation.JsonUnwrapped PreviewResponse goc,
+            String giamKhuyenMai,
+            String giamVoucher,
+            String giamTay,
+            String tongChiuTran,
+            GiamTayViews.HanMuc hanMucNguoiLap,
+            String tyLeGiamTay,
+            boolean canDuyet,
+            String capDuyet) {
     }
 
     /** Kết quả phân bổ cho một dòng. Tổng các dòng khớp chính xác tổng hợp đồng. */

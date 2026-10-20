@@ -5,6 +5,8 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
+import vn.vfl.crm.service.customer.HoSoKhachService;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.dto.lead.LeadCommands;
 import vn.vfl.crm.dto.lead.LeadViews;
@@ -69,12 +71,18 @@ public class LeadCommandService {
 
     static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('LEAD_CREATE')";
     static final String ASSIGN = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('LEAD_ASSIGN')";
+    /** CRM-10 cần LEAD_WORK (SRS 8.2); giữ LEAD_CREATE như mọi lệnh ghi khác của màn trong lúc chuyển mã. */
+    static final String CHUYEN_GIAI_DOAN = WRITE + " or hasAuthority('" + MaQuyenSrs.LEAD_WORK + "')";
 
     private static final Set<String> NHAN_VIEN_DANG_LAM = Set.of("active", "on_leave");
     private static final String MSG_SDT_SAI = "SĐT phải gồm 10 số, bắt đầu bằng 0.";
     private static final String MSG_CAN_LIEN_HE = "Cần SĐT hoặc Facebook để liên hệ được.";
     private static final String MSG_KHONG_HOP_LE = "Thông tin chưa hợp lệ.";
     private static final int THOI_LUONG_TAP_THU_PHUT = 60;
+    /** RV-Q26: lead của khách đang là hội viên. */
+    static final String LOAI_BAN_THEM = "upsell";
+    /** Lead mở trùng khách + CLB + loại nhu cầu (SRS 6.4). */
+    static final String MA_LEAD_TRUNG = "DUPLICATE_OPEN_LEAD";
 
     @PersistenceContext
     private EntityManager em;
@@ -86,11 +94,14 @@ public class LeadCommandService {
     private final LeadLichSu lichSu;
     private final LeadHoSoMoRong hoSoMoRong;
     private final ContractPaymentConfirmationService contractPaymentConfirmationService;
+    private final HoSoKhachService hoSoKhach;
 
     public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
                               LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu,
                               LeadHoSoMoRong hoSoMoRong,
-                              ContractPaymentConfirmationService contractPaymentConfirmationService) {
+                              ContractPaymentConfirmationService contractPaymentConfirmationService,
+                              HoSoKhachService hoSoKhach) {
+        this.hoSoKhach = hoSoKhach;
         this.actors = actors;
         this.query = query;
         this.events = events;
@@ -148,17 +159,24 @@ public class LeadCommandService {
         em.createNativeQuery("select set_config('app.skip_auto_lead', 'on', true)").getSingleResult();
 
         Customer khach;
+        boolean nguoiKhacDaXacNhan = false;
         if (khachHangId != null) {
             khach = em.find(Customer.class, khachHangId);
             if (khach == null || !khach.getTenant().getId().equals(actor.tenantId()) || khach.getArchivedAt() != null) {
                 throw ProblemException.notFound("Không tìm thấy khách.");
             }
-            kiemTraTrungKhach(actor, sdt, psid, khach.getId());
+            /* "Đúng người này": chỉ còn kiểm PSID (unique). SĐT trùng hồ sơ khác không chặn —
+               người tạo đã chọn chính hồ sơ này. */
+            kiemTraTrungKhach(actor, null, psid, khach.getId());
             if (khach.getPhone() == null) khach.setPhone(sdt);
             if (khach.getFacebookUrl() == null) khach.setFacebookUrl(fb);
             if (khach.getFacebookPsid() == null) khach.setFacebookPsid(psid);
         } else {
-            kiemTraTrungKhach(actor, sdt, psid, null);
+            /* SYS-01: SĐT trùng chỉ cảnh báo — người tạo chọn "người khác" kèm lý do thì tạo
+               hồ sơ mới; chưa chọn → 409 DUPLICATE_PHONE_WARNING. PSID vẫn là khoá duy nhất. */
+            nguoiKhacDaXacNhan = hoSoKhach.yeuCauXacNhanTrung(actor.tenantId(), sdt, null,
+                    Boolean.TRUE.equals(in.nguoiKhac()), in.lyDoNguoiKhac(), "soDienThoai", "lyDoNguoiKhac");
+            kiemTraTrungKhach(actor, null, psid, null);
             khach = Customer.builder()
                     .tenant(actor.tenant())
                     .fullName(hoTen)
@@ -172,10 +190,12 @@ public class LeadCommandService {
         }
         em.flush();
 
-        Lead dangMoCu = query.findOpenLead(actor.tenantId(), khach.getId());
+        /* SRS 6.4 / RV-Q19: được nhiều lead mở nếu khác CLB hoặc khác loại nhu cầu. */
+        Lead dangMoCu = query.findOpenLead(actor.tenantId(), khach.getId(), branch.getId(),
+                dichVu == null ? null : dichVu.getId());
         if (dangMoCu != null) {
-            throw ProblemException.conflict("Khách " + khach.getCustomerCode() + " đang có lead mở ("
-                    + dangMoCu.getStage() + ") " + noiCua(dangMoCu) + ".");
+            throw new ProblemException(409, "Khách " + khach.getCustomerCode() + " đang có lead mở cùng nhu cầu ("
+                    + dangMoCu.getStage() + ") " + noiCua(dangMoCu) + ".", null, MA_LEAD_TRUNG);
         }
         ensureCustomerBranch(actor, khach, branch);
 
@@ -188,11 +208,16 @@ public class LeadCommandService {
                 .interestedService(dichVu)
                 .needNote(trimToNull(in.nhuCau()))
                 .stage("new")
-                .opportunityType(laHoiVien(actor, khach.getId()) ? "renewal" : "new_sale")
+                /* RV-Q26: khách đang là hội viên mua thêm → "Bán thêm". 'renewal' chỉ dành cho lead
+                   gia hạn sinh từ gói (có source_membership_id, ck_v2_lead_source). */
+                .opportunityType(laHoiVien(actor, khach.getId()) ? LOAI_BAN_THEM : "new_sale")
                 .build();
         em.persist(lead);
         em.flush();
         ghiStage(actor, lead, null, "new", "Nguồn: " + source.getName(), null, null);
+        if (nguoiKhacDaXacNhan) {
+            events.write(actor, lead, "ho-so", "lead.sk.trungSdtNguoiKhac", null, in.lyDoNguoiKhac().trim());
+        }
 
         /* Người chỉ thấy lead của mình (LEAD_VIEW_ASSIGNED) mà tạo lead không giao cho ai thì
            lead tự giao cho chính họ — nếu không, họ tạo xong là mất dấu lead vừa tạo. */
@@ -217,10 +242,10 @@ public class LeadCommandService {
                     .build();
             em.persist(visit);
             events.write(actor, lead, "den-clb", "lead.sk.walkIn", null, null);
-            doiStage(actor, lead, "visited", null);
-        } else if (sale != null) {
-            doiStage(actor, lead, "caring", null);
         }
+        // SRS 6.4: giao sale là Mới → Đã giao; khách tự đến thì tiếp tới Đã đến CLB.
+        if (sale != null) doiStage(actor, lead, LeadFlow.ASSIGNED, null);
+        if (Boolean.TRUE.equals(in.walkIn())) tienToi(actor, lead, LeadFlow.VISITED);
         return xong(actor, lead);
     }
 
@@ -253,6 +278,13 @@ public class LeadCommandService {
         }
         errors.throwIfAny(MSG_KHONG_HOP_LE);
         kiemTraTrungKhach(actor, sdt, null, khach.getId());
+        /* SYS-06: đổi SĐT / email đang có cần lý do; họ tên khoá sau hợp đồng ký. */
+        Map<String, Object[]> dinhDanh = new LinkedHashMap<>();
+        dinhDanh.put("SĐT", new Object[]{khach.getPhone(), sdt});
+        dinhDanh.put("email", new Object[]{khach.getEmail() == null ? null : khach.getEmail().toLowerCase(Locale.ROOT), email});
+        HoSoKhachService.kiemTraLyDo(dinhDanh, in.lyDoSua(), "lyDoSua");
+        String tenCu = khach.getFullName();
+        HoSoKhachService.DoiTen doiTen = hoSoKhach.doiHoTen(khach, hoTen, in.lyDoSua(), "lyDoSua");
 
         // Quan tâm / Mục tiêu: null = giữ nguyên; mã phải có trong danh mục.
         List<LeadViews.MucDanhMuc> dmQuanTam = danhMucHoSo.quanTam(actor.tenantId());
@@ -274,7 +306,7 @@ public class LeadCommandService {
 
         // Lịch sử: so giá trị đọc được trước khi ghi.
         Map<String, String[]> doi = new LinkedHashMap<>();
-        LeadLichSu.so(doi, "hoTen", khach.getFullName(), hoTen);
+        LeadLichSu.so(doi, "hoTen", tenCu, khach.getFullName());
         LeadLichSu.so(doi, "soDienThoai", khach.getPhone(), sdt);
         LeadLichSu.so(doi, "email", khach.getEmail(), email);
         LeadLichSu.so(doi, "facebookUrl", khach.getFacebookUrl(), fb);
@@ -293,7 +325,7 @@ public class LeadCommandService {
                 nguonChiTiet == null ? null : nguonChiTiet.getName());
 
         boolean coSoTruoc = khach.getPhone() != null && !khach.getPhone().isBlank();
-        khach.setFullName(hoTen);
+        // Họ tên đã được doiHoTen ghi (hoặc gửi đi chờ duyệt) ở trên.
         khach.setPhone(sdt);
         khach.setEmail(email);
         khach.setFacebookUrl(fb);
@@ -316,6 +348,18 @@ public class LeadCommandService {
         // dòng lịch sử. Lỗi ô nào (400) gắn đúng khoá ô đó.
         if (in.hoSoMoRong() != null) {
             doi.putAll(hoSoMoRong.ap(khach, in.hoSoMoRong().giaTri(), in.hoSoMoRong().khongApDung()));
+            /* SYS-07: ô "Đồng ý xử lý dữ liệu" của hồ sơ mở rộng cũng là một lần ghi nhận đồng ý. */
+            Map<String, Object> giaTri = in.hoSoMoRong().giaTri();
+            if (giaTri != null && giaTri.containsKey("dongYDuLieu")) {
+                Object v = giaTri.get("dongYDuLieu");
+                boolean co = Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
+                hoSoKhach.ghiDongY(khach, vn.vfl.crm.entity.customer.CustomerConsent.DU_LIEU, co,
+                        "Lưu và dùng thông tin để tư vấn, chăm sóc", null, "lead");
+            }
+        }
+        if (doiTen == HoSoKhachService.DoiTen.CHO_DUYET) {
+            events.write(actor, lead, "ho-so", "lead.sk.yeuCauDoiTen",
+                    Map.<String, Object>of("ten", trimToNull(in.hoTen())), in.lyDoSua().trim());
         }
         lead.setUpdatedAt(now());
 
@@ -358,7 +402,8 @@ public class LeadCommandService {
             Lead lead = khoaLead(actor, leadId);
             if (!dangMo(lead.getStage())) continue;
             if (!giaoCho(actor, lead, sale, lyDo)) continue;
-            if ("new".equals(lead.getStage())) doiStage(actor, lead, "caring", null);
+            // Giao lần đầu: Mới → Đã giao. Giao lại giữ nguyên giai đoạn (CRM-02).
+            if (LeadFlow.NEW.equals(lead.getStage())) doiStage(actor, lead, LeadFlow.ASSIGNED, null);
             lead.setUpdatedAt(now());
         }
         em.flush();
@@ -402,12 +447,12 @@ public class LeadCommandService {
         if (henLai != null) lead.setNextFollowUpAt(henLai);
         if ("wrong_number".equals(ketQua)) lead.setNextFollowUpAt(null);
 
-        // Sale đã liên hệ thì lead không còn là "Lead mới".
-        if ("new".equals(lead.getStage()) && !"note".equals(loai)) {
+        // CRM-04: ghi nhận liên hệ đưa Mới / Đã giao sang Đang liên hệ. Ghi chú nội bộ không tính.
+        if (!"note".equals(loai) && LeadFlow.laSau(lead.getStage(), LeadFlow.CONTACTED)) {
             if (lead.getAssignedSale() == null && actor.employee() != null) {
                 giaoCho(actor, lead, actor.employee(), null);
             }
-            doiStage(actor, lead, "caring", null);
+            doiStage(actor, lead, LeadFlow.CONTACTED, null);
         }
         lead.setUpdatedAt(luc);
         return xong(actor, lead);
@@ -436,10 +481,6 @@ public class LeadCommandService {
             errors.add("nhanVienId", "Chọn nhân viên tư vấn.");
         }
         errors.throwIfAny("Lịch hẹn chưa hợp lệ.");
-
-        if (!chuyenDuoc(lead.getStage(), "booked") && !"booked".equals(lead.getStage())) {
-            throw ProblemException.conflict("Lead ở bước này không đặt hẹn tư vấn được.");
-        }
 
         // Lịch cũ còn chờ thì huỷ, giữ làm lịch sử.
         for (ConsultationAppointment cu : em.createQuery("select a from ConsultationAppointment a "
@@ -470,8 +511,8 @@ public class LeadCommandService {
             giaoCho(actor, lead, nv, null);
         }
         events.write(actor, lead, "lich-hen", "lead.sk.datHen", Map.<String, Object>of("luc", iso(batDau), "clb", clb.getName()), ghiChu);
-        if ("new".equals(lead.getStage())) doiStage(actor, lead, "caring", null);
-        doiStage(actor, lead, "booked", null);
+        // Lead đã qua Đã hẹn (vd. đang Trải nghiệm) đặt thêm lịch thì giữ giai đoạn (BR-41: chỉ tiến).
+        tienToi(actor, lead, LeadFlow.APPOINTMENT);
         lead.setUpdatedAt(now());
         return xong(actor, lead);
     }
@@ -511,8 +552,8 @@ public class LeadCommandService {
         h.setCancellationReason(ghiChu);
         events.write(actor, lead, "lich-hen",
                 "no_show".equals(ketQua) ? "lead.sk.vangHen" : "lead.sk.huyHen", null, ghiChu);
-        // Hẹn không thành thì quay về chăm sóc; lịch cũ giữ làm lịch sử.
-        if ("booked".equals(lead.getStage())) doiStage(actor, lead, "caring", ghiChu);
+        // BR-41: hẹn bị huỷ / khách không đến → Đã hẹn quay về Đang liên hệ; lịch cũ giữ làm lịch sử.
+        if (LeadFlow.APPOINTMENT.equals(lead.getStage())) doiStage(actor, lead, LeadFlow.CONTACTED, ghiChu);
         lead.setNextFollowUpAt(now().plusHours(24));
         lead.setUpdatedAt(now());
         return xong(actor, lead);
@@ -526,9 +567,6 @@ public class LeadCommandService {
         LeadActorResolver.Actor actor = actors.current();
         Lead lead = khoaLead(actor, id);
         yeuCauDangMo(lead);
-        if (!chuyenDuoc(lead.getStage(), "visited")) {
-            throw ProblemException.conflict("Lead đã qua bước lên CLB.");
-        }
         Branch clb = clbThaoTac(actor, lead, in.locationId());
         OffsetDateTime denLuc = LeadFlow.parseTime(in.denLuc(), "denLuc", LeadFlow.zone(clb));
         Employee sale = trimToNull(in.saleId()) == null ? null
@@ -554,13 +592,15 @@ public class LeadCommandService {
         em.persist(visit);
 
         ConsultationAppointment h = lichHenMoiNhat(lead);
-        if (h != null && "scheduled".equals(h.getStatus())) h.setStatus("arrived");
+        boolean theoHen = h != null && "scheduled".equals(h.getStatus());
+        if (theoHen) h.setStatus("arrived");
         if (sale != null && lead.getAssignedSale() == null) giaoCho(actor, lead, sale, null);
 
         events.write(actor, lead, "den-clb",
-                "booked".equals(lead.getStage()) ? "lead.sk.denTheoHen" : "lead.sk.walkIn",
+                theoHen ? "lead.sk.denTheoHen" : "lead.sk.walkIn",
                 Map.<String, Object>of("clb", clb.getName()), ghiChu);
-        doiStage(actor, lead, "visited", null);
+        // CRM-07: mọi giai đoạn chưa đóng phía trước đều sang Đã đến CLB; đã qua thì chỉ ghi lượt đến.
+        tienToi(actor, lead, LeadFlow.VISITED);
         lead.setNextFollowUpAt(now().plusHours(24));
         lead.setUpdatedAt(now());
         return xong(actor, lead);
@@ -577,10 +617,6 @@ public class LeadCommandService {
         if (!"club".equals(loai) && !"pt".equals(loai)) {
             throw ProblemException.field(400, "Loại tập thử không hợp lệ.", "loai", "Chọn Club hoặc PT.");
         }
-        String den = LeadFlow.stageTapThu(loai);
-        if (!chuyenDuoc(lead.getStage(), den)) {
-            throw ProblemException.conflict("Khách cần lên CLB trước khi tập thử.");
-        }
         Branch clb = clbThaoTac(actor, lead, in.locationId());
         OffsetDateTime batDau = LeadFlow.parseTime(in.batDau(), "batDau", LeadFlow.zone(clb));
         if (batDau == null) throw ProblemException.field(400, "Chọn giờ tập thử.", "batDau", "Chọn giờ tập thử.");
@@ -594,7 +630,10 @@ public class LeadCommandService {
                 .tenant(actor.tenant())
                 .branch(clb)
                 .serviceType(dichVuTapThu(actor, loai))
-                .sessionKind(loai)
+                /* ck_sessions_1 chỉ nhận pt | group_class | trial: buổi thử Club ghi 'trial'
+                   (bản trước ghi 'club' nên mọi lần đặt tập thử Club đều vỡ CHECK). Màn đọc lại
+                   coi mọi giá trị khác 'pt' là Club. */
+                .sessionKind("pt".equals(loai) ? "pt" : "trial")
                 .name(catNgan("Tập thử " + ("pt".equals(loai) ? "PT" : "Club") + " · "
                         + lead.getCustomer().getFullName(), 150))
                 .startsAt(batDau)
@@ -645,7 +684,8 @@ public class LeadCommandService {
 
         lead.setNextFollowUpAt(batDau);
         events.write(actor, lead, "tap-thu", "lead.sk.datTapThu", Map.<String, Object>of("ma", ma, "clb", clb.getName()), null);
-        doiStage(actor, lead, den, null);
+        // CRM-08: → Trải nghiệm (Club hay PT đọc từ buổi tập). Đã Đang tư vấn thì giữ.
+        tienToi(actor, lead, LeadFlow.TRIAL);
         lead.setUpdatedAt(now());
         return xong(actor, lead);
     }
@@ -702,9 +742,7 @@ public class LeadCommandService {
         LeadActorResolver.Actor actor = actors.current();
         Lead lead = khoaLead(actor, id);
         yeuCauDangMo(lead);
-        if (!chuyenDuoc(lead.getStage(), "won")) {
-            throw ProblemException.conflict("Khách cần lên CLB trước khi chốt đăng ký.");
-        }
+        // SRS 6.4: Thành công từ mọi giai đoạn chưa đóng, khi khoản thu đầu tiên đã xác nhận (kiểm bên dưới).
 
         Long orderId = LeadFlow.parseIdOrNull(in.hopDongId());
         Order order = orderId == null ? null : em.createQuery("select o from Order o join fetch o.branch "
@@ -769,6 +807,55 @@ public class LeadCommandService {
         return xong(actor, lead);
     }
 
+    /**
+     * CRM-10 — Sale chuyển giai đoạn: tới bất kỳ giai đoạn chưa đóng phía sau, không cần đi lần
+     * lượt; kèm giá trị dự kiến và ngày dự kiến chốt. Thành công chỉ do hệ thống đặt; Không thành
+     * công đi qua {@link #dongLead} vì cần lý do.
+     */
+    @Transactional
+    @PreAuthorize(CHUYEN_GIAI_DOAN)
+    public LeadViews.LeadChiTiet chuyenGiaiDoan(String id, LeadCommands.ChuyenGiaiDoan in) {
+        LeadActorResolver.Actor actor = actors.current();
+        Lead lead = khoaLead(actor, id);
+        yeuCauDangMo(lead);
+
+        String den = trimToNull(in.giaiDoan());
+        if (den == null || !LeadFlow.STAGES.contains(den)) {
+            throw ProblemException.field(400, "Giai đoạn không hợp lệ.", "giaiDoan", "Chọn giai đoạn.");
+        }
+        if (LeadFlow.LOST.equals(den)) {
+            throw ProblemException.field(400, "Đóng lead cần lý do.", "giaiDoan",
+                    "Dùng thao tác Không thành công để nhập lý do.");
+        }
+        String loi = LeadFlow.loiChuyenTay(lead.getStage(), den);
+        if (LeadFlow.LOI_WON.equals(loi)) {
+            throw new ProblemException(409,
+                    "Thành công chỉ do hệ thống đặt khi khoản thu đầu tiên của đơn được xác nhận.", null, loi);
+        }
+        if (loi != null) {
+            throw new ProblemException(409, "Chỉ chuyển được tới giai đoạn phía sau.", null, loi);
+        }
+
+        ProblemException.Errors errors = new ProblemException.Errors();
+        Long giaTri = in.giaTriDuKien();
+        if (giaTri != null && giaTri < 0) errors.add("giaTriDuKien", "Giá trị dự kiến không âm.");
+        java.time.LocalDate ngay = null;
+        String ngayChuoi = trimToNull(in.ngayDuKienChot());
+        if (ngayChuoi != null) {
+            try {
+                ngay = java.time.LocalDate.parse(ngayChuoi);
+            } catch (java.time.format.DateTimeParseException e) {
+                errors.add("ngayDuKienChot", "Ngày không hợp lệ.");
+            }
+        }
+        errors.throwIfAny(MSG_KHONG_HOP_LE);
+        if (giaTri != null) lead.setExpectedValue(giaTri == 0 ? null : java.math.BigDecimal.valueOf(giaTri));
+        if (ngay != null) lead.setExpectedCloseDate(ngay);
+
+        doiStage(actor, lead, den, trimToNull(in.lyDo()));
+        return xong(actor, lead);
+    }
+
     @Transactional
     @PreAuthorize(WRITE)
     public LeadViews.LeadChiTiet dongLead(String id, LeadCommands.DongLead in) {
@@ -827,9 +914,11 @@ public class LeadCommandService {
         if (dangMo(cu.getStage())) {
             throw ProblemException.conflict("Lead này vẫn đang mở.");
         }
-        Lead mo = query.findOpenLead(actor.tenantId(), cu.getCustomer().getId());
+        Lead mo = query.findOpenLead(actor.tenantId(), cu.getCustomer().getId(),
+                cu.getBranch() == null ? null : cu.getBranch().getId(),
+                cu.getInterestedService() == null ? null : cu.getInterestedService().getId());
         if (mo != null) {
-            throw ProblemException.conflict("Khách đã có lead mở " + noiCua(mo) + ".");
+            throw new ProblemException(409, "Khách đã có lead mở cùng nhu cầu " + noiCua(mo) + ".", null, MA_LEAD_TRUNG);
         }
 
         Lead lead = Lead.builder()
@@ -841,7 +930,8 @@ public class LeadCommandService {
                 .interestedService(cu.getInterestedService())
                 .needNote(cu.getNeedNote())
                 .stage("new")
-                .opportunityType("won".equals(cu.getStage()) ? "renewal" : "new_sale")
+                .opportunityType("won".equals(cu.getStage()) || laHoiVien(actor, cu.getCustomer().getId())
+                        ? LOAI_BAN_THEM : "new_sale")
                 .build();
         em.persist(lead);
         em.flush();
@@ -849,7 +939,7 @@ public class LeadCommandService {
         events.write(actor, lead, "stage", "lead.sk.coHoiMoi", Map.<String, Object>of("id", String.valueOf(cu.getId())), null);
         if (cu.getAssignedSale() != null) {
             giaoCho(actor, lead, cu.getAssignedSale(), null);
-            doiStage(actor, lead, "caring", null);
+            doiStage(actor, lead, LeadFlow.ASSIGNED, null);
         }
         return xong(actor, lead);
     }
@@ -879,13 +969,22 @@ public class LeadCommandService {
         doiStage(actor, lead, den, lyDo, null, null);
     }
 
+    /**
+     * Sự kiện (hẹn, đến CLB, trải nghiệm) đẩy lead tới {@code den} khi giai đoạn đó nằm PHÍA SAU;
+     * lead đã qua thì giữ nguyên giai đoạn, sự kiện vẫn được ghi (BR-41: chỉ tiến).
+     */
+    private void tienToi(LeadActorResolver.Actor actor, Lead lead, String den) {
+        if (LeadFlow.laSau(lead.getStage(), den)) doiStage(actor, lead, den, null);
+    }
+
     /** Đổi stage + ghi lead_stage_history trong cùng transaction. */
     private void doiStage(LeadActorResolver.Actor actor, Lead lead, String den, String lyDo,
                           Order order, Payment payment) {
         String tu = lead.getStage();
         if (Objects.equals(tu, den)) return;
         if (!chuyenDuoc(tu, den)) {
-            throw ProblemException.conflict("Không chuyển được từ \"" + tu + "\" sang \"" + den + "\".");
+            throw new ProblemException(409, "Không chuyển được từ \"" + tu + "\" sang \"" + den + "\".",
+                    null, LeadFlow.LOI_CHUYEN);
         }
         OffsetDateTime luc = now();
         lead.setStage(den);

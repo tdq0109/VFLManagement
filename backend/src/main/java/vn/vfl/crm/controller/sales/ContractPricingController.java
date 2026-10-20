@@ -55,8 +55,12 @@ public class ContractPricingController {
      * </ul>
      */
     @PostMapping("/preview")
-    public ResponseEntity<ApiResponse<PreviewResponse>> preview(
+    public ResponseEntity<ApiResponse<Object>> preview(
             @Valid @RequestBody PreviewRequest req) {
-        return ResponseEntity.ok(ApiResponse.ok(pricingService.preview(req)));
+        PreviewResponse goc = pricingService.preview(req);
+        /* Đợt C: cùng object JSON có thêm phần cộng dồn KM/voucher/giảm tay và hạn mức giảm tay của
+           người lập (ORD-01). Hình dạng gốc giữ nguyên (PreviewDayDu bọc nó bằng @JsonUnwrapped). */
+        Object data = pricingService.kemHanMuc(req, goc);
+        return ResponseEntity.ok(ApiResponse.ok(data != null ? data : goc));
     }
 }

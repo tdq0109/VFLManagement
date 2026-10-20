@@ -70,6 +70,8 @@ public class HopDongQueryService {
     private final vn.vfl.crm.repository.MembershipRepository membershipRepository;
     private final ContractDocumentRepository documentRepository;
     private final PermissionEvaluator permissionEvaluator;
+    /** ĐIỂM MÓC ĐỢT C — ORD-01 (c_donhang): tình trạng duyệt giảm tay cho nhãn / chặn nút Chốt bán. */
+    private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
 
     @Transactional(readOnly = true)
     public HopDongViews.Paged<HopDongViews.HopDong> list(int page, int pageSize, String search,
@@ -82,7 +84,7 @@ public class HopDongQueryService {
                 tenantId,
                 phamVi.tenantWide(),
                 phamVi.branchIdsOrSentinel(),
-                workflowTu(trangThai),
+                TrangThaiHopDong.workflowChoBoLoc(trangThai),
                 locationId == null || locationId.isBlank() ? null : Long.valueOf(locationId.trim()),
                 search == null || search.isBlank() ? null : search.trim(),
                 PageRequest.of(Math.max(0, page - 1), Math.min(Math.max(pageSize, 1), 100)));
@@ -139,21 +141,11 @@ public class HopDongQueryService {
         boolean coPhieuChoXacMinh = payments.stream()
                 .anyMatch(p -> "pending".equals(p.getStatus()) && "receipt".equals(p.getDirection()));
 
-        /* Hợp đồng đã cấp gói nhưng còn gói chưa sống → frontend hiện "Chờ kích hoạt" thay vì
-           "Đã ký". Xem TrangThaiHopDong.choFrontend. */
-        /* Nạp MỘT lần rồi dùng cho cả cờ chờ kích hoạt lẫn danh sách link sang gói — hai câu
-           hỏi trên cùng dữ liệu, không nên hỏi DB hai lượt. */
+        /* Nạp MỘT lần rồi dùng cho danh sách link sang gói lẫn ngày bắt đầu dự kiến. "Chờ kích
+           hoạt" nay là trạng thái LƯU (V35) — không còn suy từ gói ở đây. */
         List<vn.vfl.crm.entity.membership.Membership> goi = items.stream()
                 .flatMap(i -> membershipRepository.findByOrderItemId(i.getId()).stream())
                 .toList();
-        /* `scheduled` KHÔNG phải đang chờ kích hoạt: nó đã được quyết định xong, chỉ chưa tới
-           ngày. Xếp nó vào "chờ kích hoạt" sẽ giữ hợp đồng ở "Chờ kích hoạt" suốt cho tới ngày
-           bắt đầu — trong khi thực tế không còn gì cho ai làm, và người bán sẽ đi tìm một nút
-           không tồn tại. */
-        boolean coGoiChoKichHoat = goi.stream()
-                .anyMatch(m -> !"active".equals(m.getStatus())
-                        && !"scheduled".equals(m.getStatus())
-                        && !"cancelled".equals(m.getStatus()));
         List<HopDongViews.GoiDaCap> goiDaCap = goi.stream()
                 .map(m -> new HopDongViews.GoiDaCap(
                         String.valueOf(m.getId()), m.getMembershipNo(), m.getStatus()))
@@ -164,9 +156,20 @@ public class HopDongQueryService {
                 : memberRepository.findByTenantIdAndCustomerId(c.getTenant().getId(), khach.getId())
                         .map(m -> String.valueOf(m.getId())).orElse(null);
 
-        ContractDiscount giam = !thayTien || o == null ? null
-                : discountRepository.findByTenantIdAndOrderId(c.getTenant().getId(), o.getId())
-                        .orElse(null);
+        /* Đợt C: KM và giảm tay CỘNG DỒN — đơn có tới hai dòng (program, manual). Bản Optional cũ
+           ném lỗi khi có hai dòng, nên đọc danh sách. Quy ước khớp form sửa báo giá (c_donhang):
+           khuyenMai / promotionId từ dòng program; manualAmount / manualReason từ dòng manual (kể
+           cả khi có KM); discountSource = program nếu có, rồi manual, rồi none. */
+        List<ContractDiscount> dsGiam = !thayTien || o == null ? List.of()
+                : discountRepository.findAllByTenantIdAndOrderIdOrderByIdAsc(c.getTenant().getId(), o.getId());
+        ContractDiscount giamKm = dsGiam.stream().filter(d -> "program".equals(d.getSource()))
+                .findFirst().orElse(null);
+        ContractDiscount giamTay = dsGiam.stream().filter(d -> "manual".equals(d.getSource()))
+                .findFirst().orElse(null);
+        ContractDiscount giam = giamKm != null ? giamKm : giamTay;
+        String wf = c.getWorkflowStatus();
+        boolean duocHuy = QuyenHopDong.co(permissionEvaluator, principal,
+                QuyenHopDong.huyTheoTrangThai(wf), branchId);
 
         return new HopDongViews.HopDong(
                 String.valueOf(c.getId()),
@@ -181,18 +184,17 @@ public class HopDongQueryService {
                 c.getCreatedBy() == null ? null : String.valueOf(c.getCreatedBy()),
                 null,
                 items.stream().map(this::dong).toList(),
-                giam == null ? null : khuyenMai(giam),
+                giamKm == null ? null : khuyenMai(giamKm),
                 giam == null ? (thayTien ? "none" : null) : giam.getSource(),
-                giam == null || giam.getPromotion() == null ? null
-                        : String.valueOf(giam.getPromotion().getId()),
-                giam == null || !"manual".equals(giam.getSource()) ? null
-                        : giam.getSourceDiscount().toPlainString(),
-                giam == null ? null : giam.getManualReason(),
+                giamKm == null || giamKm.getPromotion() == null ? null
+                        : String.valueOf(giamKm.getPromotion().getId()),
+                giamTay == null || giamTay.getSourceDiscount() == null ? null
+                        : giamTay.getSourceDiscount().toPlainString(),
+                giamTay == null ? null : giamTay.getManualReason(),
                 giam == null ? null : giam.getPricingFingerprint(),
                 // Không có quyền tiền: danh sách phiếu thu là RỖNG, không phải bị ẩn ở client.
                 thayTien ? payments.stream().map(this::thanhToan).toList() : List.of(),
-                TrangThaiHopDong.choFrontend(c.getWorkflowStatus(), coPhieuChoXacMinh,
-                        coGoiChoKichHoat),
+                TrangThaiHopDong.choFrontend(wf, coPhieuChoXacMinh),
                 iso(c.getCreatedAt()),
                 iso(hieuLucTu(c, goi)),
                 iso(hieuLucDen(c, goi)),
@@ -203,9 +205,17 @@ public class HopDongQueryService {
                 null,
                 null,
                 List.of(),
-                TrangThaiHopDong.hanhDongChoPhep(c.getWorkflowStatus()),
+                TrangThaiHopDong.hanhDongChoPhep(wf, duocHuy),
                 goiDaCap,
-                taiLieu(c));
+                taiLieu(c),
+                o == null ? null : duyetGiamTayFe(c.getTenant().getId(), o.getId()),
+                ContractWorkflow.AWAITING_ACTIVATION.equals(wf) ? iso(ngayBatDauDuKien(goi)) : null,
+                dsGiam.stream().map(HopDongQueryService::nguonGiam).toList(),
+                thayTien ? dsGiam.stream()
+                        .map(d -> d.getSourceDiscount() == null ? BigDecimal.ZERO : d.getSourceDiscount())
+                        .map(HopDongQueryService::vnd).reduce(0L, Long::sum) : null,
+                iso(c.getTerminatedAt()),
+                c.getTerminationReason());
     }
 
     /**
@@ -217,7 +227,7 @@ public class HopDongQueryService {
      */
     private static OffsetDateTime hieuLucTu(Contract c,
                                             List<vn.vfl.crm.entity.membership.Membership> goi) {
-        if (!ContractWorkflow.COMPLETED.equals(c.getWorkflowStatus())) return null;
+        if (!daKichHoat(c)) return null;
         return goi.stream()
                 .map(vn.vfl.crm.entity.membership.Membership::getValidFrom)
                 .filter(java.util.Objects::nonNull)
@@ -228,12 +238,49 @@ public class HopDongQueryService {
     /** Đến = ngày hết hạn muộn nhất của các gói; chỉ khi đã hoàn tất. */
     private static OffsetDateTime hieuLucDen(Contract c,
                                              List<vn.vfl.crm.entity.membership.Membership> goi) {
-        if (!ContractWorkflow.COMPLETED.equals(c.getWorkflowStatus())) return null;
+        if (!daKichHoat(c)) return null;
         return goi.stream()
                 .map(vn.vfl.crm.entity.membership.Membership::getValidUntil)
                 .filter(java.util.Objects::nonNull)
                 .max(OffsetDateTime::compareTo)
                 .orElse(null);
+    }
+
+    /** Đã kích hoạt — kể cả hợp đồng đã chấm dứt SAU khi kích hoạt (giữ completed_at). */
+    private static boolean daKichHoat(Contract c) {
+        return ContractWorkflow.COMPLETED.equals(c.getWorkflowStatus())
+                || (ContractWorkflow.TERMINATED.equals(c.getWorkflowStatus()) && c.getCompletedAt() != null);
+    }
+
+    /**
+     * Ngày bắt đầu dự kiến (6.12) = sớm nhất trong các gói chưa sống: ngày hiệu lực đã hẹn trên gói
+     * ({@code scheduled}), hoặc ngày hẹn trên dòng đơn khi gói còn {@code pending} (vướng điều kiện).
+     */
+    private static OffsetDateTime ngayBatDauDuKien(List<vn.vfl.crm.entity.membership.Membership> goi) {
+        return goi.stream()
+                .filter(m -> "pending".equals(m.getStatus()) || "scheduled".equals(m.getStatus()))
+                .map(m -> m.getValidFrom() != null ? m.getValidFrom()
+                        : m.getScheduledActivationAt() != null ? m.getScheduledActivationAt()
+                        : m.getOrderItem() == null ? null : m.getOrderItem().getRequestedStartAt())
+                .filter(java.util.Objects::nonNull)
+                .min(OffsetDateTime::compareTo)
+                .orElse(null);
+    }
+
+    /** Từ vựng FE của tình trạng duyệt giảm tay: KHONG_CAN → {@code khong-can}… */
+    private String duyetGiamTayFe(Long tenantId, Long orderId) {
+        var tt = duyetGiamTay.tinhTrang(tenantId, orderId);
+        return tt == null ? "khong-can" : tt.name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
+    private static HopDongViews.NguonGiam nguonGiam(ContractDiscount d) {
+        boolean km = "program".equals(d.getSource());
+        return new HopDongViews.NguonGiam(
+                d.getSource(),
+                vnd(d.getSourceDiscount()),
+                km ? d.getPromotionCodeSnapshot() : null,
+                km ? d.getPromotionNameSnapshot() : null,
+                km ? null : d.getManualReason());
     }
 
     private HopDongViews.DongHopDong dong(OrderItem i) {
@@ -335,20 +382,6 @@ public class HopDongQueryService {
             }
         }
         return new PhamVi(tenantWide, branchIds);
-    }
-
-    private static String workflowTu(String trangThaiFe) {
-        if (trangThaiFe == null || trangThaiFe.isBlank()) return null;
-        return switch (trangThaiFe.trim()) {
-            case TrangThaiHopDong.BAO_GIA -> ContractWorkflow.DRAFT;
-            case TrangThaiHopDong.CHO_THU_TIEN, TrangThaiHopDong.CHO_XAC_MINH ->
-                    ContractWorkflow.AWAITING_PAYMENT;
-            case TrangThaiHopDong.DA_PHAT_HANH -> ContractWorkflow.ISSUED;
-            case TrangThaiHopDong.DA_KY -> ContractWorkflow.SIGNED;
-            case TrangThaiHopDong.DANG_HIEU_LUC -> ContractWorkflow.COMPLETED;
-            case TrangThaiHopDong.DA_HUY -> ContractWorkflow.VOID;
-            default -> null;
-        };
     }
 
     private static long vnd(BigDecimal v) {

@@ -21,7 +21,7 @@ public class BranchService {
     private final AuditService auditService;
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('BRANCH_MANAGE')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CLUB_MANAGE')")
     public BranchResponse create(CreateBranchRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Tenant tenant = new Tenant();
@@ -43,7 +43,7 @@ public class BranchService {
     }
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('BRANCH_MANAGE')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CLUB_MANAGE')")
     public BranchResponse update(Long id, UpdateBranchRequest req) {
         Branch branch = branchRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Branch not found"));

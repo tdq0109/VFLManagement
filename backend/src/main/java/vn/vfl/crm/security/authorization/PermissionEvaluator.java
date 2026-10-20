@@ -298,6 +298,9 @@ public class PermissionEvaluator {
             String permCode = rp.getPermission().getCode();
             map.computeIfAbsent(roleCode, k -> new HashSet<>()).add(permCode);
         }
+        // GĐ 1 (SRS v1.0): mỗi vai trò giữ mã cũ được tính là giữ luôn mã SRS thay thế nó.
+        // Cùng quy tắc với AuthService, nên kiểm theo CLB và kiểm phẳng cho cùng một kết quả.
+        map.replaceAll((role, perms) -> MaQuyenSrs.moRong(perms));
         return map;
     }
 }

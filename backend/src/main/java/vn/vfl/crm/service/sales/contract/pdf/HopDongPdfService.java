@@ -338,15 +338,19 @@ public class HopDongPdfService {
                     pv == null ? null : trim(pv.getTerms())));
         }
 
-        ContractDiscount giamHd = discountRepository.findByTenantIdAndOrderId(tenant.getId(), o.getId())
-                .orElse(null);
-        String khuyenMai = null;
-        if (giamHd != null && "program".equals(giamHd.getSource())) {
-            khuyenMai = "Chương trình " + giamHd.getPromotionNameSnapshot()
-                    + (giamHd.getPromotionCodeSnapshot() == null ? "" : " (" + giamHd.getPromotionCodeSnapshot() + ")");
-        } else if (giamHd != null && "manual".equals(giamHd.getSource())) {
-            khuyenMai = "Giảm trực tiếp" + (giamHd.getManualReason() == null ? "" : " — " + giamHd.getManualReason());
+        /* Đợt C: KM và giảm tay CỘNG DỒN — đơn có thể có hai dòng giảm. Bản Optional cũ ném lỗi khi
+           gặp hai dòng (in hỏng cả hợp đồng); đọc danh sách và in từng nguồn, nối bằng "; ". */
+        List<String> cacNguon = new java.util.ArrayList<>();
+        for (ContractDiscount giamHd : discountRepository.findAllByTenantIdAndOrderIdOrderByIdAsc(
+                tenant.getId(), o.getId())) {
+            if ("program".equals(giamHd.getSource())) {
+                cacNguon.add("Chương trình " + giamHd.getPromotionNameSnapshot()
+                        + (giamHd.getPromotionCodeSnapshot() == null ? "" : " (" + giamHd.getPromotionCodeSnapshot() + ")"));
+            } else if ("manual".equals(giamHd.getSource())) {
+                cacNguon.add("Giảm trực tiếp" + (giamHd.getManualReason() == null ? "" : " — " + giamHd.getManualReason()));
+            }
         }
+        String khuyenMai = cacNguon.isEmpty() ? null : String.join("; ", cacNguon);
 
         /* Tiền đã thu = phiếu thu ĐÃ XÁC MINH trừ hoàn. Phiếu `pending` không phải tiền đã về
            (FL07), in nó vào "Đã thanh toán" là cam kết trên giấy một điều hệ thống chưa biết. */

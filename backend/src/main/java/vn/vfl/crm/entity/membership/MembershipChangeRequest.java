@@ -121,6 +121,10 @@ public class MembershipChangeRequest {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** V35 (MEM-10): bên khởi xướng huỷ gói — {@code customer} | {@code club}; chỉ cho yêu cầu huỷ. */
+    @Column(name = "cancel_initiator", length = 10)
+    private String cancelInitiator;
+
     @PrePersist
     protected void onCreate() {
         if (requestedAt == null) requestedAt = OffsetDateTime.now();

@@ -100,7 +100,27 @@ public class MembershipDtoMapper {
                 .appliedAt(cr.getAppliedAt())
                 .updatedAt(cr.getUpdatedAt())
                 .idempotencyKey(cr.getIdempotencyKey())
+                .orderId(orderItemOrderId(membership))
+                .locationId(orderBranchId(membership))
+                .cancelInitiator(HuyGoiLuat.benKhoiXuongFe(cr.getCancelInitiator()))
                 .build();
+    }
+
+    /** Đơn sinh ra gói — cho FE lập yêu cầu hoàn gắn huỷ gói (đợt C). */
+    private static String orderItemOrderId(Membership m) {
+        if (m == null || m.getOrderItem() == null || m.getOrderItem().getOrder() == null) {
+            return null;
+        }
+        return id(m.getOrderItem().getOrder().getId());
+    }
+
+    /** CLB bán của đơn — nơi kiểm quyền mọi thao tác trên gói và trên hoàn tiền. */
+    private static String orderBranchId(Membership m) {
+        if (m == null || m.getOrderItem() == null || m.getOrderItem().getOrder() == null
+                || m.getOrderItem().getOrder().getBranch() == null) {
+            return null;
+        }
+        return id(m.getOrderItem().getOrder().getBranch().getId());
     }
 
     /** IDs go on the wire as decimal strings (decisions § 3, BigInt safety). */

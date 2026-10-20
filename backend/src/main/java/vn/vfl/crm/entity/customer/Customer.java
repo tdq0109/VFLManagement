@@ -108,6 +108,24 @@ public class Customer {
     @Column(name = "archived_at")
     private OffsetDateTime archivedAt;
 
+    /** SYS-11: lý do ngừng dùng hồ sơ (archived_at là mốc ngừng dùng). */
+    @Column(name = "archived_reason", columnDefinition = "text")
+    private String archivedReason;
+
+    @Column(name = "archived_by")
+    private Long archivedBy;
+
+    /** SYS-11: hồ sơ được giữ lại khi ngừng dùng hồ sơ trùng. */
+    @Column(name = "kept_customer_id")
+    private Long keptCustomerId;
+
+    /** SYS-08: hồ sơ người giám hộ của khách dưới 18 tuổi. */
+    @Column(name = "guardian_customer_id")
+    private Long guardianCustomerId;
+
+    @Column(name = "guardian_relation", length = 30)
+    private String guardianRelation;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

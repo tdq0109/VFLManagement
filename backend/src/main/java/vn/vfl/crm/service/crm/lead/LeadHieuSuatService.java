@@ -46,7 +46,7 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.str;
  *       lead ĐÃ TỪNG tới bước ấy (tính tới hôm nay). "Tới bước" = stage hiện tại, lịch sử stage
  *       hoặc bằng chứng (lịch hẹn, lượt đến, buổi tập thử). Phễu luôn giảm dần: khách walk-in
  *       lên thẳng CLB vẫn tính là đã qua bước book hẹn. Liên hệ = có hoạt động gọi/nhắn/gặp,
- *       hoặc đã tới bước book hẹn trở lên. Giao sale tự đẩy new → caring nên caring KHÔNG
+ *       hoặc đã tới bước book hẹn trở lên. Giao sale tự đẩy Mới → Đã giao nên Đã giao KHÔNG
  *       phải bằng chứng liên hệ.</li>
  *   <li><b>phanHoiTbPhut</b>: TB số phút từ lúc giao tới hoạt động gọi/nhắn/gặp đầu tiên SAU lúc
  *       giao. null = chưa lead nào được liên hệ.</li>
@@ -63,7 +63,8 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.str;
 @Service
 public class LeadHieuSuatService {
 
-    static final String QUAN_LY = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('REPORT_VIEW')";
+    /** GĐ 1 (SRS v1.0): REPORT_SALES; ai giữ REPORT_VIEW vẫn được tính (MaQuyenSrs). */
+    static final String QUAN_LY = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('REPORT_SALES')";
     static final String DAT_CHI_TIEU = "hasAnyRole('ADMIN','DIRECTOR','MANAGER')";
 
     public static final String METRIC = "doanh_so_da_thu";
@@ -72,9 +73,9 @@ public class LeadHieuSuatService {
     static final ZoneId VN = ZoneId.of(LeadFlow.MUI_GIO_MAC_DINH);
     private static final Pattern KY = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
 
-    private static final List<String> VAI_TRO_SALE = List.of("MANAGER", "LEADER", "STAFF");
+    private static final List<String> VAI_TRO_SALE = List.of("MANAGER", "LEADER", "STAFF", "SALE");
     private static final List<String> VIEC_SALE = List.of("SALE", "CS");
-    private static final List<String> VAI_TRO_PT = List.of("COACH");
+    private static final List<String> VAI_TRO_PT = List.of("COACH", "PT_MANAGER");
     private static final List<String> VIEC_PT = List.of("PT", "GIAO_VIEN");
 
     @PersistenceContext
@@ -356,8 +357,12 @@ public class LeadHieuSuatService {
     /* ════════════════════════ SQL dùng chung ════════════════════════ */
 
     private static String hangSql(String col) {
-        return "(case " + col + " when 'caring' then 1 when 'booked' then 2 when 'visited' then 3 "
-                + "when 'trial_club' then 4 when 'trial_pt' then 4 when 'won' then 6 else 0 end)";
+        /* Đọc cả hai bộ từ vựng: leads.stage đã theo SRS (V31) nhưng lead_stage_history giữ dòng
+           cũ (caring, booked, trial_*). Đã giao / Đang liên hệ / Đang tư vấn không phải bằng chứng
+           của bước nào (liên hệ đếm bằng hoạt động; tư vấn có thể nhảy thẳng tới) nên chỉ là 1. */
+        return "(case " + col + " when 'assigned' then 1 when 'contacted' then 1 when 'caring' then 1 "
+                + "when 'consulting' then 1 when 'appointment' then 2 when 'booked' then 2 when 'visited' then 3 "
+                + "when 'trial' then 4 when 'trial_club' then 4 when 'trial_pt' then 4 when 'won' then 6 else 0 end)";
     }
 
     /**

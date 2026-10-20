@@ -69,6 +69,14 @@ public class ContractPaymentConfirmationService {
     /** Quyền xác nhận tiền đã về. Sale/PT được cấp mã này theo quyết định của chủ dự án. */
     private static final String PERM_CONFIRM = "PAYMENT_CONFIRM";
 
+    /**
+     * Loại sản phẩm cấp thành gói — khớp {@code MembershipGrantService.GRANTABLE_PRODUCT_TYPES}
+     * (private ở lớp của c_goi). Chép lại để lọc TRƯỚC khi gọi cấp gói: lời gọi ném lỗi trong bean
+     * @Transactional khác làm rollback-only cả lệnh phát hành dù bên này có bắt.
+     */
+    private static final java.util.Set<String> LOAI_CAP_GOI =
+            java.util.Set.of("membership", "pt_package", "class_pack", "day_pass", "pool_ticket");
+
     private final ContractRepository contractRepository;
     private final OrderItemRepository orderItemRepository;
     private final OrderItemParticipantRepository orderItemParticipantRepository;
@@ -79,6 +87,9 @@ public class ContractPaymentConfirmationService {
     private final LeadService leadService;
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
+    /** ĐIỂM MÓC ĐỢT C — sự kiện "khoản thu đã xác nhận" (biên nhận PAY-08). Trường, không qua constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.SuKienTien suKienTien;
 
     /**
      * Chuyện gì đã xảy ra — một giá trị, để FE rẽ nhánh theo nó thay vì suy từ ba cờ.
@@ -96,20 +107,22 @@ public class ContractPaymentConfirmationService {
     public enum KetCuc {
         /** Tiền đã vào sổ nhưng chưa đủ; gói chưa cấp, hợp đồng ở {@code awaiting_payment}. */
         PARTIAL,
-        /** Đã thu đủ, gói đã cấp và đang sống ngay; hợp đồng {@code completed}. */
+        /** Đã thu đủ, gói đã cấp và đang sống ngay; hợp đồng {@code completed} ("Đã kích hoạt"). */
         ACTIVATED,
         /**
          * Đã thu đủ, gói đã kích hoạt nhưng hiệu lực bắt đầu ở TƯƠNG LAI.
          *
          * <p>Khác {@link #ACTIVATED} ở chỗ khách chưa vào cửa được hôm nay, nên màn không được
          * nói "Đang hiệu lực" trống không. Phát sinh khi P02 đặt
-         * {@code startDateRule = REQUESTED_DATE} và có ngày bắt đầu sau.
+         * {@code startDateRule = REQUESTED_DATE} và có ngày bắt đầu sau. Từ V35 hợp đồng LƯU
+         * {@code awaiting_activation} ("Chờ kích hoạt") cho tới khi gói tới ngày (QĐ10).
          */
         SCHEDULED,
         /**
          * Đã thu đủ và đã cấp gói, nhưng có gói chưa kích hoạt được.
          *
-         * <p>Hợp đồng dừng ở {@code signed}. Lý do nằm ở {@code vuongMacKichHoat}.
+         * <p>Hợp đồng LƯU {@code awaiting_activation} (V35; trước đó dừng ở {@code signed}). Lý do
+         * nằm ở {@code vuongMacKichHoat}.
          */
         AWAITING_ACTIVATION,
         /** Lệnh đã chạy trước đó; đây là kết quả cũ đọc lại, không có gì mới được ghi. */
@@ -196,6 +209,13 @@ public class ContractPaymentConfirmationService {
             throw new StateConflictException("INVALID_TRANSITION",
                     "Hợp đồng đã huỷ, không xác nhận thanh toán được.");
         }
+        if (ContractWorkflow.TERMINATED.equals(contract.getWorkflowStatus())) {
+            throw new StateConflictException("INVALID_TRANSITION",
+                    "Hợp đồng đã chấm dứt (mọi gói đã huỷ), không xác nhận thanh toán được.");
+        }
+        /* `awaiting_activation` KHÔNG phải replay: bấm lại ở đây là "thử kích hoạt lại" — cấp gói
+           và kích hoạt đều idempotent, nên lượt này chỉ còn việc kích hoạt gói còn vướng và đóng
+           hợp đồng nếu mọi gói đã sống. */
 
         // ── 1. Xác nhận mọi phiếu thu đang chờ của đơn ───────────────────────────
         OffsetDateTime luc = OffsetDateTime.now();
@@ -218,6 +238,9 @@ public class ContractPaymentConfirmationService {
             p.setConfirmedAt(luc);
             p.setConfirmedBy(actor);
             paymentRepository.save(p);
+            // ĐIỂM MÓC ĐỢT C — PAY-07/PAY-08: mỗi khoản thu vừa xác nhận → biên nhận (c_tien nghe).
+            vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien,
+                    new vn.vfl.crm.service.tien.KhoanThuDaXacNhan(tenantId, p.getId(), order.getId()));
         }
 
         // ── 2. Mốc Won: khoản thu xác minh dương đầu tiên ────────────────────────
@@ -234,9 +257,17 @@ public class ContractPaymentConfirmationService {
 
         if (daThu.compareTo(tong) < 0) {
             /* Thu một phần: tiền đã vào sổ, lead đã Won, nhưng gói CHƯA cấp. Cấp quyền lợi khi
-               mới thu một phần là trao hàng trước khi có tiền. */
-            contract.setWorkflowStatus(ContractWorkflow.AWAITING_PAYMENT);
-            contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.AWAITING_PAYMENT));
+               mới thu một phần là trao hàng trước khi có tiền.
+
+               Chỉ kéo về `awaiting_payment` khi hợp đồng CHƯA qua bước đó. Hợp đồng đã phát
+               hành / đã ký mà "đã thu" tụt dưới tổng (có phiếu hoàn) thì giữ nguyên tiến trình:
+               lùi một chứng từ đã ký về "Chờ thu tiền" là xoá dấu vết của bước ký. */
+            String wf = contract.getWorkflowStatus();
+            if (wf == null || ContractWorkflow.DRAFT.equals(wf)
+                    || ContractWorkflow.AWAITING_PAYMENT.equals(wf)) {
+                contract.setWorkflowStatus(ContractWorkflow.AWAITING_PAYMENT);
+                contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.AWAITING_PAYMENT));
+            }
             contract.setUpdatedBy(principal.getUserId());
             contractRepository.save(contract);
 
@@ -278,9 +309,174 @@ public class ContractPaymentConfirmationService {
         contractRepository.save(contract);
         contractRepository.flush();
 
-        // ── 4b. Cấp gói ─────────────────────────────────────────────────────────
+        // ── 4b. Cấp gói (idempotent — gói cấp lúc phát hành thì lượt này chỉ đọc lại) ──
+        List<Long> daCap = capGoi(tenantId, order, idempotencyKey);
+
+        /* ── 4c. Kích hoạt ngay ───────────────────────────────────────────────────
+
+           Quyết định nghiệp vụ 24/09: "Done hợp đồng = kích hoạt gói luôn". Trước đây bước
+           này không tồn tại — gói ra đời ở `pending` và chờ ai đó sang màn Hội viên bấm
+           "Kích hoạt". Kết quả là hợp đồng báo "Đang hiệu lực" trong khi gói vẫn "Chờ kích
+           hoạt": hai màn nói hai chuyện về cùng một sự việc.
+
+           Không kiểm thêm quyền: thẩm quyền của lệnh này là PAYMENT_CONFIRM đã kiểm ở đầu
+           phương thức. Xem MembershipActivationService.kichHoatSauThanhToan. */
+        List<String> vuongMac = kichHoatCacGoi(principal, daCap);
+
+        /* ── 4d. Chốt trạng thái hợp đồng theo gói (QĐ10, 6.12) ──────────────────
+
+           Còn gói chưa sống — vướng điều kiện (`pending`) hoặc hẹn ngày (`scheduled`) — thì
+           hợp đồng LƯU `awaiting_activation` ("Chờ kích hoạt"), KHÔNG `completed`. Trước V35 gói
+           hẹn ngày cho ra `completed` + completed_at: màn báo "Đang hiệu lực" cho một khách chưa
+           vào cửa được. Gói tới ngày thì HopDongKichHoatListener đóng hợp đồng.
+
+           Tiền đã ghi nhận và gói đã cấp thì KHÔNG cuộn lại: tiền là có thật, và huỷ một
+           khoản đã thu vì gói chưa kích hoạt được là sai hơn nhiều. */
+        String sau = chotTheoGoi(contract, principal.getUserId(), luc, vuongMac,
+                goiCuaDon(tenantId, order.getId()), false);
+
+        if (!vuongMac.isEmpty()) {
+            auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_AWAITING_ACTIVATION",
+                    null, String.join(" | ", vuongMac));
+            return ketQua(contract, order, false, false, vuongMac);
+        }
+        if (ContractWorkflow.AWAITING_ACTIVATION.equals(sau)) {
+            /* Tiền đủ, gói đã chốt nhưng hẹn ngày: `daHoanTat` giữ nghĩa cũ ("không còn việc
+               gì cho người bấm") để FE rẽ theo `outcome = SCHEDULED`, còn `workflowStatus` nói
+               đúng sự thật: hợp đồng đang Chờ kích hoạt. */
+            auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_AWAITING_ACTIVATION",
+                    null, "orderId=" + order.getId() + " (gói hẹn ngày)");
+            return ketQua(contract, order, true, false, List.of());
+        }
+
+        auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_COMPLETE",
+                null, "orderId=" + order.getId());
+
+        return ketQua(contract, order, true, false, List.of());
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // Phát hành và ký — luồng 4 bước (ORD-02, MEM-01, 6.12)
+    // ════════════════════════════════════════════════════════════════════
+
+    /**
+     * Cấp gói khi hợp đồng chuyển "Đã phát hành" (AC-023, MEM-01 sau QĐ10).
+     *
+     * <p>KHÔNG kiểm quyền: thẩm quyền là của lệnh ISSUE ({@code PAYMENT_CONFIRM} tại CLB bán, đã
+     * kiểm ở HopDongCommandService), và lệnh đó cũng đã kiểm thu đủ. KHÔNG kích hoạt: MEM-02
+     * đòi hợp đồng Đã ký — kích hoạt chạy ở {@link #chotSauKy}.
+     *
+     * <p>Idempotent (AC-024): khoá tự nhiên (tenant, order_item, instance) của
+     * MembershipGrantService trả lại gói đã có, nên phát hành lại / bấm xác nhận sau đó không
+     * sinh gói thứ hai.
+     *
+     * @return id các gói của đơn (mới cấp hoặc đã có)
+     */
+    @Transactional
+    public List<Long> capGoiKhiPhatHanh(Contract contract, String idempotencyKey) {
+        Order order = contract.getOrder();
+        Long tenantId = contract.getTenant().getId();
+        if (!"confirmed".equals(order.getStatus())) {
+            // Cấp gói chỉ từ đơn đã xác nhận (MembershipGrantService kiểm lại).
+            order.setStatus("confirmed");
+            if (order.getSoldAt() == null) order.setSoldAt(OffsetDateTime.now());
+        }
+        String khoa = idempotencyKey == null || idempotencyKey.isBlank()
+                ? "phat-hanh:" + contract.getId() : idempotencyKey;
+        List<Long> ids = capGoi(tenantId, order, khoa);
+        auditService.log("Contract", contract.getId(), "GRANT_ON_ISSUE", null,
+                "memberships=" + ids);
+        return ids;
+    }
+
+    /**
+     * Sau lệnh Ký: kích hoạt các gói đã cấp và chốt trạng thái hợp đồng (6.12).
+     *
+     * <ul>
+     *   <li>Chưa cấp gói nào (hợp đồng phát hành trước đợt C) → giữ {@code signed}; COMPLETE vẫn
+     *       chạy được để cấp + kích hoạt.</li>
+     *   <li>Còn gói {@code pending|scheduled} → {@code awaiting_activation}.</li>
+     *   <li>Mọi gói đã sống → {@code completed} + completed_at/by NGAY trong lệnh ký
+     *       ("ngày bắt đầu là hôm nay thì chuyển ngay sau khi ký").</li>
+     * </ul>
+     *
+     * <p>Không kiểm quyền: thẩm quyền là của lệnh SIGN. Hợp đồng phải đã được lưu ở
+     * {@code signed} và flush TRƯỚC khi gọi — điều kiện CONTRACT_SIGNED của P02 đọc chính dòng đó.
+     *
+     * @return workflow_status sau khi chốt
+     */
+    @Transactional
+    public String chotSauKy(Contract contract, TenantUserPrincipal principal) {
+        Long tenantId = contract.getTenant().getId();
+        Long orderId = contract.getOrder().getId();
+        List<vn.vfl.crm.entity.membership.Membership> goi = goiCuaDon(tenantId, orderId);
+        if (goi.isEmpty()) {
+            return contract.getWorkflowStatus();
+        }
+        List<String> vuongMac = kichHoatCacGoi(principal, goi.stream()
+                .map(vn.vfl.crm.entity.membership.Membership::getId).toList());
+        String sau = chotTheoGoi(contract, principal.getUserId(), OffsetDateTime.now(), vuongMac,
+                goiCuaDon(tenantId, orderId), true);
+        if (!vuongMac.isEmpty()) {
+            auditService.log("Contract", contract.getId(), "SIGN_AWAITING_ACTIVATION", null,
+                    String.join(" | ", vuongMac));
+        }
+        return sau;
+    }
+
+    /**
+     * Quyết định trạng thái hợp đồng từ trạng thái các gói — MỘT chỗ cho cả nút xác nhận và
+     * lệnh ký, để hai đường không trôi khỏi nhau như đã từng (F-06).
+     *
+     * @param giuNeuChuaCoGoi true (đường ký): không có gói nào thì giữ nguyên trạng thái; false
+     *                        (nút xác nhận): đơn không sinh gói (chỉ phí dịch vụ…) thì đóng luôn
+     */
+    private String chotTheoGoi(Contract contract, Long actorUserId, OffsetDateTime luc,
+                               List<String> vuongMac,
+                               List<vn.vfl.crm.entity.membership.Membership> goi,
+                               boolean giuNeuChuaCoGoi) {
+        if (goi.isEmpty() && giuNeuChuaCoGoi) return contract.getWorkflowStatus();
+
+        boolean conCho = !vuongMac.isEmpty() || goi.stream()
+                .anyMatch(m -> "pending".equals(m.getStatus()) || "scheduled".equals(m.getStatus()));
+        boolean coSong = goi.isEmpty() || goi.stream().anyMatch(m -> "active".equals(m.getStatus()));
+
+        String sau;
+        if (conCho) {
+            sau = ContractWorkflow.AWAITING_ACTIVATION;
+            contract.setCompletedAt(null);
+            contract.setCompletedBy(null);
+        } else if (coSong) {
+            sau = ContractWorkflow.COMPLETED;
+            if (contract.getCompletedAt() == null) {
+                contract.setCompletedAt(luc);
+                contract.setCompletedBy(actorUserId);
+            }
+        } else {
+            /* Mọi gói đã huỷ / hết hạn mà chưa từng sống: không phải "Đã kích hoạt". Chấm dứt là
+               việc của luồng huỷ gói (HopDongChamDutService), không phải của nút này. */
+            return contract.getWorkflowStatus();
+        }
+        contract.setWorkflowStatus(sau);
+        contract.setStatus(ContractWorkflow.documentStatusFor(sau));
+        contract.setUpdatedBy(actorUserId);
+        contractRepository.save(contract);
+        return sau;
+    }
+
+    /** Cấp gói cho mọi dòng đơn cấp được; trả id các gói (mới hoặc đã có). */
+    private List<Long> capGoi(Long tenantId, Order order, String idempotencyKey) {
         List<Long> daCap = new java.util.ArrayList<>();
         for (OrderItem item : orderItemRepository.findByOrderId(order.getId())) {
+            /* Dòng không cấp thành gói (phí dịch vụ, hàng quầy…) thì bỏ qua thay vì để
+               MembershipGrantService ném PRODUCT_NOT_GRANTABLE: ném trong một bean @Transactional
+               khác đánh dấu rollback-only cả lệnh phát hành. Dòng THIẾU phiên bản sản phẩm vẫn đi
+               tiếp để nhận đúng lỗi PRODUCT_VERSION_MISSING như cũ. */
+            var pv = item.getProductVersion();
+            if (pv != null && pv.getProduct() != null
+                    && !LOAI_CAP_GOI.contains(pv.getProduct().getProductType())) {
+                continue;
+            }
             GrantRequest req = new GrantRequest();
             req.setOrderItemId(item.getId());
             var participants = orderItemParticipantRepository
@@ -307,48 +503,30 @@ public class ContractPaymentConfirmationService {
                 }
             }
         }
+        return daCap;
+    }
 
-        /* ── 4c. Kích hoạt ngay ───────────────────────────────────────────────────
-
-           Quyết định nghiệp vụ 24/09: "Done hợp đồng = kích hoạt gói luôn". Trước đây bước
-           này không tồn tại — gói ra đời ở `pending` và chờ ai đó sang màn Hội viên bấm
-           "Kích hoạt". Kết quả là hợp đồng báo "Đang hiệu lực" trong khi gói vẫn "Chờ kích
-           hoạt": hai màn nói hai chuyện về cùng một sự việc.
-
-           Không kiểm thêm quyền: thẩm quyền của lệnh này là PAYMENT_CONFIRM đã kiểm ở đầu
-           phương thức. Xem MembershipActivationService.kichHoatSauThanhToan. */
+    /** Kích hoạt từng gói (gói đã active/scheduled thì bỏ qua); trả danh sách vướng mắc. */
+    private List<String> kichHoatCacGoi(TenantUserPrincipal principal, List<Long> membershipIds) {
         List<String> vuongMac = new java.util.ArrayList<>();
-        for (Long mid : daCap) {
+        for (Long mid : membershipIds) {
             membershipRepository.findById(mid).ifPresent(m -> {
+                if (!"pending".equals(m.getStatus())) return;
                 String lyDo = activationService.kichHoatSauThanhToan(principal, m);
                 if (lyDo != null) vuongMac.add(m.getMembershipNo() + ": " + lyDo);
             });
         }
+        return vuongMac;
+    }
 
-        if (!vuongMac.isEmpty()) {
-            /* Có gói chưa kích hoạt được thì hợp đồng KHÔNG được mang trạng thái hoàn tất.
-               "completed" phải đồng nghĩa với "gói đã sống" — chính chỗ lệch này là thứ gây
-               hiểu nhầm. Hợp đồng dừng ở `signed`; frontend suy ra "Chờ kích hoạt" từ
-               signed + có gói pending (xem TrangThaiHopDong).
-
-               Tiền đã ghi nhận và gói đã cấp thì KHÔNG cuộn lại: tiền là có thật, và huỷ một
-               khoản đã thu vì gói chưa kích hoạt được là sai hơn nhiều. */
-            auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_AWAITING_ACTIVATION",
-                    null, String.join(" | ", vuongMac));
-            return ketQua(contract, order, false, false, vuongMac);
+    /** Mọi gói sinh từ các dòng của đơn. */
+    private List<vn.vfl.crm.entity.membership.Membership> goiCuaDon(Long tenantId, Long orderId) {
+        List<vn.vfl.crm.entity.membership.Membership> ra = new ArrayList<>();
+        for (OrderItem item : orderItemRepository.findByOrderId(orderId)) {
+            ra.addAll(membershipRepository
+                    .findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(tenantId, item.getId()));
         }
-
-        contract.setWorkflowStatus(ContractWorkflow.COMPLETED);
-        contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.COMPLETED));
-        contract.setCompletedAt(luc);
-        contract.setCompletedBy(principal.getUserId());
-        contract.setUpdatedBy(principal.getUserId());
-        contractRepository.save(contract);
-
-        auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_COMPLETE",
-                null, "orderId=" + order.getId());
-
-        return ketQua(contract, order, true, false, List.of());
+        return ra;
     }
 
     // ════════════════════════════════════════════════════════════════════

@@ -49,9 +49,27 @@ public class OrderService {
     private final vn.vfl.crm.service.catalog.ProductReadinessService productReadiness;
     private final ContractDiscountRepository contractDiscountRepository;
     private final vn.vfl.crm.repository.LeadRepository leadRepository;
+    private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
+    /** PAY-10 / ORD-03 (đợt C): huỷ đơn chưa thu thì trả lượt voucher; voucher đã tiêu tính trần 30%. */
+    private final vn.vfl.crm.service.catalog.voucher.TraLuotVoucherService traLuotVoucher;
+    /** ORD-01 (đợt C): xác nhận đơn qua endpoint cũ cũng phải qua chặn duyệt giảm tay. */
+    private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
+    /**
+     * Ai được lập / sửa đơn hợp đồng.
+     *
+     * <p>Trước đợt C chỉ {@code SALES_WRITE}. Bộ quyền SRS (V30 + srs_vai_tro_quyen.sql) cấp cho Sale
+     * {@code CONTRACT_CREATE} / {@code ORDER_CREATE} chứ không cấp {@code SALES_WRITE} — Sale lập hợp
+     * đồng bị 403 ngay ở đây. Nhận cả ba mã: tập người qua được hôm qua vẫn qua, cộng đúng những
+     * người SRS 8.2 cho lập đơn.
+     */
+    static final String QUYEN_LAP = "hasRole('ADMIN') or hasAnyAuthority('SALES_WRITE','ORDER_CREATE','CONTRACT_CREATE')";
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
+    @PreAuthorize(QUYEN_LAP)
     public OrderResponse createOrder(CreateOrderRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Tenant tenant = new Tenant();
@@ -65,6 +83,7 @@ public class OrderService {
         if (req.getCustomerId() == null) {
             throw new vn.vfl.crm.exception.FieldValidationException("customerId", "Chọn khách hàng.");
         }
+        kiemTraNguoiTraTien(tenantId, req);
         Branch branch = new Branch();
         branch.setId(req.getBranchId());
         Customer customer = new Customer();
@@ -88,7 +107,8 @@ public class OrderService {
 
         order = orderRepository.save(order);
 
-        List<OrderItem> items = ghiDong(order, req, tenant, branch);
+        // Đơn vừa tạo chưa thể có lượt voucher nào — không cần đọc sổ voucher.
+        List<OrderItem> items = ghiDong(order, req, tenant, branch, BigDecimal.ZERO);
 
         auditService.log("Order", order.getId(), "CREATE", null, req, req.getBranchId());
         return toResponse(order, items);
@@ -109,12 +129,13 @@ public class OrderService {
      * nào ({@code payment_allocations} trỏ vào dòng đơn). Hàm này không biết tới hợp đồng.
      */
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
+    @PreAuthorize(QUYEN_LAP)
     public OrderResponse thayDong(Long orderId, CreateOrderRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
         if (req.getCustomerId() == null) {
             throw new FieldValidationException("customerId", "Chọn khách hàng.");
         }
+        kiemTraNguoiTraTien(tenantId, req);
 
         /* Xoá trước khi nạp: các lệnh xoá hàng loạt dọn persistence context, nên thực thể nạp
            trước đó sẽ tách khỏi phiên. Thứ tự theo khoá ngoại. */
@@ -142,7 +163,10 @@ public class OrderService {
         order.setNotes(req.getNotes());
         order = orderRepository.save(order);
 
-        List<OrderItem> items = ghiDong(order, req, tenant, branch);
+        /* PAY-10: voucher đã tiêu cho đơn (lượt chưa đảo) không trừ vào giá hợp đồng (G11) nhưng
+           chiếm trần 30% — đọc lại mỗi lần sửa báo giá. */
+        List<OrderItem> items = ghiDong(order, req, tenant, branch,
+                traLuotVoucher.giamDaTieu(tenantId, orderId));
 
         auditService.log("Order", order.getId(), "UPDATE", null, req, req.getBranchId());
         return toResponse(order, items);
@@ -152,14 +176,15 @@ public class OrderService {
      * Ghi dòng hàng, người tham gia và nguồn giảm cho một đơn đã lưu — phần chung của tạo và
      * sửa.
      */
-    private List<OrderItem> ghiDong(Order order, CreateOrderRequest req, Tenant tenant, Branch branch) {
+    private List<OrderItem> ghiDong(Order order, CreateOrderRequest req, Tenant tenant, Branch branch,
+                                    BigDecimal voucherDaTieu) {
         Long tenantId = tenant.getId();
 
         /* Khoản giảm CẤP HỢP ĐỒNG được tính trước, bằng CÙNG bộ tính mà preview dùng.
            Kết quả cho ra phần phân bổ xuống từng dòng, cộng vào discount_amount của dòng đó.
            Tính lại ở đây chứ không tin số FE gửi: preview chỉ là thứ người dùng đã NHÌN thấy,
            không phải thứ được ghi. */
-        KhoanGiamHopDong giamHopDong = tinhGiamCapHopDong(req, tenant, branch);
+        KhoanGiamHopDong giamHopDong = tinhGiamCapHopDong(req, tenant, branch, voucherDaTieu);
 
         // Create order items with price snapshot
         List<OrderItem> items = new ArrayList<>();
@@ -248,9 +273,9 @@ public class OrderService {
             items.add(item);
         }
 
-        /* Ghi nguồn giảm SAU khi các dòng đã có: unique index (tenant, order) là chỗ luật
-           "một nguồn giảm mỗi hợp đồng" được thi hành, và bản ghi này là thứ chứng từ đọc lại
-           chứ không tính ngược từ tiền. */
+        /* Ghi nguồn giảm SAU khi các dòng đã có: mỗi nguồn (program / manual) một dòng — unique
+           (tenant, order, source) của V35 — và bản ghi này là thứ chứng từ đọc lại chứ không tính
+           ngược từ tiền. */
         giamHopDong.luu(order, TenantContext.getCurrentUserId(), contractDiscountService);
         return items;
     }
@@ -295,6 +320,11 @@ public class OrderService {
                     .orElseThrow(() -> new FieldValidationException(
                             "items[" + lineIndex + "].participants[" + participantIndex + "].customerId",
                             "Khách hàng không tồn tại hoặc đã lưu trữ"));
+            /* SYS-08: người dùng gói dưới 18 tuổi phải có người giám hộ (hợp đồng). */
+            if (item.getOrder() != null && "contract".equals(item.getOrder().getChannel())) {
+                hoSoKhach.kiemTraNguoiDung(customer,
+                        "items[" + lineIndex + "].participants[" + participantIndex + "].customerId");
+            }
             orderItemParticipantRepository.save(OrderItemParticipant.builder()
                     .tenant(tenant)
                     .orderItem(item)
@@ -336,6 +366,23 @@ public class OrderService {
         return lead;
     }
 
+    /**
+     * SYS-08 / SYS-11: người trả tiền của hợp đồng phải là hồ sơ đang dùng và đủ 18 tuổi
+     * (GUARDIAN_REQUIRED). Bán lẻ ở quầy (pos) chỉ chặn hồ sơ đã ngừng dùng.
+     */
+    private void kiemTraNguoiTraTien(Long tenantId, CreateOrderRequest req) {
+        if ("contract".equals(kenhHopLe(req.getChannel()))) {
+            hoSoKhach.kiemTraNguoiTraTien(tenantId, req.getCustomerId(), "customerId");
+        } else {
+            customerRepository.findByTenantIdAndId(tenantId, req.getCustomerId())
+                    .filter(c -> c.getArchivedAt() != null)
+                    .ifPresent(c -> {
+                        throw new vn.vfl.crm.exception.ProblemException(409, "Hồ sơ khách đã ngừng dùng.",
+                                null, vn.vfl.crm.service.customer.HoSoKhachService.MA_NGUNG_DUNG);
+                    });
+        }
+    }
+
     private static String kenhHopLe(String kenh) {
         return "pos".equals(kenh) ? "pos" : "contract";
     }
@@ -347,7 +394,7 @@ public class OrderService {
      * dòng vẫn có thể hạ đơn giá, phần đó đã nằm ở {@code discountAmount} của chính dòng.
      */
     private record KhoanGiamHopDong(
-            vn.vfl.crm.service.sales.pricing.ContractPricing.Breakdown breakdown,
+            vn.vfl.crm.service.sales.pricing.ContractPricing.KetQuaCongDon ketQua,
             vn.vfl.crm.entity.product.Promotion promotion) {
 
         static KhoanGiamHopDong khong() {
@@ -355,7 +402,8 @@ public class OrderService {
         }
 
         BigDecimal phanBoCuaDong(int lineNo) {
-            if (breakdown == null) return BigDecimal.ZERO;
+            if (ketQua == null) return BigDecimal.ZERO;
+            var breakdown = ketQua.tong();
             return breakdown.lines().stream()
                     .filter(l -> l.lineNo() == lineNo)
                     .map(vn.vfl.crm.service.sales.pricing.ContractPricing.LineBreakdown::allocatedDiscount)
@@ -376,12 +424,18 @@ public class OrderService {
          */
         void luu(Order order, Long actorUserId,
                  vn.vfl.crm.service.sales.contract.ContractDiscountService service) {
-            if (breakdown == null) return;
-            if (breakdown.sourceDiscount() == null
-                    || breakdown.sourceDiscount().signum() == 0) {
-                return;
+            if (ketQua == null) return;
+            /* Một nguồn: đúng một bản ghi như trước đợt C. KM + giảm tay: hai bản ghi, mỗi nguồn
+               một (KetQuaCongDon.theoNguon) — nguồn nào ra 0 đồng thì không ghi dòng rỗng. */
+            for (var breakdown : ketQua.theoNguon()) {
+                if (breakdown.sourceDiscount() == null
+                        || breakdown.sourceDiscount().signum() == 0) {
+                    continue;
+                }
+                boolean laKm = breakdown.source()
+                        == vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.PROGRAM;
+                service.chot(order, breakdown, null, laKm ? promotion : null, actorUserId);
             }
-            service.chot(order, breakdown, null, promotion, actorUserId);
         }
     }
 
@@ -504,7 +558,8 @@ public class OrderService {
                 });
     }
 
-    private KhoanGiamHopDong tinhGiamCapHopDong(CreateOrderRequest req, Tenant tenant, Branch branch) {
+    private KhoanGiamHopDong tinhGiamCapHopDong(CreateOrderRequest req, Tenant tenant, Branch branch,
+                                                BigDecimal voucherDaTieu) {
         var source = nguonGiam(req.getDiscountSource());
 
         /* ════════════════════════════════════════════════════════════════════
@@ -573,7 +628,11 @@ public class OrderService {
 
         var contractType = vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType
                 .from(req.getContractType());
-        var program = source == vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.PROGRAM
+        /* Đợt C (PAY-02): chương trình đi kèm được cả nguồn `manual` — đọc nó khi có promotionId
+           và nguồn không phải `none` (`none` kèm dữ liệu bị bộ tính từ chối, không được lặng lẽ bỏ). */
+        boolean coChuongTrinh = req.getPromotionId() != null && !req.getPromotionId().isBlank()
+                && source != vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.NONE;
+        var program = coChuongTrinh
                 ? promotionEligibility.doc(tenantId, req.getPromotionId(), branchId,
                         contractType,
                         OffsetDateTime.now())
@@ -588,11 +647,17 @@ public class OrderService {
                 req.getManualAmount() == null || req.getManualAmount().isBlank()
                         ? null : new BigDecimal(req.getManualAmount().trim()).setScale(2, RoundingMode.HALF_UP),
                 req.getManualReason(),
-                permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
+                /* DISCOUNT_MANUAL (SRS) hoặc mã cũ CONTRACT_DISCOUNT_MANUAL: vai trò giữ mã cũ đã
+                   được coi như giữ mã SRS (MaQuyenSrs.moRong), nhưng Sale theo bộ quyền SRS chỉ có
+                   mã mới — kiểm riêng mã cũ thì Sale bị 403 khi giảm tay. */
+                permissionEvaluator.hasPermission(principal,
+                        vn.vfl.crm.security.authorization.MaQuyenSrs.DISCOUNT_MANUAL, branchId)
+                        || permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
                 false);
 
-        var breakdown = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
-                .tinh(pricingReq, program);
+        var ketQua = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
+                .tinhCongDon(pricingReq, program, voucherDaTieu);
+        var breakdown = ketQua.tong();
 
         String digest = req.getQuoteDigest();
         if (digest != null && !digest.isBlank() && !digest.equals(breakdown.fingerprint())) {
@@ -602,7 +667,7 @@ public class OrderService {
 
         var promotionEntity = program == null ? null
                 : entityManagerPromotion(tenantId, program.id());
-        return new KhoanGiamHopDong(breakdown, promotionEntity);
+        return new KhoanGiamHopDong(ketQua, promotionEntity);
     }
 
     private vn.vfl.crm.entity.product.Promotion entityManagerPromotion(Long tenantId, Long promotionId) {
@@ -634,6 +699,8 @@ public class OrderService {
         if (!"draft".equals(order.getStatus())) {
             throw new IllegalStateException("Only draft orders can be confirmed");
         }
+        // ORD-01: đường cũ này cũng không được chốt đơn khi giảm tay vượt hạn mức chưa duyệt.
+        duyetGiamTay.kiemTruocChotBan(order);
 
         order.setStatus("confirmed");
         order.setSoldAt(OffsetDateTime.now());
@@ -643,16 +710,86 @@ public class OrderService {
         return toResponse(order, orderItemRepository.findByOrderId(orderId));
     }
 
+    /** Endpoint cũ {@code POST /orders/{id}/cancel} không có thân — không mang được lý do. */
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('SALES_WRITE')")
+    @PreAuthorize("isAuthenticated()")
     public OrderResponse cancelOrder(Long orderId) {
+        return cancelOrder(orderId, null);
+    }
+
+    /**
+     * Huỷ đơn — ORD-03.
+     *
+     * <ul>
+     *   <li>Đơn Nháp: {@code ORDER_CANCEL_DRAFT} tại CLB bán (mã cũ CONTRACT_CREATE / ORDER_CREATE
+     *       mở rộng sang mã này qua MaQuyenSrs).</li>
+     *   <li>Đơn Đã chốt chưa có khoản thu xác nhận: {@code ORDER_CANCEL_CONFIRMED} + lý do bắt buộc
+     *       ({@code REASON_REQUIRED}).</li>
+     *   <li>Đơn có phiếu thu đã xác nhận — hoặc đang chờ xác minh (G14) — không huỷ trực tiếp:
+     *       409 {@code ORDER_HAS_PAYMENT}; phải đi huỷ gói + hoàn tiền.</li>
+     * </ul>
+     *
+     * Hợp đồng nháp / chờ thu tiền của đơn huỷ theo (ORD-03 "hợp đồng nháp ... bị hủy theo"), lượt
+     * voucher được trả (PAY-10). Quyền kiểm bằng PermissionEvaluator tại CLB của đơn, không bằng
+     * {@code @PreAuthorize} theo tập quyền gộp mọi CLB.
+     */
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    public OrderResponse cancelOrder(Long orderId, String lyDo) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Order order = orderRepository.findByTenantIdAndId(tenantId, orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found"));
+                .orElseThrow(() -> new vn.vfl.crm.exception.ResourceNotFoundException("Order", orderId));
+        var principal = TenantContext.getCurrentPrincipal();
+        Long branchId = order.getBranch().getId();
+        String truoc = order.getStatus();
+        String lyDoSach = lyDo == null || lyDo.isBlank() ? null : lyDo.trim();
+
+        if ("cancelled".equals(truoc)) {
+            throw new vn.vfl.crm.exception.StateConflictException("INVALID_TRANSITION", "Đơn đã huỷ.");
+        }
+        if (!"draft".equals(truoc) && !"confirmed".equals(truoc)) {
+            throw new vn.vfl.crm.exception.StateConflictException("INVALID_TRANSITION",
+                    "Chỉ huỷ được đơn Nháp hoặc Đã chốt (hiện: " + truoc + ").");
+        }
+        String ma = "draft".equals(truoc)
+                ? vn.vfl.crm.security.authorization.MaQuyenSrs.ORDER_CANCEL_DRAFT
+                : vn.vfl.crm.security.authorization.MaQuyenSrs.ORDER_CANCEL_CONFIRMED;
+        permissionEvaluator.requirePermission(principal, ma, branchId);
+
+        Number phieu = (Number) em.createNativeQuery("""
+                        select count(*) from payments
+                         where tenant_id = :t and order_id = :o and direction = 'receipt'
+                           and status in ('confirmed', 'pending')
+                        """)
+                .setParameter("t", tenantId).setParameter("o", orderId).getSingleResult();
+        if (phieu.longValue() > 0) {
+            throw new vn.vfl.crm.exception.ProblemException(409,
+                    "Đơn đã có khoản thu (đã xác nhận hoặc chờ xác minh) — không huỷ trực tiếp. "
+                            + "Huỷ / làm thất bại phiếu chờ, hoặc đi luồng huỷ gói + hoàn tiền.",
+                    null, "ORDER_HAS_PAYMENT");
+        }
+        if ("confirmed".equals(truoc) && lyDoSach == null) {
+            throw new vn.vfl.crm.exception.ProblemException(400, "Huỷ đơn đã chốt phải có lý do.",
+                    java.util.Map.of("lyDo", List.of("Nhập lý do huỷ.")), "REASON_REQUIRED");
+        }
 
         order.setStatus("cancelled");
         order = orderRepository.save(order);
-        auditService.log("Order", order.getId(), "CANCEL", null, null);
+        /* Hợp đồng chưa phát hành của đơn huỷ theo — để không còn một "Báo giá"/"Chờ thu tiền" trỏ
+           vào đơn đã huỷ. Hợp đồng đã qua phát hành thì đơn không thể còn ở draft/confirmed-chưa-thu. */
+        em.createNativeQuery("""
+                        update contracts
+                           set workflow_status = 'void', status = 'void', cancelled_at = now(),
+                               cancellation_reason = coalesce(:ld, 'Huỷ đơn'), updated_at = now()
+                         where tenant_id = :t and order_id = :o
+                           and workflow_status in ('draft', 'awaiting_payment')
+                        """)
+                .setParameter("ld", lyDoSach == null ? "Huỷ đơn" : lyDoSach)
+                .setParameter("t", tenantId).setParameter("o", orderId).executeUpdate();
+        traLuotVoucher.traLuotChoDon(tenantId, orderId, lyDoSach == null ? "Huỷ đơn nháp" : lyDoSach,
+                TenantContext.getCurrentUserId());
+        auditService.log("Order", order.getId(), "CANCEL", truoc,
+                lyDoSach == null ? "cancelled" : java.util.Map.of("status", "cancelled", "lyDo", lyDoSach), branchId);
         return toResponse(order, orderItemRepository.findByOrderId(orderId));
     }
 

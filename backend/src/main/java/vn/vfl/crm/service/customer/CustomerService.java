@@ -54,6 +54,7 @@ public class CustomerService {
     private final UserRepository userRepository;
     private final CustomerScopeResolver scope;
     private final AuditService auditService;
+    private final HoSoKhachService hoSoKhach;
 
     // ═══════════════════════════════════════════════════════════════
     // Write
@@ -82,6 +83,12 @@ public class CustomerService {
         // Permission at the RECEIVING branch, not merely somewhere.
         scope.requireCreateAtBranch(principal, req.getBranchId());
 
+        /* SYS-01: trùng SĐT chỉ cảnh báo — nhưng người tạo phải CHỌN: dùng hồ sơ cũ (không gọi
+           lệnh này) hoặc xác nhận "người khác" kèm lý do. Chưa chọn → 409 DUPLICATE_PHONE_WARNING. */
+        String phone = HoSoKhachService.chuanHoaSdt(req.getPhone());
+        boolean xacNhanNguoiKhac = hoSoKhach.yeuCauXacNhanTrung(tenantId, phone, null,
+                Boolean.TRUE.equals(req.getNguoiKhac()), req.getLyDoNguoiKhac(), "phone", "lyDoNguoiKhac");
+
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);
 
@@ -91,8 +98,8 @@ public class CustomerService {
         // khai báo ở V6__tdq0109_schema_catchup.sql.
         Customer customer = Customer.builder()
                 .tenant(tenant)
-                .fullName(req.getFullName())
-                .phone(req.getPhone())
+                .fullName(req.getFullName().trim())
+                .phone(phone)
                 .email(req.getEmail())
                 .facebookUrl(req.getFacebookUrl())
                 .facebookPsid(req.getFacebookPsid())
@@ -131,7 +138,15 @@ public class CustomerService {
 
         assignCreator(principal, tenant, relation);
 
-        auditService.log("Customer", customer.getId(), "CREATE", null, req, req.getBranchId());
+        if (xacNhanNguoiKhac) {
+            java.util.Map<String, Object> sau = new java.util.LinkedHashMap<>();
+            sau.put("request", req);
+            sau.put("duplicatePhoneConfirmed", true);
+            sau.put("reason", req.getLyDoNguoiKhac().trim());
+            auditService.log("Customer", customer.getId(), "CREATE", null, sau, req.getBranchId());
+        } else {
+            auditService.log("Customer", customer.getId(), "CREATE", null, req, req.getBranchId());
+        }
 
         CustomerResponse response = toResponse(customer);
         response.setDuplicateWarnings(duplicateWarnings(principal, customer.getPhone(), customer.getId()));
@@ -214,22 +229,42 @@ public class CustomerService {
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", id));
         scope.requireCustomerInReach(principal, id, reach, CustomerScopeResolver.PERM_WRITE);
 
+        if (customer.getArchivedAt() != null) {
+            throw new vn.vfl.crm.exception.ProblemException(409, "Hồ sơ đã ngừng dùng, không sửa được.",
+                    null, HoSoKhachService.MA_NGUNG_DUNG);
+        }
+
         CustomerResponse before = toResponse(customer);
 
+        /* SYS-06: đổi SĐT / ngày sinh / email / địa chỉ ĐANG CÓ cần lý do; họ tên khoá sau hợp
+           đồng ký (tạo yêu cầu chờ Quản lý CLB duyệt). Kiểm hết trước khi ghi trường nào. */
+        String phoneMoi = req.getPhone() == null ? null : HoSoKhachService.chuanHoaSdt(req.getPhone());
+        java.util.Map<String, Object[]> doi = new java.util.LinkedHashMap<>();
+        if (req.getPhone() != null) doi.put("SĐT", new Object[]{customer.getPhone(), phoneMoi});
+        if (req.getEmail() != null) doi.put("email", new Object[]{customer.getEmail(), blankToNull(req.getEmail())});
+        if (req.getDateOfBirth() != null) doi.put("ngày sinh", new Object[]{customer.getDateOfBirth(), req.getDateOfBirth()});
+        if (req.getAddress() != null) doi.put("địa chỉ", new Object[]{customer.getAddress(), blankToNull(req.getAddress())});
+        HoSoKhachService.kiemTraLyDo(doi, req.getLyDo(), "lyDo");
+        HoSoKhachService.DoiTen doiTen = hoSoKhach.doiHoTen(customer, req.getFullName(), req.getLyDo(), "lyDo");
+
         // Whitelist — nothing outside these fields is writable through this endpoint.
-        if (req.getFullName() != null) customer.setFullName(req.getFullName());
-        if (req.getPhone() != null) customer.setPhone(req.getPhone());
-        if (req.getEmail() != null) customer.setEmail(req.getEmail());
+        if (req.getPhone() != null) customer.setPhone(phoneMoi);
+        if (req.getEmail() != null) customer.setEmail(blankToNull(req.getEmail()));
         if (req.getDateOfBirth() != null) customer.setDateOfBirth(req.getDateOfBirth());
         if (req.getGender() != null) customer.setGender(req.getGender());
-        if (req.getAddress() != null) customer.setAddress(req.getAddress());
+        if (req.getAddress() != null) customer.setAddress(blankToNull(req.getAddress()));
         if (req.getFacebookUrl() != null) customer.setFacebookUrl(req.getFacebookUrl());
         if (req.getFacebookPsid() != null) customer.setFacebookPsid(req.getFacebookPsid());
         if (req.getNotes() != null) customer.setNotes(req.getNotes());
 
         customer = customerRepository.save(customer);
-        auditService.log("Customer", customer.getId(), "UPDATE", before, toResponse(customer));
-        return toResponse(customer);
+        java.util.Map<String, Object> sau = new java.util.LinkedHashMap<>();
+        sau.put("customer", toResponse(customer));
+        if (req.getLyDo() != null && !req.getLyDo().isBlank()) sau.put("reason", req.getLyDo().trim());
+        auditService.log("Customer", customer.getId(), "UPDATE", before, sau);
+        CustomerResponse out = toResponse(customer);
+        if (doiTen == HoSoKhachService.DoiTen.CHO_DUYET) out.setKetQuaDoiTen(HoSoKhachService.MA_KHOA_TEN);
+        return out;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -365,6 +400,11 @@ public class CustomerService {
                 .sourceDetailName(c.getSourceDetail() != null ? c.getSourceDetail().getName() : null)
                 .referredByCustomerId(c.getReferredByCustomer() != null ? c.getReferredByCustomer().getId() : null)
                 .createdAt(c.getCreatedAt()).updatedAt(c.getUpdatedAt())
+                .ngungDung(c.getArchivedAt() != null)
                 .build();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }

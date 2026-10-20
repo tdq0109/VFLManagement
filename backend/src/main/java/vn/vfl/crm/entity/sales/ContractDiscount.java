@@ -35,7 +35,7 @@ import java.time.OffsetDateTime;
 @Table(name = "contract_discounts",
     uniqueConstraints = {
         @UniqueConstraint(columnNames = {"tenant_id", "id"}),
-        @UniqueConstraint(columnNames = {"tenant_id", "order_id"})
+        @UniqueConstraint(columnNames = {"tenant_id", "order_id", "source"})
     })
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor

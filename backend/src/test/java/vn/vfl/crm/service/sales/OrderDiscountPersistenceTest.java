@@ -80,6 +80,9 @@ class OrderDiscountPersistenceTest {
        Chính bộ kiểm có bài test riêng ở OrderProductReadinessTest. */
     @Mock private vn.vfl.crm.service.catalog.ProductReadinessService productReadiness;
 
+    /* SYS-01/08: kiểm người trả tiền / người dùng gói khi bán theo hợp đồng (SRS v1.0). */
+    @Mock private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
+
     @InjectMocks private OrderService service;
 
     @BeforeEach

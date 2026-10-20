@@ -24,14 +24,25 @@ import java.util.Set;
 @Service
 public class UserProfileService {
 
-    /** Thứ tự từ cao xuống thấp. */
+    /**
+     * Thứ tự từ cao xuống thấp — khớp ROLE_RANK của lib/auth/permissions.ts (FE).
+     *
+     * <p>GĐ 1 (SRS v1.0, 13/10/2026) thêm 6 vai trò: Kế toán trưởng, Quản lý PT, Marketing, Sale,
+     * Lễ tân, Thu ngân. Bậc chỉ để FE ẩn/hiện; quyền thật vẫn do grant quyết định.
+     */
     private static final List<Map.Entry<String, String>> ROLE_MAP = List.of(
             Map.entry("ADMIN", "ceo"),
             Map.entry("CEO", "ceo"),
             Map.entry("DIRECTOR", "director"),
             Map.entry("MANAGER", "manager"),
+            Map.entry("CHIEF_ACCOUNTANT", "chief_accountant"),
             Map.entry("ACCOUNTANT", "accountant"),
+            Map.entry("PT_MANAGER", "pt_manager"),
             Map.entry("LEADER", "leader"),
+            Map.entry("MARKETING", "marketing"),
+            Map.entry("SALE", "sale"),
+            Map.entry("RECEPTION", "reception"),
+            Map.entry("CASHIER", "cashier"),
             Map.entry("STAFF", "staff"),
             Map.entry("COACH", "coach"),
             Map.entry("CTV", "ctv")

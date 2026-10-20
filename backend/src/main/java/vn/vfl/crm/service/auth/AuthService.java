@@ -19,6 +19,7 @@ import vn.vfl.crm.exception.TenantNotFoundException;
 import vn.vfl.crm.exception.TokenRefreshException;
 import vn.vfl.crm.repository.*;
 import vn.vfl.crm.security.*;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 
 import java.nio.charset.StandardCharsets;
@@ -356,6 +357,11 @@ public class AuthService {
                     .findByTenantIdAndRoleIdInWithPermission(tenantId, List.copyOf(allRoleIds));
             rolePerms.forEach(rp -> permissionCodes.add(rp.getPermission().getCode()));
         }
+        // GĐ 1 (SRS v1.0): giữ mã cũ = giữ luôn mã SRS thay thế nó, để service đã đổi sang mã SRS
+        // vẫn mở cho đúng những người hôm nay đang làm được việc đó. Xem MaQuyenSrs.
+        Set<String> daMoRong = MaQuyenSrs.moRong(permissionCodes);
+        permissionCodes.clear();
+        permissionCodes.addAll(daMoRong);
 
         // Build tenant list
         List<TenantUserPrincipal.TenantInfo> tenantList = allTenantUsers.stream()

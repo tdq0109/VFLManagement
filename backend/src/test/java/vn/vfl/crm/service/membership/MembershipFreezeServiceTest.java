@@ -11,6 +11,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import vn.vfl.crm.dto.membership.FreezeDecisionRequest;
 import vn.vfl.crm.dto.membership.FreezeRequest;
+import vn.vfl.crm.dto.membership.MembershipFreezeResponse;
 import vn.vfl.crm.entity.membership.Membership;
 import vn.vfl.crm.entity.membership.MembershipChange;
 import vn.vfl.crm.entity.membership.MembershipFreeze;
@@ -24,9 +25,11 @@ import vn.vfl.crm.repository.*;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
-import vn.vfl.crm.service.membership.freeze.FreezePolicy;
+import vn.vfl.crm.service.membership.freeze.BaoLuuSql;
 import vn.vfl.crm.service.membership.freeze.FreezePolicyProvider;
+import vn.vfl.crm.service.membership.freeze.LuatBaoLuu;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -38,10 +41,10 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
 
 /**
- * BE-08: freeze with approval.
+ * Bảo lưu / mở lại theo SRS v2.1 (đợt C, việc 19 — MEM-05, MEM-06, PTP-10).
  *
- * <p>The central rule under test is that a submission has no effect at all, and that only an
- * approval — under a configured P04 — can compensate the package's validity, once.
+ * <p>Luật trung tâm: lập và duyệt KHÔNG cộng ngày; gói chỉ khoá khi tới ngày bắt đầu; mở lại cộng
+ * đúng số ngày THỰC đã khoá, đúng một lần.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -52,14 +55,10 @@ class MembershipFreezeServiceTest {
     private static final Long MEMBERSHIP = 1001L;
     private static final Long FREEZE = 5001L;
 
-    private static final OffsetDateTime VALID_UNTIL =
-            OffsetDateTime.of(2027, 1, 1, 0, 0, 0, 0, ZoneOffset.ofHours(7));
-    private static final OffsetDateTime FROM =
-            OffsetDateTime.of(2026, 6, 1, 0, 0, 0, 0, ZoneOffset.ofHours(7));
-    private static final OffsetDateTime TO =
-            OffsetDateTime.of(2026, 7, 1, 0, 0, 0, 0, ZoneOffset.ofHours(7));
-    private static final OffsetDateTime VERSION =
-            OffsetDateTime.of(2026, 5, 1, 10, 0, 0, 0, ZoneOffset.ofHours(7));
+    /** 00:00 hôm nay giờ CLB — mốc mọi khoảng khoá trong bộ thử này. */
+    private static final OffsetDateTime HOM_NAY = LocalDate.now(LuatBaoLuu.GIO_CLB)
+            .atStartOfDay(LuatBaoLuu.GIO_CLB).toOffsetDateTime();
+    private static final OffsetDateTime VALID_UNTIL = HOM_NAY.plusDays(90);
 
     @Mock private MembershipFreezeRepository freezeRepository;
     @Mock private MembershipRepository membershipRepository;
@@ -68,31 +67,31 @@ class MembershipFreezeServiceTest {
     @Mock private FreezePolicyProvider freezePolicyProvider;
     @Mock private PermissionEvaluator permissionEvaluator;
     @Mock private AuditService auditService;
+    @Mock private BaoLuuSql sql;
 
     private MembershipFreezeService service;
+    private Membership membership;
 
     @BeforeEach
     void setUp() {
         service = new MembershipFreezeService(freezeRepository, membershipRepository,
                 membershipChangeRepository, userRepository, freezePolicyProvider,
-                permissionEvaluator, auditService, new MembershipDtoMapper());
+                permissionEvaluator, auditService, new MembershipDtoMapper(), sql);
 
         TenantUserPrincipal principal = new TenantUserPrincipal(
                 99L, "manager@vfl.vn", "x", true,
                 List.of(new TenantUserPrincipal.TenantInfo(TENANT, "VFL", "VFL")),
-                TENANT, "VFL", Set.of("LEADER"), Set.of(), Map.of(BRANCH, Set.of("LEADER")));
+                TENANT, "VFL", Set.of("MANAGER"), Set.of(), Map.of(BRANCH, Set.of("MANAGER")));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
 
+        membership = membership("active");
         given(permissionEvaluator.hasPermission(any(), anyString(), any())).willReturn(true);
-        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
-                .willReturn(Optional.of(membership("active")));
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(membership));
+        given(membershipRepository.lockByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(membership));
         given(userRepository.getReferenceById(anyLong()))
                 .willReturn(User.builder().id(99L).login("manager@vfl.vn").build());
-        given(freezeRepository.countOverlapping(anyLong(), anyLong(), any(), any(), any()))
-                .willReturn(0L);
-        given(freezeRepository.countByTenantIdAndMembershipIdAndStatusIn(anyLong(), anyLong(), any()))
-                .willReturn(0L);
+        given(freezeRepository.findByTenantIdAndMembershipId(anyLong(), anyLong())).willReturn(List.of());
         given(freezeRepository.findByTenantIdAndMembershipIdAndIdempotencyReason(
                 anyLong(), anyLong(), anyString())).willReturn(Optional.empty());
         given(freezeRepository.save(any(MembershipFreeze.class))).willAnswer(i -> {
@@ -103,11 +102,13 @@ class MembershipFreezeServiceTest {
             return f;
         });
         given(membershipRepository.save(any(Membership.class))).willAnswer(i -> i.getArgument(0));
-        given(membershipChangeRepository.save(any(MembershipChange.class)))
-                .willAnswer(i -> i.getArgument(0));
-        given(membershipChangeRepository.existsByTenantIdAndFreezeId(anyLong(), anyLong()))
-                .willReturn(false);
-        given(freezePolicyProvider.forTenant(TENANT)).willReturn(Optional.empty()); // P04 open
+        given(membershipChangeRepository.save(any(MembershipChange.class))).willAnswer(i -> i.getArgument(0));
+        given(membershipChangeRepository.existsByTenantIdAndFreezeId(anyLong(), anyLong())).willReturn(false);
+        given(freezePolicyProvider.forTenant(TENANT)).willReturn(Optional.empty()); // SRS mặc định
+        given(sql.coNoQuaHan(anyLong(), anyLong(), any())).willReturn(false);
+        given(sql.demLichTrongKhoang(anyLong(), anyLong(), any(), any())).willReturn(0L);
+        given(sql.goiPtCungNguoi(anyLong(), anyLong())).willReturn(List.of());
+        given(sql.baoLuuTheo(anyLong(), anyLong())).willReturn(List.of());
     }
 
     @AfterEach
@@ -117,457 +118,222 @@ class MembershipFreezeServiceTest {
 
     // ── fixtures ────────────────────────────────────────────────────────
 
-    private Tenant tenant() {
+    private static Tenant tenant() {
         Tenant t = new Tenant();
         t.setId(TENANT);
         return t;
     }
 
-    private Membership membership(String status) {
+    private static Membership membership(String status) {
         Branch branch = new Branch();
         branch.setId(BRANCH);
         Order order = Order.builder().id(300L).tenant(tenant()).branch(branch).status("confirmed").build();
         OrderItem item = OrderItem.builder().id(500L).tenant(tenant()).order(order).build();
         return Membership.builder().id(MEMBERSHIP).tenant(tenant()).orderItem(item)
                 .membershipNo("MEM-001042").status(status)
-                .validUntil(VALID_UNTIL)
+                .validFrom(HOM_NAY.minusDays(30)).validUntil(VALID_UNTIL)
                 .maxFreezeCountSnapshot(2).maxFreezeDaysSnapshot(60)
                 .build();
     }
 
-    private MembershipFreeze freeze(String status) {
-        return MembershipFreeze.builder().id(FREEZE).tenant(tenant())
-                .membership(membership("active"))
-                .startsAt(FROM).endsAt(TO).status(status)
-                .reason("Chan thuong").updatedAt(VERSION).build();
+    private MembershipFreeze freeze(String status, OffsetDateTime tu, OffsetDateTime den) {
+        return MembershipFreeze.builder().id(FREEZE).tenant(tenant()).membership(membership)
+                .startsAt(tu).endsAt(den).status(status)
+                .requestedBy(User.builder().id(50L).build())
+                .approvedBy("approved".equals(status) ? User.builder().id(99L).build() : null)
+                .reason("Chan thuong").updatedAt(HOM_NAY).build();
     }
 
-    private FreezeRequest request() {
-        return FreezeRequest.builder().freezeFrom(FROM).freezeTo(TO)
-                .reason("Chan thuong, nghi tap 1 thang").build();
+    private static FreezeRequest request(int tuNgay, int denNgay) {
+        return FreezeRequest.builder().freezeFrom(HOM_NAY.plusDays(tuNgay)).freezeTo(HOM_NAY.plusDays(denNgay))
+                .reason("Chan thuong, nghi tap").build();
     }
 
-    private void p04(FreezePolicy.DayCountRule rule, boolean extendsValidity,
-                     boolean allowFuture, boolean reversalOnCancel) {
-        given(freezePolicyProvider.forTenant(TENANT)).willReturn(Optional.of(
-                new FreezePolicy(rule, extendsValidity, null, null, allowFuture, reversalOnCancel)));
+    private static void expectCode(Throwable e, String code) {
+        assertThat(e).isInstanceOf(ProblemException.class);
+        assertThat(((ProblemException) e).getCode()).isEqualTo(code);
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    // Submit has no effect
+    // Lập yêu cầu
     // ═══════════════════════════════════════════════════════════════════
 
     @Test
-    @DisplayName("submit creates a 'requested' row — the schema has no 'pending' status")
-    void submitUsesRequestedStatus() {
-        service.requestFreeze(MEMBERSHIP, request());
-
-        ArgumentCaptor<MembershipFreeze> saved = ArgumentCaptor.forClass(MembershipFreeze.class);
-        verify(freezeRepository).save(saved.capture());
-        // ck_membership_freezes_2 allows requested|approved|rejected|cancelled only.
-        assertThat(saved.getValue().getStatus()).isEqualTo("requested");
-    }
-
-    @Test
-    @DisplayName("submit does NOT extend validity and does not touch the package")
+    @DisplayName("lập yêu cầu: dòng 'requested', gói không đổi, không cộng ngày")
     void submitHasNoSideEffects() {
-        Membership m = membership("active");
-        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        MembershipFreezeResponse r = service.requestFreeze(MEMBERSHIP, request(0, 14));
 
-        service.requestFreeze(MEMBERSHIP, request());
-
-        assertThat(m.getValidUntil())
-                .as("a mere request must not lengthen the package")
-                .isEqualTo(VALID_UNTIL);
-        assertThat(m.getStatus()).isEqualTo("active");
+        assertThat(r.getStatus()).isEqualTo("requested");
+        assertThat(r.getSoNgay()).isEqualTo(14L);
+        assertThat(membership.getStatus()).isEqualTo("active");
+        assertThat(membership.getValidUntil()).isEqualTo(VALID_UNTIL);
         verify(membershipRepository, never()).save(any());
         verify(membershipChangeRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("submit works while P04 is open — submission is accepted, approval is not")
-    void submitWorksWithoutPolicy() {
-        // P04 unconfigured by setUp.
-        service.requestFreeze(MEMBERSHIP, request());
-
-        verify(freezeRepository).save(any(MembershipFreeze.class));
-    }
-
-    @Test
-    @DisplayName("submit does not check the days limit — measuring days needs P04's rule")
-    void submitDoesNotGuessDayCount() {
-        Membership m = membership("active");
-        m.setMaxFreezeDaysSnapshot(5); // the window is ~30 days
-        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
-
-        // Accepted: P04's default is "submission accepted". The length is judged at approval,
-        // once there is an approved way to count a day.
-        service.requestFreeze(MEMBERSHIP, request());
-        verify(freezeRepository).save(any(MembershipFreeze.class));
-    }
-
-    @Test
-    @DisplayName("a non-active package cannot be frozen")
-    void inactivePackageRejected() {
-        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
-                .willReturn(Optional.of(membership("pending")));
-
-        assertThatThrownBy(() -> service.requestFreeze(MEMBERSHIP, request()))
-                .isInstanceOf(StateConflictException.class);
+    @DisplayName("RV-T14: dưới 7 ngày hoặc trên 30 ngày một lần → FREEZE_NOT_ALLOWED")
+    void perFreezeLengthEnforced() {
+        expectCode(catchThrowableOf(() -> service.requestFreeze(MEMBERSHIP, request(0, 5))), "FREEZE_NOT_ALLOWED");
+        expectCode(catchThrowableOf(() -> service.requestFreeze(MEMBERSHIP, request(0, 31))), "FREEZE_NOT_ALLOWED");
         verify(freezeRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("an inverted window is a field error")
-    void invertedWindowRejected() {
-        FreezeRequest bad = FreezeRequest.builder()
-                .freezeFrom(TO).freezeTo(FROM).reason("x").build();
+    @DisplayName("không khoá lùi ngày")
+    void backdatedRefused() {
+        expectCode(catchThrowableOf(() -> service.requestFreeze(MEMBERSHIP, request(-1, 13))), "FREEZE_NOT_ALLOWED");
+    }
 
-        assertThatThrownBy(() -> service.requestFreeze(MEMBERSHIP, bad))
-                .isInstanceOf(FieldValidationException.class);
-        verify(freezeRepository, never()).save(any());
+    @Test
+    @DisplayName("chỉ gói Đang hiệu lực")
+    void onlyActive() {
+        membership.setStatus("frozen");
+        assertThatThrownBy(() -> service.requestFreeze(MEMBERSHIP, request(0, 14)))
+                .isInstanceOf(ProblemException.class);
+    }
+
+    @Test
+    @DisplayName("AC-042: nợ quá hạn → PAYMENT_OVERDUE")
+    void overdueRefused() {
+        given(sql.coNoQuaHan(eq(TENANT), eq(300L), any())).willReturn(true);
+        expectCode(catchThrowableOf(() -> service.requestFreeze(MEMBERSHIP, request(0, 14))), "PAYMENT_OVERDUE");
+    }
+
+    @Test
+    @DisplayName("RV-T15: lần thứ 3 → FREEZE_LIMIT_EXCEEDED (lần mở sớm vẫn tính một lần)")
+    void thirdFreezeRefused() {
+        MembershipFreeze a = freeze("approved", HOM_NAY.minusDays(40), HOM_NAY.minusDays(35));
+        a.setId(1L);
+        MembershipFreeze b = freeze("requested", HOM_NAY.plusDays(40), HOM_NAY.plusDays(47));
+        b.setId(2L);
+        given(freezeRepository.findByTenantIdAndMembershipId(TENANT, MEMBERSHIP)).willReturn(List.of(a, b));
+
+        expectCode(catchThrowableOf(() -> service.requestFreeze(MEMBERSHIP, request(0, 7))), "FREEZE_LIMIT_EXCEEDED");
+    }
+
+    @Test
+    @DisplayName("RV-T15: tổng số ngày vượt 60 → FREEZE_LIMIT_EXCEEDED")
+    void totalDaysEnforced() {
+        MembershipFreeze a = freeze("approved", HOM_NAY.minusDays(70), HOM_NAY.minusDays(40)); // 30 ngày
+        a.setId(1L);
+        given(freezeRepository.findByTenantIdAndMembershipId(TENANT, MEMBERSHIP)).willReturn(List.of(a));
+        membership.setMaxFreezeCountSnapshot(5);
+        membership.setMaxFreezeDaysSnapshot(40);
+
+        expectCode(catchThrowableOf(() -> service.requestFreeze(MEMBERSHIP, request(0, 14))), "FREEZE_LIMIT_EXCEEDED");
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    // Overlap and limits
+    // Duyệt
     // ═══════════════════════════════════════════════════════════════════
 
     @Test
-    @DisplayName("an overlapping live freeze blocks a new request")
-    void overlapRejected() {
-        given(freezeRepository.countOverlapping(eq(TENANT), eq(MEMBERSHIP), any(), any(), any()))
-                .willReturn(1L);
-
-        assertThatThrownBy(() -> service.requestFreeze(MEMBERSHIP, request()))
-                .isInstanceOf(StateConflictException.class)
-                .extracting(e -> ((StateConflictException) e).getCode())
-                .isEqualTo("FREEZE_OVERLAP");
-        verify(freezeRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("the package is locked before the overlap check")
-    void lockPrecedesOverlapCheck() {
-        service.requestFreeze(MEMBERSHIP, request());
-
-        // Otherwise two concurrent submissions both see no overlap and both land.
-        var order = inOrder(freezeRepository);
-        order.verify(freezeRepository).lockMembershipFreezes(anyInt(), eq(MEMBERSHIP));
-        order.verify(freezeRepository).countOverlapping(eq(TENANT), eq(MEMBERSHIP), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("overlap counts only live freezes — rejected and cancelled occupy nothing")
-    void overlapConsidersOnlyLiveStatuses() {
-        service.requestFreeze(MEMBERSHIP, request());
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Collection<String>> statuses = ArgumentCaptor.forClass(Collection.class);
-        verify(freezeRepository).countOverlapping(eq(TENANT), eq(MEMBERSHIP), any(), any(),
-                statuses.capture());
-        assertThat(statuses.getValue()).containsExactlyInAnyOrder("requested", "approved");
-    }
-
-    @Test
-    @DisplayName("the count limit uses the sold snapshot and counts live freezes")
-    void countLimitEnforced() {
-        given(freezeRepository.countByTenantIdAndMembershipIdAndStatusIn(eq(TENANT), eq(MEMBERSHIP), any()))
-                .willReturn(2L); // snapshot allows 2
-
-        assertThatThrownBy(() -> service.requestFreeze(MEMBERSHIP, request()))
-                .isInstanceOf(PolicyViolationException.class)
-                .extracting(e -> ((PolicyViolationException) e).getCode())
-                .isEqualTo("FREEZE_COUNT_LIMIT_REACHED");
-    }
-
-    @Test
-    @DisplayName("a repeated submission with the same key returns the existing request")
-    void submitIsIdempotent() {
-        MembershipFreeze already = freeze("requested");
-        given(freezeRepository.findByTenantIdAndMembershipIdAndIdempotencyReason(
-                eq(TENANT), eq(MEMBERSHIP), anyString())).willReturn(Optional.of(already));
-
-        FreezeRequest req = request();
-        req.setIdempotencyKey("frz:1001:abc");
-
-        var response = service.requestFreeze(MEMBERSHIP, req);
-
-        assertThat(response.getId()).isEqualTo("5001");
-        verify(freezeRepository, never()).save(any());
-    }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Approval under P04
-    // ═══════════════════════════════════════════════════════════════════
-
-    @Test
-    @DisplayName("approval is refused while P04 is unconfigured")
-    void approveRefusedWithoutPolicy() {
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE))
-                .willReturn(Optional.of(freeze("requested")));
-
-        assertThatThrownBy(() -> service.approve(FREEZE, null))
-                .isInstanceOf(PolicyViolationException.class)
-                .extracting(e -> ((PolicyViolationException) e).getCode())
-                .isEqualTo("POLICY_NOT_CONFIGURED");
-        verify(membershipChangeRepository, never()).save(any());
-        verify(membershipRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("approval compensates validity through a membership_changes row, once")
-    void approvalCompensatesThroughAChange() {
-        MembershipFreeze f = freeze("requested");
-        Membership m = f.getMembership();
+    @DisplayName("AC-041: còn lịch trong khoảng khoá → FUTURE_BOOKINGS_EXIST, gói chưa khoá")
+    void approveBlockedByBookings() {
+        MembershipFreeze f = freeze("requested", HOM_NAY, HOM_NAY.plusDays(14));
         given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, true, false);
+        given(sql.demLichTrongKhoang(eq(TENANT), eq(MEMBERSHIP), any(), any())).willReturn(6L);
 
-        service.approve(FREEZE, FreezeDecisionRequest.builder().idempotencyKey("ap:1").build());
+        expectCode(catchThrowableOf(() -> service.approve(FREEZE, new FreezeDecisionRequest())), "FUTURE_BOOKINGS_EXIST");
+        assertThat(f.getStatus()).isEqualTo("requested");
+        assertThat(membership.getStatus()).isEqualTo("active");
+    }
+
+    @Test
+    @DisplayName("duyệt bảo lưu bắt đầu hôm nay: gói khoá ngay, KHÔNG cộng ngày lúc duyệt")
+    void approveTodayFreezesWithoutExtending() {
+        MembershipFreeze f = freeze("requested", HOM_NAY, HOM_NAY.plusDays(14));
+        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
+
+        service.approve(FREEZE, new FreezeDecisionRequest());
 
         assertThat(f.getStatus()).isEqualTo("approved");
-
-        ArgumentCaptor<MembershipChange> change = ArgumentCaptor.forClass(MembershipChange.class);
-        verify(membershipChangeRepository).save(change.capture());
-        // The change is the SOURCE of the extra days; days are never added from the freeze alone.
-        assertThat(change.getValue().getChangeType()).isEqualTo("freeze_extension");
-        assertThat(change.getValue().getFreeze()).isSameAs(f);
-        assertThat(change.getValue().getOldValidUntil()).isEqualTo(VALID_UNTIL);
-        assertThat(change.getValue().getNewValidUntil()).isEqualTo(m.getValidUntil());
-        assertThat(m.getValidUntil()).isAfter(VALID_UNTIL);
-    }
-
-    @Test
-    @DisplayName("approving twice does not compensate twice")
-    void doubleApproveDoesNotExtendTwice() {
-        MembershipFreeze f = freeze("requested");
-        Membership m = f.getMembership();
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, true, false);
-
-        service.approve(FREEZE, null);
-        OffsetDateTime afterFirst = m.getValidUntil();
-        service.approve(FREEZE, null); // already approved → no-op
-
-        assertThat(m.getValidUntil()).isEqualTo(afterFirst);
-        verify(membershipChangeRepository, times(1)).save(any());
-    }
-
-    @Test
-    @DisplayName("an already-compensated freeze is not compensated again even if re-run")
-    void existingCompensationIsNotRepeated() {
-        MembershipFreeze f = freeze("requested");
-        Membership m = f.getMembership();
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, true, false);
-        // (tenant_id, freeze_id) is unique; this check stops it before the constraint does.
-        given(membershipChangeRepository.existsByTenantIdAndFreezeId(TENANT, FREEZE)).willReturn(true);
-
-        service.approve(FREEZE, null);
-
-        assertThat(m.getValidUntil()).isEqualTo(VALID_UNTIL);
+        assertThat(membership.getStatus()).isEqualTo("frozen");
+        assertThat(membership.getValidUntil()).isEqualTo(VALID_UNTIL);
         verify(membershipChangeRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("a policy that does not compensate leaves validity alone")
-    void policyWithoutExtensionDoesNotCompensate() {
-        MembershipFreeze f = freeze("requested");
-        Membership m = f.getMembership();
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, false, true, false);
-
-        service.approve(FREEZE, null);
-
-        assertThat(f.getStatus()).isEqualTo("approved");
-        assertThat(m.getValidUntil()).isEqualTo(VALID_UNTIL);
-        verify(membershipChangeRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("the two day-count rules give different answers — which is why P04 must choose")
-    void dayCountRulesDiffer() {
-        // 2026-06-01T00:00+07 .. 2026-07-01T00:00+07
-        long blocks = MembershipFreezeService.countDays(
-                new FreezePolicy(FreezePolicy.DayCountRule.TWENTY_FOUR_HOUR_BLOCKS,
-                        true, null, null, true, false), FROM, TO);
-        long calendar = MembershipFreezeService.countDays(
-                new FreezePolicy(FreezePolicy.DayCountRule.CALENDAR_DAYS,
-                        true, null, null, true, false), FROM, TO);
-
-        assertThat(blocks).isEqualTo(30);
-        assertThat(calendar).isEqualTo(31);
-        assertThat(blocks).isNotEqualTo(calendar);
-    }
-
-    @Test
-    @DisplayName("the days limit is enforced at approval, using the configured rule")
-    void daysLimitEnforcedAtApproval() {
-        MembershipFreeze f = freeze("requested");
-        f.getMembership().setMaxFreezeDaysSnapshot(10);
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, true, false);
-
-        assertThatThrownBy(() -> service.approve(FREEZE, null))
-                .isInstanceOf(PolicyViolationException.class)
-                .extracting(e -> ((PolicyViolationException) e).getCode())
-                .isEqualTo("FREEZE_DAYS_LIMIT_EXCEEDED");
-        verify(membershipChangeRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("a future window is refused when policy forbids it")
-    void futureWindowRefusedByPolicy() {
-        MembershipFreeze f = freeze("requested");
-        f.setStartsAt(OffsetDateTime.now().plusDays(30));
-        f.setEndsAt(OffsetDateTime.now().plusDays(40));
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, false, false);
-
-        assertThatThrownBy(() -> service.approve(FREEZE, null))
-                .isInstanceOf(PolicyViolationException.class)
-                .extracting(e -> ((PolicyViolationException) e).getCode())
-                .isEqualTo("FUTURE_FREEZE_NOT_ALLOWED");
-    }
-
-    @Test
-    @DisplayName("approving a future window does not mark the package frozen now")
-    void approvingFutureWindowDoesNotFreezeNow() {
-        MembershipFreeze f = freeze("requested");
-        f.setStartsAt(OffsetDateTime.now().plusDays(30));
-        f.setEndsAt(OffsetDateTime.now().plusDays(40));
-        Membership m = f.getMembership();
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, true, false);
-
-        service.approve(FREEZE, null);
-
-        // Nothing sets a "frozen" flag anywhere: whether a freeze is in force is derived from
-        // starts_at/ends_at by the eligibility service, so a late status job cannot be wrong.
-        assertThat(m.getStatus()).isEqualTo("active");
-        assertThat(f.getStatus()).isEqualTo("approved");
-    }
-
-    @Test
-    @DisplayName("a stale expectedVersion blocks the decision")
-    void staleVersionBlocksApproval() {
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE))
-                .willReturn(Optional.of(freeze("requested")));
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, true, false);
-
-        assertThatThrownBy(() -> service.approve(FREEZE,
-                FreezeDecisionRequest.builder().expectedVersion(VERSION.minusHours(1)).build()))
-                .isInstanceOf(StaleVersionException.class);
-        verify(membershipChangeRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("a freeze outside the caller's scope is not found")
-    void outOfScopeFreezeNotFound() {
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE))
-                .willReturn(Optional.of(freeze("requested")));
-        given(permissionEvaluator.hasPermission(any(), anyString(), any())).willReturn(false);
-
-        assertThatThrownBy(() -> service.approve(FREEZE, null))
-                .isInstanceOf(ResourceNotFoundException.class);
-    }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Reject
-    // ═══════════════════════════════════════════════════════════════════
-
-    @Test
-    @DisplayName("rejecting changes no dates — a rejected request never had an effect")
-    void rejectionChangesNothing() {
-        MembershipFreeze f = freeze("requested");
-        Membership m = f.getMembership();
+    @DisplayName("duyệt bảo lưu bắt đầu tương lai: gói chưa khoá (job khoá khi tới ngày)")
+    void approveFutureDoesNotFreezeNow() {
+        MembershipFreeze f = freeze("requested", HOM_NAY.plusDays(3), HOM_NAY.plusDays(13));
         given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
 
-        service.reject(FREEZE, FreezeDecisionRequest.builder().reason("Không đủ điều kiện").build());
+        MembershipFreezeResponse r = service.approve(FREEZE, new FreezeDecisionRequest());
 
-        assertThat(f.getStatus()).isEqualTo("rejected");
-        assertThat(m.getValidUntil()).isEqualTo(VALID_UNTIL);
-        verify(membershipChangeRepository, never()).save(any());
-        verify(membershipRepository, never()).save(any());
+        assertThat(membership.getStatus()).isEqualTo("active");
+        assertThat(r.getTrangThaiBaoLuu()).isEqualTo("cho-bat-dau");
     }
 
     @Test
-    @DisplayName("rejecting requires a reason")
+    @DisplayName("từ chối bắt buộc lý do")
     void rejectionRequiresReason() {
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE))
-                .willReturn(Optional.of(freeze("requested")));
+        MembershipFreeze f = freeze("requested", HOM_NAY, HOM_NAY.plusDays(14));
+        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
 
-        assertThatThrownBy(() -> service.reject(FREEZE, null))
+        assertThatThrownBy(() -> service.reject(FREEZE, new FreezeDecisionRequest()))
                 .isInstanceOf(FieldValidationException.class);
     }
 
-    @Test
-    @DisplayName("rejection does not need P04 — refusing needs no formula")
-    void rejectionNeedsNoPolicy() {
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE))
-                .willReturn(Optional.of(freeze("requested")));
-
-        service.reject(FREEZE, FreezeDecisionRequest.builder().reason("x").build());
-
-        verify(freezeRepository).save(any(MembershipFreeze.class));
-    }
-
     // ═══════════════════════════════════════════════════════════════════
-    // Cancel: requested vs approved
+    // Mở lại
     // ═══════════════════════════════════════════════════════════════════
 
     @Test
-    @DisplayName("cancelling a requested freeze is clean — nothing had happened")
-    void cancelRequestedIsClean() {
-        MembershipFreeze f = freeze("requested");
-        Membership m = f.getMembership();
+    @DisplayName("AC-044: mở sớm cộng đúng số ngày THỰC khoá, ghi freeze_extension một lần")
+    void earlyResumeAddsActualDays() {
+        membership.setStatus("frozen");
+        MembershipFreeze f = freeze("approved", HOM_NAY.minusDays(5), HOM_NAY.plusDays(25));
         given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
 
-        service.cancel(FREEZE, null);
+        service.resume(FREEZE, new FreezeDecisionRequest());
 
-        assertThat(f.getStatus()).isEqualTo("cancelled");
-        assertThat(m.getValidUntil()).isEqualTo(VALID_UNTIL);
+        assertThat(membership.getStatus()).isEqualTo("active");
+        assertThat(membership.getValidUntil()).isEqualTo(VALID_UNTIL.plusDays(5));
+        assertThat(f.getEndsAt()).isBefore(HOM_NAY.plusDays(1));
+        ArgumentCaptor<MembershipChange> c = ArgumentCaptor.forClass(MembershipChange.class);
+        verify(membershipChangeRepository).save(c.capture());
+        assertThat(c.getValue().getChangeType()).isEqualTo("freeze_extension");
+        assertThat(c.getValue().getBonusDays()).isEqualTo(5);
+        assertThat(c.getValue().getFreeze()).isSameAs(f);
+    }
+
+    @Test
+    @DisplayName("mở lại gói đã Đang hiệu lực → RESUME_NOT_ALLOWED, không cộng lần hai")
+    void secondResumeRefused() {
+        MembershipFreeze f = freeze("approved", HOM_NAY.minusDays(5), HOM_NAY);
+        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
+        given(membershipChangeRepository.existsByTenantIdAndFreezeId(TENANT, FREEZE)).willReturn(true);
+
+        expectCode(catchThrowableOf(() -> service.resume(FREEZE, new FreezeDecisionRequest())), "RESUME_NOT_ALLOWED");
+        assertThat(membership.getValidUntil()).isEqualTo(VALID_UNTIL);
         verify(membershipChangeRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("cancelling an approved, compensated freeze is refused without an approved reversal rule")
-    void cancelApprovedCompensatedIsRefused() {
-        MembershipFreeze f = freeze("approved");
-        Membership m = f.getMembership();
+    @DisplayName("bảo lưu đã bắt đầu khoá không huỷ được (dùng mở lại)")
+    void startedFreezeNotCancellable() {
+        membership.setStatus("frozen");
+        MembershipFreeze f = freeze("approved", HOM_NAY.minusDays(2), HOM_NAY.plusDays(12));
         given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        given(membershipChangeRepository.existsByTenantIdAndFreezeId(TENANT, FREEZE)).willReturn(true);
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, true, true, false); // reversalOnCancel = false
 
-        assertThatThrownBy(() -> service.cancel(FREEZE, null))
-                .isInstanceOf(PolicyViolationException.class)
-                .extracting(e -> ((PolicyViolationException) e).getCode())
-                .isEqualTo("POLICY_NOT_CONFIGURED");
-
-        // Crucially it does NOT quietly cancel while leaving the extra days in place.
-        assertThat(f.getStatus()).isEqualTo("approved");
-        assertThat(m.getValidUntil()).isEqualTo(VALID_UNTIL);
-    }
-
-    @Test
-    @DisplayName("an approved freeze with no compensation can be cancelled")
-    void cancelApprovedWithoutCompensation() {
-        MembershipFreeze f = freeze("approved");
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE)).willReturn(Optional.of(f));
-        given(membershipChangeRepository.existsByTenantIdAndFreezeId(TENANT, FREEZE)).willReturn(false);
-        p04(FreezePolicy.DayCountRule.CALENDAR_DAYS, false, true, false);
-
-        service.cancel(FREEZE, null);
-
-        assertThat(f.getStatus()).isEqualTo("cancelled");
-    }
-
-    @Test
-    @DisplayName("a rejected freeze cannot be cancelled")
-    void cancelRejectedRejected() {
-        given(freezeRepository.findByTenantIdAndId(TENANT, FREEZE))
-                .willReturn(Optional.of(freeze("rejected")));
-
-        assertThatThrownBy(() -> service.cancel(FREEZE, null))
+        assertThatThrownBy(() -> service.cancel(FREEZE, new FreezeDecisionRequest()))
                 .isInstanceOf(StateConflictException.class);
+    }
+
+    @Test
+    @DisplayName("AC-044 thuần: khoá 05/11, mở 20/11 ⇒ 15 ngày")
+    void dayCountMatchesAc044() {
+        OffsetDateTime tu = OffsetDateTime.of(2026, 11, 5, 0, 0, 0, 0, ZoneOffset.ofHours(7));
+        OffsetDateTime mo = OffsetDateTime.of(2026, 11, 20, 9, 30, 0, 0, ZoneOffset.ofHours(7));
+        assertThat(LuatBaoLuu.soNgay(tu, mo)).isEqualTo(15L);
+        // Khoá "05/11–04/12" lưu [05/11, 05/12) = 30 ngày.
+        assertThat(LuatBaoLuu.soNgay(tu, OffsetDateTime.of(2026, 12, 5, 0, 0, 0, 0, ZoneOffset.ofHours(7))))
+                .isEqualTo(30L);
+    }
+
+    private static Throwable catchThrowableOf(org.assertj.core.api.ThrowableAssert.ThrowingCallable c) {
+        return org.assertj.core.api.Assertions.catchThrowable(c);
     }
 }

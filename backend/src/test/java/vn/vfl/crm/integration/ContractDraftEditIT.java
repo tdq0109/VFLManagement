@@ -146,7 +146,9 @@ class ContractDraftEditIT {
     @DisplayName("đã có phiếu thu: 409 BLOCK_WHILE_OPEN")
     void daCoPhieuThu() {
         long id = Long.parseLong(commandService.tao(goiLe(), null).id());
-        commandService.thuTien(id, new HopDongCommandService.ThuTien(200000L, "tien-mat", null), "it-918");
+        /* Chuyển khoản: từ V34 / đợt B, phiếu TIỀN MẶT phải vào ca thu ngân đang mở (PAY-15), còn
+           bài này chỉ cần "đã có một phiếu thu". */
+        commandService.thuTien(id, new HopDongCommandService.ThuTien(200000L, "chuyen-khoan", null), "it-918");
 
         assertThatThrownBy(() -> commandService.capNhat(id, goiFamily("Ai Đó")))
                 .isInstanceOf(StateConflictException.class)

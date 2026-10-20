@@ -33,7 +33,10 @@ public class ChangeRequestSubmitCommand {
     @NotNull(message = "membershipId là bắt buộc")
     private Long membershipId;
 
-    @NotBlank(message = "Lý do là bắt buộc")
+    /**
+     * Bắt buộc với mọi loại — kiểm ở {@code ChangeRequestService} (đợt C) để trả mã SRS
+     * {@code REASON_REQUIRED} thay cho VALIDATION_ERROR chung.
+     */
     @Size(max = 1000, message = "Lý do tối đa 1000 ký tự")
     private String reason;
 
@@ -85,6 +88,13 @@ public class ChangeRequestSubmitCommand {
 
     /** upgrade: required — the product version to move to. Stored in {@code proposal}. */
     private Long targetProductVersionId;
+
+    /**
+     * cancellation (MEM-10, đợt C): bên khởi xướng huỷ — {@code khach | clb} (nhận cả
+     * {@code customer | club}). Bắt buộc với huỷ gói, bỏ qua với loại khác.
+     */
+    @Size(max = 10)
+    private String cancelInitiator;
 
     /** Anything else the type needs; merged into the stored {@code proposal} JSONB. */
     private Map<String, Object> proposal;

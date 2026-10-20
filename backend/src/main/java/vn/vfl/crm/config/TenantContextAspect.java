@@ -78,6 +78,20 @@ public class TenantContextAspect {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
         if (auth == null || !(auth.getPrincipal() instanceof TenantUserPrincipal principal)) {
+            /* Đợt C (tích hợp 20/10): ngữ cảnh HỆ THỐNG đã thiết lập tenant.
+
+               Job theo lịch (không người đăng nhập) mở transaction bằng TransactionTemplate hoặc qua
+               lớp được loại trừ ở pointcut, rồi TỰ đặt crm.tenant_id cho transaction trước khi chạm
+               dữ liệu. Khi nó gọi tiếp một bean có @Transactional (vd lượt quét gói hẹn → sự kiện
+               GoiDaKichHoat → ContractCompletionService), aspect này từng từ chối và cuộn lại cả gói —
+               hợp đồng không bao giờ sang "Đã kích hoạt" từ job, gói không bao giờ tự hết hạn.
+
+               Vẫn fail-closed: chỉ cho chạy khi ĐANG có transaction VÀ transaction đó đã mang
+               crm.tenant_id (set_config LOCAL do chính job đặt). Lời gọi không đăng nhập mở transaction
+               mới (endpoint cấu hình sai, test thiếu) không có GUC nên vẫn bị chặn như trước. */
+            if (coTenantHeThong()) {
+                return joinPoint.proceed();
+            }
             // BE-01: fail-closed — refuse to execute without tenant context.
             // This prevents data leaking across tenants when a service is called
             // without proper authentication (e.g., misconfigured endpoint, test gap).
@@ -118,5 +132,20 @@ public class TenantContextAspect {
                 tenantId, userId, joinPoint.getSignature().toShortString());
 
         return joinPoint.proceed();
+    }
+
+    /** Transaction hiện tại đã có crm.tenant_id do mã hệ thống (job) tự đặt — xem chú thích ở trên. */
+    private boolean coTenantHeThong() {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            return false;
+        }
+        try {
+            Object v = entityManager
+                    .createNativeQuery("SELECT current_setting('crm.tenant_id', true)")
+                    .getSingleResult();
+            return v != null && !v.toString().isBlank();
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 }

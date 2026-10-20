@@ -35,10 +35,12 @@ import java.util.Optional;
  * <p>Lưu ý thứ tự: bên gọi phải tính lại TRƯỚC rồi mới so. So bằng chính giá trị FE gửi lên
  * là không so gì cả.
  *
- * <h2>Một nguồn mỗi hợp đồng</h2>
+ * <h2>Một dòng mỗi NGUỒN (đợt C)</h2>
  *
- * D09. Thi hành bằng {@code ux_contract_discounts_order}, nên hai request song song không thể
- * cùng ghi được; ở đây chỉ cần xử lý trường hợp gọi lại (replay).
+ * D09 (một nguồn mỗi hợp đồng) đã thay bằng cộng dồn KM + giảm tay (PAY-02, ORD-01): V35 bỏ
+ * {@code ux_contract_discounts_order}, thay bằng {@code ux_contract_discounts_order_source}. Một
+ * đơn có tối đa hai dòng ({@code program}, {@code manual}); mỗi lần gọi {@link #chot} ghi đúng
+ * một dòng theo {@code breakdown.source()}. Gọi lại cùng nguồn vẫn là replay như trước.
  */
 @Service
 @RequiredArgsConstructor
@@ -68,7 +70,11 @@ public class ContractDiscountService {
         }
 
         Long tenantId = order.getTenant().getId();
-        Optional<ContractDiscount> daCo = repository.findByTenantIdAndOrderId(tenantId, order.getId());
+        String nguon = breakdown.source() == DiscountSource.PROGRAM ? "program" : "manual";
+        /* Đọc DANH SÁCH rồi lọc theo nguồn: findByTenantIdAndOrderId kiểu Optional ném lỗi khi
+           đơn đã có dòng của nguồn kia (KM + giảm tay). */
+        Optional<ContractDiscount> daCo = repository.findAllByTenantIdAndOrderIdOrderByIdAsc(tenantId, order.getId())
+                .stream().filter(d -> nguon.equals(d.getSource())).findFirst();
         if (daCo.isPresent()) {
             ContractDiscount cu = daCo.get();
             /* Gọi lại cùng một lệnh: nếu ra đúng con số cũ thì đây là retry, trả lại bản cũ.
@@ -96,7 +102,7 @@ public class ContractDiscountService {
         ContractDiscount moi = ContractDiscount.builder()
                 .tenant(tenant)
                 .order(order)
-                .source(breakdown.source() == DiscountSource.PROGRAM ? "program" : "manual")
+                .source(nguon)
                 .promotion(promotion)
                 // Snapshot: các giá trị này phải sống sót qua mọi lần sửa chương trình gốc.
                 .promotionCodeSnapshot(breakdown.promotionCode())
@@ -127,5 +133,18 @@ public class ContractDiscountService {
     @Transactional(readOnly = true)
     public boolean daDuocDung(Long tenantId, Long promotionId) {
         return repository.existsByTenantIdAndPromotionId(tenantId, promotionId);
+    }
+
+    /** Dòng giảm tay của đơn (nếu có) — nguồn của ORD-01 duyệt vượt hạn mức. */
+    @Transactional(readOnly = true)
+    public Optional<ContractDiscount> giamTayCuaDon(Long tenantId, Long orderId) {
+        return repository.findAllByTenantIdAndOrderIdOrderByIdAsc(tenantId, orderId).stream()
+                .filter(d -> "manual".equals(d.getSource())).findFirst();
+    }
+
+    /** Mọi dòng giảm của đơn, theo thứ tự ghi (tối đa hai: program, manual). */
+    @Transactional(readOnly = true)
+    public java.util.List<ContractDiscount> cuaDon(Long tenantId, Long orderId) {
+        return repository.findAllByTenantIdAndOrderIdOrderByIdAsc(tenantId, orderId);
     }
 }

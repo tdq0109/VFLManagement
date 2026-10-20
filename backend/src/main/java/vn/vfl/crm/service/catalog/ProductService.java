@@ -21,7 +21,7 @@ public class ProductService {
     private final AuditService auditService;
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CATALOG_MANAGE')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PRODUCT_MANAGE')")
     public ProductResponse create(CreateProductRequest req) {
         Long tenantId = TenantContext.getCurrentTenantId();
         Tenant tenant = new Tenant();
@@ -43,7 +43,7 @@ public class ProductService {
     }
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('CATALOG_MANAGE')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PRODUCT_MANAGE')")
     public ProductResponse update(Long id, String name, String status) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Product not found"));

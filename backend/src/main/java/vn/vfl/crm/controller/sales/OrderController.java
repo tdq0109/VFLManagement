@@ -40,8 +40,12 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.ok(orderService.confirmOrder(id)));
     }
 
+    /** ORD-03 (đợt C): huỷ đơn đã chốt chưa thu bắt buộc lý do — thân tuỳ chọn {@code {"lyDo": "..."}}. */
     @PostMapping("/{id}/cancel")
-    public ResponseEntity<ApiResponse<OrderResponse>> cancel(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(orderService.cancelOrder(id)));
+    public ResponseEntity<ApiResponse<OrderResponse>> cancel(
+            @PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestBody(required = false) java.util.Map<String, String> body) {
+        String lyDo = body == null ? null : body.get("lyDo");
+        return ResponseEntity.ok(ApiResponse.ok(orderService.cancelOrder(id, lyDo)));
     }
 }

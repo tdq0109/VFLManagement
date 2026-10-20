@@ -38,7 +38,7 @@ public class VoucherQueryService {
     static final String READ = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_VIEW')";
     /** Người bán hàng cũng phải kiểm được mã, không chỉ người quản lý danh mục. */
     static final String CHECK = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_VIEW') "
-            + "or hasAuthority('ORDER_CREATE') or hasAuthority('POS_OPERATE')";
+            + "or hasAuthority('VOUCHER_APPLY') or hasAuthority('VOUCHER_MANAGE')";
 
     @PersistenceContext
     private EntityManager em;
@@ -58,8 +58,9 @@ public class VoucherQueryService {
         Map<Long, List<String>> sanPham = sanPhamCuaDot(tenantId, ds.stream().map(VoucherCampaign::getId).toList());
         Map<Long, Long> daPhat = demTheoDot(tenantId, "select v.campaign.id, count(v) from Voucher v "
                 + "where v.tenant.id = :t group by v.campaign.id");
+        /* PAY-10: lượt đã đảo (đơn huỷ khi chưa thu) không còn là lượt đã dùng. */
         Map<Long, Long> daDung = demTheoDot(tenantId, "select r.campaign.id, count(r) from VoucherRedemption r "
-                + "where r.tenant.id = :t group by r.campaign.id");
+                + "where r.tenant.id = :t and r.reversedAt is null group by r.campaign.id");
 
         String q = khongDau(trimToNull(search));
         String dbLoai = loaiVao(trimToNull(loai));
@@ -155,7 +156,9 @@ public class VoucherQueryService {
         String tt = trimToNull(p.trangThai());
         if (DA_DUNG.equals(tt)) where.append(" and v.status = 'used'");
         else if (THU_HOI.equals(tt)) where.append(" and v.status = 'revoked'");
-        else if (CHUA_DUNG.equals(tt) || HET_HAN.equals(tt)) where.append(" and v.status = 'active'");
+        /* DB chỉ nhận issued|used|revoked|expired (ck_vouchers_status) — mã chưa dùng là `issued`.
+           Giữ `active` trong bộ lọc cho dữ liệu cũ nếu có. */
+        else if (CHUA_DUNG.equals(tt) || HET_HAN.equals(tt)) where.append(" and v.status in ('issued', 'active')");
 
         var q = em.createQuery("select v from Voucher v " + where + " order by v.id desc", Voucher.class);
         args.forEach(q::setParameter);
@@ -302,8 +305,10 @@ public class VoucherQueryService {
                 .setMaxResults(1).getResultList().isEmpty();
     }
 
+    /** Số lượt đã dùng của đợt (theo khách nếu có) — KHÔNG đếm lượt đã đảo (PAY-10). */
     long demLuot(Long tenantId, Long dotId, Long khachHangId) {
         String jpql = "select count(r) from VoucherRedemption r where r.tenant.id = :t and r.campaign.id = :d"
+                + " and r.reversedAt is null"
                 + (khachHangId == null ? "" : " and r.customer.id = :kh");
         var q = em.createQuery(jpql, Long.class).setParameter("t", tenantId).setParameter("d", dotId);
         if (khachHangId != null) q.setParameter("kh", khachHangId);

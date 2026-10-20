@@ -106,6 +106,14 @@ public class Lead {
     @Column(name = "monthly_budget", precision = 18, scale = 0)
     private BigDecimal monthlyBudget;
 
+    /** CRM-10: giá trị dự kiến (VND). */
+    @Column(name = "expected_value", precision = 18, scale = 0)
+    private BigDecimal expectedValue;
+
+    /** CRM-10: ngày dự kiến chốt. */
+    @Column(name = "expected_close_date")
+    private java.time.LocalDate expectedCloseDate;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

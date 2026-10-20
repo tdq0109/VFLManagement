@@ -17,43 +17,53 @@ import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.exception.*;
 import vn.vfl.crm.repository.*;
 import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
+import vn.vfl.crm.service.membership.freeze.BaoLuuSql;
 import vn.vfl.crm.service.membership.freeze.FreezePolicy;
 import vn.vfl.crm.service.membership.freeze.FreezePolicyProvider;
+import vn.vfl.crm.service.membership.freeze.LuatBaoLuu;
 import vn.vfl.crm.util.VersionCheck;
 
-import java.time.Duration;
 import java.time.OffsetDateTime;
-import java.time.temporal.ChronoUnit;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 /**
- * Freeze (bảo lưu) with approval (BE-08).
+ * Bảo lưu (tạm khoá) gói và mở lại — MEM-05, MEM-06, PTP-10 (sửa đợt C, việc 19).
  *
- * <h2>Submitting is not freezing</h2>
- * A submission creates a {@code requested} row and <strong>nothing else</strong>: no validity
- * extension, no right closed, no ledger entry. The package keeps working until an approved
- * freeze window actually opens. The pre-BE-08 implementation added the freeze duration to
- * {@code valid_until} the moment anyone asked, so a request that was never approved — or was
- * rejected — still lengthened the package.
+ * <h2>Vòng đời</h2>
+ * <ol>
+ *   <li><b>Lập</b> ({@code PACKAGE_CHANGE_REQUEST}): chỉ tạo dòng {@code requested}; gói không đổi.</li>
+ *   <li><b>Duyệt</b> ({@code PACKAGE_CHANGE_APPROVE}; Quản lý CLB được tự duyệt bảo lưu — ngoại lệ
+ *       BR-29): kiểm lại luật, chặn khi còn lịch trong khoảng khoá ({@code FUTURE_BOOKINGS_EXIST},
+ *       AC-041). Duyệt <b>KHÔNG</b> cộng ngày hết hạn.</li>
+ *   <li><b>Bắt đầu khoá</b>: tới ngày bắt đầu (ngay lúc duyệt nếu bắt đầu hôm nay, còn lại do
+ *       {@link MembershipFreezeJob}) gói {@code active → frozen}; gói PT cùng người khoá theo.</li>
+ *   <li><b>Mở lại</b>: khách về sớm ({@code PACKAGE_RESUME}, Lễ tân) hoặc tới ngày kết thúc (job):
+ *       gói {@code frozen → active}, ngày hết hạn cộng đúng số ngày THỰC khoá, ghi
+ *       {@code membership_changes freeze_extension} (duy nhất theo {@code freeze_id} ⇒ không bao
+ *       giờ cộng hai lần). Gói PT khoá theo được mở cùng lúc, cộng cùng số ngày.</li>
+ * </ol>
  *
- * <h2>Effective time, not a status flag</h2>
- * Nothing here marks a package "frozen". Whether a freeze is in force at a given moment is
- * derived from {@code starts_at}/{@code ends_at} by
- * {@code MembershipEligibilityService}, so approving a freeze that starts next month does not
- * freeze the package today, and a late or failed status job cannot make the answer wrong.
+ * <h2>Vì sao cộng lúc mở lại chứ không cộng lúc duyệt</h2>
+ * Bản trước cộng TRỌN số ngày dự kiến ngay lúc duyệt; khách về sớm thì gói giữ ngày không được
+ * hưởng (sai AC-044) và không có đường trừ lại. Cộng lúc mở lại chỉ cần MỘT phép tính trên số ngày
+ * đã khoá thật — không bao giờ phải đảo. Đổi lại, trong lúc khoá {@code valid_until} chưa được cộng;
+ * vì vậy gói phải ở trạng thái {@code frozen} (job hết hạn chỉ quét {@code active}) — không còn
+ * "khoá suy từ cửa sổ thời gian" như trước.
+ *
+ * <p>Phí tạm khoá 500.000đ (ORD-06, AC-043): chưa có đơn phí dịch vụ trong hệ thống — không làm
+ * trong đợt C (giả định G15).
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class MembershipFreezeService {
 
-    /** Contract codes are {@code MEMBERSHIP_FREEZE_REQUEST} / {@code _APPROVE}; unseeded (P06). */
-    private static final String PERM_REQUEST = "MEMBER_MANAGE";
-    private static final String PERM_APPROVE = "MEMBER_MANAGE";
+    static final String PERM_REQUEST = MaQuyenSrs.PACKAGE_CHANGE_REQUEST;
+    static final String PERM_APPROVE = MaQuyenSrs.PACKAGE_CHANGE_APPROVE;
+    static final String PERM_RESUME = MaQuyenSrs.PACKAGE_RESUME;
 
     /** Statuses that still occupy the window; a rejected or cancelled freeze does not. */
     private static final List<String> LIVE_STATUSES = List.of("requested", "approved");
@@ -66,9 +76,10 @@ public class MembershipFreezeService {
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
     private final MembershipDtoMapper mapper;
+    private final BaoLuuSql sql;
 
     // ═══════════════════════════════════════════════════════════════
-    // Submit
+    // Lập yêu cầu
     // ═══════════════════════════════════════════════════════════════
 
     @Transactional
@@ -80,48 +91,26 @@ public class MembershipFreezeService {
         Long branchId = sellingBranchId(membership);
         permissionEvaluator.requirePermission(principal, PERM_REQUEST, branchId);
 
-        if (!"active".equals(membership.getStatus())) {
-            throw new StateConflictException("MEMBERSHIP_NOT_ACTIVE",
-                    "Chỉ bảo lưu gói đang hoạt động. Trạng thái hiện tại: " + membership.getStatus());
-        }
-
-        validateWindow(req);
-
         // Replay: the same key returns the request it already created.
         if (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank()) {
             Optional<MembershipFreeze> existing = freezeRepository
                     .findByTenantIdAndMembershipIdAndIdempotencyReason(
                             tenantId, membershipId, idempotencyMarker(req.getIdempotencyKey()));
             if (existing.isPresent()) {
-                return mapper.toResponse(existing.get());
+                return toResponse(principal, existing.get());
             }
+        }
+
+        if (!req.getFreezeTo().isAfter(req.getFreezeFrom())) {
+            // ck_membership_freezes_1: ends_at > starts_at.
+            throw new FieldValidationException("freezeTo", "Ngày kết thúc phải sau ngày bắt đầu");
         }
 
         // Serialize submissions for this package so two concurrent requests cannot both pass
-        // the overlap check and both land in the same window.
+        // the overlap / count checks.
         freezeRepository.lockMembershipFreezes(0x46525A45, membershipId);
 
-        if (freezeRepository.countOverlapping(tenantId, membershipId,
-                req.getFreezeFrom(), req.getFreezeTo(), LIVE_STATUSES) > 0) {
-            throw new StateConflictException("FREEZE_OVERLAP",
-                    "Đã có yêu cầu bảo lưu khác trùng khoảng thời gian này");
-        }
-
-        // Count limit uses the SOLD snapshot — counting rows needs no policy decision.
-        Integer maxCount = membership.getMaxFreezeCountSnapshot();
-        if (maxCount != null) {
-            long used = freezeRepository.countByTenantIdAndMembershipIdAndStatusIn(
-                    tenantId, membershipId, LIVE_STATUSES);
-            if (used >= maxCount) {
-                throw new PolicyViolationException("FREEZE_COUNT_LIMIT_REACHED",
-                        "Đã dùng hết số lần bảo lưu của gói (" + maxCount + ")");
-            }
-        }
-
-        // NOTE: the DAYS limit is deliberately not checked here. Measuring the length of a
-        // freeze needs P04's day-count rule, and guessing it (as Duration.toDays() did) gives
-        // a different answer from a calendar count. P04's default is "submission accepted",
-        // so the length is checked at approval, once the rule exists.
+        kiemLuat(tenantId, membership, req.getFreezeFrom(), req.getFreezeTo(), null, OffsetDateTime.now());
 
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);
@@ -137,26 +126,79 @@ public class MembershipFreezeService {
                 .reason(withIdempotencyMarker(req.getReason(), req.getIdempotencyKey()))
                 .build());
 
-        // Deliberately NOTHING else: no validUntil change, no status change on the package.
+        // Lập yêu cầu KHÔNG đổi gì trên gói.
         auditService.log("MembershipFreeze", freeze.getId(), "REQUEST_FREEZE", null,
                 Map.of("membershipId", String.valueOf(membershipId),
                         "startsAt", String.valueOf(req.getFreezeFrom()),
-                        "endsAt", String.valueOf(req.getFreezeTo())),
+                        "endsAt", String.valueOf(req.getFreezeTo()),
+                        "soNgay", String.valueOf(LuatBaoLuu.soNgay(req.getFreezeFrom(), req.getFreezeTo()))),
                 branchId);
 
-        return mapper.toResponse(freeze);
+        return toResponse(principal, freeze);
     }
 
-    private void validateWindow(FreezeRequest req) {
-        if (!req.getFreezeTo().isAfter(req.getFreezeFrom())) {
-            // ck_membership_freezes_1: ends_at > starts_at.
-            throw new FieldValidationException("freezeTo",
-                    "Ngày kết thúc phải sau ngày bắt đầu");
+    /**
+     * Luật MEM-05 / RV-T14 / RV-T15, dùng chung lúc lập và lúc duyệt (MEM-12: "lúc áp dụng kiểm tra
+     * lại điều kiện").
+     *
+     * @param boQua bảo lưu đang được duyệt — không tự đếm chính nó hai lần
+     */
+    private void kiemLuat(Long tenantId, Membership membership, OffsetDateTime tu, OffsetDateTime den,
+                          Long boQua, OffsetDateTime bayGio) {
+        if (!"active".equals(membership.getStatus())) {
+            throw new ProblemException(409,
+                    "Chỉ tạm khoá gói Đang hiệu lực. Trạng thái hiện tại: " + membership.getStatus(),
+                    null, "FREEZE_NOT_ALLOWED");
+        }
+        if (!LuatBaoLuu.khongLui(tu, bayGio)) {
+            throw new ProblemException(400, "Không khoá lùi ngày: ngày bắt đầu khoá sớm nhất là hôm nay.",
+                    Map.of("freezeFrom", List.of("Ngày bắt đầu khoá sớm nhất là hôm nay.")),
+                    "FREEZE_NOT_ALLOWED");
+        }
+        long soNgay = LuatBaoLuu.soNgay(tu, den);
+        if (soNgay < LuatBaoLuu.NGAY_TOI_THIEU_MOI_LAN || soNgay > LuatBaoLuu.NGAY_TOI_DA_MOI_LAN) {
+            String msg = "Mỗi lần tạm khoá từ " + LuatBaoLuu.NGAY_TOI_THIEU_MOI_LAN + " đến "
+                    + LuatBaoLuu.NGAY_TOI_DA_MOI_LAN + " ngày (yêu cầu: " + soNgay + " ngày).";
+            throw new ProblemException(400, msg, Map.of("freezeTo", List.of(msg)), "FREEZE_NOT_ALLOWED");
+        }
+        Long orderId = membership.getOrderItem() != null && membership.getOrderItem().getOrder() != null
+                ? membership.getOrderItem().getOrder().getId() : null;
+        if (orderId != null && sql.coNoQuaHan(tenantId, orderId, bayGio)) {
+            throw new ProblemException(409, "Khách đang có khoản nợ quá hạn — không tạm khoá được.",
+                    null, "PAYMENT_OVERDUE");
+        }
+
+        List<MembershipFreeze> cacLan = freezeRepository.findByTenantIdAndMembershipId(
+                tenantId, membership.getId()).stream()
+                .filter(f -> LIVE_STATUSES.contains(f.getStatus()))
+                .filter(f -> boQua == null || !boQua.equals(f.getId()))
+                .toList();
+        for (MembershipFreeze f : cacLan) {
+            if (f.getStartsAt().isBefore(den) && f.getEndsAt().isAfter(tu)) {
+                throw new StateConflictException("FREEZE_OVERLAP",
+                        "Đã có yêu cầu tạm khoá khác trùng khoảng thời gian này");
+            }
+        }
+        Optional<FreezePolicy> p04 = freezePolicyProvider.forTenant(tenantId);
+        int soLanToiDa = LuatBaoLuu.soLanToiDa(membership, p04);
+        int tongToiDa = LuatBaoLuu.tongNgayToiDa(membership, p04);
+        /* Lần khoá đã dùng vẫn tính một lần dù mở sớm (MEM-06); số ngày tính vào tổng là số ngày
+           thực (ends_at đã được kéo về lúc mở). Bảo lưu "theo" của gói PT không tính vào hạn mức
+           riêng của gói PT: khách không tự xin nó. */
+        List<MembershipFreeze> tinh = cacLan.stream().filter(f -> !laBaoLuuTheo(f)).toList();
+        if (tinh.size() + 1 > soLanToiDa) {
+            throw new ProblemException(409, "Gói đã dùng hết " + soLanToiDa + " lần tạm khoá.",
+                    null, "FREEZE_LIMIT_EXCEEDED");
+        }
+        long daDung = tinh.stream().mapToLong(f -> LuatBaoLuu.soNgay(f.getStartsAt(), f.getEndsAt())).sum();
+        if (daDung + soNgay > tongToiDa) {
+            throw new ProblemException(409, "Tổng số ngày tạm khoá vượt " + tongToiDa + " ngày (đã dùng "
+                    + daDung + ", xin thêm " + soNgay + ").", null, "FREEZE_LIMIT_EXCEEDED");
         }
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // Read
+    // Đọc
     // ═══════════════════════════════════════════════════════════════
 
     @Transactional(readOnly = true)
@@ -164,22 +206,24 @@ public class MembershipFreezeService {
         TenantUserPrincipal principal = requirePrincipal();
         Long tenantId = principal.getActiveTenantId();
         Membership membership = load(tenantId, membershipId);
-        permissionEvaluator.requirePermission(principal, PERM_REQUEST, sellingBranchId(membership));
-
+        Long branchId = sellingBranchId(membership);
+        if (!coQuyenXem(principal, branchId)) {
+            permissionEvaluator.requirePermission(principal, PERM_REQUEST, branchId);
+        }
         return freezeRepository.findByTenantIdAndMembershipId(tenantId, membershipId).stream()
-                .map(mapper::toResponse)
+                .sorted(Comparator.comparing(MembershipFreeze::getStartsAt).reversed())
+                .map(f -> toResponse(principal, f))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public MembershipFreezeResponse getById(Long freezeId) {
         TenantUserPrincipal principal = requirePrincipal();
-        MembershipFreeze freeze = loadFreeze(principal, freezeId, PERM_REQUEST);
-        return mapper.toResponse(freeze);
+        return toResponse(principal, loadFreeze(principal, freezeId, null));
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // Decisions
+    // Duyệt / từ chối / huỷ
     // ═══════════════════════════════════════════════════════════════
 
     @Transactional
@@ -188,105 +232,45 @@ public class MembershipFreezeService {
         FreezeDecisionRequest command = req != null ? req : new FreezeDecisionRequest();
 
         MembershipFreeze freeze = loadFreeze(principal, freezeId, PERM_APPROVE);
-        Membership membership = freeze.getMembership();
         Long tenantId = principal.getActiveTenantId();
 
-        // Repeated approval is a no-op that returns the same row, so a double click cannot
-        // compensate the validity twice.
+        // Repeated approval is a no-op that returns the same row.
         if ("approved".equals(freeze.getStatus())) {
-            return mapper.toResponse(freeze);
+            return toResponse(principal, freeze);
         }
         requireStatus(freeze, "requested", "Chỉ duyệt yêu cầu ở trạng thái requested");
         VersionCheck.assertNotStale(freeze.getUpdatedAt(), command.getExpectedVersion());
 
-        FreezePolicy policy = freezePolicyProvider.forTenant(tenantId)
-                .orElseThrow(() -> new PolicyViolationException("POLICY_NOT_CONFIGURED",
-                        "Chưa duyệt được: chính sách bảo lưu P04 chưa được duyệt/cấu hình "
-                                + "(số ngày tối đa, cách tính ngày, có cộng bù hạn hay không)."));
-
-        long days = countDays(policy, freeze.getStartsAt(), freeze.getEndsAt());
-
-        Integer maxDays = policy.maxDaysOverride() != null
-                ? policy.maxDaysOverride() : membership.getMaxFreezeDaysSnapshot();
-        if (maxDays != null && days > maxDays) {
-            throw new PolicyViolationException("FREEZE_DAYS_LIMIT_EXCEEDED",
-                    "Số ngày bảo lưu (" + days + ") vượt hạn mức " + maxDays);
+        Membership membership = membershipRepository
+                .lockByTenantIdAndId(tenantId, freeze.getMembership().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Membership", freeze.getMembership().getId()));
+        OffsetDateTime bayGio = OffsetDateTime.now();
+        /* Duyệt muộn một yêu cầu bắt đầu "hôm nay" của hôm qua thì ngày bắt đầu đã lùi — vẫn chặn
+           khoá lùi ngày, khách cần lập lại với ngày mới. */
+        kiemLuat(tenantId, membership, freeze.getStartsAt(), freeze.getEndsAt(), freeze.getId(), bayGio);
+        long lich = demLichKhoa(tenantId, membership.getId(), freeze, freeze.getStartsAt(), freeze.getEndsAt());
+        if (lich > 0) {
+            throw new ProblemException(409, "Còn " + lich + " lịch PT/lớp trong thời gian khoá — huỷ hoặc dời "
+                    + "(không trừ buổi) trước khi duyệt.", null, "FUTURE_BOOKINGS_EXIST");
         }
 
-        if (!policy.allowFutureWindow() && freeze.getStartsAt().isAfter(OffsetDateTime.now())) {
-            throw new PolicyViolationException("FUTURE_FREEZE_NOT_ALLOWED",
-                    "Chính sách không cho phép bảo lưu bắt đầu trong tương lai");
-        }
-
-        User approver = userRepository.getReferenceById(principal.getUserId());
         freeze.setStatus("approved");
-        freeze.setApprovedBy(approver);
-        freeze.setApprovedAt(OffsetDateTime.now());
+        freeze.setApprovedBy(userRepository.getReferenceById(principal.getUserId()));
+        freeze.setApprovedAt(bayGio);
         freezeRepository.save(freeze);
-
-        // Approving does NOT freeze the package now. A window that starts next month takes
-        // effect next month, because "in force" is derived from starts_at/ends_at.
-        if (policy.extendsValidity()) {
-            compensateValidity(tenantId, principal, freeze, membership, days, command);
-        }
 
         auditService.log("MembershipFreeze", freeze.getId(), "APPROVE_FREEZE", "requested",
                 Map.of("status", "approved",
-                        "days", String.valueOf(days),
-                        "extendsValidity", String.valueOf(policy.extendsValidity()),
+                        "soNgay", String.valueOf(LuatBaoLuu.soNgay(freeze.getStartsAt(), freeze.getEndsAt())),
+                        "congNgay", "khi-mo-lai",
                         "reason", String.valueOf(command.getReason())),
                 sellingBranchId(membership));
 
-        return mapper.toResponse(freeze);
-    }
-
-    /**
-     * Compensate the package's validity for an approved freeze.
-     *
-     * <p>Written as a {@code membership_changes} row of type {@code freeze_extension}, which
-     * is the <strong>source</strong> of the extension. The DBML is explicit that days must not
-     * be added both from the freeze and from a change; the unique index
-     * {@code (tenant_id, freeze_id)} makes a second compensation for the same freeze
-     * impossible, which is what stops a retried approval from extending twice.
-     */
-    private void compensateValidity(Long tenantId, TenantUserPrincipal principal,
-                                    MembershipFreeze freeze, Membership membership,
-                                    long days, FreezeDecisionRequest command) {
-        if (days <= 0) {
-            return;
+        // Bắt đầu hôm nay → khoá ngay; bắt đầu tương lai → job khoá khi tới ngày.
+        if (!freeze.getStartsAt().isAfter(bayGio)) {
+            batDau(tenantId, freeze, membership, bayGio);
         }
-        if (membershipChangeRepository.existsByTenantIdAndFreezeId(tenantId, freeze.getId())) {
-            log.debug("Freeze {} already compensated; skipping", freeze.getId());
-            return;
-        }
-        OffsetDateTime oldValidUntil = membership.getValidUntil();
-        if (oldValidUntil == null) {
-            throw new StateConflictException("MEMBERSHIP_NO_VALIDITY",
-                    "Gói chưa có hạn dùng nên không cộng bù được");
-        }
-        OffsetDateTime newValidUntil = oldValidUntil.plusDays(days);
-
-        Tenant tenant = new Tenant();
-        tenant.setId(tenantId);
-        membershipChangeRepository.save(MembershipChange.builder()
-                .tenant(tenant)
-                .membership(membership)
-                .changeType("freeze_extension")
-                .freeze(freeze)
-                .oldValidUntil(oldValidUntil)
-                .newValidUntil(newValidUntil)
-                .bonusDays((int) days)
-                .bonusMonths(0)
-                .reason("Cộng bù ngày bảo lưu #" + freeze.getId())
-                .approvedBy(userRepository.getReferenceById(principal.getUserId()))
-                .appliedAt(OffsetDateTime.now())
-                .idempotencyKey(command.getIdempotencyKey() != null
-                        ? command.getIdempotencyKey()
-                        : "freeze-ext:" + freeze.getId())
-                .build());
-
-        membership.setValidUntil(newValidUntil);
-        membershipRepository.save(membership);
+        return toResponse(principal, freeze);
     }
 
     @Transactional
@@ -296,7 +280,7 @@ public class MembershipFreezeService {
 
         MembershipFreeze freeze = loadFreeze(principal, freezeId, PERM_APPROVE);
         if ("rejected".equals(freeze.getStatus())) {
-            return mapper.toResponse(freeze);
+            return toResponse(principal, freeze);
         }
         requireStatus(freeze, "requested", "Chỉ từ chối yêu cầu ở trạng thái requested");
         VersionCheck.assertNotStale(freeze.getUpdatedAt(), command.getExpectedVersion());
@@ -310,25 +294,17 @@ public class MembershipFreezeService {
         freeze.setApprovedAt(OffsetDateTime.now());
         freezeRepository.save(freeze);
 
-        // A rejected request never had any effect, so there is nothing to undo — in
-        // particular the package's validity is untouched.
         auditService.log("MembershipFreeze", freeze.getId(), "REJECT_FREEZE", "requested",
                 Map.of("status", "rejected", "reason", command.getReason()),
                 sellingBranchId(freeze.getMembership()));
 
-        return mapper.toResponse(freeze);
+        return toResponse(principal, freeze);
     }
 
     /**
-     * Cancel a freeze.
-     *
-     * <p>Cancelling a <strong>requested</strong> freeze is clean: nothing has happened yet.
-     *
-     * <p>Cancelling an <strong>approved</strong> one is a different act — the compensation has
-     * already been applied and bookings may have been made around the window. Undoing that
-     * needs a rule nobody has approved, so unless P04 says {@code reversalOnCancel}, this is
-     * refused rather than guessed. Silently leaving the extra days while marking the freeze
-     * cancelled would be worse: the package would keep time it is no longer owed.
+     * Huỷ (rút) bảo lưu. Chờ duyệt: người lập huỷ được. Đã duyệt nhưng CHƯA bắt đầu khoá: người duyệt
+     * huỷ được — chưa có gì để đảo, vì ngày chỉ được cộng lúc mở lại. Đã bắt đầu khoá thì không huỷ:
+     * dùng "Mở lại" để kết thúc sớm (cộng đúng số ngày đã khoá).
      */
     @Transactional
     public MembershipFreezeResponse cancel(Long freezeId, FreezeDecisionRequest req) {
@@ -337,7 +313,7 @@ public class MembershipFreezeService {
 
         MembershipFreeze freeze = loadFreeze(principal, freezeId, PERM_REQUEST);
         if ("cancelled".equals(freeze.getStatus())) {
-            return mapper.toResponse(freeze);
+            return toResponse(principal, freeze);
         }
         VersionCheck.assertNotStale(freeze.getUpdatedAt(), command.getExpectedVersion());
 
@@ -345,17 +321,9 @@ public class MembershipFreezeService {
         if ("approved".equals(previous)) {
             permissionEvaluator.requirePermission(principal, PERM_APPROVE,
                     sellingBranchId(freeze.getMembership()));
-
-            FreezePolicy policy = freezePolicyProvider
-                    .forTenant(principal.getActiveTenantId()).orElse(null);
-            boolean compensated = membershipChangeRepository.existsByTenantIdAndFreezeId(
-                    principal.getActiveTenantId(), freeze.getId());
-
-            if (compensated && (policy == null || !policy.reversalOnCancel())) {
-                throw new PolicyViolationException("POLICY_NOT_CONFIGURED",
-                        "Bảo lưu đã duyệt và đã cộng bù hạn. Chưa có quy tắc được duyệt để đảo "
-                                + "tác động này (P04), nên không huỷ tự động. Cần điều chỉnh có "
-                                + "phê duyệt qua membership change.");
+            if (daBatDau(principal.getActiveTenantId(), freeze)) {
+                throw new StateConflictException("FREEZE_NOT_CANCELLABLE",
+                        "Gói đã bắt đầu tạm khoá — dùng Mở lại để kết thúc sớm.");
             }
         } else if (!"requested".equals(previous)) {
             throw new StateConflictException("FREEZE_NOT_CANCELLABLE",
@@ -369,34 +337,293 @@ public class MembershipFreezeService {
                 Map.of("status", "cancelled", "reason", String.valueOf(command.getReason())),
                 sellingBranchId(freeze.getMembership()));
 
-        return mapper.toResponse(freeze);
+        return toResponse(principal, freeze);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Mở lại (MEM-06)
+    // ═══════════════════════════════════════════════════════════════
+
+    /** Khách quay lại sớm: Lễ tân mở lại ngay ({@code PACKAGE_RESUME}). */
+    @Transactional
+    public MembershipFreezeResponse resume(Long freezeId, FreezeDecisionRequest req) {
+        TenantUserPrincipal principal = requirePrincipal();
+        Long tenantId = principal.getActiveTenantId();
+        MembershipFreeze freeze = loadFreeze(principal, freezeId, PERM_RESUME);
+
+        if (laBaoLuuTheo(freeze)) {
+            throw new ProblemException(409, "Gói PT này khoá theo gói hội viên — mở lại gói hội viên.",
+                    null, "RESUME_NOT_ALLOWED");
+        }
+        Membership membership = membershipRepository
+                .lockByTenantIdAndId(tenantId, freeze.getMembership().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Membership", freeze.getMembership().getId()));
+        /* Chống chạy lặp (MEM-06): gói đã Đang hiệu lực / bảo lưu đã mở thì KHÔNG cộng lần hai. */
+        if (!"frozen".equals(membership.getStatus()) || !"approved".equals(freeze.getStatus())
+                || membershipChangeRepository.existsByTenantIdAndFreezeId(tenantId, freeze.getId())) {
+            throw new ProblemException(409, "Gói không ở trạng thái Tạm khoá theo bảo lưu này — không mở lại được.",
+                    null, "RESUME_NOT_ALLOWED");
+        }
+        OffsetDateTime bayGio = OffsetDateTime.now();
+        if (freeze.getStartsAt().isAfter(bayGio)) {
+            throw new ProblemException(409, "Bảo lưu chưa bắt đầu.", null, "RESUME_NOT_ALLOWED");
+        }
+        moLai(tenantId, freeze, membership, bayGio, principal.getUserId(), "mo-som");
+        return toResponse(principal, freeze);
+    }
+
+    /**
+     * Lượt quét (job {@link MembershipFreezeJob}): bắt đầu khoá các bảo lưu đã tới ngày và tự mở
+     * lại các bảo lưu đã hết khoảng khoá. Mỗi tenant một transaction; không có người đăng nhập.
+     *
+     * @return {@code [số gói bắt đầu khoá, số gói mở lại]}
+     */
+    /* Không @Transactional: chạy trong transaction REQUIRES_NEW do job mở (xem job — TenantContextAspect). */
+    public int[] quetDenHan(Long tenantId, OffsetDateTime tai) {
+        sql.datTenant(tenantId);
+        OffsetDateTime bayGio = tai != null ? tai : OffsetDateTime.now();
+        int batDau = 0;
+        int moLai = 0;
+        for (Long id : sql.baoLuuToiNgayMoLai(tenantId, bayGio)) {
+            MembershipFreeze f = freezeRepository.findByTenantIdAndId(tenantId, id).orElse(null);
+            if (f == null) {
+                continue;
+            }
+            Membership m = membershipRepository.lockByTenantIdAndId(tenantId, f.getMembership().getId()).orElse(null);
+            if (m == null || !"frozen".equals(m.getStatus())) {
+                continue;
+            }
+            // Tới ngày: mốc mở = ends_at — số ngày cộng đúng bằng khoảng đã duyệt.
+            moLai(tenantId, f, m, f.getEndsAt(), null, "tu-dong");
+            moLai++;
+        }
+        for (Long id : sql.baoLuuToiNgayBatDau(tenantId, bayGio)) {
+            MembershipFreeze f = freezeRepository.findByTenantIdAndId(tenantId, id).orElse(null);
+            if (f == null) {
+                continue;
+            }
+            Membership m = membershipRepository.lockByTenantIdAndId(tenantId, f.getMembership().getId()).orElse(null);
+            if (m == null || !"active".equals(m.getStatus())) {
+                continue;
+            }
+            long lich = demLichKhoa(tenantId, m.getId(), f, bayGio, f.getEndsAt());
+            if (lich > 0) {
+                /* AC-041: còn lịch (đặt sau khi duyệt) → chưa khoá; lượt sau thử lại khi lịch đã xử lý. */
+                log.warn("Bảo lưu {} chưa khoá được gói {}: còn {} lịch trong khoảng khoá", id, m.getId(), lich);
+                continue;
+            }
+            batDau(tenantId, f, m, bayGio);
+            batDau++;
+        }
+        if (batDau + moLai > 0) {
+            log.info("Bảo lưu (tenant {}): {} gói bắt đầu khoá, {} gói mở lại", tenantId, batDau, moLai);
+        }
+        return new int[]{batDau, moLai};
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Chuyển trạng thái
+    // ═══════════════════════════════════════════════════════════════
+
+    /** Gói {@code active → frozen}; gói PT cùng người khoá theo cùng khoảng (PTP-10). */
+    private void batDau(Long tenantId, MembershipFreeze freeze, Membership membership, OffsetDateTime luc) {
+        membership.setStatus("frozen");
+        membershipRepository.save(membership);
+        ghiAudit(tenantId, "Membership", membership.getId(), "FREEZE_START",
+                Map.of("status", "active"),
+                Map.of("status", "frozen", "freezeId", String.valueOf(freeze.getId()),
+                        "startsAt", String.valueOf(freeze.getStartsAt()), "endsAt", String.valueOf(freeze.getEndsAt())),
+                sellingBranchId(membership));
+
+        if (laBaoLuuTheo(freeze)) {
+            return;
+        }
+        for (Long ptId : sql.goiPtCungNguoi(tenantId, membership.getId())) {
+            Membership pt = membershipRepository.lockByTenantIdAndId(tenantId, ptId).orElse(null);
+            if (pt == null || !"active".equals(pt.getStatus())) {
+                continue;
+            }
+            MembershipFreeze theo = freezeRepository.save(MembershipFreeze.builder()
+                    .tenant(freeze.getTenant())
+                    .membership(pt)
+                    .startsAt(freeze.getStartsAt())
+                    .endsAt(freeze.getEndsAt())
+                    .requestedBy(freeze.getRequestedBy())
+                    .approvedBy(freeze.getApprovedBy())
+                    .approvedAt(luc)
+                    .status("approved")
+                    .reason(BaoLuuSql.dauTheo(freeze.getId()) + " Khoá theo tạm khoá gói "
+                            + membership.getMembershipNo() + " (không thu thêm phí)")
+                    .build());
+            pt.setStatus("frozen");
+            membershipRepository.save(pt);
+            ghiAudit(tenantId, "Membership", pt.getId(), "FREEZE_START",
+                    Map.of("status", "active"),
+                    Map.of("status", "frozen", "freezeId", String.valueOf(theo.getId()),
+                            "theoBaoLuu", String.valueOf(freeze.getId())),
+                    sellingBranchId(pt));
+        }
+    }
+
+    /**
+     * Gói {@code frozen → active}, cộng số ngày THỰC khoá vào ngày hết hạn (MEM-04, MEM-06).
+     *
+     * @param luc mốc mở: lúc bấm (mở sớm) hoặc {@code ends_at} (tự mở)
+     */
+    private void moLai(Long tenantId, MembershipFreeze freeze, Membership membership, OffsetDateTime luc,
+                       Long actorId, String cach) {
+        if (luc.isBefore(freeze.getEndsAt())) {
+            // Mở sớm: khoảng lưu lại = khoảng đã khoá thật (ck: ends_at > starts_at).
+            freeze.setEndsAt(luc.isAfter(freeze.getStartsAt()) ? luc : freeze.getStartsAt().plusSeconds(1));
+            freezeRepository.save(freeze);
+        }
+        long soNgay = LuatBaoLuu.soNgay(freeze.getStartsAt(), freeze.getEndsAt());
+        OffsetDateTime hanCu = membership.getValidUntil();
+        OffsetDateTime hanMoi = hanCu;
+        /* Bảo lưu duyệt theo luật CŨ đã cộng bù lúc duyệt (có sẵn dòng freeze_extension): chỉ mở
+           lại, không cộng nữa. */
+        boolean daCong = membershipChangeRepository.existsByTenantIdAndFreezeId(tenantId, freeze.getId());
+        if (!daCong && hanCu != null) {
+            hanMoi = hanCu.plusDays(soNgay);
+            Long nguoiDuyet = freeze.getApprovedBy() != null ? freeze.getApprovedBy().getId() : actorId;
+            membershipChangeRepository.save(MembershipChange.builder()
+                    .tenant(freeze.getTenant())
+                    .membership(membership)
+                    .changeType("freeze_extension")
+                    .freeze(freeze)
+                    .oldValidUntil(hanCu)
+                    .newValidUntil(hanMoi)
+                    .bonusDays((int) soNgay)
+                    .bonusMonths(0)
+                    .reason("Cộng " + soNgay + " ngày thực tạm khoá #" + freeze.getId()
+                            + ("mo-som".equals(cach) ? " (mở sớm)" : " (tới ngày mở)"))
+                    .approvedBy(userRepository.getReferenceById(nguoiDuyet))
+                    .appliedAt(OffsetDateTime.now())
+                    .idempotencyKey("freeze-ext:" + freeze.getId())
+                    .build());
+            membership.setValidUntil(hanMoi);
+        }
+        membership.setStatus("active");
+        membershipRepository.save(membership);
+        Map<String, Object> sau = new LinkedHashMap<>();
+        sau.put("status", "active");
+        sau.put("freezeId", String.valueOf(freeze.getId()));
+        sau.put("cach", cach);
+        sau.put("soNgayThuc", soNgay);
+        sau.put("validUntil", String.valueOf(hanMoi));
+        sau.put("daCongTruoc", daCong);
+        ghiAudit(tenantId, "Membership", membership.getId(), "FREEZE_RESUME",
+                Map.of("status", "frozen", "validUntil", String.valueOf(hanCu)), sau, sellingBranchId(membership));
+
+        if (laBaoLuuTheo(freeze)) {
+            return;
+        }
+        // Gói PT khoá theo: mở cùng lúc, lùi hạn cùng số ngày thực (PTP-10).
+        for (Long theoId : sql.baoLuuTheo(tenantId, freeze.getId())) {
+            MembershipFreeze theo = freezeRepository.findByTenantIdAndId(tenantId, theoId).orElse(null);
+            if (theo == null || membershipChangeRepository.existsByTenantIdAndFreezeId(tenantId, theoId)) {
+                continue;
+            }
+            Membership pt = membershipRepository.lockByTenantIdAndId(tenantId, theo.getMembership().getId()).orElse(null);
+            if (pt == null || !"frozen".equals(pt.getStatus())) {
+                continue;
+            }
+            moLai(tenantId, theo, pt, luc, actorId, cach);
+        }
+    }
+
+    /**
+     * Lịch còn sống trong khoảng khoá của gói VÀ của các gói PT sẽ khoá theo (PTP-10: "lịch trong
+     * thời gian khoá đã được xử lý" — lịch PT nằm trên gói PT, không trên gói hội viên).
+     */
+    private long demLichKhoa(Long tenantId, Long membershipId, MembershipFreeze freeze,
+                             OffsetDateTime tu, OffsetDateTime den) {
+        long n = sql.demLichTrongKhoang(tenantId, membershipId, tu, den);
+        if (!laBaoLuuTheo(freeze)) {
+            for (Long pt : sql.goiPtCungNguoi(tenantId, membershipId)) {
+                n += sql.demLichTrongKhoang(tenantId, pt, tu, den);
+            }
+        }
+        return n;
+    }
+
+    /** Có người đăng nhập thì ghi theo người; job thì ghi "hệ thống". */
+    private void ghiAudit(Long tenantId, String loai, Long id, String hanhDong, Object truoc, Object sau,
+                          Long branchId) {
+        /* TenantContext.getCurrentPrincipal() NÉM lỗi khi không có người đăng nhập — luồng job phải
+           hỏi thẳng SecurityContext. */
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof TenantUserPrincipal) {
+            auditService.log(loai, id, hanhDong, truoc, sau, branchId);
+        } else {
+            auditService.logHeThong(tenantId, loai, id, hanhDong, truoc, sau);
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════
     // Internal
     // ═══════════════════════════════════════════════════════════════
 
-    /**
-     * Length of the freeze window under the configured rule. Never guessed: the two rules give
-     * different answers for the same window, and which one the club sells is a P04 decision.
-     */
-    static long countDays(FreezePolicy policy, OffsetDateTime from, OffsetDateTime to) {
-        return switch (policy.dayCountRule()) {
-            case TWENTY_FOUR_HOUR_BLOCKS -> Duration.between(from, to).toDays();
-            case CALENDAR_DAYS -> ChronoUnit.DAYS.between(
-                    from.toLocalDate(), to.toLocalDate().plusDays(1));
+    private MembershipFreezeResponse toResponse(TenantUserPrincipal principal, MembershipFreeze f) {
+        MembershipFreezeResponse r = mapper.toResponse(f);
+        Long tenantId = principal.getActiveTenantId();
+        boolean daMo = "approved".equals(f.getStatus())
+                && membershipChangeRepository.existsByTenantIdAndFreezeId(tenantId, f.getId());
+        boolean dangKhoa = "approved".equals(f.getStatus()) && !daMo
+                && "frozen".equals(f.getMembership().getStatus())
+                && !f.getStartsAt().isAfter(OffsetDateTime.now());
+        String tt = switch (f.getStatus()) {
+            case "requested" -> "cho-duyet";
+            case "rejected" -> "tu-choi";
+            case "cancelled" -> "da-huy";
+            default -> daMo ? "da-mo-lai" : dangKhoa ? "dang-khoa" : "cho-bat-dau";
         };
+        r.setTrangThaiBaoLuu(tt);
+        r.setSoNgay(LuatBaoLuu.soNgay(f.getStartsAt(), f.getEndsAt()));
+        r.setTheoBaoLuuId(theoId(f));
+        r.setMoLaiDuoc(dangKhoa && !laBaoLuuTheo(f)
+                && permissionEvaluator.hasPermission(principal, PERM_RESUME, sellingBranchId(f.getMembership())));
+        r.setDuyetDuoc("requested".equals(f.getStatus())
+                && permissionEvaluator.hasPermission(principal, PERM_APPROVE, sellingBranchId(f.getMembership())));
+        return r;
     }
 
-    private MembershipFreeze loadFreeze(TenantUserPrincipal principal, Long freezeId,
-                                        String permission) {
+    private boolean daBatDau(Long tenantId, MembershipFreeze f) {
+        return !f.getStartsAt().isAfter(OffsetDateTime.now())
+                && ("frozen".equals(f.getMembership().getStatus())
+                    || membershipChangeRepository.existsByTenantIdAndFreezeId(tenantId, f.getId()));
+    }
+
+    static boolean laBaoLuuTheo(MembershipFreeze f) {
+        return f.getReason() != null && f.getReason().startsWith("[theo:#");
+    }
+
+    private static String theoId(MembershipFreeze f) {
+        if (!laBaoLuuTheo(f)) {
+            return null;
+        }
+        int het = f.getReason().indexOf(']');
+        return het > 7 ? f.getReason().substring(7, het) : null;
+    }
+
+    private boolean coQuyenXem(TenantUserPrincipal principal, Long branchId) {
+        return permissionEvaluator.hasPermission(principal, PERM_REQUEST, branchId)
+                || permissionEvaluator.hasPermission(principal, PERM_APPROVE, branchId)
+                || permissionEvaluator.hasPermission(principal, PERM_RESUME, branchId);
+    }
+
+    /** @param permission null = quyền xem (lập / duyệt / mở lại) */
+    private MembershipFreeze loadFreeze(TenantUserPrincipal principal, Long freezeId, String permission) {
         Long tenantId = principal.getActiveTenantId();
         MembershipFreeze freeze = freezeRepository.findByTenantIdAndId(tenantId, freezeId)
                 .orElseThrow(() -> new ResourceNotFoundException("MembershipFreeze", freezeId));
         Long branchId = sellingBranchId(freeze.getMembership());
-        if (!permissionEvaluator.hasPermission(principal, permission, branchId)) {
+        if (!coQuyenXem(principal, branchId)) {
             // Out of scope reads as not found, so the endpoint does not confirm it exists.
             throw new ResourceNotFoundException("MembershipFreeze", freezeId);
+        }
+        if (permission != null) {
+            permissionEvaluator.requirePermission(principal, permission, branchId);
         }
         return freeze;
     }
@@ -414,9 +641,8 @@ public class MembershipFreezeService {
     }
 
     /**
-     * {@code membership_freezes} has no idempotency_key column in the v2 schema, so the key is
-     * carried in the reason text as a marker. See the BE-08 handoff — a real column needs a
-     * migration, and the migration runner is not wired.
+     * {@code membership_freezes} has no idempotency_key column, so the key is carried in the
+     * reason text as a marker.
      */
     private static String idempotencyMarker(String key) {
         return "[key:" + key + "]";

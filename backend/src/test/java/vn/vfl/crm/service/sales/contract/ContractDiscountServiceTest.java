@@ -36,8 +36,8 @@ import static org.mockito.Mockito.verify;
  * Chốt nguồn giảm giá khi xác nhận bán.
  *
  * <p>Ba luật được kiểm ở đây, mỗi luật có một hậu quả tiền cụ thể nếu sai: preview cũ không
- * được dùng để chốt, chương trình phải được chụp lại chứ không trỏ tới, và một đơn chỉ có một
- * nguồn giảm.
+ * được dùng để chốt, chương trình phải được chụp lại chứ không trỏ tới, và một đơn có tối đa một
+ * dòng MỖI NGUỒN (đợt C: KM + giảm tay cộng dồn).
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -93,7 +93,7 @@ class ContractDiscountServiceTest {
     @DisplayName("digest khớp thì chốt được")
     void digestKhopThiChot() {
         Breakdown bd = breakdown(DiscountSource.MANUAL, bd(1_000_000), "Khách quen", null);
-        given(repository.findByTenantIdAndOrderId(TENANT, ORDER)).willReturn(Optional.empty());
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of());
         given(repository.save(any())).willAnswer(i -> i.getArgument(0));
 
         Optional<ContractDiscount> res = service.chot(order(), bd, bd.fingerprint(), null, ACTOR);
@@ -106,7 +106,7 @@ class ContractDiscountServiceTest {
     @DisplayName("FE chưa preview (digest null) vẫn chốt được — BE là nguồn tính")
     void chuaPreviewVanChotDuoc() {
         Breakdown bd = breakdown(DiscountSource.MANUAL, bd(1_000_000), "Khách quen", null);
-        given(repository.findByTenantIdAndOrderId(TENANT, ORDER)).willReturn(Optional.empty());
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of());
         given(repository.save(any())).willAnswer(i -> i.getArgument(0));
 
         assertThat(service.chot(order(), bd, null, null, ACTOR)).isPresent();
@@ -121,7 +121,7 @@ class ContractDiscountServiceTest {
 
         Promotion entity = new Promotion();
         entity.setId(5L);
-        given(repository.findByTenantIdAndOrderId(TENANT, ORDER)).willReturn(Optional.empty());
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of());
         given(repository.save(any())).willAnswer(i -> i.getArgument(0));
 
         service.chot(order(), bd, bd.fingerprint(), entity, ACTOR);
@@ -144,7 +144,7 @@ class ContractDiscountServiceTest {
     @DisplayName("trần và base được lưu cùng khoản giảm, không tính lại lúc đọc")
     void tranVaBaseDuocLuu() {
         Breakdown bd = breakdown(DiscountSource.MANUAL, bd(6_000_000), "Sếp duyệt", null);
-        given(repository.findByTenantIdAndOrderId(TENANT, ORDER)).willReturn(Optional.empty());
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of());
         given(repository.save(any())).willAnswer(i -> i.getArgument(0));
 
         service.chot(order(), bd, bd.fingerprint(), null, ACTOR);
@@ -163,10 +163,11 @@ class ContractDiscountServiceTest {
         Breakdown bd = breakdown(DiscountSource.MANUAL, bd(1_000_000), "Khách quen", null);
         ContractDiscount cu = ContractDiscount.builder()
                 .id(9L)
+                .source("manual")
                 .discountAmount(bd(1_000_000))
                 .baseAmount(bd(20_000_000))
                 .build();
-        given(repository.findByTenantIdAndOrderId(TENANT, ORDER)).willReturn(Optional.of(cu));
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of(cu));
 
         Optional<ContractDiscount> res = service.chot(order(), bd, bd.fingerprint(), null, ACTOR);
 
@@ -182,10 +183,11 @@ class ContractDiscountServiceTest {
         Breakdown bd = breakdown(DiscountSource.MANUAL, bd(2_000_000), "Khách quen", null);
         ContractDiscount cu = ContractDiscount.builder()
                 .id(9L)
+                .source("manual")
                 .discountAmount(bd(1_000_000))
                 .baseAmount(bd(20_000_000))
                 .build();
-        given(repository.findByTenantIdAndOrderId(TENANT, ORDER)).willReturn(Optional.of(cu));
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of(cu));
 
         assertThatThrownBy(() -> service.chot(order(), bd, bd.fingerprint(), null, ACTOR))
                 .isInstanceOf(StateConflictException.class)
@@ -198,10 +200,30 @@ class ContractDiscountServiceTest {
     @DisplayName("không có khoản giảm cấp hợp đồng thì không tạo bản ghi rỗng")
     void khongGiamThiKhongTaoBanGhi() {
         Breakdown bd = breakdown(DiscountSource.NONE, null, null, null);
-        given(repository.findByTenantIdAndOrderId(TENANT, ORDER)).willReturn(Optional.empty());
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of());
 
         assertThat(service.chot(order(), bd, bd.fingerprint(), null, ACTOR)).isEmpty();
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("đơn đã có dòng KM vẫn ghi được dòng giảm tay — mỗi nguồn một dòng (đợt C)")
+    void moiNguonMotDong() {
+        Breakdown bd = breakdown(DiscountSource.MANUAL, bd(1_000_000), "Khách quen", null);
+        ContractDiscount km = ContractDiscount.builder()
+                .id(8L)
+                .source("program")
+                .discountAmount(bd(2_000_000))
+                .baseAmount(bd(20_000_000))
+                .build();
+        given(repository.findAllByTenantIdAndOrderIdOrderByIdAsc(TENANT, ORDER)).willReturn(List.of(km));
+        given(repository.save(any())).willAnswer(i -> i.getArgument(0));
+
+        Optional<ContractDiscount> res = service.chot(order(), bd, bd.fingerprint(), null, ACTOR);
+
+        assertThat(res).isPresent();
+        assertThat(res.get().getSource()).isEqualTo("manual");
+        verify(repository).save(any());
     }
 
     @Test

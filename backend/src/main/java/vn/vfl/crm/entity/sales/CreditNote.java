@@ -46,6 +46,17 @@ public class CreditNote {
     @Column(name = "reason", nullable = false, columnDefinition = "text")
     private String reason;
 
+    /* V35 (MEM-10 -> PAY-14): de xuat giam cong no khi huy goi. Nguoi de xuat khac nguoi duyet. */
+    @Column(name = "requested_by")
+    private Long requestedBy;
+
+    /** {@code manual} | {@code huy_goi}; null = du lieu truoc V35. */
+    @Column(name = "source", length = 20)
+    private String source;
+
+    @Column(name = "membership_change_request_id")
+    private Long membershipChangeRequestId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

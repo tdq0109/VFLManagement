@@ -29,7 +29,10 @@ public final class LeadCommands {
             String locationId,
             String saleId,
             Boolean walkIn,
-            String khachHangId) {}
+            String khachHangId,
+            /* SYS-01: SĐT trùng hồ sơ khác, người tạo xác nhận là NGƯỜI KHÁC (không dùng hồ sơ cũ) */
+            Boolean nguoiKhac,
+            String lyDoNguoiKhac) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record HoSo(
@@ -53,7 +56,9 @@ public final class LeadCommands {
             /* ngân sách / tháng, VND; null hoặc 0 = xoá */
             Long nganSachThang,
             /* hồ sơ mở rộng theo bước — chỉ các ô đổi; null = không đụng tới */
-            HoSoMoRong hoSoMoRong) {}
+            HoSoMoRong hoSoMoRong,
+            /* SYS-06: lý do khi đổi SĐT / email đang có, hoặc đổi họ tên đã khoá */
+            String lyDoSua) {}
 
     /**
      * Hồ sơ mở rộng theo bước (Progressive Profile). Chỉ gửi các ô đổi:
@@ -157,4 +162,8 @@ public final class LeadCommands {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DongLead(String lyDo) {}
+
+    /** CRM-10. ngayDuKienChot dạng YYYY-MM-DD; giaTriDuKien = 0 là xoá ước tính. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ChuyenGiaiDoan(String giaiDoan, String lyDo, Long giaTriDuKien, String ngayDuKienChot) {}
 }

@@ -51,7 +51,7 @@ public class Voucher {
     @JoinColumn(name = "customer_id")
     private Customer customer;
 
-    /** active | used | revoked */
+    /** issued | used | revoked | expired — khớp ck_vouchers_status. */
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 
@@ -85,7 +85,9 @@ public class Voucher {
     protected void onCreate() {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
-        if (status == null) status = "active";
+        /* Tích hợp đợt C: mặc định cũ "active" trái ck_vouchers_status (issued|used|revoked|expired)
+           nên mọi đường phát mã quên đặt trạng thái đều 500 (c_donhang gặp ở lệnh phát mã lẻ). */
+        if (status == null) status = "issued";
         if (issuedAt == null) issuedAt = OffsetDateTime.now();
     }
 

@@ -99,7 +99,7 @@ class ChangeRequestServiceTest {
         authenticate(REQUESTER);
         given(permissionEvaluator.hasPermission(any(), anyString(), any())).willReturn(true);
         given(permissionEvaluator.resolveEffectiveGrants(any())).willReturn(List.of(
-                new EffectiveGrant("MEMBER_MANAGE", ScopeLevel.BRANCH, BRANCH, "LEADER")));
+                new EffectiveGrant("PACKAGE_CHANGE_REQUEST", ScopeLevel.BRANCH, BRANCH, "LEADER")));
         given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
                 .willReturn(Optional.of(membership()));
         given(changeRequestRepository.findByTenantIdAndIdempotencyKey(anyLong(), anyString()))
@@ -419,7 +419,7 @@ class ChangeRequestServiceTest {
         assertThatThrownBy(() -> service.submit(extensionCommand()))
                 .isInstanceOf(StateConflictException.class)
                 .extracting(e -> ((StateConflictException) e).getCode())
-                .isEqualTo("CHANGE_REQUEST_ALREADY_OPEN");
+                .isEqualTo("REQUEST_ALREADY_OPEN");
     }
 
     @Test
@@ -532,9 +532,12 @@ class ChangeRequestServiceTest {
 
         assertThatThrownBy(() -> service.approve(REQUEST,
                 ChangeRequestDecisionCommand.builder().reason("Tu duyet").build()))
-                .isInstanceOf(PolicyViolationException.class)
-                .extracting(e -> ((PolicyViolationException) e).getCode())
-                .isEqualTo("SELF_APPROVAL_FORBIDDEN");
+                // Đợt C: 403 mã SRS SELF_APPROVAL_NOT_ALLOWED (BR-29).
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> {
+                    assertThat(((ProblemException) e).getStatus()).isEqualTo(403);
+                    assertThat(((ProblemException) e).getCode()).isEqualTo("SELF_APPROVAL_NOT_ALLOWED");
+                });
         verify(changeRequestRepository, never()).save(any());
     }
 

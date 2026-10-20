@@ -43,6 +43,16 @@ public class ChangeRequestResponse {
     private String idempotencyKey;
 
     /**
+     * Đợt C (MEM-10 → PAY-09): đơn sinh ra gói và CLB bán của đơn — FE truyền thẳng cho
+     * {@code YeuCauHoanForm} sau khi huỷ gói đã áp dụng. {@code locationId} là CLB kiểm quyền
+     * {@code REFUND_REQUEST}.
+     */
+    private String orderId;
+    private String locationId;
+    /** cancellation: {@code khach | clb}; null với loại khác. */
+    private String cancelInitiator;
+
+    /**
      * [BE-09] What this caller may do with the request right now. Every {@code allowed:false}
      * carries a reason code. The backend rechecks on every command regardless.
      */

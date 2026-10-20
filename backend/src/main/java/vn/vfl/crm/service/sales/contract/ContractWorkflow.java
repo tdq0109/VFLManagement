@@ -1,6 +1,7 @@
 package vn.vfl.crm.service.sales.contract;
 
 import vn.vfl.crm.exception.StateConflictException;
+import vn.vfl.crm.service.tien.TuVungDotC;
 
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,21 @@ public final class ContractWorkflow {
     public static final String AWAITING_PAYMENT = "awaiting_payment";
     public static final String ISSUED = "issued";
     public static final String SIGNED = "signed";
+    /**
+     * Đã ký, gói đã cấp nhưng chưa sống (QĐ10, V35). TRẠNG THÁI LƯU — trước V35 nó được suy từ
+     * {@code signed} + gói pending, nên hợp đồng có gói hẹn ngày lại mang {@code completed} ("Đang
+     * hiệu lực") trong khi khách chưa vào cửa được. Không lệnh nào nhảy tay vào đây: nó là kết quả
+     * của SIGN / xác nhận thanh toán khi còn gói {@code pending|scheduled}.
+     */
+    public static final String AWAITING_ACTIVATION = TuVungDotC.HD_AWAITING_ACTIVATION;
+    /** "Đã kích hoạt" (FE {@code da-kich-hoat}) — tên DB giữ nguyên {@code completed}. */
     public static final String COMPLETED = "completed";
     public static final String VOID = "void";
+    /**
+     * Đã chấm dứt (CRM-12): MỌI gói sinh từ đơn đã huỷ. Điểm dừng — chỉ
+     * {@link HopDongChamDutService} đưa hợp đồng tới đây, không lệnh FE nào.
+     */
+    public static final String TERMINATED = TuVungDotC.HD_TERMINATED;
 
     /** Lệnh của tiến trình. Tên khớp endpoint ở TK03. */
     public enum Command {
@@ -70,7 +84,11 @@ public final class ContractWorkflow {
             Command.CONFIRM_SALE, new Transition(Set.of(DRAFT), AWAITING_PAYMENT),
             Command.ISSUE, new Transition(Set.of(AWAITING_PAYMENT), ISSUED),
             Command.SIGN, new Transition(Set.of(ISSUED), SIGNED),
-            Command.COMPLETE, new Transition(Set.of(SIGNED), COMPLETED),
+            /* COMPLETE = "kích hoạt / thử lại": từ `signed` (hợp đồng ký khi chưa cấp gói) hoặc
+               `awaiting_activation` (gói còn vướng). Đích ghi `completed` nhưng lệnh chỉ thật sự
+               đóng hợp đồng khi mọi gói đã sống — gói còn hẹn ngày thì hợp đồng ở lại
+               `awaiting_activation` (ContractPaymentConfirmationService quyết). */
+            Command.COMPLETE, new Transition(Set.of(SIGNED, AWAITING_ACTIVATION), COMPLETED),
             // Chỉ huỷ được khi chứng từ chưa ra khỏi hệ thống.
             Command.VOID_CONTRACT, new Transition(Set.of(DRAFT, AWAITING_PAYMENT), VOID));
 
@@ -127,10 +145,21 @@ public final class ContractWorkflow {
      * một lỗi ràng buộc DB khó lần.
      */
     public static String documentStatusFor(String workflowStatus) {
-        return switch (workflowStatus) {
-            case SIGNED, COMPLETED -> "signed";
-            case VOID -> "void";
-            default -> "draft";
-        };
+        /* Đọc bảng chung của đợt C (TuVungDotC.HD_CHUNG_TU) thay vì tự viết switch: cùng một cặp
+           giá trị mà ck_contracts_workflow_pair của V35 kiểm, nên không có đường nào để hai nơi
+           nói khác nhau về `awaiting_activation` / `terminated`. */
+        String chungTu = workflowStatus == null ? null : TuVungDotC.HD_CHUNG_TU.get(workflowStatus);
+        return chungTu == null ? "draft" : chungTu;
+    }
+
+    /** Hợp đồng đã ra khỏi luồng: không lệnh nào chạy tiếp (đã huỷ / đã chấm dứt). */
+    public static boolean laDiemDung(String workflowStatus) {
+        return VOID.equals(workflowStatus) || TERMINATED.equals(workflowStatus);
+    }
+
+    /** Đã qua bước ký (đã ký / chờ kích hoạt / đã kích hoạt / đã chấm dứt sau khi kích hoạt). */
+    public static boolean daQuaKy(String workflowStatus) {
+        return SIGNED.equals(workflowStatus) || AWAITING_ACTIVATION.equals(workflowStatus)
+                || COMPLETED.equals(workflowStatus) || TERMINATED.equals(workflowStatus);
     }
 }

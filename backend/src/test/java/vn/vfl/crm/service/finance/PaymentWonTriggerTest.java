@@ -104,7 +104,7 @@ class PaymentWonTriggerTest {
     @Test
     @DisplayName("khoản thu xác minh dương đầu tiên đặt lead sang won")
     void khoanThuXacMinhDauTienDatWon() {
-        Lead lead = lead("caring");
+        Lead lead = lead("contacted");
         Payment p = pendingReceipt(lead, "5000000.00");
         wire(p);
 
@@ -139,7 +139,7 @@ class PaymentWonTriggerTest {
     @Test
     @DisplayName("phiếu hoàn tiền không đặt won")
     void phieuHoanKhongDatWon() {
-        Lead lead = lead("caring");
+        Lead lead = lead("contacted");
         Payment p = pendingReceipt(lead, "5000000.00");
         p.setDirection("refund");
         wire(p);
@@ -153,7 +153,7 @@ class PaymentWonTriggerTest {
     @DisplayName("phiếu thứ hai của cùng đơn không tạo mốc won thứ hai")
     void phieuThuHaiKhongTaoMocThuHai() {
         // Lần xác minh đầu đã đổi stage sang 'won'; lần thứ hai nhìn thấy điều đó và dừng.
-        Lead lead = lead("caring");
+        Lead lead = lead("contacted");
         Payment first = pendingReceipt(lead, "3000000.00");
         wire(first);
         service.confirmPayment(PAYMENT);
@@ -174,7 +174,7 @@ class PaymentWonTriggerTest {
         /* Bản cũ đòi "đếm được đúng một phiếu đã xác minh". Nếu lần đầu không kích hoạt được
            (đơn chưa gắn lead lúc đó), đến phiếu thứ hai con số đã là 2 và điều kiện không bao
            giờ đúng nữa — khách trả tiền mà lead ở lại trạng thái cũ vĩnh viễn. */
-        Lead lead = lead("caring");
+        Lead lead = lead("contacted");
         Payment second = pendingReceipt(lead, "2000000.00");
         // Đơn đã có một phiếu xác minh trước đó nhưng lead vẫn chưa won.
         given(paymentRepository.findByOrderId(ORDER)).willReturn(List.of(
@@ -189,7 +189,7 @@ class PaymentWonTriggerTest {
     @Test
     @DisplayName("khoản thu bằng 0 không đặt won")
     void khoanThuBangKhongKhongDatWon() {
-        Lead lead = lead("caring");
+        Lead lead = lead("contacted");
         Payment p = pendingReceipt(lead, "0.00");
         wire(p);
 

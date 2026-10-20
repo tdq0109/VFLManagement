@@ -13,7 +13,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Page<Order> findByTenantIdAndStatus(Long tenantId, String status, Pageable pageable);
     Optional<Order> findByTenantIdAndId(Long tenantId, Long id);
 
-    @Query("SELECT MAX(CAST(SUBSTRING(o.orderNo, 5) AS int)) FROM Order o WHERE o.tenant.id = :tid")
+    /* Tích hợp đợt C: chỉ đếm số theo mẫu ORD-<số>. Bản cũ ép kiểu MỌI order_no nên một số lạ
+       (dữ liệu nạp tay, đơn quầy khác mẫu) làm hỏng mọi lệnh tạo đơn của tenant. */
+    @Query(value = "SELECT MAX(CAST(SUBSTRING(o.order_no FROM 5) AS integer)) FROM orders o "
+            + "WHERE o.tenant_id = :tid AND o.order_no ~ '^ORD-[0-9]+$'", nativeQuery = true)
     Integer findMaxOrderNoSequence(@Param("tid") Long tenantId);
 
     /** The draft order already raised for a renewal opportunity, if any (BE-10D). */

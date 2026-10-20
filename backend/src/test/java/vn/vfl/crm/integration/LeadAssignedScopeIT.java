@@ -100,7 +100,7 @@ class LeadAssignedScopeIT {
         dongVai(CustomerScopeFixtures.ROLE_LEADER, Set.of("LEAD_CREATE", "LEAD_VIEW", "LEAD_ASSIGN"));
         var lead = commands.create(new LeadCommands.TaoLead("Khách Được Giao", "0913000003", null, null,
                 String.valueOf(sourceId), null, null, null, String.valueOf(world.branch1(TENANT)),
-                String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF)), false, null)).lead();
+                String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF)), false, null, null, null)).lead();
 
         dongVai(CustomerScopeFixtures.ROLE_STAFF, Set.of("LEAD_CREATE", "LEAD_VIEW_ASSIGNED",
                 "CUSTOMER_CREATE", "CUSTOMER_READ_ASSIGNED"));
@@ -118,7 +118,7 @@ class LeadAssignedScopeIT {
 
     private LeadCommands.TaoLead taoLead(String ten, String sdt) {
         return new LeadCommands.TaoLead(ten, sdt, null, null, String.valueOf(sourceId), null, null, null,
-                String.valueOf(world.branch1(TENANT)), null, false, null);
+                String.valueOf(world.branch1(TENANT)), null, false, null, null, null);
     }
 
     private static List<String> ids(LeadQueryService q) {

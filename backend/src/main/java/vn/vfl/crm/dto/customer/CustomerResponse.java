@@ -27,6 +27,10 @@ public class CustomerResponse {
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
     private List<DuplicateWarning> duplicateWarnings;
+    /** SYS-11: hồ sơ đã ngừng dùng. */
+    private Boolean ngungDung;
+    /** SYS-06: lần sửa này tạo yêu cầu đổi họ tên chờ duyệt (NAME_LOCKED_NEEDS_APPROVAL), họ tên chưa đổi. */
+    private String ketQuaDoiTen;
 
     @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
     public static class DuplicateWarning {

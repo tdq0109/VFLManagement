@@ -36,12 +36,18 @@ import java.util.List;
  * <p>Định nghĩa "hoàn tất" vì thế nằm ở đúng một nơi. Hai chỗ tự trả lời là hai chỗ sẽ trôi
  * khỏi nhau, và lần trôi đầu tiên đã xảy ra rồi.
  *
- * <h2>"Mọi gói đã được quyết định" nghĩa là gì</h2>
+ * <h2>"Mọi gói đã được quyết định" nghĩa là gì (sửa đợt C — QĐ10)</h2>
  *
- * {@code active} (đang dùng được), {@code scheduled} (đã chốt, chờ tới ngày) và
- * {@code cancelled} (đã bỏ) đều là quyết định xong. {@code pending} thì chưa — và một hợp đồng
- * còn gói {@code pending} KHÔNG được mang trạng thái hoàn tất, vì đó chính là sự lệch giữa hai
- * màn mà đợt này sửa.
+ * Chỉ còn {@code active} (đang dùng được) và {@code cancelled} (đã bỏ). {@code scheduled} KHÔNG
+ * còn tính là xong: gói hẹn ngày nghĩa là khách chưa vào cửa được, và hợp đồng phải ở "Chờ kích
+ * hoạt" ({@code awaiting_activation}) chứ không "Đã kích hoạt". Cần ít nhất MỘT gói
+ * {@code active} — mọi gói đã huỷ là việc của HopDongChamDutService, không phải "kích hoạt".
+ *
+ * <h2>Ba đường gọi</h2>
+ *
+ * Kích hoạt tay / thử lại (MembershipActivationService, có người đăng nhập) và lượt quét gói hẹn
+ * tới ngày (HopDongKichHoatListener nghe {@code GoiDaKichHoat}, actor {@code null} → audit hệ
+ * thống, {@code completed_by} để trống).
  */
 @Service
 @RequiredArgsConstructor
@@ -49,7 +55,7 @@ import java.util.List;
 public class ContractCompletionService {
 
     /** Trạng thái gói được coi là đã quyết định xong. */
-    private static final List<String> DA_QUYET_DINH = List.of("active", "scheduled", "cancelled");
+    private static final List<String> DA_QUYET_DINH = List.of("active", "cancelled");
 
     private final ContractRepository contractRepository;
     private final OrderItemRepository orderItemRepository;
@@ -59,10 +65,12 @@ public class ContractCompletionService {
     /**
      * Đóng hợp đồng của dòng đơn này, nếu mọi gói sinh ra từ đơn đã được quyết định.
      *
-     * <p>Không làm gì (và không báo lỗi) khi: không tìm thấy hợp đồng, hợp đồng chưa ở
-     * {@code signed}, hoặc còn gói {@code pending}. Cả ba đều là tình huống bình thường của
-     * đường gọi — đây là một lời <em>đề nghị</em> đóng, không phải một lệnh đòi đóng.
+     * <p>Không làm gì (và không báo lỗi) khi: không tìm thấy hợp đồng, hợp đồng không ở
+     * {@code awaiting_activation} / {@code signed}, chưa cấp gói nào, còn gói chưa sống, hoặc
+     * không gói nào {@code active}. Đều là tình huống bình thường của đường gọi — đây là một lời
+     * <em>đề nghị</em> đóng, không phải một lệnh đòi đóng.
      *
+     * @param actorUserId người thao tác; {@code null} = hệ thống (lượt quét theo lịch)
      * @return true khi hợp đồng vừa được chuyển sang {@code completed}
      */
     @Transactional
@@ -74,20 +82,31 @@ public class ContractCompletionService {
         if (hopDong.isEmpty()) return false;
         Contract c = hopDong.get(0);
 
-        /* Chỉ đóng từ `signed`. Từ `awaiting_payment` thì tiền chưa đủ, và từ `completed` thì
-           đã xong — đóng lại sẽ ghi đè `completed_at` bằng một mốc muộn hơn. */
-        if (!ContractWorkflow.SIGNED.equals(c.getWorkflowStatus())) return false;
+        /* Đóng từ `awaiting_activation` (đường chính sau QĐ10) và từ `signed` (dữ liệu trước V35 /
+           hợp đồng ký khi chưa cấp gói rồi được cấp + kích hoạt tay). Từ `awaiting_payment` thì
+           tiền chưa đủ; từ `completed` thì đã xong — đóng lại sẽ ghi đè `completed_at` bằng một
+           mốc muộn hơn; `terminated` / `void` là điểm dừng. */
+        String truoc = c.getWorkflowStatus();
+        if (!ContractWorkflow.AWAITING_ACTIVATION.equals(truoc)
+                && !ContractWorkflow.SIGNED.equals(truoc)) {
+            return false;
+        }
 
+        boolean coGoi = false;
+        boolean coSong = false;
         for (OrderItem dong : orderItemRepository.findByOrderId(orderId)) {
             for (var goi : membershipRepository
                     .findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(tenantId, dong.getId())) {
+                coGoi = true;
                 if (!DA_QUYET_DINH.contains(goi.getStatus())) {
                     log.debug("Hợp đồng {} chưa đóng: gói {} còn ở {}",
                             c.getContractNo(), goi.getMembershipNo(), goi.getStatus());
                     return false;
                 }
+                if ("active".equals(goi.getStatus())) coSong = true;
             }
         }
+        if (!coGoi || !coSong) return false;
 
         OffsetDateTime luc = OffsetDateTime.now();
         c.setWorkflowStatus(ContractWorkflow.COMPLETED);
@@ -97,9 +116,15 @@ public class ContractCompletionService {
         c.setUpdatedBy(actorUserId);
         contractRepository.save(c);
 
-        auditService.log("Contract", c.getId(), "COMPLETE_AFTER_ACTIVATION",
-                ContractWorkflow.SIGNED, "orderId=" + orderId);
-        log.info("Hợp đồng {} hoàn tất sau khi mọi gói đã được kích hoạt", c.getContractNo());
+        if (actorUserId == null) {
+            // Lượt quét theo lịch: không có người đăng nhập, ghi theo tenant của chính hợp đồng.
+            auditService.logHeThong(tenantId, "Contract", c.getId(), "COMPLETE_AFTER_ACTIVATION",
+                    truoc, "orderId=" + orderId);
+        } else {
+            auditService.log("Contract", c.getId(), "COMPLETE_AFTER_ACTIVATION",
+                    truoc, "orderId=" + orderId);
+        }
+        log.info("Hợp đồng {} Đã kích hoạt sau khi mọi gói đã sống", c.getContractNo());
         return true;
     }
 }

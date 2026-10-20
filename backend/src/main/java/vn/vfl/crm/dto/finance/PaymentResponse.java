@@ -20,4 +20,8 @@ public class PaymentResponse {
     private String externalReference;
     private String notes;
     private OffsetDateTime createdAt;
+    /** PAY-19: khách đưa tiền mặt dư — số thối lại ngay (không lập yêu cầu hoàn). */
+    private BigDecimal tienThoi;
+    /** PAY-19: phần dư chuyển khoản / thẻ đã thành yêu cầu hoàn "trả thừa" chờ duyệt. */
+    private BigDecimal phanDuChoHoan;
 }

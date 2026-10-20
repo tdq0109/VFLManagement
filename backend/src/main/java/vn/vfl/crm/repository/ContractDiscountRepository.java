@@ -16,6 +16,13 @@ public interface ContractDiscountRepository extends JpaRepository<ContractDiscou
      */
     Optional<ContractDiscount> findByTenantIdAndOrderId(Long tenantId, Long orderId);
 
+    /**
+     * V35 (đợt C, PAY-02/ORD-01): một đơn có tối đa MỘT dòng mỗi nguồn ({@code program},
+     * {@code manual}) — khuyến mại và giảm tay cộng dồn. Phương thức {@code Optional} ở trên ném
+     * lỗi khi đơn có hai dòng; mọi chỗ đọc mới phải dùng danh sách này.
+     */
+    java.util.List<ContractDiscount> findAllByTenantIdAndOrderIdOrderByIdAsc(Long tenantId, Long orderId);
+
     /** Chương trình này đã được dùng trên hợp đồng nào chưa — để chặn xoá. */
     boolean existsByTenantIdAndPromotionId(Long tenantId, Long promotionId);
 

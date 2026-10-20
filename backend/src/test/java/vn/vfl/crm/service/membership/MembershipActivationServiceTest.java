@@ -95,6 +95,8 @@ class MembershipActivationServiceTest {
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
 
         given(permissionEvaluator.hasPermission(any(), eq("MEMBER_MANAGE"), any())).willReturn(true);
+        // Đợt C: nút bảo lưu / huỷ gói kiểm mã SRS PACKAGE_CHANGE_REQUEST.
+        given(permissionEvaluator.hasPermission(any(), eq("PACKAGE_CHANGE_REQUEST"), any())).willReturn(true);
         given(membershipRepository.save(any(Membership.class))).willAnswer(i -> i.getArgument(0));
         given(memberRepository.findByTenantIdAndCustomerId(anyLong(), anyLong()))
                 .willReturn(Optional.of(Member.builder().id(50L).status("active").build()));

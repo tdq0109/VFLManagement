@@ -44,8 +44,12 @@ import java.util.*;
 @Slf4j
 public class ChangeRequestService {
 
-    /** Submit a request. Contract code {@code MEMBERSHIP_CHANGE_REQUEST}; unseeded (P06). */
-    private static final String PERM_REQUEST = "MEMBER_MANAGE";
+    /* GĐ 1 (SRS v1.0, 13/10/2026): mã SRS PACKAGE_CHANGE_REQUEST / _APPROVE / _APPLY. Vai trò giữ
+       mã cũ (MEMBER_MANAGE, MEMBERSHIP_CHANGE_APPROVE, MEMBERSHIP_CHANGE_APPLY) vẫn được tính —
+       xem MaQuyenSrs — nên ai đang làm được việc nào vẫn làm được việc đó. */
+
+    /** Submit a request. */
+    private static final String PERM_REQUEST = "PACKAGE_CHANGE_REQUEST";
 
     /**
      * Decide a request. The contract code is {@code MEMBERSHIP_CHANGE_APPROVE}, deliberately
@@ -54,16 +58,24 @@ public class ChangeRequestService {
      * would be exactly the decision this ticket must not take. Until P06 seeds it, approve and
      * reject are refused for everyone. See the BE-09 handoff.
      */
-    public static final String PERM_APPROVE = "MEMBERSHIP_CHANGE_APPROVE";
+    public static final String PERM_APPROVE = "PACKAGE_CHANGE_APPROVE";
 
     /** Apply an approved request — HV10. Referenced only for allowedActions. */
-    public static final String PERM_APPLY = "MEMBERSHIP_CHANGE_APPLY";
+    public static final String PERM_APPLY = "PACKAGE_CHANGE_APPLY";
 
     private static final Set<String> TYPES = Set.of(
             "extension", "transfer", "upgrade", "cancellation", "free_activation");
 
-    /** Only one undecided request per package at a time. */
-    private static final List<String> OPEN_STATUSES = List.of("requested");
+    /**
+     * Một yêu cầu "đang mở" mỗi gói (MEM-12: "không có yêu cầu khác đang Chờ duyệt/Đã duyệt").
+     * Đợt C: thêm {@code approved} — chỉ mục {@code uq_open_membership_request} của DB vốn tính cả
+     * hai; kiểm thiếu {@code approved} ở đây làm người dùng nhận 409 DATA_CONFLICT vô nghĩa thay vì
+     * {@code REQUEST_ALREADY_OPEN}.
+     */
+    private static final List<String> OPEN_STATUSES = List.of("requested", "approved");
+
+    /** Múi giờ CLB — "hôm nay" của MEM-10 (ngày hiệu lực ≥ hôm nay) là ngày theo giờ CLB. */
+    private static final java.time.ZoneId GIO_CLB = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final MembershipChangeRequestRepository changeRequestRepository;
     private final MembershipRepository membershipRepository;
@@ -94,6 +106,12 @@ public class ChangeRequestService {
             throw new FieldValidationException("requestType",
                     "Loại yêu cầu không hợp lệ. Hợp lệ: " + String.join(", ", TYPES));
         }
+        /* Lý do bắt buộc với MỌI loại yêu cầu (MEM-10/MEM-12, cột reason NOT NULL). Kiểm ở đây thay
+           cho @NotBlank để trả đúng mã SRS REASON_REQUIRED kèm lỗi theo field. */
+        if (cmd.getReason() == null || cmd.getReason().isBlank()) {
+            throw new ProblemException(400, "Nhập lý do.", Map.of("reason", List.of("Nhập lý do.")),
+                    "REASON_REQUIRED");
+        }
 
         Membership membership = membershipRepository
                 .findByTenantIdAndId(tenantId, cmd.getMembershipId())
@@ -120,8 +138,9 @@ public class ChangeRequestService {
 
         if (changeRequestRepository.countByTenantIdAndMembershipIdAndStatusIn(
                 tenantId, cmd.getMembershipId(), OPEN_STATUSES) > 0) {
-            throw new StateConflictException("CHANGE_REQUEST_ALREADY_OPEN",
-                    "Gói đã có một yêu cầu đang chờ quyết định");
+            // Mã SRS (MEM-12) thay cho CHANGE_REQUEST_ALREADY_OPEN cũ.
+            throw new StateConflictException("REQUEST_ALREADY_OPEN",
+                    "Gói đã có một yêu cầu đang chờ duyệt hoặc đã duyệt chưa áp dụng");
         }
 
         Tenant tenant = new Tenant();
@@ -147,6 +166,8 @@ public class ChangeRequestService {
                 .proposal(payload.proposalJson())
                 .transferFeeAmount(payload.transferFeeAmount())
                 .transferFeeReason(payload.transferFeeReason())
+                // Chỉ có ở huỷ gói (ck_mcr_cancel_initiator); các loại khác null.
+                .cancelInitiator(payload.cancelInitiator())
                 .idempotencyKey(cmd.getIdempotencyKey())
                 .build();
 
@@ -167,7 +188,8 @@ public class ChangeRequestService {
     private record TypedPayload(Customer newCustomer, MembershipParticipant oldParticipant,
                                 String proposalJson,
                                 java.math.BigDecimal transferFeeAmount,
-                                String transferFeeReason) {}
+                                String transferFeeReason,
+                                String cancelInitiator) {}
 
     /**
      * Per-type validation, done here rather than left to the database.
@@ -189,6 +211,7 @@ public class ChangeRequestService {
         MembershipParticipant oldParticipant = null;
         java.math.BigDecimal transferFee = null;
         String transferFeeReason = null;
+        String cancelInitiator = null;
 
         switch (cmd.getRequestType()) {
             case "extension" -> {
@@ -225,7 +248,9 @@ public class ChangeRequestService {
                             null, moi.getDateOfBirth(),
                             moi.getGender() == null || moi.getGender().isBlank() ? null : moi.getGender(),
                             null, null, null, null, null, null,
-                            "Người nhận chuyển nhượng gói", branchId));
+                            "Người nhận chuyển nhượng gói", branchId,
+                            /* SYS-01: chọn "người nhận mới" = xác nhận người khác nếu SĐT trùng. */
+                            Boolean.TRUE, "Nhập người nhận mới khi chuyển nhượng (không chọn hồ sơ có sẵn)"));
                     cmd.setNewCustomerId(kh.getId());
                 }
                 if (cmd.getOldParticipantId() == null) {
@@ -276,17 +301,52 @@ public class ChangeRequestService {
                                 "Phiên bản sản phẩm đích không tồn tại trong tenant"));
                 proposal.put("targetProductVersionId", String.valueOf(target.getId()));
             }
-            // cancellation and free_activation need only the reason, already validated.
+            case "cancellation" -> cancelInitiator = kiemHuyGoi(tenantId, cmd);
+            // free_activation needs only the reason, already validated.
             default -> { }
         }
 
         try {
             return new TypedPayload(newCustomer, oldParticipant,
                     objectMapper.writeValueAsString(proposal),
-                    transferFee, transferFeeReason);
+                    transferFee, transferFeeReason, cancelInitiator);
         } catch (Exception e) {
             throw new FieldValidationException("proposal", "Không đọc được dữ liệu đề xuất");
         }
+    }
+
+    /**
+     * Huỷ gói (MEM-10, PTP-09): gói phải còn huỷ được, ngày hiệu lực không lùi về trước hôm nay
+     * (theo giờ CLB), bên khởi xướng bắt buộc.
+     *
+     * <p>Ngày hiệu lực tương lai là hợp lệ: yêu cầu được duyệt trước, và dispatcher chỉ cho áp dụng
+     * khi đã tới ngày ({@code NOT_YET_EFFECTIVE}) — đúng "gói chuyển Đã hủy từ ngày hiệu lực".
+     *
+     * @return {@code cancel_initiator} dạng DB
+     */
+    private String kiemHuyGoi(Long tenantId, ChangeRequestSubmitCommand cmd) {
+        Membership membership = membershipRepository.findByTenantIdAndId(tenantId, cmd.getMembershipId())
+                .orElseThrow(() -> new ResourceNotFoundException("Membership", cmd.getMembershipId()));
+        boolean laPt = HuyGoiLuat.laGoiPt(membership);
+        if (!HuyGoiLuat.huyDuoc(membership.getStatus(), laPt)) {
+            throw new ProblemException(409,
+                    "Không huỷ được gói ở trạng thái " + membership.getStatus()
+                            + (laPt ? ". Gói PT huỷ được khi Chờ kích hoạt, Đang hiệu lực, Tạm khoá hoặc Hết buổi."
+                                    : ". Gói huỷ được khi Chờ kích hoạt, Đang hiệu lực hoặc Tạm khoá."),
+                    null, "CANCEL_NOT_ALLOWED");
+        }
+        String ben = HuyGoiLuat.benKhoiXuongDb(cmd.getCancelInitiator());
+        if (ben == null) {
+            throw new FieldValidationException("cancelInitiator",
+                    "Chọn bên khởi xướng huỷ: khách hoặc CLB");
+        }
+        if (cmd.getEffectiveAt() != null
+                && cmd.getEffectiveAt().atZoneSameInstant(GIO_CLB).toLocalDate()
+                        .isBefore(java.time.LocalDate.now(GIO_CLB))) {
+            throw new FieldValidationException("effectiveAt",
+                    "Ngày hiệu lực huỷ không được trước hôm nay");
+        }
+        return ben;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -349,10 +409,13 @@ public class ChangeRequestService {
 
         // Requester ≠ approver. The contract names this as P06's default, and it is the one
         // control that is meaningful even before the rest of P06 lands.
+        /* BR-29: không tự duyệt — kể cả Quản lý CLB với huỷ gói / chuyển nhượng. Đợt C: trả 403
+           mã SRS SELF_APPROVAL_NOT_ALLOWED (trước là 422 SELF_APPROVAL_FORBIDDEN) để mọi luồng
+           duyệt (giảm tay, hoàn tiền, yêu cầu gói) báo cùng một mã. */
         if (request.getRequestedBy() != null
                 && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())) {
-            throw new PolicyViolationException("SELF_APPROVAL_FORBIDDEN",
-                    "Người gửi yêu cầu không được tự duyệt yêu cầu của mình");
+            throw new ProblemException(403, "Người gửi yêu cầu không được tự duyệt yêu cầu của mình",
+                    null, "SELF_APPROVAL_NOT_ALLOWED");
         }
 
         if (target.equals(request.getStatus())) {
@@ -427,6 +490,7 @@ public class ChangeRequestService {
                                              MembershipChangeRequest request) {
         ChangeRequestResponse response = mapper.toResponse(request);
         enrichFromProposal(response, request);
+        // orderId / locationId / cancelInitiator đã có từ mapper (dùng chung cho đường áp dụng).
         response.setAllowedActions(allowedActions(principal, request));
         response.setPreview(preview(principal, request));
         return response;

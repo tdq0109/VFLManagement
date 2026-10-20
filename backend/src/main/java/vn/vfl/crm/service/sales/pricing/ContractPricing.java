@@ -50,7 +50,14 @@ public final class ContractPricing {
         }
     }
 
-    /** Nguồn giảm giá. D09: một hợp đồng chọn ĐÚNG MỘT, không cộng dồn. */
+    /**
+     * Nguồn giảm giá chính của yêu cầu.
+     *
+     * <p>D09 (một nguồn) chỉ còn đúng với {@link ContractPricingCalculator#tinh}. Từ đợt C
+     * (PAY-02, ORD-01, QĐ2 họp 15/10) khuyến mại và giảm tay CỘNG DỒN qua
+     * {@link ContractPricingCalculator#tinhCongDon}: {@code PROGRAM} vẫn có thể kèm số tiền giảm
+     * tay, {@code MANUAL} vẫn có thể kèm chương trình.
+     */
     public enum DiscountSource {
         /** Không có khoản giảm cấp hợp đồng (từng dòng vẫn có thể hạ đơn giá). */
         NONE,
@@ -182,5 +189,70 @@ public final class ContractPricing {
             List<LineBreakdown> lines,
             String fingerprint,
             List<String> notes) {
+    }
+
+    /**
+     * Kết quả tính giá có CỘNG DỒN khoản giảm (đợt C — PAY-02, ORD-01, PAY-10).
+     *
+     * <p>Thứ tự áp theo PAY-02: khuyến mại → voucher → giảm tay. {@code tong} là bảng giá thật của
+     * đơn: {@code tong.sourceDiscount = giamKhuyenMai + giamTay}, phân bổ xuống dòng và tách thuế
+     * như trước. Voucher KHÔNG nằm trong giá hợp đồng (giả định G11: voucher chỉ được "tiêu mã" ở màn
+     * Voucher) — {@code giamVoucher} là phần đã tiêu cho đơn, chỉ để tính trần 30%.
+     *
+     * @param tong          bảng giá gộp; {@code source} = PROGRAM nếu có chương trình, MANUAL nếu
+     *                      chỉ giảm tay, NONE nếu không có khoản giảm cấp hợp đồng
+     * @param giamKhuyenMai phần giảm của chương trình (0 khi không có)
+     * @param giamVoucher   voucher đã tiêu cho đơn (chưa đảo) — chỉ tính trần
+     * @param giamTay       phần giảm tay (0 khi không có)
+     * @param tongChiuTran  {@code tong.discountAmount + giamVoucher} — con số so với trần 30%
+     */
+    public record KetQuaCongDon(
+            Breakdown tong,
+            BigDecimal giamKhuyenMai,
+            BigDecimal giamVoucher,
+            BigDecimal giamTay,
+            BigDecimal tongChiuTran) {
+
+        public boolean coKhuyenMai() {
+            return tong.promotionId() != null;
+        }
+
+        public boolean coGiamTay() {
+            return giamTay.signum() > 0;
+        }
+
+        /**
+         * Bảng giá CHIẾU theo từng nguồn, để ghi {@code contract_discounts} mỗi nguồn một dòng (V35:
+         * duy nhất theo {@code (tenant, order, source)}).
+         *
+         * <p>Chỉ một nguồn thì trả lại chính {@code tong} — bản ghi giống hệt trước đợt C. Hai nguồn
+         * thì: dòng {@code program} mang phần giảm của chương trình CỘNG phần giảm từng dòng (nếu có),
+         * dòng {@code manual} chỉ mang số giảm tay — cộng hai dòng ra đúng {@code tong.discountAmount},
+         * không đếm giảm dòng hai lần. Cả hai dòng mang cùng vân tay của báo giá gộp.
+         */
+        public List<Breakdown> theoNguon() {
+            if (!coKhuyenMai() || !coGiamTay()) {
+                return List.of(tong);
+            }
+            Breakdown t = tong;
+            BigDecimal giamKm = t.lineDiscount().add(giamKhuyenMai);
+            Breakdown km = new Breakdown(
+                    t.baseAmount(), t.eligibleBase(), DiscountSource.PROGRAM,
+                    t.promotionId(), t.promotionCode(), t.promotionName(), t.promotionKind(),
+                    t.promotionValue(), null,
+                    t.lineDiscount(), giamKhuyenMai, giamKm, t.capAmount(), tyLe(giamKm, t.baseAmount()),
+                    t.totalGross(), t.totalTax(), t.totalNet(), t.lines(), t.fingerprint(), t.notes());
+            Breakdown tay = new Breakdown(
+                    t.baseAmount(), t.eligibleBase(), DiscountSource.MANUAL,
+                    null, null, null, null, null, t.manualReason(),
+                    BigDecimal.ZERO.setScale(2), giamTay, giamTay, t.capAmount(), tyLe(giamTay, t.baseAmount()),
+                    t.totalGross(), t.totalTax(), t.totalNet(), t.lines(), t.fingerprint(), t.notes());
+            return List.of(km, tay);
+        }
+
+        private static BigDecimal tyLe(BigDecimal giam, BigDecimal base) {
+            return base.signum() == 0 ? BigDecimal.ZERO.setScale(6)
+                    : giam.divide(base, 6, java.math.RoundingMode.HALF_UP);
+        }
     }
 }

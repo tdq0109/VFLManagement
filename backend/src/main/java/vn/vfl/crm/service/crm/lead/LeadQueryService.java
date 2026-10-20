@@ -76,8 +76,12 @@ public class LeadQueryService {
     private final LeadDanhMucHoSo danhMucHoSo;
     private final LeadHoSoMoRong hoSoMoRong;
 
+    private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
+
     public LeadQueryService(LeadActorResolver actors, LeadEventLog eventLog, ObjectMapper objectMapper,
-                            LeadDanhMucHoSo danhMucHoSo, LeadHoSoMoRong hoSoMoRong) {
+                            LeadDanhMucHoSo danhMucHoSo, LeadHoSoMoRong hoSoMoRong,
+                            vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach) {
+        this.hoSoKhach = hoSoKhach;
         this.actors = actors;
         this.eventLog = eventLog;
         this.objectMapper = objectMapper;
@@ -188,23 +192,22 @@ public class LeadQueryService {
             case "chua-co-so" -> "(" + SQL_OPEN + " and coalesce(c.has_phone, false) = false)";
             case "chua-giao-sale" -> "(" + SQL_OPEN + " and l.assigned_sale_id is null)";
             case "qua-han" -> "(" + SQL_OPEN + " and l.next_follow_up_at < now())";
-            case "hen-hom-nay" -> "("
-                    + "(l.stage = 'booked' and exists (select 1 from consultation_appointments a "
+            /* Hẹn / buổi thử hôm nay của lead đang mở, ở BẤT KỲ giai đoạn nào: lead đã qua Đã hẹn
+               vẫn đặt thêm lịch được (BR-41 chỉ tiến, giai đoạn giữ nguyên). */
+            case "hen-hom-nay" -> "(" + SQL_OPEN + " and ("
+                    + "exists (select 1 from consultation_appointments a "
                     + "  where a.id = " + SQL_LATEST_APPT + " and a.status = 'scheduled' "
-                    + "  and cast(a.starts_at at time zone " + SQL_TZ + " as date) = cast(now() at time zone " + SQL_TZ + " as date)))"
-                    + " or (l.stage in ('trial_club','trial_pt') and exists (select 1 from bookings bk "
+                    + "  and cast(a.starts_at at time zone " + SQL_TZ + " as date) = cast(now() at time zone " + SQL_TZ + " as date))"
+                    + " or exists (select 1 from bookings bk "
                     + "  join sessions ss on ss.id = bk.session_id "
                     + "  where bk.id = " + SQL_LATEST_TRIAL + " and bk.status in ('pending','confirmed') "
-                    + "  and cast(ss.starts_at at time zone " + SQL_TZ + " as date) = cast(now() at time zone " + SQL_TZ + " as date)))"
-                    + ")";
+                    + "  and cast(ss.starts_at at time zone " + SQL_TZ + " as date) = cast(now() at time zone " + SQL_TZ + " as date))"
+                    + "))";
             case "lech-du-lieu" -> "("
-                    + "(l.stage = 'booked' and not exists (select 1 from consultation_appointments a where a.lead_id = l.id))"
+                    + "(l.stage = 'appointment' and not exists (select 1 from consultation_appointments a where a.lead_id = l.id))"
                     + " or (l.stage = 'visited' and not exists (select 1 from club_visits v where v.lead_id = l.id))"
-                    + " or (l.stage in ('trial_club','trial_pt') and not exists "
+                    + " or (l.stage = 'trial' and not exists "
                     + "   (select 1 from bookings bk where bk.lead_id = l.id and bk.is_trial))"
-                    + " or (l.stage in ('trial_club','trial_pt') and exists (select 1 from bookings bk "
-                    + "   join sessions ss on ss.id = bk.session_id where bk.id = " + SQL_LATEST_TRIAL
-                    + "   and (case when ss.session_kind = 'pt' then 'trial_pt' else 'trial_club' end) <> l.stage))"
                     + " or (l.stage = 'won' and (l.won_order_id is null or not " + SQL_IS_MEMBER + "))"
                     + " or (l.stage = 'lost' and coalesce(btrim(l.lost_reason), '') = '')"
                     + ")";
@@ -217,9 +220,9 @@ public class LeadQueryService {
         return switch (s) {
             case "henChamSocLuc" -> " order by l.next_follow_up_at asc nulls last, l.id desc";
             case "-taoLuc" -> " order by l.created_at desc, l.id desc";
-            case "stage" -> " order by case l.stage when 'new' then 0 when 'caring' then 1 when 'booked' then 2 "
-                    + "when 'visited' then 3 when 'trial_club' then 4 when 'trial_pt' then 5 when 'won' then 6 "
-                    + "else 7 end, l.updated_at desc, l.id desc";
+            case "stage" -> " order by case l.stage when 'new' then 0 when 'assigned' then 1 when 'contacted' then 2 "
+                    + "when 'appointment' then 3 when 'visited' then 4 when 'trial' then 5 when 'consulting' then 6 "
+                    + "when 'won' then 7 else 8 end, l.updated_at desc, l.id desc";
             default -> " order by l.updated_at desc, l.id desc";
         };
     }
@@ -367,9 +370,9 @@ public class LeadQueryService {
                 .map(st -> new LeadViews.DichVu(str(st.getId()), st.getName())).toList();
 
         List<LeadViews.NhanVienRutGon> sale = nhanVien(actor, loc,
-                List.of("MANAGER", "LEADER", "STAFF"), List.of("SALE", "CS"));
+                List.of("MANAGER", "LEADER", "STAFF", "SALE"), List.of("SALE", "CS"));
         List<LeadViews.NhanVienRutGon> hlv = nhanVien(actor, loc,
-                List.of("COACH"), List.of("PT", "GIAO_VIEN"));
+                List.of("COACH", "PT_MANAGER"), List.of("PT", "GIAO_VIEN"));
 
         return new LeadViews.DanhMucLead(nguon, chiTiet, sale, hlv, dichVu, lyDoKhongDangKy(t),
                 danhMucHoSo.quanTam(t), danhMucHoSo.mucTieu(t));
@@ -447,13 +450,23 @@ public class LeadQueryService {
 
     @Transactional(readOnly = true)
     @PreAuthorize(READ)
-    public LeadViews.KetQuaTimKhach timKhach(String soDienThoai, String facebookPsid) {
+    public LeadViews.KetQuaTimKhach timKhach(String soDienThoai, String facebookPsid,
+                                             String locationId, String dichVuQuanTamId) {
         LeadActorResolver.Actor actor = actors.current();
         Customer k = findCustomer(actor.tenantId(), LeadFlow.chuanHoaSdt(soDienThoai),
                 LeadFlow.trimToNull(facebookPsid), null);
         if (k == null) return null;
-        Lead mo = findOpenLead(actor.tenantId(), k.getId());
-        return new LeadViews.KetQuaTimKhach(khachView(k), mo == null ? null
+        /* SRS 6.4: chỉ lead mở cùng CLB + cùng loại nhu cầu mới chặn tạo lead mới. Màn chưa chọn
+           CLB thì báo bất kỳ lead mở nào để người tạo biết. */
+        Long clb = LeadFlow.parseIdOrNull(locationId);
+        Lead mo = clb == null ? findOpenLead(actor.tenantId(), k.getId())
+                : findOpenLead(actor.tenantId(), k.getId(), clb, LeadFlow.parseIdOrNull(dichVuQuanTamId));
+        /* SYS-10: khách chưa có hồ sơ / lead / đơn ở CLB của người tra → chỉ họ tên và SĐT che. */
+        boolean thay = actor.allLocations() || hoSoKhach.thuocCacClb(actor.tenantId(), k.getId(), actor.branchIds());
+        LeadViews.KhachHang kv = thay ? khachView(k) : new LeadViews.KhachHang(str(k.getId()), k.getCustomerCode(),
+                k.getFullName(), vn.vfl.crm.service.customer.HoSoKhachService.cheSdt(k.getPhone()), null, null,
+                k.getPhone() != null && !k.getPhone().isBlank(), null, null);
+        return new LeadViews.KetQuaTimKhach(kv, !thay, mo == null ? null
                 : new LeadViews.LeadDangMo(str(mo.getId()), mo.getStage(),
                         mo.getBranch() == null ? null : mo.getBranch().getName()));
     }
@@ -472,6 +485,25 @@ public class LeadQueryService {
         return q.setMaxResults(1).getResultStream().findFirst().orElse(null);
     }
 
+    /**
+     * Lead đang mở của khách tại đúng CLB và đúng loại nhu cầu (dịch vụ quan tâm) — điều kiện
+     * chống trùng của SRS 6.4 / RV-Q19. {@code dichVuId} null = nhu cầu chưa rõ, chỉ trùng với
+     * lead cũng chưa rõ nhu cầu. Khớp index ux_leads_open_per_need (V33).
+     */
+    public Lead findOpenLead(Long tenantId, Long customerId, Long branchId, Long dichVuId) {
+        var q = em.createQuery("select l from Lead l left join fetch l.branch where l.tenant.id = :t "
+                        + "and l.customer.id = :c and l.stage not in ('won','lost') "
+                        + (branchId == null ? "and l.branch is null " : "and l.branch.id = :b ")
+                        + (dichVuId == null ? "and l.interestedService is null " : "and l.interestedService.id = :d ")
+                        + "order by l.id desc", Lead.class)
+                .setParameter("t", tenantId)
+                .setParameter("c", customerId);
+        if (branchId != null) q.setParameter("b", branchId);
+        if (dichVuId != null) q.setParameter("d", dichVuId);
+        return q.setMaxResults(1).getResultStream().findFirst().orElse(null);
+    }
+
+    /** Lead mở bất kỳ của khách (mọi CLB, mọi nhu cầu) — chỉ để báo, không để chặn. */
     public Lead findOpenLead(Long tenantId, Long customerId) {
         return em.createQuery("select l from Lead l left join fetch l.branch where l.tenant.id = :t "
                         + "and l.customer.id = :c and l.stage not in ('won','lost') order by l.id desc", Lead.class)
@@ -646,7 +678,9 @@ public class LeadQueryService {
                     member != null,
                     member == null ? null : member.getMemberCode(),
                     iso(l.getCreatedAt()),
-                    iso(l.getUpdatedAt())));
+                    iso(l.getUpdatedAt()),
+                    l.getExpectedValue() == null ? null : l.getExpectedValue().longValue(),
+                    l.getExpectedCloseDate() == null ? null : l.getExpectedCloseDate().toString()));
         }
         return out;
     }

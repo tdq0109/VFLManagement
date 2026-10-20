@@ -14,6 +14,7 @@ import vn.vfl.crm.entity.sales.OrderItem;
 import vn.vfl.crm.exception.*;
 import vn.vfl.crm.repository.MembershipRepository;
 import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
 import vn.vfl.crm.service.membership.eligibility.ActivationPolicy;
@@ -102,29 +103,42 @@ public class MembershipActivationService {
         Long branchId = sellingBranchId(membership);
         boolean canManage = permissionEvaluator.hasPermission(principal, PERM_ACTIVATE, branchId);
         String status = membership.getStatus();
+        /* Đợt C: bảo lưu / huỷ gói / mở lại kiểm đúng mã SRS mà service kiểm khi ghi
+           (PACKAGE_CHANGE_REQUEST, PACKAGE_RESUME). Trước đây nút dựa vào MEMBER_MANAGE nên Quản
+           lý CLB (chỉ có mã SRS) không thấy nút dù backend cho phép. */
+        boolean canRequest = permissionEvaluator.hasPermission(principal,
+                MaQuyenSrs.PACKAGE_CHANGE_REQUEST, branchId);
+        boolean canResume = permissionEvaluator.hasPermission(principal,
+                MaQuyenSrs.PACKAGE_RESUME, branchId);
+        boolean huyDuoc = HuyGoiLuat.huyDuoc(status, HuyGoiLuat.laGoiPt(membership));
 
-        return Map.of(
+        Map<String, EligibilityResponse.ActionAvailability> ra = new java.util.LinkedHashMap<>();
+        ra.put("resume", availability(canResume && "frozen".equals(status),
+                !canResume ? "NO_PERMISSION" : "NOT_FROZEN"));
+        ra.putAll(Map.of(
                 "activate", availability(
                         canManage && result.eligible(),
                         !canManage ? "NO_PERMISSION"
                                 : "active".equals(status) ? "ALREADY_ACTIVE"
                                 : result.blockedByPolicy() ? "POLICY_NOT_CONFIGURED"
                                 : "NOT_ELIGIBLE"),
-                "freeze", availability(canManage && "active".equals(status),
-                        !canManage ? "NO_PERMISSION" : "NOT_ACTIVE"),
+                "freeze", availability(canRequest && "active".equals(status),
+                        !canRequest ? "NO_PERMISSION" : "NOT_ACTIVE"),
                 "requestExtension", availability(canManage && !"cancelled".equals(status),
                         !canManage ? "NO_PERMISSION" : "CANCELLED"),
                 "requestTransfer", availability(canManage && !"cancelled".equals(status),
                         !canManage ? "NO_PERMISSION" : "CANCELLED"),
                 "requestUpgrade", availability(canManage && !"cancelled".equals(status),
                         !canManage ? "NO_PERMISSION" : "CANCELLED"),
-                "requestCancellation", availability(canManage && !"cancelled".equals(status),
-                        !canManage ? "NO_PERMISSION" : "CANCELLED"),
+                // MEM-10/PTP-09: chỉ gói còn huỷ được (cùng luật với lúc lập và lúc áp dụng).
+                "requestCancellation", availability(canRequest && huyDuoc,
+                        !canRequest ? "NO_PERMISSION" : "CANCEL_NOT_ALLOWED"),
                 "requestFreeActivation", availability(canManage && "pending".equals(status),
                         !canManage ? "NO_PERMISSION" : "NOT_PENDING"),
                 "adjustUsage", availability(
                         permissionEvaluator.hasPermission(principal, "MEMBERSHIP_USAGE_ADJUST", branchId),
-                        "NO_PERMISSION"));
+                        "NO_PERMISSION")));
+        return ra;
     }
 
     private static EligibilityResponse.ActionAvailability availability(boolean allowed, String reason) {

@@ -122,6 +122,17 @@ public class Contract {
     @Column(name = "cancellation_reason", columnDefinition = "text")
     private String cancellationReason;
 
+    /* V35 (đợt C): "Đã chấm dứt" khi mọi gói của hợp đồng đã huỷ (CRM-12, MEM-10). Đi cùng
+       workflow_status = 'terminated' và status = 'terminated' — xem ck_contracts_terminated. */
+    @Column(name = "terminated_at")
+    private OffsetDateTime terminatedAt;
+
+    @Column(name = "terminated_by")
+    private Long terminatedBy;
+
+    @Column(name = "termination_reason", columnDefinition = "text")
+    private String terminationReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

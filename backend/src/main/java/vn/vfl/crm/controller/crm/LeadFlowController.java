@@ -84,8 +84,10 @@ public class LeadFlowController {
     @GetMapping("/tim-khach")
     public ResponseEntity<?> timKhach(
             @RequestParam(required = false) String soDienThoai,
-            @RequestParam(required = false) String facebookPsid) {
-        LeadViews.KetQuaTimKhach kq = queries.timKhach(soDienThoai, facebookPsid);
+            @RequestParam(required = false) String facebookPsid,
+            @RequestParam(required = false) String locationId,
+            @RequestParam(required = false) String dichVuQuanTamId) {
+        LeadViews.KetQuaTimKhach kq = queries.timKhach(soDienThoai, facebookPsid, locationId, dichVuQuanTamId);
         if (kq == null) {
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body("null");
         }
@@ -176,6 +178,13 @@ public class LeadFlowController {
     @PostMapping("/{id}/chot")
     public LeadViews.LeadChiTiet chotDangKy(@PathVariable String id, @RequestBody LeadCommands.ChotDangKy input) {
         return commands.chotDangKy(id, input);
+    }
+
+    /** CRM-10: Sale chuyển giai đoạn (chỉ tiến; Thành công do hệ thống). */
+    @PostMapping("/{id}/giai-doan")
+    public LeadViews.LeadChiTiet chuyenGiaiDoan(@PathVariable String id,
+                                                @RequestBody LeadCommands.ChuyenGiaiDoan input) {
+        return commands.chuyenGiaiDoan(id, input);
     }
 
     @PostMapping("/{id}/dong")

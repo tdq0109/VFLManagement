@@ -266,8 +266,13 @@ class ContractPaymentConfirmationServiceTest {
                 .willReturn(List.of(goi));
         given(activationService.kichHoatSauThanhToan(any(), any())).willReturn(null);
 
-        assertThat(service.xacNhanDaThanhToan(CONTRACT, "k1").outcome())
-                .isEqualTo(ContractPaymentConfirmationService.KetCuc.SCHEDULED);
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+        assertThat(res.outcome()).isEqualTo(ContractPaymentConfirmationService.KetCuc.SCHEDULED);
+        /* QĐ10 (đợt C): gói hẹn ngày ⇒ hợp đồng LƯU "Chờ kích hoạt", KHÔNG completed. Trước V35
+           nó ra completed + completed_at — màn báo "Đang hiệu lực" cho khách chưa vào cửa được. */
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.AWAITING_ACTIVATION);
+        assertThat(contract.getStatus()).isEqualTo("signed");
+        assertThat(contract.getCompletedAt()).isNull();
     }
 
     @Test
@@ -348,7 +353,7 @@ class ContractPaymentConfirmationServiceTest {
     }
 
     @Test
-    @DisplayName("thu đủ nhưng P02 chặn: hợp đồng DỪNG ở signed, KHÔNG báo hoàn tất")
+    @DisplayName("thu đủ nhưng P02 chặn: hợp đồng LƯU awaiting_activation, KHÔNG báo hoàn tất")
     void chuaKichHoatDuocThiKhongHoanTat() {
         /* Chỗ gây hiểu nhầm đang phải sửa: hợp đồng báo "Đang hiệu lực" trong khi gói vẫn
            "Chờ kích hoạt". `completed` phải đồng nghĩa với "gói đã sống". */
@@ -360,7 +365,8 @@ class ContractPaymentConfirmationServiceTest {
         var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
 
         assertThat(res.daHoanTat()).isFalse();
-        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.SIGNED);
+        // G13: gói vướng điều kiện cũng là "Chờ kích hoạt" — trạng thái lưu từ V35.
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.AWAITING_ACTIVATION);
         assertThat(contract.getCompletedAt()).isNull();
         assertThat(res.vuongMacKichHoat()).hasSize(1);
         assertThat(res.vuongMacKichHoat().get(0)).contains("P02");
@@ -450,7 +456,7 @@ class ContractPaymentConfirmationServiceTest {
     void datMocWon() {
         Lead lead = new Lead();
         lead.setId(300L);
-        lead.setStage("caring");
+        lead.setStage("contacted");
         order.setLead(lead);
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
 
@@ -561,5 +567,148 @@ class ContractPaymentConfirmationServiceTest {
 
         assertThat(order.getStatus()).isEqualTo("confirmed");
         assertThat(order.getSoldAt()).isNotNull();
+    }
+    // ════════════════════════════════════════════════════════════════════
+    // Đợt C — 8 trạng thái (QĐ10): Chờ kích hoạt / Đã chấm dứt, cấp gói lúc phát hành, chốt sau ký
+    // ════════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("hợp đồng đã chấm dứt thì không xác nhận được")
+    void hopDongDaChamDut() {
+        contract.setWorkflowStatus(ContractWorkflow.TERMINATED);
+        contract.setStatus("terminated");
+
+        assertThatThrownBy(() -> service.xacNhanDaThanhToan(CONTRACT, "k1"))
+                .isInstanceOf(StateConflictException.class)
+                .extracting(e -> ((StateConflictException) e).getCode())
+                .isEqualTo("INVALID_TRANSITION");
+    }
+
+    @Test
+    @DisplayName("bấm lại khi Chờ kích hoạt KHÔNG phải replay: gói đã sống thì hợp đồng đóng")
+    void bamLaiKhiChoKichHoatThiDong() {
+        contract.setWorkflowStatus(ContractWorkflow.AWAITING_ACTIVATION);
+        contract.setStatus("signed");
+        donHang("10000000.00", List.of(receipt("confirmed", "10000000.00")));
+        var goi = goiVuaCap(520L);
+        goi.setStatus("active");
+        given(membershipRepository.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(anyLong(), anyLong()))
+                .willReturn(List.of(goi));
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.idempotentReplay()).isFalse();
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.COMPLETED);
+        assertThat(contract.getCompletedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("thu thiếu trên hợp đồng đã qua ký KHÔNG kéo tiến trình lùi về Chờ thu tiền")
+    void thuThieuKhongLuiTienTrinh() {
+        contract.setWorkflowStatus(ContractWorkflow.AWAITING_ACTIVATION);
+        contract.setStatus("signed");
+        Payment thu = receipt("confirmed", "10000000.00");
+        Payment hoan = receipt("confirmed", "3000000.00");
+        hoan.setId(802L);
+        hoan.setDirection("refund");
+        donHang("10000000.00", List.of(thu, hoan));
+
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
+
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.AWAITING_ACTIVATION);
+    }
+
+    @Test
+    @DisplayName("AC-023: phát hành cấp gói (chưa kích hoạt), khoá cấp gói theo dòng đơn")
+    void phatHanhCapGoiKhongKichHoat() {
+        order.setStatus("confirmed");
+        given(orderItemRepository.findByOrderId(ORDER)).willReturn(List.of(item("10000000.00")));
+        capGoiTraVe(530L);
+
+        var ids = service.capGoiKhiPhatHanh(contract, "ph-1");
+
+        assertThat(ids).containsExactly(530L);
+        ArgumentCaptor<GrantRequest> req = ArgumentCaptor.forClass(GrantRequest.class);
+        verify(grantService).grantAfterPayment(req.capture());
+        assertThat(req.getValue().getIdempotencyKey()).isEqualTo("ph-1:item:" + ITEM);
+        // MEM-02 đòi hợp đồng Đã ký — kích hoạt chạy ở bước ký, không ở phát hành.
+        verify(activationService, never()).kichHoatSauThanhToan(any(), any());
+    }
+
+    @Test
+    @DisplayName("phát hành bỏ qua dòng không cấp thành gói (phí dịch vụ) thay vì làm hỏng lệnh")
+    void phatHanhBoQuaDongKhongCapGoi() {
+        order.setStatus("confirmed");
+        OrderItem phi = item("500000.00");
+        var product = new vn.vfl.crm.entity.product.Product();
+        product.setProductType("service_fee");
+        var pv = new vn.vfl.crm.entity.product.ProductVersion();
+        pv.setProduct(product);
+        phi.setProductVersion(pv);
+        given(orderItemRepository.findByOrderId(ORDER)).willReturn(List.of(phi));
+
+        assertThat(service.capGoiKhiPhatHanh(contract, "ph-2")).isEmpty();
+        verify(grantService, never()).grantAfterPayment(any());
+    }
+
+    @Test
+    @DisplayName("AC-106: ký xong mà gói hẹn ngày sau ⇒ awaiting_activation, completed_at rỗng")
+    void kyXongGoiHenNgayThiChoKichHoat() {
+        contract.setWorkflowStatus(ContractWorkflow.SIGNED);
+        contract.setStatus("signed");
+        given(orderItemRepository.findByOrderId(ORDER)).willReturn(List.of(item("10000000.00")));
+        var goi = goiVuaCap(540L);
+        given(membershipRepository.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(anyLong(), anyLong()))
+                .willReturn(List.of(goi));
+        given(membershipRepository.findById(540L)).willReturn(Optional.of(goi));
+        // Kích hoạt với ngày hẹn tương lai → gói `scheduled` (MembershipActivationService làm thật).
+        given(activationService.kichHoatSauThanhToan(any(), any())).willAnswer(i -> {
+            goi.setStatus("scheduled");
+            return null;
+        });
+
+        String sau = service.chotSauKy(contract, (TenantUserPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getPrincipal());
+
+        assertThat(sau).isEqualTo(ContractWorkflow.AWAITING_ACTIVATION);
+        assertThat(contract.getWorkflowStatus()).isEqualTo(ContractWorkflow.AWAITING_ACTIVATION);
+        assertThat(contract.getCompletedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("6.12: ký xong mà gói bắt đầu hôm nay ⇒ completed NGAY trong lệnh ký")
+    void kyXongGoiHomNayThiDaKichHoat() {
+        contract.setWorkflowStatus(ContractWorkflow.SIGNED);
+        contract.setStatus("signed");
+        given(orderItemRepository.findByOrderId(ORDER)).willReturn(List.of(item("10000000.00")));
+        var goi = goiVuaCap(541L);
+        given(membershipRepository.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(anyLong(), anyLong()))
+                .willReturn(List.of(goi));
+        given(membershipRepository.findById(541L)).willReturn(Optional.of(goi));
+        given(activationService.kichHoatSauThanhToan(any(), any())).willAnswer(i -> {
+            goi.setStatus("active");
+            return null;
+        });
+
+        String sau = service.chotSauKy(contract, (TenantUserPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getPrincipal());
+
+        assertThat(sau).isEqualTo(ContractWorkflow.COMPLETED);
+        assertThat(contract.getCompletedAt()).isNotNull();
+        assertThat(contract.getCompletedBy()).isEqualTo(USER);
+    }
+
+    @Test
+    @DisplayName("ký khi chưa cấp gói nào (dữ liệu cũ) ⇒ giữ signed")
+    void kyKhiChuaCapGoiThiGiuSigned() {
+        contract.setWorkflowStatus(ContractWorkflow.SIGNED);
+        contract.setStatus("signed");
+        given(orderItemRepository.findByOrderId(ORDER)).willReturn(List.of(item("10000000.00")));
+
+        String sau = service.chotSauKy(contract, (TenantUserPrincipal) SecurityContextHolder.getContext()
+                .getAuthentication().getPrincipal());
+
+        assertThat(sau).isEqualTo(ContractWorkflow.SIGNED);
+        verify(activationService, never()).kichHoatSauThanhToan(any(), any());
     }
 }

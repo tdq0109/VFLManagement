@@ -27,6 +27,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("SELECT p.receiptNo FROM Payment p WHERE p.tenant.id = :tenantId")
     List<String> findReceiptNosByTenant(@Param("tenantId") Long tenantId);
 
+    /**
+     * Số lớn nhất của dãy {@code RCP-nnnnn} (API thanh toán cũ). Chỉ đọc đúng dãy đó: bản cũ
+     * ({@link #findMaxReceiptNoSequence}) cắt ký tự thứ 5 trở đi của MỌI số phiếu rồi ép kiểu, nên một
+     * số khác mẫu (dữ liệu nhập tay, số trước V35) làm câu lệnh hỏng và API trả 409 khó hiểu.
+     */
+    @Query(value = "SELECT MAX(CAST(SUBSTRING(receipt_no FROM 5) AS bigint)) FROM payments "
+            + "WHERE tenant_id = :tid AND receipt_no ~ '^RCP-[0-9]+$'", nativeQuery = true)
+    Long maxSoRcp(@Param("tid") Long tenantId);
+
     @Query("SELECT MAX(CAST(SUBSTRING(p.receiptNo, 5) AS int)) FROM Payment p WHERE p.tenant.id = :tid")
     Integer findMaxReceiptNoSequence(@Param("tid") Long tenantId);
 }

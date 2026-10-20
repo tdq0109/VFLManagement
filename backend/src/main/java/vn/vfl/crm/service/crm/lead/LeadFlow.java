@@ -16,33 +16,50 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Luật Lead Flow 8 stage — bản phía server của {@code features/lead/flow.ts}.
- * DB chặn giá trị stage (ck_leads_stage); lớp này chặn bước chuyển.
+ * Luật giai đoạn Lead theo SRS v1.0 (mục 6.4, CRM-10, BR-41) — bản phía server của
+ * {@code features/lead/flow.ts}. DB chặn giá trị (ck_leads_stage, V31); lớp này chặn bước chuyển.
+ *
+ * <ul>
+ *   <li>Chín giai đoạn theo thứ tự: Mới → Đã giao → Đang liên hệ → Đã hẹn → Đã đến CLB →
+ *       Trải nghiệm → Đang tư vấn → Thành công | Không thành công.</li>
+ *   <li>Từ một giai đoạn chưa đóng được chuyển tới BẤT KỲ giai đoạn chưa đóng nào phía sau,
+ *       không cần đi lần lượt (RV-Q18). Mỗi lần chuyển ghi một dòng lịch sử.</li>
+ *   <li>Lùi duy nhất: Đã hẹn → Đang liên hệ khi lịch hẹn bị huỷ hoặc khách không đến (BR-41).</li>
+ *   <li>Không thành công: từ mọi giai đoạn chưa đóng, bắt buộc lý do.</li>
+ *   <li>Thành công: CHỈ hệ thống đặt, khi khoản thu đầu tiên của đơn gắn Lead được xác nhận
+ *       (CRM-13). Sale chọn Thành công → {@value #LOI_WON}.</li>
+ * </ul>
  */
 public final class LeadFlow {
 
     private LeadFlow() {}
 
-    public static final List<String> STAGES =
-            List.of("new", "caring", "booked", "visited", "trial_club", "trial_pt", "won", "lost");
+    public static final String NEW = "new";
+    public static final String ASSIGNED = "assigned";
+    public static final String CONTACTED = "contacted";
+    public static final String APPOINTMENT = "appointment";
+    public static final String VISITED = "visited";
+    public static final String TRIAL = "trial";
+    public static final String CONSULTING = "consulting";
+    public static final String WON = "won";
+    public static final String LOST = "lost";
 
-    public static final Set<String> CLOSED = Set.of("won", "lost");
+    /** Đúng thứ tự của SRS; cũng là thứ tự cột phễu. */
+    public static final List<String> STAGES = List.of(
+            NEW, ASSIGNED, CONTACTED, APPOINTMENT, VISITED, TRIAL, CONSULTING, WON, LOST);
 
-    /** booked → caring là khi khách vắng / huỷ hẹn. */
-    private static final Map<String, Set<String>> CHUYEN = Map.of(
-            "new", Set.of("caring", "visited", "lost"),
-            "caring", Set.of("booked", "visited", "lost"),
-            "booked", Set.of("visited", "caring", "lost"),
-            "visited", Set.of("trial_club", "trial_pt", "won", "lost"),
-            "trial_club", Set.of("trial_pt", "won", "lost"),
-            "trial_pt", Set.of("won", "lost"),
-            "won", Set.of(),
-            "lost", Set.of()
-    );
+    /** Bảy giai đoạn chưa đóng, theo thứ tự. */
+    public static final List<String> MO = STAGES.subList(0, 7);
+
+    public static final Set<String> CLOSED = Set.of(WON, LOST);
+
+    /** Mã lỗi CRM-10. */
+    public static final String LOI_CHUYEN = "INVALID_STAGE_CHANGE";
+    public static final String LOI_WON = "WON_SET_BY_SYSTEM_ONLY";
 
     public static final Map<String, Integer> THU_TU = Map.of(
-            "new", 0, "caring", 1, "booked", 2, "visited", 3,
-            "trial_club", 4, "trial_pt", 5, "won", 6, "lost", 7);
+            NEW, 0, ASSIGNED, 1, CONTACTED, 2, APPOINTMENT, 3, VISITED, 4,
+            TRIAL, 5, CONSULTING, 6, WON, 7, LOST, 8);
 
     public static final List<String> LOC_NHANH =
             List.of("hen-hom-nay", "qua-han", "chua-giao-sale", "chua-co-so", "lech-du-lieu");
@@ -73,28 +90,43 @@ public final class LeadFlow {
     public static final String SALE_CHUA_GIAO = "__none";
 
     public static boolean dangMo(String stage) {
-        return !CLOSED.contains(stage);
+        return stage != null && !CLOSED.contains(stage);
     }
 
+    /** {@code den} là giai đoạn chưa đóng nằm SAU {@code tu} trong chuỗi SRS. */
+    public static boolean laSau(String tu, String den) {
+        Integer a = THU_TU.get(tu);
+        Integer b = THU_TU.get(den);
+        return a != null && b != null && MO.contains(den) && b > a;
+    }
+
+    /**
+     * Bước chuyển hợp lệ ở mức luật (không xét ai bấm): từ giai đoạn chưa đóng sang giai đoạn
+     * chưa đóng phía sau, sang lost, sang won (do hệ thống), hoặc Đã hẹn → Đang liên hệ.
+     */
     public static boolean chuyenDuoc(String tu, String den) {
-        return CHUYEN.getOrDefault(tu, Set.of()).contains(den);
+        if (!dangMo(tu) || !STAGES.contains(den) || tu.equals(den)) return false;
+        if (CLOSED.contains(den)) return true;
+        if (APPOINTMENT.equals(tu) && CONTACTED.equals(den)) return true;
+        return laSau(tu, den);
     }
 
-    public static String stageTapThu(String loai) {
-        return "pt".equals(loai) ? "trial_pt" : "trial_club";
+    /**
+     * Sale tự chuyển giai đoạn (CRM-10): chỉ tiến, không tự đặt Thành công. Không thành công đi
+     * qua lệnh đóng lead vì cần lý do. Trả mã lỗi, hoặc null nếu hợp lệ.
+     */
+    public static String loiChuyenTay(String tu, String den) {
+        if (WON.equals(den)) return LOI_WON;
+        if (!dangMo(tu) || !laSau(tu, den)) return LOI_CHUYEN;
+        return null;
     }
 
-    /** Các stage thuộc một nhóm bước trên phễu (null = không lọc). */
+    /** Các stage thuộc một nhóm bước trên phễu (null = không lọc). mbs = won đã là hội viên. */
     public static List<String> stagesCuaBuoc(String buoc) {
         if (buoc == null || buoc.isBlank()) return null;
-        return switch (buoc) {
-            case "trial" -> List.of("trial_club", "trial_pt");
-            case "mbs" -> List.of("won");
-            default -> {
-                if (!STAGES.contains(buoc)) throw ProblemException.badRequest("Bước lọc không hợp lệ.");
-                yield List.of(buoc);
-            }
-        };
+        if ("mbs".equals(buoc)) return List.of(WON);
+        if (!STAGES.contains(buoc)) throw ProblemException.badRequest("Bước lọc không hợp lệ.");
+        return List.of(buoc);
     }
 
     /** Múi giờ của CLB; không có CLB thì giờ Việt Nam. */

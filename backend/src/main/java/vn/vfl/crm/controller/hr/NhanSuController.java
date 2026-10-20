@@ -12,11 +12,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
+import vn.vfl.crm.dto.nhanvien.XepCaViews;
 import vn.vfl.crm.service.hr.BangLuongService;
 import vn.vfl.crm.service.hr.HrCaiDatService;
 import vn.vfl.crm.service.hr.NghiPhepService;
 import vn.vfl.crm.service.hr.PhieuLuongService;
 import vn.vfl.crm.service.hr.ProSkillService;
+import vn.vfl.crm.service.hr.XepCaService;
 
 import java.util.List;
 
@@ -31,6 +33,7 @@ import java.util.List;
  *   <li>/luong — BHXH, lương cơ bản, hoa hồng + lương tổng, lương dạy lớp, đơn giá HLV</li>
  *   <li>/phieu-luong — soạn / phát hành phiếu lương, phiếu của tôi</li>
  *   <li>/pro-skill — hồ sơ chuyên môn HLV</li>
+ *   <li>/xep-ca — xếp ca làm việc theo tuần, mẫu ca, giờ hoạt động CLB (STF-03, SYS-02)</li>
  * </ul>
  */
 @RestController
@@ -42,14 +45,16 @@ public class NhanSuController {
     private final BangLuongService luong;
     private final PhieuLuongService phieu;
     private final ProSkillService proSkill;
+    private final XepCaService xepCa;
 
     public NhanSuController(HrCaiDatService caiDat, NghiPhepService nghi, BangLuongService luong,
-                            PhieuLuongService phieu, ProSkillService proSkill) {
+                            PhieuLuongService phieu, ProSkillService proSkill, XepCaService xepCa) {
         this.caiDat = caiDat;
         this.nghi = nghi;
         this.luong = luong;
         this.phieu = phieu;
         this.proSkill = proSkill;
+        this.xepCa = xepCa;
     }
 
     /* ───────────── Cài đặt ───────────── */
@@ -228,5 +233,97 @@ public class NhanSuController {
     @PutMapping("/pro-skill/{nhanVienId}")
     public NhanSuViews.ProSkill luuProSkill(@PathVariable String nhanVienId, @RequestBody NhanSuViews.ProSkillInput in) {
         return proSkill.luu(nhanVienId, in);
+    }
+
+    /* ───────────── Xếp ca & giờ hoạt động CLB ───────────── */
+
+    @GetMapping("/xep-ca")
+    public XepCaViews.BangCa bangCa(@RequestParam(required = false) String locationId,
+                                    @RequestParam(required = false) String tuNgay,
+                                    @RequestParam(required = false) String denNgay) {
+        return xepCa.bang(locationId, tuNgay, denNgay);
+    }
+
+    @PostMapping("/xep-ca/ca")
+    public XepCaViews.KetQua taoCa(@RequestBody XepCaViews.TaoCa body) {
+        return xepCa.taoCa(body);
+    }
+
+    @PutMapping("/xep-ca/ca/{id}")
+    public XepCaViews.Ca suaCa(@PathVariable String id, @RequestBody XepCaViews.SuaCa body) {
+        return xepCa.suaCa(id, body);
+    }
+
+    @PostMapping("/xep-ca/ca/{id}/huy")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void huyCa(@PathVariable String id) {
+        xepCa.huyCa(id);
+    }
+
+    @PostMapping("/xep-ca/chep-tuan")
+    public XepCaViews.KetQua chepTuan(@RequestBody XepCaViews.ChepTuan body) {
+        return xepCa.chepTuan(body);
+    }
+
+    @PostMapping("/xep-ca/mau")
+    public XepCaViews.Mau taoMau(@RequestBody XepCaViews.LuuMau body) {
+        return xepCa.luuMau(null, body);
+    }
+
+    @PutMapping("/xep-ca/mau/{id}")
+    public XepCaViews.Mau suaMau(@PathVariable String id, @RequestBody XepCaViews.LuuMau body) {
+        return xepCa.luuMau(id, body);
+    }
+
+    @PutMapping("/xep-ca/gio-mo-cua")
+    public List<XepCaViews.GioMoCua> luuGioMoCua(@RequestBody XepCaViews.LuuGioMoCua body) {
+        return xepCa.luuGioMoCua(body);
+    }
+
+    @PostMapping("/xep-ca/chan")
+    public XepCaViews.KetQua taoChan(@RequestBody XepCaViews.TaoChan body) {
+        return xepCa.taoChan(body);
+    }
+
+    @PostMapping("/xep-ca/chan/{id}/huy")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void huyChan(@PathVariable String id) {
+        xepCa.huyChan(id);
+    }
+
+    /* "Lịch làm của tôi" (STF-03, tác nhân PT): mọi tài khoản đã gắn hồ sơ nhân viên. */
+
+    @GetMapping("/xep-ca/cua-toi")
+    public XepCaViews.BangCa bangCuaToi(@RequestParam(required = false) String locationId,
+                                        @RequestParam(required = false) String tuNgay,
+                                        @RequestParam(required = false) String denNgay) {
+        return xepCa.bangCuaToi(locationId, tuNgay, denNgay);
+    }
+
+    @PostMapping("/xep-ca/cua-toi/ca")
+    public XepCaViews.KetQua taoCaCuaToi(@RequestBody XepCaViews.TaoCa body) {
+        return xepCa.taoCaCuaToi(body);
+    }
+
+    @PutMapping("/xep-ca/cua-toi/ca/{id}")
+    public XepCaViews.Ca suaCaCuaToi(@PathVariable String id, @RequestBody XepCaViews.SuaCa body) {
+        return xepCa.suaCaCuaToi(id, body);
+    }
+
+    @PostMapping("/xep-ca/cua-toi/ca/{id}/huy")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void huyCaCuaToi(@PathVariable String id) {
+        xepCa.huyCaCuaToi(id);
+    }
+
+    @PostMapping("/xep-ca/cua-toi/chan")
+    public XepCaViews.KetQua taoChanCuaToi(@RequestBody XepCaViews.TaoChan body) {
+        return xepCa.taoChanCuaToi(body);
+    }
+
+    @PostMapping("/xep-ca/cua-toi/chan/{id}/huy")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void huyChanCuaToi(@PathVariable String id) {
+        xepCa.huyChanCuaToi(id);
     }
 }

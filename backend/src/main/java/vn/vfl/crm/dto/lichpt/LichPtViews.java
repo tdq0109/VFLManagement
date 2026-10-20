@@ -1,0 +1,182 @@
+package vn.vfl.crm.dto.lichpt;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.util.List;
+
+/**
+ * Dữ liệu cụm Lịch PT — khớp {@code CRM-VFL/src/features/lich-pt/types.ts}.
+ *
+ * Quy ước như màn Lead: id và mốc thời gian là chuỗi (ISO-8601, UTC), field null không ghi ra.
+ */
+public final class LichPtViews {
+
+    private LichPtViews() {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Clb(String id, String ten) {}
+
+    /** HLV: nhân viên có vị trí PT / Giáo viên hoặc vai trò COACH tại CLB. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Hlv(String id, String hoTen, List<String> locationIds) {}
+
+    /** Người đang xem được làm gì — màn dùng để ẩn nút; backend vẫn kiểm lại từng lệnh. */
+    public record Quyen(
+            /* đặt / đổi / huỷ / check-in */
+            boolean datLich,
+            /* override trạng thái, trừ / hoàn buổi */
+            boolean override,
+            /* employees.id của người đang xem (HLV dùng để lọc "lịch của tôi") */
+            String toiLaHlvId,
+            /* sửa luật thời gian Lịch PT (Quản lý trở lên) */
+            boolean cauHinh) {}
+
+    /**
+     * Luật thời gian buổi PT đang áp dụng (bảng pt_booking_policies, V29). Dòng của CLB đè dòng
+     * chung; chưa có dòng nào thì dùng mặc định.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CauHinh(
+            /* null = mặc định chung của đơn vị */
+            String locationId,
+            /* CLB này có luật riêng (không dùng luật chung) */
+            boolean rieng,
+            /* PTB-02/03: đặt xong ở "Chờ xác nhận" */
+            boolean canXacNhan,
+            /* PTB-06: mở check-in trước giờ tập (phút) */
+            int moCheckInTruocPhut,
+            /* PTB-06/08: ân hạn sau giờ bắt đầu (phút) — còn check-in được; quá thì ghi Vắng */
+            int anHanPhut,
+            /* PTB-04: hạn đổi lịch trước giờ tập (phút); null = theo hạn huỷ của từng gói */
+            Integer hanDoiLichPhut) {}
+
+    public record DanhMuc(List<Clb> clb, List<Hlv> hlv, Quyen quyen, CauHinh cauHinh) {}
+
+    /** Một buổi PT (một booking trong một session PT). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record BuoiPt(
+            String id,
+            String sessionId,
+            String hlvId,
+            String hlvTen,
+            String khachId,
+            String khachTen,
+            /* chỉ có khi người xem được thao tác ở CLB đó */
+            String soDienThoai,
+            String maKhach,
+            String membershipId,
+            String maGoi,
+            String entitlementId,
+            String tenDichVu,
+            String locationId,
+            String locationTen,
+            String batDau,
+            String ketThuc,
+            /* pending | confirmed | checked_in | completed | no_show | cancelled */
+            String trangThai,
+            /* buổi tập thử PT của lead — chỉ hiển thị, thao tác ở màn Khách tiềm năng */
+            boolean laTapThu,
+            String ghiChu,
+            /* đã trừ buổi cho lượt hiện tại của booking */
+            boolean daTruBuoi,
+            /* số buổi khả dụng của gói (đã trừ phần đang giữ); null = không giới hạn */
+            Integer conLai,
+            String checkInLuc,
+            String xongLuc,
+            /* các nút được phép theo trạng thái + quyền */
+            List<String> thaoTac,
+            /* check-in muộn nhất (giờ bắt đầu + ân hạn); quá mốc này chỉ còn ghi Vắng */
+            String hanCheckIn,
+            /* sau mốc này không đổi lịch được nữa (trừ Quản lý) */
+            String hanDoiLich) {}
+
+    /** Khoảng thời gian trên lịch HLV: ca làm (trống) hoặc việc bận khác ngoài buổi PT. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Khoang(
+            String hlvId,
+            /* ca | tu-van | nghi | lop | chan (lịch chặn) */
+            String loai,
+            String batDau,
+            String ketThuc,
+            String locationId,
+            String ghiChu) {}
+
+    public record Lich(List<BuoiPt> buoi, List<Khoang> ca, List<Khoang> ban) {}
+
+    /** Một khung đặt được (PTB-01): HLV rảnh trọn [batDau, ketThuc) trong ca làm và giờ CLB. */
+    public record KhungTrong(String hlvId, String hlvTen, String ngay, String batDau, String ketThuc) {}
+
+    /** Ngày HLV chưa có ca ở CLB — không tính khung trống (vẫn đặt tay được trên Lịch HLV). */
+    public record NgayChuaCa(String hlvId, String ngay) {}
+
+    /**
+     * Kết quả tìm khung trống (SRS PTB-01: PT, khoảng ngày, thời lượng → các khung giờ trống).
+     * {@code ma} = {@code NO_AVAILABLE_SLOT} khi không có khung nào.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record KetQuaKhungTrong(String locationId, int thoiLuongPhut, List<KhungTrong> khung,
+                                   List<NgayChuaCa> chuaXepCa, String ma) {}
+
+    /** Một quyền lợi PT của một hội viên. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record GoiPt(
+            String entitlementId,
+            String membershipId,
+            String maGoi,
+            /* active | frozen | scheduled | expired | exhausted | ... */
+            String trangThaiGoi,
+            String khachId,
+            String khachTen,
+            String soDienThoai,
+            String maKhach,
+            String participantId,
+            String tenDichVu,
+            boolean khongGioiHan,
+            Integer tong,
+            int daDung,
+            int dangGiu,
+            Integer conLai,
+            Integer khaDung,
+            int moiBuoiTru,
+            String hieuLucTu,
+            String hetHan,
+            String hlvPhuTrachId,
+            String hlvPhuTrachTen,
+            String locationId,
+            String locationTen,
+            int buoiSapToi,
+            boolean datDuoc) {}
+
+    /** Một dòng sổ trừ buổi. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DongSoCai(
+            String id,
+            /* grant | bonus | consume | reversal | adjustment */
+            String loai,
+            int soBuoi,
+            String luc,
+            String lyDo,
+            String nguoiThucHien,
+            String bookingId) {}
+
+    public record LichSuGoi(GoiPt goi, List<DongSoCai> soCai, List<BuoiPt> buoi) {}
+
+    /* ───────────── Lệnh ghi ───────────── */
+
+    public record DatLich(String entitlementId, String participantId, String hlvId, String batDau,
+                          Integer thoiLuongPhut, String locationId, String ghiChu) {}
+
+    public record DoiLich(String batDau, Integer thoiLuongPhut, String hlvId, String lyDo) {}
+
+    public record GhiChu(String ghiChu) {}
+
+    /** Sửa luật thời gian; locationId trống = luật chung. hanDoiLichPhut null = theo hạn huỷ của gói. */
+    public record DatCauHinh(String locationId, Boolean canXacNhan, Integer moCheckInTruocPhut,
+                             Integer anHanPhut, Integer hanDoiLichPhut) {}
+
+    /**
+     * Override: đặt thẳng trạng thái, có lý do. {@code buoi}: {@code giu} (không đụng sổ),
+     * {@code tru} (trừ một buổi nếu lượt này chưa trừ), {@code hoan} (đảo bút toán trừ của lượt này).
+     */
+    public record Override(String trangThai, String buoi, String lyDo) {}
+}

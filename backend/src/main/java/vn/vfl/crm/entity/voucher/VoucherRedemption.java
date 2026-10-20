@@ -82,6 +82,18 @@ public class VoucherRedemption {
     @JoinColumn(name = "redeemed_by")
     private User redeemedBy;
 
+    /* V35 (đợt C, PAY-10/ORD-03): lượt bị ĐẢO khi đơn huỷ lúc chưa có khoản thu xác nhận.
+       Không xoá dòng tiêu; lượt đã đảo không tính vào giới hạn dùng. */
+    @Column(name = "reversed_at")
+    private OffsetDateTime reversedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reversed_by")
+    private User reversedBy;
+
+    @Column(name = "reverse_reason", columnDefinition = "text")
+    private String reverseReason;
+
     @PrePersist
     protected void onCreate() {
         if (redeemedAt == null) redeemedAt = OffsetDateTime.now();

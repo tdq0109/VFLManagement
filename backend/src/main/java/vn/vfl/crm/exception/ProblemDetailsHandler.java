@@ -12,13 +12,16 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import vn.vfl.crm.controller.admin.ClbController;
 import vn.vfl.crm.controller.catalog.KhuyenMaiController;
 import vn.vfl.crm.controller.catalog.SanPhamController;
 import vn.vfl.crm.controller.catalog.VoucherController;
 import vn.vfl.crm.controller.crm.LeadBaoCaoController;
 import vn.vfl.crm.controller.crm.LeadFlowController;
 import vn.vfl.crm.controller.crm.LeadHoSoController;
+import vn.vfl.crm.controller.crm.LeadVanHanhController;
 import vn.vfl.crm.controller.hr.NhanSuController;
+import vn.vfl.crm.controller.lichpt.LichPtController;
 import vn.vfl.crm.controller.hr.NhanVienController;
 import vn.vfl.crm.controller.quantri.TenantAdminController;
 
@@ -37,6 +40,9 @@ import java.util.Map;
         LeadFlowController.class,
         LeadBaoCaoController.class,
         LeadHoSoController.class,
+        LeadVanHanhController.class,
+        LichPtController.class,
+        ClbController.class,
         NhanVienController.class,
         NhanSuController.class,
         TenantAdminController.class,
@@ -60,6 +66,7 @@ public class ProblemDetailsHandler {
             Map.entry("uk995i7395kpftdb70vcxjkryvn", "Đã có mốc lương cùng ngày."),
             Map.entry("ux_customers_tenant_facebook_psid", "Facebook đã thuộc khách khác."),
             Map.entry("ux_leads_one_open_per_customer", "Khách đang có lead mở cùng loại tại CLB này."),
+            Map.entry("ux_leads_open_per_need", "Khách đang có lead mở cùng nhu cầu tại CLB này."),
             Map.entry("ux_bookings_lead_trial_session", "Lead đã có buổi tập thử với số thứ tự này."),
             Map.entry("ck_leads_stage", "Bước không hợp lệ."),
             Map.entry("uk2u0a4ecstqej75baypvu132qe", "Khách đã là hội viên."),
@@ -72,7 +79,10 @@ public class ProblemDetailsHandler {
 
     @ExceptionHandler(ProblemException.class)
     public ResponseEntity<Map<String, Object>> handleProblem(ProblemException ex) {
-        return problem(ex.getStatus(), ex.getMessage(), ex.getErrors());
+        ResponseEntity<Map<String, Object>> r = problem(ex.getStatus(), ex.getMessage(), ex.getErrors());
+        /* Mã máy đọc được (vd. SCHEDULE_CONFLICT, INVALID_CLUB) — chỉ thêm khi lỗi có mã riêng. */
+        if (ex.getCode() != null && r.getBody() != null) r.getBody().put("code", ex.getCode());
+        return r;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

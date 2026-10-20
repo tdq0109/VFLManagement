@@ -24,4 +24,8 @@ public class CreateCustomerRequest {
     private Long referredByCustomerId;
     private String notes;
     private Long branchId; // auto-create customer_branch if provided
+    /** SYS-01: SĐT trùng hồ sơ khác và người tạo xác nhận đây là NGƯỜI KHÁC. */
+    private Boolean nguoiKhac;
+    /** Bắt buộc khi nguoiKhac = true. */
+    @Size(max = 500) private String lyDoNguoiKhac;
 }
