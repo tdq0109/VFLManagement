@@ -63,7 +63,52 @@ public final class SanPhamViews {
             /* dang-ban | ngung-ban */
             String trangThai,
             /* yyyy-MM-dd */
-            String ngayTao) {}
+            String ngayTao,
+            /* PRD-01 "có cần hợp đồng" (V36). */
+            boolean canHopDong,
+            /* PRD-02: nhap | dang-hieu-luc | het-hieu-luc — của phiên bản kèm theo. */
+            String phienBanTrangThai,
+            /* Chỉ vé trải nghiệm. */
+            VeTraiNghiem ve,
+            /* Phiên bản giá đã lên lịch, chưa tới ngày hiệu lực. */
+            PhienBanNhap phienBanNhap,
+            /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han. */
+            String phiDung) {}
+
+    /** Cấu hình một loại vé trải nghiệm (CRM-08, RV-T21/T22). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record VeTraiNghiem(
+            /* mbs | pt | class */
+            String dichVu,
+            /* theo-buoi | theo-ngay */
+            String cachTinh,
+            Integer soBuoi,
+            Integer soNgay,
+            /* ngay-cap | lan-dau — vé theo ngày */
+            String tinhTu,
+            /* Hạn dùng (ngày) tính từ ngày cấp. */
+            Integer hanDung) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PhienBanNhap(String id, int soPhienBan, long giaNiemYet, Double thueSuat, String hieuLucTu) {}
+
+    /** Một dòng lịch sử phiên bản giá (PRD-02). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PhienBan(
+            String id,
+            int soPhienBan,
+            long giaNiemYet,
+            Double thueSuat,
+            Integer soThang,
+            Integer thoiHanNgay,
+            /* yyyy-MM-dd HH:mm, giờ VN */
+            String hieuLucTu,
+            String hieuLucDen,
+            /* nhap | dang-hieu-luc | het-hieu-luc */
+            String trangThai,
+            /* Số dòng đơn đã bán theo phiên bản này — > 0 thì không sửa / xoá được (BR-36). */
+            long soDongDon,
+            VeTraiNghiem ve) {}
 
     public record TongQuanLoai(long tong, long dangBan) {}
 

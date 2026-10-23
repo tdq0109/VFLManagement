@@ -165,7 +165,22 @@ public class CustomerScopeFixtures {
                     // Child-before-parent, derived from the foreign keys that reference
                     // memberships / orders / customers. Getting this order wrong shows up as a
                     // cleanup failure on an unrelated test, so it is written out in full.
+                    // Vé trải nghiệm (V36) trỏ vào orders / customers / products, và
+                    // bookings.trial_pass_id trỏ ngược vào vé — gỡ trước mọi thứ khác.
+                    "DELETE FROM trial_pass_uses WHERE tenant_id = " + tenantId,
+                    "UPDATE bookings SET trial_pass_id = NULL WHERE tenant_id = " + tenantId,
+                    "DELETE FROM trial_passes WHERE tenant_id = " + tenantId,
+                    "DELETE FROM lead_tasks WHERE tenant_id = " + tenantId,
+                    // Đợt B/C (V28, V34, V35): biên nhận, yêu cầu hoàn / huỷ phiếu, duyệt giảm tay trỏ vào
+                    // payments / contracts — gỡ trước; ca thu ngân gỡ sau payments.
+                    "DELETE FROM receipts WHERE tenant_id = " + tenantId,
+                    "DELETE FROM refund_requests WHERE tenant_id = " + tenantId,
+                    "DELETE FROM payment_void_requests WHERE tenant_id = " + tenantId,
+                    "DELETE FROM discount_approval_requests WHERE tenant_id = " + tenantId,
                     "DELETE FROM usage_ledger WHERE tenant_id = " + tenantId,
+                    // V40: lượt ngoại lệ trỏ vào lượt bị từ chối, lượt (từ chối / đạt) trỏ vào lượt vào.
+                    "UPDATE access_visits SET denied_attempt_id = NULL WHERE tenant_id = " + tenantId,
+                    "DELETE FROM access_attempts WHERE tenant_id = " + tenantId,
                     "DELETE FROM access_visits WHERE tenant_id = " + tenantId,
                     "DELETE FROM bookings WHERE tenant_id = " + tenantId,
                     "DELETE FROM club_visits WHERE tenant_id = " + tenantId,
@@ -182,6 +197,9 @@ public class CustomerScopeFixtures {
                     "DELETE FROM payment_allocations WHERE tenant_id = " + tenantId,
                     "DELETE FROM payment_installments WHERE tenant_id = " + tenantId,
                     "DELETE FROM payments WHERE tenant_id = " + tenantId,
+                    "DELETE FROM cash_day_closings WHERE tenant_id = " + tenantId,
+                    "DELETE FROM cash_sessions WHERE tenant_id = " + tenantId,
+                    "DELETE FROM receipt_counters WHERE tenant_id = " + tenantId,
                     "DELETE FROM credit_note_items WHERE tenant_id = " + tenantId,
                     "DELETE FROM credit_notes WHERE tenant_id = " + tenantId,
                     "DELETE FROM contracts WHERE tenant_id = " + tenantId,
@@ -191,6 +209,10 @@ public class CustomerScopeFixtures {
                     "DELETE FROM plan_branch_access WHERE tenant_id = " + tenantId,
                     "DELETE FROM product_versions WHERE tenant_id = " + tenantId,
                     "DELETE FROM products WHERE tenant_id = " + tenantId,
+                    // Buổi tập / lịch dùng dịch vụ (service_types) — dọn trước khi xoá tenant.
+                    "DELETE FROM session_staff WHERE tenant_id = " + tenantId,
+                    "DELETE FROM sessions WHERE tenant_id = " + tenantId,
+                    "DELETE FROM service_types WHERE tenant_id = " + tenantId,
                     "DELETE FROM consultation_appointments WHERE tenant_id = " + tenantId,
                     "DELETE FROM lead_activities WHERE tenant_id = " + tenantId,
                     "DELETE FROM lead_stage_history WHERE tenant_id = " + tenantId,

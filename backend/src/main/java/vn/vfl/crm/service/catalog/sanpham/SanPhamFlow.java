@@ -29,9 +29,13 @@ public final class SanPhamFlow {
     public static final String MBS = "mbs";
     public static final String PT = "pt";
     public static final String BAN_LE = "ban-le";
+    /** Phí dịch vụ (phí tạm khóa, phí chuyển nhượng…) — không sinh gói, không cần hợp đồng (ORD-06). */
+    public static final String PHI_DICH_VU = "phi-dich-vu";
+    /** Vé trải nghiệm nhiều loại (CRM-08, QĐ9 họp 15/10). */
+    public static final String VE_TRAI_NGHIEM = "ve-trai-nghiem";
 
     /** Thứ tự hiện trên màn (LOAI_SAN_PHAM_ORDER bên frontend). */
-    public static final List<String> LOAI_ORDER = List.of(MBS, PT, BAN_LE);
+    public static final List<String> LOAI_ORDER = List.of(MBS, PT, BAN_LE, PHI_DICH_VU, VE_TRAI_NGHIEM);
 
     /* Từ vựng product_type / revenue_category là của baseline V0 (ck_products_1 / _2), dùng chung
        với cấp gói, kích hoạt, bảo lưu… Supabase từng lưu `membership_plan` và revenue viết thường;
@@ -39,6 +43,8 @@ public final class SanPhamFlow {
     public static String loaiCuaProductType(String productType) {
         if ("membership".equals(productType) || "membership_plan".equals(productType)) return MBS;
         if ("pt_package".equals(productType)) return PT;
+        if ("service_fee".equals(productType)) return PHI_DICH_VU;
+        if ("trial_pass".equals(productType)) return VE_TRAI_NGHIEM;
         return BAN_LE;
     }
 
@@ -48,7 +54,68 @@ public final class SanPhamFlow {
             case MBS -> "membership";
             case PT -> "pt_package";
             case BAN_LE -> "retail";
+            case PHI_DICH_VU -> "service_fee";
+            case VE_TRAI_NGHIEM -> "trial_pass";
             default -> null;
+        };
+    }
+
+    /** BR-51: mặc định cần hợp đồng cho MBS / PT; phí dịch vụ và vé trải nghiệm KHÔNG BAO GIỜ cần. */
+    public static boolean canHopDongMacDinh(String loai) {
+        return MBS.equals(loai) || PT.equals(loai);
+    }
+
+    public static boolean khongBaoGioCanHopDong(String loai) {
+        return PHI_DICH_VU.equals(loai) || VE_TRAI_NGHIEM.equals(loai);
+    }
+
+    /* ───────── Vé trải nghiệm: mã DB ↔ mã frontend ───────── */
+
+    private static final Map<String, String> CACH_TINH_RA = Map.of("sessions", "theo-buoi", "days", "theo-ngay");
+    private static final Map<String, String> CACH_TINH_VAO = Map.of("theo-buoi", "sessions", "theo-ngay", "days");
+    private static final Map<String, String> TINH_TU_RA = Map.of("issue", "ngay-cap", "first_use", "lan-dau");
+    private static final Map<String, String> TINH_TU_VAO = Map.of("ngay-cap", "issue", "lan-dau", "first_use");
+    /** Dịch vụ của vé dùng nguyên mã: mbs | pt | class. */
+    public static final List<String> DICH_VU_VE = List.of("mbs", "pt", "class");
+
+    public static String cachTinhRa(String db) {
+        return db == null ? null : CACH_TINH_RA.get(db);
+    }
+
+    public static String cachTinhVao(String fe) {
+        return fe == null ? null : CACH_TINH_VAO.get(fe);
+    }
+
+    public static String tinhTuRa(String db) {
+        return db == null ? null : TINH_TU_RA.get(db);
+    }
+
+    public static String tinhTuVao(String fe) {
+        return fe == null ? null : TINH_TU_VAO.get(fe);
+    }
+
+    /* ───────── Phí dịch vụ dùng cho (V37) ───────── */
+
+    private static final Map<String, String> PHI_DUNG_RA =
+            Map.of("freeze", "tam-khoa", "transfer", "chuyen-nhuong", "extension", "gia-han");
+    private static final Map<String, String> PHI_DUNG_VAO =
+            Map.of("tam-khoa", "freeze", "chuyen-nhuong", "transfer", "gia-han", "extension");
+
+    public static String phiDungRa(String db) {
+        return db == null ? null : PHI_DUNG_RA.get(db);
+    }
+
+    public static String phiDungVao(String fe) {
+        return fe == null ? null : PHI_DUNG_VAO.get(fe);
+    }
+
+    /* ───────── Trạng thái phiên bản giá (PRD-02) ───────── */
+
+    public static String trangThaiPhienBanRa(String db) {
+        return switch (db == null ? "" : db) {
+            case "draft" -> "nhap";
+            case "expired" -> "het-hieu-luc";
+            default -> "dang-hieu-luc";
         };
     }
 

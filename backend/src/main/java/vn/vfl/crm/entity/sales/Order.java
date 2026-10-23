@@ -50,6 +50,18 @@ public class Order {
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 
+    /** sale | service_fee (V36, ORD-06). Đơn phí dịch vụ không sinh gói, không cần hợp đồng. */
+    @Column(name = "order_kind", nullable = false, length = 20)
+    private String orderKind;
+
+    /** Yêu cầu thay đổi gói sinh ra đơn phí này — mỗi yêu cầu một đơn (ux_orders_change_request). */
+    @Column(name = "change_request_id")
+    private Long changeRequestId;
+
+    /** Lần tạm khoá sinh ra đơn phí này (V37) — mỗi lần khoá một đơn phí chưa huỷ. */
+    @Column(name = "membership_freeze_id")
+    private Long membershipFreezeId;
+
     // varchar(3), NOT char(3), even though CRM_Phase_1_v2.dbml declares char(3).
     //
     // The running database stores this as varchar. Mapping it to CHAR makes Hibernate's
@@ -81,6 +93,7 @@ public class Order {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
         if (status == null) status = "draft";
+        if (orderKind == null) orderKind = "sale";
         if (currency == null) currency = "VND";
     }
 

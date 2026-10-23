@@ -37,6 +37,8 @@ public class ProductService {
                         ? req.getRevenueCategory() : defaultRevenueCategory(req.getProductType()))
                 .isActive(req.getIsActive() != null ? req.getIsActive() : true)
                 .build();
+        /* BR-51 (V36): thẻ hội viên và gói PT cần hợp đồng; loại khác thì không. */
+        product.setRequiresContract(java.util.Set.of("membership", "pt_package").contains(product.getProductType()));
         product = productRepository.save(product);
         auditService.log("Product", product.getId(), "CREATE", null, req);
         return toResponse(product);

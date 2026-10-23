@@ -109,7 +109,12 @@ public final class LeadCommands {
             String loai,
             String batDau,
             String hlvId,
-            String locationId) {}
+            String locationId,
+            /* Vé trải nghiệm PT / lớp dùng cho buổi này (CRM-08) — tùy chọn. */
+            String veTraiNghiemId) {}
+
+    /** Cấp vé trải nghiệm từ Lead (CRM-08). */
+    public record CapVeTraiNghiem(String sanPhamId, String locationId) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record KetQuaTapThu(

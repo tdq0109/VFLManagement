@@ -22,6 +22,8 @@ import vn.vfl.crm.exception.ProblemException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -51,6 +53,7 @@ public class SanPhamCommandService {
     static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_MANAGE')";
 
     private static final String MSG_KHONG_HOP_LE = "Dữ liệu chưa hợp lệ.";
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @PersistenceContext
     private EntityManager em;
@@ -79,6 +82,8 @@ public class SanPhamCommandService {
                 .trainingMode(k.trainingMode)
                 .ptGroup(k.ptGroup)
                 .isActive(true)
+                .requiresContract(k.canHopDong)
+                .serviceFeeKind(k.phiDung)
                 .build();
         em.persist(p);
 
@@ -97,7 +102,9 @@ public class SanPhamCommandService {
                 .cancelCutoffMinutes(0)
                 .deductLateCancel(false)
                 .deductNoShow(false)
+                .status("active")
                 .build();
+        ganCauHinhVe(v, k);
         em.persist(v);
 
         ganClb(tenant, v, k.branches);
@@ -120,13 +127,22 @@ public class SanPhamCommandService {
         p.setRevenueCategory(revenueCategoryCuaLoai(k.loai));
         p.setTrainingMode(k.trainingMode);
         p.setPtGroup(k.ptGroup);
+        p.setRequiresContract(k.canHopDong);
+        p.setServiceFeeKind(k.phiDung);
 
         if (doiGia(v, k)) {
+            /* PRD-02: giá mới áp dụng ngay, hoặc lên lịch thành phiên bản Nháp từ 00:00 ngày
+               đã chọn (giờ VN). Một sản phẩm chỉ có một bản Nháp: đổi giá lần nữa thay bản cũ. */
+            xoaBanNhap(tenant.getId(), p.getId(), v);
+            OffsetDateTime tu = k.hieuLucTu == null ? now()
+                    : k.hieuLucTu.atStartOfDay(VN).toOffsetDateTime();
+            boolean nhap = tu.isAfter(now());
             ProductVersion moi = ProductVersion.builder()
                     .tenant(tenant)
                     .product(p)
                     .versionNo(versionKeTiep(tenant.getId(), p.getId()))
-                    .validFrom(now())
+                    .validFrom(tu)
+                    .status(nhap ? "draft" : "active")
                     .listPriceGross(BigDecimal.valueOf(k.giaNiemYet))
                     .taxRate(k.thueSuat)
                     .durationMonths(k.soThang)
@@ -144,16 +160,43 @@ public class SanPhamCommandService {
                     .sessionMinutes(v.getSessionMinutes())
                     .eligibilityNote(v.getEligibilityNote())
                     .build();
+            ganCauHinhVe(moi, k);
             em.persist(moi);
             v.setValidTo(moi.getValidFrom());
+            if (!nhap) v.setStatus("expired");
 
             ganClb(tenant, moi, k.branches);
             ganQuyenLoi(tenant, moi, k);
         } else {
             xoaClb(tenant.getId(), v.getId());
             ganClb(tenant, v, k.branches);
+            /* Phạm vi CLB không thuộc về giá: bản Nháp đang chờ cũng nhận phạm vi mới. */
+            for (ProductVersion nhap : banNhap(tenant.getId(), p.getId())) {
+                xoaClb(tenant.getId(), nhap.getId());
+                ganClb(tenant, nhap, k.branches);
+            }
         }
 
+        em.flush();
+        return queries.chiTiet(p.getId());
+    }
+
+    /**
+     * PRD-02: bỏ phiên bản Nháp (giá đã lên lịch, chưa tới ngày). Phiên bản đang áp dụng mở lại
+     * không thời hạn. Bản đã có hiệu lực hoặc đã có đơn thì không xoá được (BR-36).
+     */
+    @Transactional
+    @PreAuthorize(WRITE)
+    public SanPhamViews.SanPham xoaPhienBanNhap(String id, String versionId) {
+        Tenant tenant = tenant();
+        Product p = san(tenant.getId(), parseId(id, "sản phẩm"));
+        Long vid = parseId(versionId, "phiên bản giá");
+        boolean laNhap = banNhap(tenant.getId(), p.getId()).stream().anyMatch(x -> x.getId().equals(vid));
+        if (!laNhap) {
+            throw new ProblemException(409,
+                    "Chỉ xoá được phiên bản Nháp (chưa tới ngày hiệu lực).", null, "VERSION_NOT_DRAFT");
+        }
+        xoaBanNhap(tenant.getId(), p.getId(), versionHieuLuc(tenant.getId(), p.getId()));
         em.flush();
         return queries.chiTiet(p.getId());
     }
@@ -253,6 +296,16 @@ public class SanPhamCommandService {
         int soNguoi;
         Integer gioiHanMoiNguoi;
         List<Branch> branches = List.of();
+        boolean canHopDong;
+        LocalDate hieuLucTu;
+        /* Vé trải nghiệm — null với loại khác. */
+        String veDichVu;
+        String veMode;
+        Integer veSoBuoi;
+        Integer veSoNgay;
+        String veBasis;
+        Integer veHanDung;
+        String phiDung;
     }
 
     private Kiem kiem(SanPhamCommands.SanPhamInput in, Product dangCo) {
@@ -271,7 +324,12 @@ public class SanPhamCommandService {
         if (productTypeCuaLoai(k.loai) == null) errors.add("loai", "Chọn loại thẻ.");
 
         k.giaNiemYet = in.giaNiemYet() == null ? 0L : in.giaNiemYet();
-        if (k.giaNiemYet <= 0) errors.add("giaNiemYet", "Phải lớn hơn 0.");
+        /* Vé trải nghiệm được tặng 0đ (CRM-08); mọi loại khác phải có giá. */
+        if (VE_TRAI_NGHIEM.equals(k.loai)) {
+            if (k.giaNiemYet < 0) errors.add("giaNiemYet", "Không được âm.");
+        } else if (k.giaNiemYet <= 0) {
+            errors.add("giaNiemYet", "Phải lớn hơn 0.");
+        }
 
         k.thueSuat = tyLeVao(in.thueSuat(), "thueSuat", errors, BigDecimal.ZERO);
 
@@ -300,9 +358,126 @@ public class SanPhamCommandService {
         k.soNguoi = Math.max(1, khongAm(in.soNguoi(), "soNguoi", errors));
         k.gioiHanMoiNguoi = duong(khongAm(in.gioiHanMoiNguoi(), "gioiHanMoiNguoi", errors));
 
+        /* PRD-01 "có cần hợp đồng" — BR-51. */
+        if (khongBaoGioCanHopDong(k.loai)) {
+            if (Boolean.TRUE.equals(in.canHopDong())) {
+                errors.add("canHopDong", "Phí dịch vụ và vé trải nghiệm không dùng hợp đồng.");
+            }
+            k.canHopDong = false;
+        } else if (in.canHopDong() != null) {
+            k.canHopDong = in.canHopDong();
+        } else if (dangCo != null && dangCo.getRequiresContract() != null
+                && k.loai.equals(loaiCuaProductType(dangCo.getProductType()))) {
+            k.canHopDong = dangCo.getRequiresContract();
+        } else {
+            k.canHopDong = canHopDongMacDinh(k.loai);
+        }
+
+        k.hieuLucTu = parseNgay(in.hieuLucTu(), "hieuLucTu");
+        if (k.hieuLucTu != null) {
+            LocalDate homNay = LocalDate.now(VN);
+            if (k.hieuLucTu.isBefore(homNay)) errors.add("hieuLucTu", "Không chọn ngày đã qua.");
+            if (!k.hieuLucTu.isAfter(homNay)) k.hieuLucTu = null; // hôm nay = áp dụng ngay
+        }
+
+        if (PHI_DICH_VU.equals(k.loai) || VE_TRAI_NGHIEM.equals(k.loai)) {
+            /* Không sinh gói: kỳ hạn, số buổi, số người của gói không áp dụng. */
+            k.soThang = 0;
+            k.thoiHanNgay = 0;
+            k.soBuoi = null;
+            k.soNguoi = 1;
+        }
+        if (VE_TRAI_NGHIEM.equals(k.loai)) kiemVe(in, k, errors);
+        if (PHI_DICH_VU.equals(k.loai) && trimToNull(in.phiDung()) != null) {
+            k.phiDung = phiDungVao(trimToNull(in.phiDung()));
+            if (k.phiDung == null) {
+                errors.add("phiDung", "Chọn: phí tạm khoá, phí chuyển nhượng hoặc phí gia hạn.");
+            } else {
+                var q = em.createQuery("select p.name from Product p where p.tenant.id = :t "
+                                + "and p.serviceFeeKind = :k and p.isActive = true"
+                                + (dangCo == null ? "" : " and p.id <> :id"), String.class)
+                        .setParameter("t", TenantContext.getCurrentTenantId()).setParameter("k", k.phiDung);
+                if (dangCo != null) q.setParameter("id", dangCo.getId());
+                List<String> trung = q.getResultList();
+                if (!trung.isEmpty()) {
+                    errors.add("phiDung", "\"" + trung.get(0) + "\" đang dùng cho loại phí này — ngừng bán sản phẩm đó trước.");
+                }
+            }
+        }
+
         errors.throwIfAny(MSG_KHONG_HOP_LE);
         k.branches = branches(in.locationIds());
         return k;
+    }
+
+    /** Cấu hình vé trải nghiệm (CRM-08, RV-T21/T22). */
+    private static void kiemVe(SanPhamCommands.SanPhamInput in, Kiem k, ProblemException.Errors errors) {
+        k.veDichVu = trimToNull(in.veDichVu());
+        if (k.veDichVu == null || !DICH_VU_VE.contains(k.veDichVu)) {
+            errors.add("veDichVu", "Chọn dịch vụ của vé: MBS, PT hoặc lớp.");
+        }
+        k.veMode = cachTinhVao(trimToNull(in.veCachTinh()));
+        if (k.veMode == null) {
+            errors.add("veCachTinh", "Chọn cách tính: theo buổi hoặc theo ngày.");
+        } else if ("sessions".equals(k.veMode)) {
+            k.veSoBuoi = duong(khongAm(in.veSoBuoi(), "veSoBuoi", errors));
+            if (k.veSoBuoi == null) errors.add("veSoBuoi", "Nhập số buổi của vé.");
+        } else {
+            k.veSoNgay = duong(khongAm(in.veSoNgay(), "veSoNgay", errors));
+            if (k.veSoNgay == null) errors.add("veSoNgay", "Nhập số ngày của vé.");
+            String tu = trimToNull(in.veTinhTu());
+            k.veBasis = tu == null ? "issue" : tinhTuVao(tu);
+            if (k.veBasis == null) errors.add("veTinhTu", "Chọn tính từ ngày cấp hoặc từ lần dùng đầu.");
+        }
+        k.veHanDung = duong(khongAm(in.veHanDung(), "veHanDung", errors));
+        /* Vé theo buổi và vé "từ lần dùng đầu" cần một hạn để không treo mãi; mặc định 30 ngày. */
+        boolean canHan = "sessions".equals(k.veMode) || "first_use".equals(k.veBasis);
+        if (k.veHanDung == null && canHan) k.veHanDung = 30;
+        if (!canHan) k.veHanDung = null;
+        /* RV-T21: mặc định mỗi khách nhận 1 lần mỗi loại vé. */
+        if (k.gioiHanMoiNguoi == null) k.gioiHanMoiNguoi = 1;
+    }
+
+    private static void ganCauHinhVe(ProductVersion v, Kiem k) {
+        v.setTrialService(k.veDichVu);
+        v.setTrialMode(k.veMode);
+        v.setTrialUnits(k.veSoBuoi);
+        v.setTrialDays(k.veSoNgay);
+        v.setTrialDayBasis(k.veBasis);
+        v.setTrialValidDays(k.veHanDung);
+    }
+
+    /** Phiên bản chưa tới ngày hiệu lực của sản phẩm (PRD-02: Nháp). */
+    private List<ProductVersion> banNhap(Long tenantId, Long productId) {
+        return em.createQuery(
+                        "select v from ProductVersion v where v.tenant.id = :t and v.product.id = :p "
+                        + "and v.validFrom > :now order by v.versionNo desc", ProductVersion.class)
+                .setParameter("t", tenantId).setParameter("p", productId).setParameter("now", now())
+                .getResultList();
+    }
+
+    /** Xoá bản Nháp và mở lại phiên bản đang áp dụng {@code hienTai} (nếu nó đang đóng theo bản Nháp). */
+    private void xoaBanNhap(Long tenantId, Long productId, ProductVersion hienTai) {
+        for (ProductVersion nhap : banNhap(tenantId, productId)) {
+            Long daBan = em.createQuery(
+                            "select count(i) from OrderItem i where i.tenant.id = :t and i.productVersion.id = :v",
+                            Long.class)
+                    .setParameter("t", tenantId).setParameter("v", nhap.getId()).getSingleResult();
+            if (daBan > 0) {
+                throw new ProblemException(409, "Phiên bản " + nhap.getVersionNo()
+                        + " đã có đơn dùng, không xoá được.", null, "VERSION_IN_USE");
+            }
+            if (hienTai != null && hienTai.getValidTo() != null
+                    && nhap.getValidFrom().isEqual(hienTai.getValidTo())) {
+                hienTai.setValidTo(null);
+                hienTai.setStatus("active");
+            }
+            xoaClb(tenantId, nhap.getId());
+            em.createQuery("delete from PlanBenefit b where b.tenant.id = :t and b.productVersion.id = :v")
+                    .setParameter("t", tenantId).setParameter("v", nhap.getId()).executeUpdate();
+            em.remove(nhap);
+        }
+        em.flush();
     }
 
     private static int khongAm(Integer v, String field, ProblemException.Errors errors) {
@@ -438,18 +613,26 @@ public class SanPhamCommandService {
      * (khung giờ, giới hạn ngày) là việc của màn Thiết lập gói, không phải màn này.
      */
     private void ganQuyenLoi(Tenant tenant, ProductVersion v, Kiem k) {
+        /* Phí dịch vụ và vé trải nghiệm không sinh gói nên không có quyền lợi gói; vé dùng cấu
+           hình riêng trên phiên bản (trial_*). */
+        if (PHI_DICH_VU.equals(k.loai) || VE_TRAI_NGHIEM.equals(k.loai)) return;
+        /* usage_kind là LOẠI dùng (ck_plan_benefits: access | class | pt) — vào cửa đọc 'access', Lịch PT
+           đọc 'pt'. Không giới hạn hay theo buổi thể hiện bằng total_units (null = không giới hạn); cấp
+           gói chép cả hai sang membership_entitlements (is_unlimited = total_units is null). Trước
+           23/10 nơi này ghi 'unlimited' / 'sessions' — DB không có CHECK nhận vào, gói bán ra không vào
+           cửa được (V43 sửa dữ liệu cũ). */
         if (MBS.equals(k.loai)) {
             String mode = k.trainingMode == null ? "gym_class" : k.trainingMode;
             String scope = k.soNguoi > 1 ? "per_participant" : "shared";
-            if (!"class".equals(mode)) quyenLoi(tenant, v, "GYM", "Gym", "unlimited", scope, null);
-            if (!"gym".equals(mode)) quyenLoi(tenant, v, "CLASS", "Lớp nhóm", "unlimited", scope, null);
+            if (!"class".equals(mode)) quyenLoi(tenant, v, "GYM", "Gym", "access", scope, null);
+            if (!"gym".equals(mode)) quyenLoi(tenant, v, "CLASS", "Lớp nhóm", "class", scope, null);
         } else if (PT.equals(k.loai)) {
             if (k.soBuoi != null) {
-                quyenLoi(tenant, v, "PT", "Personal Training", "sessions", "shared", k.soBuoi);
+                quyenLoi(tenant, v, "PT", "Personal Training", "pt", "shared", k.soBuoi);
             }
         } else if (k.soBuoi != null) {
             /* Bán lẻ có số buổi là combo vé vào tập (COMBO DAILY 10B…). */
-            quyenLoi(tenant, v, "GYM", "Gym", "sessions", "shared", k.soBuoi);
+            quyenLoi(tenant, v, "GYM", "Gym", "access", "shared", k.soBuoi);
         }
     }
 
@@ -513,9 +696,10 @@ public class SanPhamCommandService {
     private ProductVersion versionHieuLuc(Long tenantId, Long productId) {
         return em.createQuery(
                         "select v from ProductVersion v where v.tenant.id = :t and v.product.id = :p "
-                        + "order by case when v.validTo is null then 0 else 1 end, v.versionNo desc",
+                        + "and v.validFrom <= :now "
+                        + "order by case when v.validTo is null or v.validTo > :now then 0 else 1 end, v.versionNo desc",
                         ProductVersion.class)
-                .setParameter("t", tenantId).setParameter("p", productId)
+                .setParameter("t", tenantId).setParameter("p", productId).setParameter("now", now())
                 .setMaxResults(1).getResultStream().findFirst()
                 .orElseThrow(() -> ProblemException.notFound("Sản phẩm chưa có bảng giá."));
     }
@@ -553,7 +737,15 @@ public class SanPhamCommandService {
                 || !Objects.equals(soSanh(v.getDurationDays()), k.thoiHanNgay)
                 || !Objects.equals(soSanh(v.getMaxParticipants()), k.soNguoi)
                 || !Objects.equals(v.getPurchaseLimitPerCustomer(), k.gioiHanMoiNguoi)
-                || !Objects.equals(soBuoiHienTai(v.getId()), k.soBuoi);
+                || !Objects.equals(soBuoiHienTai(v.getId()), k.soBuoi)
+                || !Objects.equals(v.getTrialService(), k.veDichVu)
+                || !Objects.equals(v.getTrialMode(), k.veMode)
+                || !Objects.equals(v.getTrialUnits(), k.veSoBuoi)
+                || !Objects.equals(v.getTrialDays(), k.veSoNgay)
+                || !Objects.equals(v.getTrialDayBasis(), k.veBasis)
+                || !Objects.equals(v.getTrialValidDays(), k.veHanDung)
+                /* Lên lịch một giá cho ngày sau là sinh phiên bản Nháp dù số không đổi. */
+                || k.hieuLucTu != null;
     }
 
     private static int soSanh(Integer v) {

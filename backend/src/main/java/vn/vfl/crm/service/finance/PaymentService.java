@@ -42,6 +42,8 @@ public class PaymentService {
     /** ĐIỂM MÓC ĐỢT C — sự kiện "khoản thu đã xác nhận" (biên nhận PAY-08). Trường, không qua constructor. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
+    private final vn.vfl.crm.service.sales.DonKhongHopDongService donKhongHopDong;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     @Transactional
     /* Lập phiếu thu và XÁC MINH phiếu thu là hai quyền khác nhau (V7).
@@ -138,6 +140,14 @@ public class PaymentService {
         if ("receipt".equals(payment.getDirection())) {
             vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien, new vn.vfl.crm.service.tien.KhoanThuDaXacNhan(
                     tenantId, payment.getId(), payment.getOrder().getId()));
+        }
+
+        /* Đơn không qua hợp đồng (vé trải nghiệm có phí, đơn phí dịch vụ) thu đủ qua đường phiếu
+           thu thường cũng phải báo như nút "Thu tiền" của nó (V36). */
+        Order o = payment.getOrder();
+        if ("pos".equals(o.getChannel())
+                && donKhongHopDong.daThu(o.getId()).compareTo(donKhongHopDong.tongPhaiThu(o.getId())) >= 0) {
+            events.publishEvent(new vn.vfl.crm.service.sales.DonKhongHopDongService.DonDaThuDu(tenantId, o.getId()));
         }
         return toResponse(payment);
     }

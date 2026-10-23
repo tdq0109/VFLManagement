@@ -56,6 +56,10 @@ public class Booking {
     @Column(name = "trial_code", length = 40)
     private String trialCode;
 
+    /** Vé trải nghiệm PT / lớp dùng cho buổi thử này (V36, CRM-08). Hoàn thành buổi thì trừ 1 buổi. */
+    @Column(name = "trial_pass_id")
+    private Long trialPassId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "trial_outcome_id")
     private TrialOutcome trialOutcome;

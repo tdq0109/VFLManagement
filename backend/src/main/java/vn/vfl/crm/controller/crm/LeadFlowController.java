@@ -154,6 +154,18 @@ public class LeadFlowController {
         return commands.datTapThu(id, input);
     }
 
+    /** CRM-08: cấp vé trải nghiệm (0đ dùng ngay; có phí sinh đơn chờ thu). */
+    @PostMapping("/{id}/ve-trai-nghiem")
+    public LeadViews.LeadChiTiet capVeTraiNghiem(@PathVariable String id,
+                                                 @RequestBody LeadCommands.CapVeTraiNghiem input) {
+        return commands.capVeTraiNghiem(id, input);
+    }
+
+    @GetMapping("/{id}/ve-trai-nghiem")
+    public List<vn.vfl.crm.dto.trial.VeTraiNghiemDtos.Ve> veTraiNghiem(@PathVariable String id) {
+        return commands.veTraiNghiem(id);
+    }
+
     @PostMapping("/{id}/tap-thu/{tapThuId}/ket-qua")
     public LeadViews.LeadChiTiet ketQuaTapThu(@PathVariable String id, @PathVariable String tapThuId,
                                               @RequestBody LeadCommands.KetQuaTapThu input) {

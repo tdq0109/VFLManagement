@@ -115,6 +115,37 @@ public class ProductVersion {
     @Column(name = "eligibility_note", columnDefinition = "text")
     private String eligibilityNote;
 
+    /**
+     * PRD-02: draft | active | expired (V36). Nhãn đồng bộ từ cửa sổ {@code valid_from/valid_to}
+     * — nơi bán vẫn kiểm cửa sổ thời gian, nhãn này để hiển thị và để chặn sửa.
+     */
+    @Column(name = "status", nullable = false, length = 20)
+    private String status;
+
+    /* ── Cấu hình vé trải nghiệm (CRM-08, RV-T22) — chỉ có ở sản phẩm loại trial_pass ── */
+
+    /** mbs | pt | class */
+    @Column(name = "trial_service", length = 10)
+    private String trialService;
+
+    /** sessions | days */
+    @Column(name = "trial_mode", length = 10)
+    private String trialMode;
+
+    @Column(name = "trial_units")
+    private Integer trialUnits;
+
+    @Column(name = "trial_days")
+    private Integer trialDays;
+
+    /** issue | first_use */
+    @Column(name = "trial_day_basis", length = 10)
+    private String trialDayBasis;
+
+    /** Hạn dùng tính từ ngày cấp (vé theo buổi, hoặc vé "từ lần dùng đầu" chưa dùng). */
+    @Column(name = "trial_valid_days")
+    private Integer trialValidDays;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -132,6 +163,7 @@ public class ProductVersion {
         if (cancelCutoffMinutes == null) cancelCutoffMinutes = 0;
         if (deductLateCancel == null) deductLateCancel = false;
         if (deductNoShow == null) deductNoShow = false;
+        if (status == null) status = "active";
     }
 
     @PreUpdate

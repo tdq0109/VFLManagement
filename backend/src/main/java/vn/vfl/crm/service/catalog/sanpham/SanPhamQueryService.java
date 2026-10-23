@@ -240,11 +240,27 @@ public class SanPhamQueryService {
                 + "p.is_active, to_char(p.created_at at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD'), "
                 + "v.id, v.list_price_gross, v.tax_rate, "
                 + "v.duration_months, v.duration_days, v.max_participants, v.purchase_limit_per_customer, "
-                + "(v.valid_from is null or v.valid_from <= now()) and (v.valid_to is null or v.valid_to > now()) as con_hieu_luc "
+                + "(v.valid_from is null or v.valid_from <= now()) and (v.valid_to is null or v.valid_to > now()) as con_hieu_luc, "
+                + "p.requires_contract, v.status, v.trial_service, v.trial_mode, v.trial_units, v.trial_days, "
+                + "v.trial_day_basis, v.trial_valid_days, "
+                + "d.id, d.version_no, d.list_price_gross, d.tax_rate, "
+                + "to_char(d.valid_from at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD'), p.service_fee_kind "
                 + "from products p join lateral ("
+                /* Phiên bản ĐANG ÁP DỤNG: cửa sổ chứa bây giờ trước, rồi bản chưa đóng, rồi mới
+                   nhất. Bản Nháp (hiệu lực từ ngày sau, PRD-02) không bao giờ là bản đang áp dụng
+                   — nó hiện riêng ở cột d.*. */
                 + "  select vv.* from product_versions vv "
+                /* Nháp = status 'draft' VÀ chưa tới ngày. Không dựa riêng vào valid_from <= now():
+                   now() là giờ BẮT ĐẦU transaction, nên bản vừa tạo trong cùng lệnh (valid_from lấy
+                   giờ Java) sẽ trông như ở tương lai. */
                 + "  where vv.tenant_id = p.tenant_id and vv.product_id = p.id "
-                + "  order by (vv.valid_to is null) desc, vv.version_no desc limit 1) v on true "
+                + "    and (vv.status <> 'draft' or vv.valid_from <= now()) "
+                + "  order by (vv.valid_to is null or vv.valid_to > now()) desc, vv.version_no desc limit 1) v on true "
+                + "left join lateral ("
+                + "  select dd.* from product_versions dd "
+                + "  where dd.tenant_id = p.tenant_id and dd.product_id = p.id "
+                + "    and dd.status = 'draft' and dd.valid_from > now() "
+                + "  order by dd.version_no desc limit 1) d on true "
                 + "where p.tenant_id = :t");
         if (chiMotId != null) sql.append(" and p.id = :id");
 
@@ -286,7 +302,48 @@ public class SanPhamQueryService {
                     ds.stream().map(x -> x[0]).toList(),
                     ds.stream().map(x -> x[1]).toList(),
                     Boolean.TRUE.equals(r[7]) ? DANG_BAN : NGUNG_BAN,
-                    s(r[8])));
+                    s(r[8]),
+                    Boolean.TRUE.equals(r[17]),
+                    trangThaiPhienBanRa(s(r[18])),
+                    ve(s(r[19]), s(r[20]), intg(r[21]), intg(r[22]), s(r[23]), intg(r[24])),
+                    r[25] == null ? null : new SanPhamViews.PhienBanNhap(
+                            str(lng(r[25])), intg(r[26]), vnd(dec(r[27])), tyLe(dec(r[28])), s(r[29])),
+                    phiDungRa(s(r[30]))));
+        }
+        return ra;
+    }
+
+    static SanPhamViews.VeTraiNghiem ve(String dichVu, String mode, Integer soBuoi, Integer soNgay,
+                                        String basis, Integer hanDung) {
+        if (dichVu == null) return null;
+        return new SanPhamViews.VeTraiNghiem(dichVu, cachTinhRa(mode), soBuoi, soNgay, tinhTuRa(basis), hanDung);
+    }
+
+    /** PRD-02: lịch sử phiên bản giá của một sản phẩm, mới nhất trước. */
+    @Transactional(readOnly = true)
+    @PreAuthorize(READ)
+    public List<SanPhamViews.PhienBan> lichSuPhienBan(String id) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        Long productId = parseId(id, "sản phẩm");
+        chiTiet(productId);
+        Query qr = em.createNativeQuery(
+                        "select v.id, v.version_no, v.list_price_gross, v.tax_rate, v.duration_months, v.duration_days, "
+                        + "to_char(v.valid_from at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI'), "
+                        + "to_char(v.valid_to at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD HH24:MI'), "
+                        + "case when v.status = 'draft' and v.valid_from > now() then 'draft' "
+                        + "     when v.valid_to is not null and v.valid_to <= now() then 'expired' else 'active' end, "
+                        + "(select count(*) from order_items oi where oi.tenant_id = v.tenant_id and oi.product_version_id = v.id), "
+                        + "v.trial_service, v.trial_mode, v.trial_units, v.trial_days, v.trial_day_basis, v.trial_valid_days "
+                        + "from product_versions v where v.tenant_id = :t and v.product_id = :p "
+                        + "order by v.version_no desc")
+                .setParameter("t", tenantId).setParameter("p", productId);
+        List<SanPhamViews.PhienBan> ra = new ArrayList<>();
+        for (Object[] r : rows(qr)) {
+            ra.add(new SanPhamViews.PhienBan(
+                    str(lng(r[0])), intg(r[1]), vnd(dec(r[2])), tyLe(dec(r[3])),
+                    duong(intg(r[4])), duong(intg(r[5])), s(r[6]), s(r[7]),
+                    trangThaiPhienBanRa(s(r[8])), ((Number) r[9]).longValue(),
+                    ve(s(r[10]), s(r[11]), intg(r[12]), intg(r[13]), s(r[14]), intg(r[15]))));
         }
         return ra;
     }

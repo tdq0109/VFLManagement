@@ -1,5 +1,6 @@
 package vn.vfl.crm.controller.catalog;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -78,6 +79,18 @@ public class SanPhamController {
     @GetMapping("/{id}")
     public SanPhamViews.SanPham detail(@PathVariable String id) {
         return queries.detail(id);
+    }
+
+    /** PRD-02: lịch sử phiên bản giá (Nháp / Đang hiệu lực / Hết hiệu lực). */
+    @GetMapping("/{id}/phien-ban")
+    public java.util.List<SanPhamViews.PhienBan> phienBan(@PathVariable String id) {
+        return queries.lichSuPhienBan(id);
+    }
+
+    /** Bỏ phiên bản Nháp đã lên lịch. 409 VERSION_NOT_DRAFT nếu không phải bản Nháp. */
+    @DeleteMapping("/{id}/phien-ban/{versionId}")
+    public SanPhamViews.SanPham xoaPhienBanNhap(@PathVariable String id, @PathVariable String versionId) {
+        return commands.xoaPhienBanNhap(id, versionId);
     }
 
     /* ───────────── Ghi ───────────── */

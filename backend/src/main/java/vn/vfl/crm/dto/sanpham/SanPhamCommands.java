@@ -31,7 +31,23 @@ public final class SanPhamCommands {
             Integer soBuoi,
             Integer soNguoi,
             Integer gioiHanMoiNguoi,
-            List<String> locationIds) {}
+            List<String> locationIds,
+            /* PRD-01 "có cần hợp đồng". Bỏ trống = theo loại (MBS / PT có, còn lại không). */
+            Boolean canHopDong,
+            /* PRD-02: yyyy-MM-dd. Bỏ trống hoặc hôm nay = giá mới áp dụng ngay; ngày sau = phiên
+               bản Nháp, tự có hiệu lực từ 00:00 ngày đó (giờ VN). Chỉ có nghĩa khi đổi giá. */
+            String hieuLucTu,
+            /* Vé trải nghiệm (CRM-08): mbs | pt | class */
+            String veDichVu,
+            /* theo-buoi | theo-ngay */
+            String veCachTinh,
+            Integer veSoBuoi,
+            Integer veSoNgay,
+            /* ngay-cap | lan-dau */
+            String veTinhTu,
+            Integer veHanDung,
+            /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han | bỏ trống (phí khác). V37. */
+            String phiDung) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiTrangThai(String trangThai) {}

@@ -6,25 +6,14 @@ import java.util.List;
 /**
  * Kiểu dữ liệu của bộ tính giá hợp đồng.
  *
- * <h2>Quy ước tiền — khóa tại đây, không suy từ tên cột</h2>
+ * <h2>Quy ước tiền (QĐ1, 13/10/2026 — SRS v2.1 PAY-02, BR-37, AC-020)</h2>
  *
- * <p>Mọi số tiền là {@link BigDecimal}, đơn vị VND, <strong>gross = ĐÃ GỒM THUẾ</strong>.
- * Căn cứ, không phải suy đoán:
+ * <p>Mọi số tiền là {@link BigDecimal}, đơn vị VND. Giá niêm yết ({@code listPriceGross}), đơn giá
+ * ({@code unitPriceGross}), base, các khoản giảm và trần 30% là tiền <strong>CHƯA VAT</strong>.
+ * Thuế cộng theo dòng: {@code tax = round(net × rate)}, {@code gross = net + tax} — gross là số
+ * khách trả. Tên {@code *Gross} giữ lại từ tên cột V0; xem {@link ThueVat}.
  *
- * <ul>
- *   <li>{@code product_versions.list_price_gross} và {@code order_items.unit_price_gross} —
- *       tên cột trong V0 là {@code *_gross};</li>
- *   <li>{@code ck_order_items_6 CHECK (gross_amount = net_amount + tax_amount)} — gross là
- *       TỔNG, net là phần chưa thuế. Nếu gross là "chưa VAT" thì ràng buộc này vô nghĩa;</li>
- *   <li>CRM_Phan_tich_HoiVien_HopDong_v2.md §4.2: "Giá hiện tại là giá gross đã gồm thuế;
- *       giảm giá được áp trên gross".</li>
- * </ul>
- *
- * <p>Javadoc của {@code LeadHopDongService} trên nhánh tdq0109 nói ngược lại ("GIÁ Ở ĐÂY LUÔN
- * CHƯA VAT") và code ở đó ghi {@code net_amount = gross + tax}, vi phạm thẳng
- * {@code ck_order_items_6}. Mô tả sai; ba căn cứ trên thắng.
- *
- * <p>Suy ra: {@code tax = round(gross × rate / (1 + rate))}, {@code net = gross − tax}.
+ * <p>Trước V39 lớp này coi giá niêm yết là giá đã gồm thuế và tách thuế ra; QĐ1 đổi điều đó.
  *
  * <p>VND không có phần lẻ. Mọi số tiền được làm tròn về đồng nguyên
  * ({@code HALF_UP}, scale 0) rồi mới đặt scale 2 cho khớp {@code numeric(18,2)}. Ví dụ trong
@@ -73,10 +62,10 @@ public final class ContractPricing {
      * @param productId        sản phẩm — dùng để đối chiếu phạm vi chương trình
      * @param productVersionId phiên bản giá đang bán
      * @param quantity         số lượng, &gt; 0
-     * @param listPriceGross   giá niêm yết của phiên bản, gross. <strong>Đây</strong> là căn cứ
+     * @param listPriceGross   giá niêm yết của phiên bản, CHƯA VAT. <strong>Đây</strong> là căn cứ
      *                         tính base, không phải {@code unitPriceGross} — xem
      *                         {@link Breakdown#baseAmount()}
-     * @param unitPriceGross   đơn giá thực bán, gross; ≤ listPriceGross sau khi chuẩn hoá
+     * @param unitPriceGross   đơn giá thực bán, chưa VAT; ≤ listPriceGross sau khi chuẩn hoá
      * @param floorPriceGross  giá sàn của phiên bản, có thể null
      * @param taxRate          thuế suất 0..1
      */
@@ -144,11 +133,11 @@ public final class ContractPricing {
             BigDecimal lineDiscount,
             /** phần giảm cấp hợp đồng phân bổ xuống dòng này */
             BigDecimal allocatedDiscount,
-            /** lineBase − lineDiscount − allocatedDiscount, gross đã gồm thuế */
+            /** (lineBase − lineDiscount − allocatedDiscount) + VAT — số khách trả của dòng */
             BigDecimal grossAmount,
             BigDecimal taxRate,
             BigDecimal taxAmount,
-            /** grossAmount − taxAmount */
+            /** lineBase − lineDiscount − allocatedDiscount — tiền dòng chưa VAT */
             BigDecimal netAmount) {
     }
 

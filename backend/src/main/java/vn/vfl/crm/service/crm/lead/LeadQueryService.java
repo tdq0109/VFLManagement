@@ -644,6 +644,12 @@ public class LeadQueryService {
             members.put(m.getCustomer().getId(), m);
         }
 
+        /* CRM-08: vé trải nghiệm cũng là bằng chứng của bước Trải nghiệm, bên cạnh buổi tập thử. */
+        java.util.Set<Long> coVe = new java.util.HashSet<>(em.createQuery(
+                        "select distinct t.leadId from TrialPass t where t.tenantId = :t and t.leadId in :ids "
+                        + "and t.status <> 'cancelled'", Long.class)
+                .setParameter("t", actor.tenantId()).setParameter("ids", ids).getResultList());
+
         List<LeadViews.LeadTomTat> out = new ArrayList<>(ids.size());
         for (Long id : ids) {
             Lead l = leads.get(id);
@@ -680,7 +686,8 @@ public class LeadQueryService {
                     iso(l.getCreatedAt()),
                     iso(l.getUpdatedAt()),
                     l.getExpectedValue() == null ? null : l.getExpectedValue().longValue(),
-                    l.getExpectedCloseDate() == null ? null : l.getExpectedCloseDate().toString()));
+                    l.getExpectedCloseDate() == null ? null : l.getExpectedCloseDate().toString(),
+                    coVe.contains(l.getId())));
         }
         return out;
     }

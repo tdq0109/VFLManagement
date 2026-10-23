@@ -57,6 +57,12 @@ import java.util.Objects;
  *
  * Voucher chưa được nối vào đây — cố ý. Xem ghi chú 4 của V6.
  *
+ * <h2>Thuế (QĐ1)</h2>
+ *
+ * Giá niêm yết, base, mọi khoản giảm và trần 30% đều là tiền CHƯA VAT (PAY-02: "Σ (giá niêm yết
+ * chưa VAT − khuyến mại − voucher − giảm tay) + VAT"). Thuế cộng theo từng dòng sau phân bổ giảm,
+ * qua {@link ThueVat}; {@code totalGross} là số khách trả.
+ *
  * <h2>Làm tròn</h2>
  *
  * VND đồng nguyên, {@code HALF_UP}. Phân bổ khoản giảm xuống các dòng theo tỷ trọng base của
@@ -345,16 +351,20 @@ public final class ContractPricingCalculator {
             BigDecimal giamDong = lineDiscounts.get(i);
             BigDecimal phanBo = allocated.get(i);
 
-            BigDecimal gross = vnd(lineBase.subtract(giamDong).subtract(phanBo));
-            if (gross.signum() < 0) {
+            /* QĐ1 / PAY-02: mọi số ở trên là tiền CHƯA VAT. Tiền dòng sau giảm là net; thuế
+               CỘNG lên net theo thuế suất của dòng (AC-020: 10.000.000 → trả 10.800.000). */
+            BigDecimal chuaThue = vnd(lineBase.subtract(giamDong).subtract(phanBo));
+            if (chuaThue.signum() < 0) {
                 /* Không thể xảy ra khi discount ≤ base, nhưng nếu quy tắc phân bổ đổi về sau
                    thì đây là chỗ nó dừng lại, không phải một CHECK của DB lúc 2 giờ sáng. */
                 throw ProblemException.badRequest(
                         "Phân bổ khoản giảm làm dòng " + (i + 1) + " âm tiền.");
             }
             BigDecimal rate = l.taxRate() == null ? BigDecimal.ZERO : l.taxRate();
-            BigDecimal tax = tachThue(gross, rate);
-            BigDecimal net = gross.subtract(tax);
+            ThueVat.Dong tien = ThueVat.tuChuaThue(chuaThue, rate);
+            BigDecimal gross = tien.gross();
+            BigDecimal tax = tien.tax();
+            BigDecimal net = tien.net();
 
             out.add(new LineBreakdown(
                     i + 1, l.productVersionId(), l.quantity(),
@@ -435,20 +445,6 @@ public final class ContractPricingCalculator {
     // ════════════════════════════════════════════════════════════════════
     // Trợ giúp
     // ════════════════════════════════════════════════════════════════════
-
-    /**
-     * Tách thuế ra khỏi một số tiền ĐÃ GỒM THUẾ.
-     *
-     * <p>{@code tax = gross × rate / (1 + rate)}. Không phải {@code gross × rate} — đó là công
-     * thức cho giá chưa thuế, và dùng nhầm sẽ làm {@code ck_order_items_6
-     * (gross = net + tax)} thất bại.
-     */
-    static BigDecimal tachThue(BigDecimal gross, BigDecimal rate) {
-        if (rate == null || rate.signum() == 0) {
-            return BigDecimal.ZERO.setScale(TIEN_SCALE);
-        }
-        return vnd(gross.multiply(rate).divide(BigDecimal.ONE.add(rate), 10, RoundingMode.HALF_UP));
-    }
 
     /** D09 — đúng một nguồn giảm, và nguồn đó phải đủ dữ liệu của chính nó. */
     private static void kiemNguon(Request req) {

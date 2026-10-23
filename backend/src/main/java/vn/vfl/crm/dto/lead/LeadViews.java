@@ -153,7 +153,9 @@ public final class LeadViews {
             String capNhatLuc,
             /* CRM-10 */
             Long giaTriDuKien,
-            String ngayDuKienChot) {}
+            String ngayDuKienChot,
+            /* Lead có vé trải nghiệm (chưa hủy) — bằng chứng của bước Trải nghiệm (CRM-08, V36). */
+            boolean coVeTraiNghiem) {}
 
     /** Một dòng trên dòng thời gian. */
     @JsonInclude(JsonInclude.Include.NON_NULL)

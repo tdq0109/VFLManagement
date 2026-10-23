@@ -16,6 +16,7 @@ import vn.vfl.crm.entity.booking.ConsultationAppointment;
 import vn.vfl.crm.entity.booking.Session;
 import vn.vfl.crm.entity.booking.SessionStaff;
 import vn.vfl.crm.entity.booking.TrialOutcome;
+import vn.vfl.crm.service.trial.TrialPassService;
 import vn.vfl.crm.entity.customer.ClubVisit;
 import vn.vfl.crm.entity.customer.Customer;
 import vn.vfl.crm.entity.customer.CustomerBranch;
@@ -95,12 +96,14 @@ public class LeadCommandService {
     private final LeadHoSoMoRong hoSoMoRong;
     private final ContractPaymentConfirmationService contractPaymentConfirmationService;
     private final HoSoKhachService hoSoKhach;
+    private final TrialPassService trialPasses;
 
     public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
                               LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu,
                               LeadHoSoMoRong hoSoMoRong,
                               ContractPaymentConfirmationService contractPaymentConfirmationService,
-                              HoSoKhachService hoSoKhach) {
+                              HoSoKhachService hoSoKhach,
+                              TrialPassService trialPasses) {
         this.hoSoKhach = hoSoKhach;
         this.actors = actors;
         this.query = query;
@@ -109,6 +112,7 @@ public class LeadCommandService {
         this.lichSu = lichSu;
         this.hoSoMoRong = hoSoMoRong;
         this.contractPaymentConfirmationService = contractPaymentConfirmationService;
+        this.trialPasses = trialPasses;
     }
 
     /* ════════════════════════ Tạo lead & hồ sơ ════════════════════════ */
@@ -429,6 +433,25 @@ public class LeadCommandService {
         }
         OffsetDateTime henLai = LeadFlow.parseTime(in.henLaiLuc(), "henLaiLuc", LeadFlow.zone(lead.getBranch()));
         OffsetDateTime luc = now();
+        if (henLai != null && !henLai.isAfter(luc)) {
+            throw ProblemException.field(400, "Giờ hẹn gọi lại đã qua.", "henLaiLuc", "Chọn thời điểm trong tương lai.");
+        }
+
+        /* CRM-04 / BR-40 (RV-T02): Lead chưa đóng thì sau mỗi lần liên hệ phải có việc tiếp theo (hẹn gọi
+           lại có hạn) hoặc lịch hẹn tư vấn chưa diễn ra. Ghi chú nội bộ không phải lần liên hệ. "Sai số" và
+           "Từ chối" dẫn tới đóng Lead nên không đòi việc tiếp theo. */
+        boolean lienHe = !"note".equals(loai);
+        boolean dongLead = "wrong_number".equals(ketQua) || "rejected".equals(ketQua);
+        if (lienHe && !dongLead && henLai == null && !"won".equals(lead.getStage()) && !"lost".equals(lead.getStage())) {
+            Long lichHen = em.createQuery("select count(a) from ConsultationAppointment a where a.lead.id = :l "
+                            + "and a.status = 'scheduled' and a.startsAt > :now", Long.class)
+                    .setParameter("l", lead.getId()).setParameter("now", luc).getSingleResult();
+            if (lichHen == 0) {
+                throw new ProblemException(400, "Ghi việc tiếp theo: hẹn gọi lại hoặc đặt lịch hẹn tư vấn.",
+                        java.util.Map.of("henLaiLuc", java.util.List.of("Chọn thời điểm liên hệ lại.")),
+                        "NEXT_ACTION_REQUIRED");
+            }
+        }
 
         LeadActivity act = LeadActivity.builder()
                 .tenant(actor.tenant())
@@ -625,6 +648,13 @@ public class LeadCommandService {
         }
         Employee hlv = trimToNull(in.hlvId()) == null ? null
                 : employee(actor, in.hlvId(), "hlvId", "HLV không hợp lệ.");
+        /* CRM-08: buổi thử có lịch đặt bằng vé PT / lớp. Kiểm ngay lúc đặt; trừ buổi khi ghi
+           kết quả "Đã tập". */
+        Long veId = LeadFlow.parseIdOrNull(in.veTraiNghiemId());
+        if (trimToNull(in.veTraiNghiemId()) != null && veId == null) {
+            throw ProblemException.field(400, "Vé không hợp lệ.", "veTraiNghiemId", "Vé không hợp lệ.");
+        }
+        if (veId != null) trialPasses.kiemVeChoBuoiThu(veId, lead.getCustomer().getId(), loai, clb.getId());
 
         Session session = Session.builder()
                 .tenant(actor.tenant())
@@ -664,6 +694,7 @@ public class LeadCommandService {
                 .lead(lead)
                 .isTrial(true)
                 .trialSessionNo(soBuoi)
+                .trialPassId(veId)
                 .status("confirmed")
                 .reservedUnits(0)
                 .consumptionCycle(1)
@@ -716,6 +747,7 @@ public class LeadCommandService {
         if ("completed".equals(trangThai)) {
             b.setCompletedAt(luc);
             b.setTrialOutcome(ketQua == null ? null : trialOutcome(actor, ketQua));
+            trialPasses.dungChoBuoiThu(b, b.getSession().getBranch().getId());
         } else {
             b.setTrialOutcome(null);
         }
@@ -732,6 +764,45 @@ public class LeadCommandService {
         lead.setNextFollowUpAt(luc.plusHours(4));
         lead.setUpdatedAt(luc);
         return xong(actor, lead);
+    }
+
+    /* ════════════════════════ Vé trải nghiệm (CRM-08) ════════════════════════ */
+
+    /**
+     * Cấp vé trải nghiệm cho khách của lead. Vé 0đ dùng được ngay; vé có phí sinh đơn chờ thu.
+     * Lead tiến tới giai đoạn Trải nghiệm (SRS 6.4, CRM-08: "Lead → Trải nghiệm").
+     */
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('TRIAL_CREATE')")
+    public LeadViews.LeadChiTiet capVeTraiNghiem(String id, LeadCommands.CapVeTraiNghiem in) {
+        LeadActorResolver.Actor actor = actors.current();
+        Lead lead = khoaLead(actor, id);
+        yeuCauDangMo(lead);
+        Long sanPhamId = LeadFlow.parseIdOrNull(in == null ? null : in.sanPhamId());
+        if (sanPhamId == null) {
+            throw ProblemException.field(400, "Chọn loại vé.", "sanPhamId", "Chọn loại vé trải nghiệm.");
+        }
+        Branch clb = clbThaoTac(actor, lead, in.locationId());
+        var ve = trialPasses.capVe(lead, lead.getCustomer().getId(), clb.getId(), sanPhamId);
+
+        events.write(actor, lead, "tap-thu", "pending_payment".equals(ve.getStatus())
+                        ? "lead.sk.banVeTraiNghiem" : "lead.sk.capVeTraiNghiem",
+                Map.<String, Object>of("ma", ve.getCode(), "clb", clb.getName()), null);
+        /* Lead 9 giai đoạn (V31): một bước "Trải nghiệm" chung cho Club / PT. Cùng đường với đặt
+           buổi tập thử — mọi giai đoạn chưa đóng phía trước đều tiến tới Trải nghiệm. */
+        tienToi(actor, lead, LeadFlow.TRIAL);
+        lead.setNextFollowUpAt(now().plusHours(24));
+        lead.setUpdatedAt(now());
+        return xong(actor, lead);
+    }
+
+    /** Vé trải nghiệm của khách gắn với lead, mới nhất trước. */
+    @Transactional(readOnly = true)
+    @PreAuthorize(LeadQueryService.READ)
+    public java.util.List<vn.vfl.crm.dto.trial.VeTraiNghiemDtos.Ve> veTraiNghiem(String id) {
+        LeadActorResolver.Actor actor = actors.current();
+        Lead lead = query.loadLead(actor, id);
+        return trialPasses.cuaKhach(lead.getCustomer().getId());
     }
 
     /* ════════════════════════ Kết thúc lead ════════════════════════ */

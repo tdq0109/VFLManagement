@@ -56,6 +56,8 @@ class PaymentWonTriggerTest {
     @Mock private OrderRepository orderRepository;
     @Mock private LeadService leadService;
     @Mock private AuditService auditService;
+    @Mock private vn.vfl.crm.service.sales.DonKhongHopDongService donKhongHopDong;
+    @Mock private org.springframework.context.ApplicationEventPublisher events;
 
     @InjectMocks private PaymentService service;
 

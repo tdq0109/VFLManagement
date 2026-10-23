@@ -72,6 +72,15 @@ public class OrderItem {
     @Column(name = "net_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal netAmount;
 
+    /**
+     * QĐ1 (V39): {@code false} = {@code unit_price_gross} / {@code discount_amount} là tiền CHƯA VAT
+     * và thuế được cộng thêm ({@code net = qty × đơn giá − giảm}); {@code true} = dòng lập trước V39,
+     * đơn giá đã gồm thuế ({@code gross = qty × đơn giá − giảm}). {@code ck_order_items_7} kiểm theo cờ.
+     * Dòng mới luôn {@code false} — xem {@link vn.vfl.crm.service.sales.pricing.ThueVat}.
+     */
+    @Column(name = "price_includes_tax", nullable = false)
+    private Boolean priceIncludesTax;
+
     @Column(name = "is_gift", nullable = false)
     private Boolean isGift;
 
@@ -112,6 +121,7 @@ public class OrderItem {
         if (discountRate == null) discountRate = BigDecimal.ZERO;
         if (discountAmount == null) discountAmount = BigDecimal.ZERO;
         if (isGift == null) isGift = false;
+        if (priceIncludesTax == null) priceIncludesTax = false;
         if (bonusSessions == null) bonusSessions = 0;
         if (bonusDays == null) bonusDays = 0;
         if (bonusMonths == null) bonusMonths = 0;
