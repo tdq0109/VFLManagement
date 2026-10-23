@@ -6,6 +6,8 @@ const TONE: Record<HoiVienStatus, 'ok' | 'warn' | 'bad' | 'default'> = {
   'dang-hoat-dong': 'ok',
   'bi-khoa': 'bad',
   'luu-tru': 'default',
+  'tam-khoa': 'warn',
+  'het-han': 'default',
   'khong-xac-dinh': 'warn',
 };
 

@@ -10,6 +10,7 @@ import type { MembershipChangeRequest } from '../types';
 import { MembershipStatusPill } from './MembershipStatusPill';
 import { PhuLucPanel } from '@/features/hop-dong/components/PhuLucPanel';
 import { HuyGoiHoanTien } from './HuyGoiHoanTien';
+import { DonPhiYeuCauDong } from './DonPhiYeuCauDong';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid grid-cols-[7rem_1fr] gap-2 py-1.5 text-sm"><span className="text-muted">{label}</span><span className="text-ink">{children}</span></div>;
@@ -36,6 +37,8 @@ export function ChangeRequestDetail({ request, onDone }: { request: MembershipCh
         <Row label={t('membership.field.reason')}>{request.reason}</Row>
         {request.cancelInitiator ? <Row label={t('dcGoi.huy.benKhoiXuong')}>{t(`dcGoi.huy.ben.${request.cancelInitiator}`)}</Row> : null}
         {request.requestType === 'transfer' ? <Row label={t('membership.change.transferFeeAmount')}>{request.transferFeeAmount === undefined ? '—' : money(Number(request.transferFeeAmount))}</Row> : null}
+        {request.lyDoGiaHan ? <Row label={t('membership.giaHan.lyDo')}>{t(`membership.giaHan.lyDo.${request.lyDoGiaHan}`)}{request.soNgayGiaHan ? ` · ${t('membership.giaHan.soNgay', { so: request.soNgayGiaHan })}` : ''}</Row> : null}
+        {request.phi ? <Row label={t('membership.phi.nhan')}><DonPhiYeuCauDong phi={request.phi} /></Row> : null}
         {request.transferFeeReason ? <Row label={t('membership.change.transferFeeReason')}>{request.transferFeeReason}</Row> : null}
         <Row label={t('membership.management.decision')}>{request.decidedByName ? `${request.decidedByName} · ${fmtDateTime(request.decidedAt)}` : '—'}</Row>
         <Row label={t('membership.management.result')}>{request.appliedAt ? fmtDateTime(request.appliedAt) : t('membership.management.notApplied')}</Row>

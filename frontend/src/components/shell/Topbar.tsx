@@ -1,11 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { LogoutButton } from '@/components/auth/LogoutButton';
 import { useSession } from '@/components/auth/SessionProvider';
 import { fmtDate, initials } from '@/lib/format';
 import { ALL_LOCATIONS, useLocationScope } from './LocationProvider';
 import { useT } from './NgonNguProvider';
 import { NutDoiNgonNgu } from './NutDoiNgonNgu';
+import { ChuongThongBao } from '@/features/thong-bao';
 
 /** Số ngày dùng thử còn lại (làm tròn lên); null = không giới hạn. */
 function soNgayCon(den: string | null | undefined): number | null {
@@ -58,12 +60,18 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2">
+        <ChuongThongBao />
+        {/* Bấm tên → "Tài khoản của tôi" (xem thông tin, đổi mật khẩu). */}
+        <Link
+          href="/tai-khoan-cua-toi"
+          className="flex items-center gap-2 rounded-full pr-2 hover:bg-bg"
+          title={t('taiKhoanCuaToi.mo')}
+        >
           <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-ink">
             {initials(tenHienThi)}
           </span>
           <span className="hidden text-sm text-ink sm:block">{tenHienThi}</span>
-        </div>
+        </Link>
         <NutDoiNgonNgu />
         <LogoutButton />
       </div>

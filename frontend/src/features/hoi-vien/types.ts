@@ -8,17 +8,26 @@ import type { IsoDate } from '@/lib/api/types';
    trên màn. */
 
 export type HoiVienProfileStatus = 'dang-hoat-dong' | 'bi-khoa' | 'luu-tru';
-export type HoiVienStatus = HoiVienProfileStatus | 'khong-xac-dinh';
+/* SRS v2.1 SYS-15 (V38): Tạm khoá / Hết hạn suy từ gói (trigger + JOB-18), không đặt tay —
+   nên tách khỏi HoiVienProfileStatus (thứ nút đổi trạng thái gửi lên). */
+export type HoiVienTrangThaiTheoGoi = 'tam-khoa' | 'het-han';
+/** Trạng thái lọc được trên danh sách. */
+export type HoiVienLocStatus = HoiVienProfileStatus | HoiVienTrangThaiTheoGoi;
+export type HoiVienStatus = HoiVienLocStatus | 'khong-xac-dinh';
 
 export const HOI_VIEN_STATUS_KHOA: Record<HoiVienStatus, string> = {
   'dang-hoat-dong': 'hoiVien.trangThai.dang-hoat-dong',
   'bi-khoa': 'hoiVien.trangThai.bi-khoa',
   'luu-tru': 'hoiVien.trangThai.luu-tru',
+  'tam-khoa': 'hoiVien.trangThai.tam-khoa',
+  'het-han': 'hoiVien.trangThai.het-han',
   'khong-xac-dinh': 'hoiVien.trangThai.khong-xac-dinh',
 };
 
-export const HOI_VIEN_STATUS_ORDER: HoiVienProfileStatus[] = [
+export const HOI_VIEN_STATUS_ORDER: HoiVienLocStatus[] = [
   'dang-hoat-dong',
+  'tam-khoa',
+  'het-han',
   'bi-khoa',
   'luu-tru',
 ];
@@ -70,7 +79,7 @@ export interface HoiVienListParams {
   page: number;
   pageSize: number;
   search?: string;
-  trangThai?: HoiVienProfileStatus;
+  trangThai?: HoiVienLocStatus;
   locationId?: string;
 }
 
@@ -83,6 +92,8 @@ export interface HoiVienInput {
   ngaySinh?: string;
   locationId: string;
   ghiChu?: string;
+  /** SYS-06 / SYS-15: bắt buộc khi đổi họ tên / SĐT / email / ngày sinh đang có. */
+  lyDo?: string;
 }
 
 /** Tạo thủ công có thể dùng customer hiện hữu hoặc tạo customer mới cùng lúc. */
@@ -146,6 +157,8 @@ export type MembershipStatus =
   | 'scheduled'
   | 'active'
   | 'expired'
+  /** PTP-08: gói PT dùng hết buổi (có lại buổi và còn hạn thì quay về `active`). */
+  | 'exhausted'
   | 'frozen'
   | 'cancelled'
   | 'unknown';
@@ -266,6 +279,7 @@ export interface MembershipFreeze {
   theoBaoLuuId?: string;
   moLaiDuoc?: boolean;
   duyetDuoc?: boolean;
+  phi?: DonPhiYeuCau;
 }
 
 export type TrangThaiBaoLuu = 'cho-duyet' | 'cho-bat-dau' | 'dang-khoa' | 'da-mo-lai' | 'tu-choi' | 'da-huy';
@@ -309,6 +323,18 @@ export interface MembershipChangePreview {
   impactPolicyBlocked: boolean;
 }
 
+/** MEM-09 (QĐ11): lý do gia hạn — RV-T39. "mua-them" là gia hạn có phí. */
+export type LyDoGiaHan = 'den-bu' | 'cham-soc' | 'mua-them' | 'khac';
+export const LY_DO_GIA_HAN_ORDER: LyDoGiaHan[] = ['den-bu', 'cham-soc', 'mua-them', 'khac'];
+
+/** ORD-06: đơn phí gắn với yêu cầu / tạm khoá. Thay đổi chỉ áp dụng khi `conPhaiThu` = 0. */
+export interface DonPhiYeuCau {
+  donId: string;
+  soDon?: string;
+  tong: number;
+  conPhaiThu: number;
+}
+
 export interface MembershipChangeRequest {
   id: string;
   membershipId: string;
@@ -336,6 +362,9 @@ export interface MembershipChangeRequest {
   orderId?: string;
   locationId?: string;
   cancelInitiator?: BenKhoiXuongHuy;
+  lyDoGiaHan?: LyDoGiaHan;
+  soNgayGiaHan?: number;
+  phi?: DonPhiYeuCau;
 }
 
 export interface StaffAssignment {
@@ -425,6 +454,8 @@ export interface ChangeRequestSubmitCommand {
   transferFeeReason?: string;
   /** Huỷ gói: bắt buộc. */
   cancelInitiator?: BenKhoiXuongHuy;
+  /** Gia hạn: bắt buộc (REASON_REQUIRED). */
+  extensionReason?: LyDoGiaHan;
 }
 
 export interface ChangeDecisionCommand {

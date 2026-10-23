@@ -16,8 +16,11 @@ import {
 } from '../hooks/useMembershipMutations';
 import { ChangeRequestDetail } from './ChangeRequestDetail';
 import { BaoLuuHanhDong, BaoLuuTrangThai } from './BaoLuuHanhDong';
+import { DonPhiYeuCauDong } from './DonPhiYeuCauDong';
+import { LY_DO_GIA_HAN_ORDER } from '../types';
 import type {
   BenKhoiXuongHuy,
+  LyDoGiaHan,
   MembershipChangeRequest,
   MembershipChangeType,
   MembershipEligibility,
@@ -98,6 +101,8 @@ export function MembershipRequestsPanel({
   const [reason, setReason] = useState('');
   const [effectiveAt, setEffectiveAt] = useState('');
   const [proposedValidUntil, setProposedValidUntil] = useState('');
+  /* MEM-09 (QĐ11): lý do gia hạn bắt buộc; "mua-them" là gia hạn có phí — lập đơn phí khi duyệt. */
+  const [lyDoGiaHan, setLyDoGiaHan] = useState<LyDoGiaHan | ''>('');
   const [oldParticipantId, setOldParticipantId] = useState('');
   const [newCustomerId, setNewCustomerId] = useState('');
   /* P05 (25/09): người nhận có thể là NGƯỜI MỚI chưa có hồ sơ, hoặc hội viên đã hết hạn gói. */
@@ -130,7 +135,7 @@ export function MembershipRequestsPanel({
   const changeAllowed = eligibility?.allowedActions[actionName];
   const hasVersion = membership.updatedAt !== undefined;
   const typeReady =
-    changeType === 'extension' ? proposedValidUntil !== '' :
+    changeType === 'extension' ? proposedValidUntil !== '' && lyDoGiaHan !== '' :
       changeType === 'transfer' ? oldParticipantId !== ''
         && (nguoiNhanMoi ? moiHoTen.trim() !== '' : newCustomerId !== '')
         && (Number(transferFeeAmount || '0') === 0 || transferFeeReason.trim() !== '') :
@@ -156,6 +161,7 @@ export function MembershipRequestsPanel({
     setReason('');
     setEffectiveAt('');
     setProposedValidUntil('');
+    setLyDoGiaHan('');
     setOldParticipantId('');
     setNewCustomerId('');
     setNguoiNhanMoi(false);
@@ -221,6 +227,7 @@ export function MembershipRequestsPanel({
                     {freeze.status === 'approved' ? t('membership.management.approve') : t('membership.management.decision')}: {freeze.approvedByName} · {fmtDateTime(freeze.approvedAt)}
                   </p>
                 ) : null}
+                <DonPhiYeuCauDong phi={freeze.phi} />
                 <BaoLuuHanhDong freeze={freeze} onXong={onRetryFreezes} />
                 {freeze.status === 'requested' || freeze.trangThaiBaoLuu === 'cho-bat-dau' ? (
                   <Button size="sm" variant="ghost" onClick={() => { setCancelFreezeItem(freeze); setCancelFreezeReason(''); }}>
@@ -251,6 +258,14 @@ export function MembershipRequestsPanel({
               </select>
             </FormField>
             {changeType === 'extension' ? <FormField label={t('membership.change.proposedValidUntil')} htmlFor="change-valid-until" error={changeFields.proposedValidUntil} required><input id="change-valid-until" type="datetime-local" className="field" value={proposedValidUntil} onChange={(event) => { setProposedValidUntil(event.target.value); changePayloadChanged(); }} /></FormField> : null}
+            {changeType === 'extension' ? (
+              <FormField label={t('membership.giaHan.lyDo')} htmlFor="change-extension-reason" error={changeFields.extensionReason} hint={lyDoGiaHan === 'mua-them' ? t('membership.giaHan.coPhiGoiY') : t('membership.giaHan.mienPhiGoiY')} required>
+                <select id="change-extension-reason" className="field" value={lyDoGiaHan} onChange={(event) => { setLyDoGiaHan(event.target.value as LyDoGiaHan | ''); changePayloadChanged(); }}>
+                  <option value="">{t('membership.giaHan.chonLyDo')}</option>
+                  {LY_DO_GIA_HAN_ORDER.map((value) => <option key={value} value={value}>{t(`membership.giaHan.lyDo.${value}`)}</option>)}
+                </select>
+              </FormField>
+            ) : null}
             {changeType === 'transfer' ? <>
               <FormField label={t('membership.change.oldParticipant')} htmlFor="change-old-participant" error={changeFields.oldParticipantId} required><select id="change-old-participant" className="field" value={oldParticipantId} onChange={(event) => { setOldParticipantId(event.target.value); changePayloadChanged(); }}><option value="">{t('membership.change.chooseParticipant')}</option>{participants.map((participant) => <option key={participant.id} value={participant.id}>{participant.customerName}</option>)}</select></FormField>
               <label className="flex items-center gap-2 text-sm">
@@ -288,7 +303,7 @@ export function MembershipRequestsPanel({
             {changeAllowed && !changeAllowed.allowed ? <p className="text-xs text-warn">{lyDoKhongDuoc(t, changeAllowed.reason)}</p> : null}
             <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={resetChange}>{t('action.huy')}</Button><Button size="sm" disabled={!changeReady || changeMut.isPending} onClick={() => {
               if (!membership.updatedAt) return;
-              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: changeType === 'cancellation' ? (ngayHuy === homNay() ? undefined : ngayIso(ngayHuy)) : toIsoOffset(effectiveAt), cancelInitiator: changeType === 'cancellation' && benKhoiXuong !== '' ? benKhoiXuong : undefined, proposedValidUntil: toIsoOffset(proposedValidUntil), newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: targetProductVersionId.trim() || undefined, transferFeeAmount: changeType === 'transfer' && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
+              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: changeType === 'cancellation' ? (ngayHuy === homNay() ? undefined : ngayIso(ngayHuy)) : toIsoOffset(effectiveAt), cancelInitiator: changeType === 'cancellation' && benKhoiXuong !== '' ? benKhoiXuong : undefined, extensionReason: changeType === 'extension' && lyDoGiaHan !== '' ? lyDoGiaHan : undefined, proposedValidUntil: toIsoOffset(proposedValidUntil), newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: targetProductVersionId.trim() || undefined, transferFeeAmount: changeType === 'transfer' && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
             }}><Send className="h-4 w-4" />{t('action.gui')}</Button></div>
           </div>
         ) : null}

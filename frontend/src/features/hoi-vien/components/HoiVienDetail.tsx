@@ -48,7 +48,9 @@ interface StatusAction {
 }
 
 function statusActions(current: HoiVien['trangThai']): StatusAction[] {
-  if (current === 'dang-hoat-dong') {
+  /* Tạm khoá / Hết hạn theo gói vẫn khoá / lưu trữ hồ sơ được như Đang hoạt động; mở lại thì
+     backend tự tính lại trạng thái theo gói (SYS-15). */
+  if (current === 'dang-hoat-dong' || current === 'tam-khoa' || current === 'het-han') {
     return [
       {
         status: 'bi-khoa',

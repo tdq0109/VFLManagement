@@ -41,6 +41,14 @@ export function HoiVienForm({
     ngaySinh: defaultValue?.ngaySinh ?? '',
     locationId: defaultValue?.locationId ?? locations[0]?.id ?? '',
     ghiChu: defaultValue?.ghiChu ?? '',
+    lyDo: '',
+  });
+
+  /* SYS-06 (dùng chung với màn Khách hàng): đổi một giá trị định danh ĐANG CÓ thì phải ghi lý do;
+     điền vào ô đang trống thì không. Hồ sơ khách là nguồn định danh nên sửa ở đây là sửa ở đó. */
+  const doiDinhDanh = (['hoTen', 'soDienThoai', 'email', 'ngaySinh'] as const).some((k) => {
+    const cu = defaultValue?.[k];
+    return Boolean(cu) && (v[k] ?? '').trim() !== cu;
   });
 
   function set<K extends keyof HoiVienInput>(key: K, value: HoiVienInput[K]) {
@@ -57,6 +65,7 @@ export function HoiVienForm({
       ngaySinh: v.ngaySinh || undefined,
       locationId: v.locationId,
       ghiChu: v.ghiChu?.trim() || undefined,
+      lyDo: doiDinhDanh ? v.lyDo?.trim() || undefined : undefined,
     });
   }
 
@@ -151,11 +160,28 @@ export function HoiVienForm({
         />
       </FormField>
 
+      {doiDinhDanh ? (
+        <FormField
+          label={t('hoiVien.lyDoSua')}
+          htmlFor={`${uid}-ld`}
+          error={fieldErrors.lyDo}
+          hint={t('hoiVien.lyDoSuaGoiY')}
+          required
+        >
+          <input
+            id={`${uid}-ld`}
+            className="field"
+            value={v.lyDo ?? ''}
+            onChange={(e) => set('lyDo', e.target.value)}
+          />
+        </FormField>
+      ) : null}
+
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
           {t('action.huy')}
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || (doiDinhDanh && !v.lyDo?.trim())}>
           {submitting ? t('state.dangLuu') : t(submitLabelKhoa)}
         </Button>
       </div>

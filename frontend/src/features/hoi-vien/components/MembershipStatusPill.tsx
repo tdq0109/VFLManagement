@@ -9,6 +9,7 @@ const LABELS: Record<Status, string> = {
   scheduled: 'membership.status.scheduled',
   active: 'membership.status.active',
   expired: 'membership.status.expired',
+  exhausted: 'membership.status.exhausted',
   frozen: 'membership.status.frozen',
   cancelled: 'membership.status.cancelled',
   requested: 'membership.status.requested',

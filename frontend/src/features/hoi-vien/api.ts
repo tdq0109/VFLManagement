@@ -19,6 +19,8 @@ import type {
   HoiVienProfileStatus,
   HoiVienStatusCommand,
   MembershipChangeRequest,
+  DonPhiYeuCau,
+  LyDoGiaHan,
   MembershipChangeStatus,
   MembershipChangeType,
   MembershipEligibility,
@@ -175,7 +177,31 @@ interface FreezeWire {
   theoBaoLuuId?: string | number | null;
   moLaiDuoc?: boolean | null;
   duyetDuoc?: boolean | null;
+  feeOrderId?: string | number | null;
+  feeOrderNo?: string | null;
+  feeTotal?: string | number | null;
+  feeOutstanding?: string | number | null;
 }
+
+/** ORD-06: bốn trường phí chung của yêu cầu đổi gói và tạm khoá. */
+interface PhiWire {
+  feeOrderId?: string | number | null;
+  feeOrderNo?: string | null;
+  feeTotal?: string | number | null;
+  feeOutstanding?: string | number | null;
+}
+
+function mapPhi(wire: PhiWire): DonPhiYeuCau | undefined {
+  if (wire.feeOrderId == null) return undefined;
+  return {
+    donId: String(wire.feeOrderId),
+    soDon: wire.feeOrderNo ?? undefined,
+    tong: Number(wire.feeTotal ?? 0),
+    conPhaiThu: Number(wire.feeOutstanding ?? 0),
+  };
+}
+
+const LY_DO_GIA_HAN = new Set<string>(['den-bu', 'cham-soc', 'mua-them', 'khac']);
 
 interface ChangeRequestWire {
   id: string | number;
@@ -201,6 +227,12 @@ interface ChangeRequestWire {
   orderId?: string | number | null;
   locationId?: string | number | null;
   cancelInitiator?: string | null;
+  extensionReason?: string | null;
+  extensionDays?: number | null;
+  feeOrderId?: string | number | null;
+  feeOrderNo?: string | null;
+  feeTotal?: string | number | null;
+  feeOutstanding?: string | number | null;
   allowedActions?: Record<string, { allowed: boolean; reason?: string | null }> | null;
   preview?: {
     currentValidUntil?: string | null;
@@ -337,7 +369,8 @@ function mapCatalogVersion(wire: ProductVersionWire): CatalogProductVersion {
 }
 
 function mapStatus(status: string | null | undefined): HoiVien['trangThai'] {
-  if (status === 'dang-hoat-dong' || status === 'bi-khoa' || status === 'luu-tru') return status;
+  if (status === 'dang-hoat-dong' || status === 'bi-khoa' || status === 'luu-tru'
+    || status === 'tam-khoa' || status === 'het-han') return status;
   return 'khong-xac-dinh';
 }
 
@@ -381,6 +414,7 @@ function mapPackageStatus(status: string | null | undefined): MembershipStatus {
     status === 'scheduled' ||
     status === 'active' ||
     status === 'expired' ||
+    status === 'exhausted' ||
     status === 'frozen' ||
     status === 'cancelled'
   ) return status;
@@ -498,6 +532,7 @@ function mapFreeze(wire: FreezeWire): MembershipFreeze {
     theoBaoLuuId: wire.theoBaoLuuId == null ? undefined : String(wire.theoBaoLuuId),
     moLaiDuoc: wire.moLaiDuoc === true,
     duyetDuoc: wire.duyetDuoc === true,
+    phi: mapPhi(wire),
   };
 }
 
@@ -542,6 +577,9 @@ function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
     orderId: wire.orderId == null ? undefined : String(wire.orderId),
     locationId: wire.locationId == null ? undefined : String(wire.locationId),
     cancelInitiator: wire.cancelInitiator === 'khach' || wire.cancelInitiator === 'clb' ? wire.cancelInitiator : undefined,
+    lyDoGiaHan: wire.extensionReason && LY_DO_GIA_HAN.has(wire.extensionReason) ? (wire.extensionReason as LyDoGiaHan) : undefined,
+    soNgayGiaHan: wire.extensionDays ?? undefined,
+    phi: mapPhi(wire),
     allowedActions: Object.fromEntries(
       Object.entries(wire.allowedActions ?? {}).map(([key, value]) => [key, { allowed: value.allowed, reason: value.reason ?? undefined }]),
     ),
