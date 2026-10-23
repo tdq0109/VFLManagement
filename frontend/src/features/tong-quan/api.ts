@@ -1,40 +1,17 @@
 import { api } from '@/lib/api';
-import type { DiemDoanhThu, HomNay, TomTatTongQuan, TongQuanParams, TopSanPham } from './types';
+import type { TongQuan, TongQuanParams } from './types';
 
-/* Nơi duy nhất biết đường dẫn endpoint của Dashboard.
+/* Nơi duy nhất biết đường dẫn endpoint của Tổng quan.
 
-   Không có endpoint so sánh hai kỳ: màn gọi tomTat hai lần, một cho kỳ đang xem
-   và một cho kyTruoc(), rồi so ở frontend. */
+   Một lần gọi trả đủ mọi khối, kể cả số kỳ liền trước để so sánh — backend
+   tính kỳ trước cùng độ dài, màn không gọi lần hai. */
 
-const BASE = '/v1/dashboard';
-
-function query(params: TongQuanParams) {
-  return {
-    fromDate: params.tuNgay,
-    toDate: params.denNgay,
-    locationId: params.locationId,
-  };
-}
+const BASE = '/v1/tong-quan';
 
 export const tongQuanApi = {
-  tomTat(params: TongQuanParams): Promise<TomTatTongQuan> {
-    return api.get<TomTatTongQuan>(`${BASE}/summary`, { query: query(params) });
-  },
-
-  /** Doanh thu theo ngày. Backend có quyền trả thưa (bỏ ngày không phát
-      sinh), dienDayChuoiNgay() lo phần điền 0. */
-  doanhThuTheoNgay(params: TongQuanParams): Promise<DiemDoanhThu[]> {
-    return api.get<DiemDoanhThu[]>(`${BASE}/revenue`, { query: query(params) });
-  },
-
-  topSanPham(params: TongQuanParams, limit = 5): Promise<TopSanPham[]> {
-    return api.get<TopSanPham[]>(`${BASE}/top-products`, {
-      query: { ...query(params), limit },
+  xem(params: TongQuanParams): Promise<TongQuan> {
+    return api.get<TongQuan>(BASE, {
+      query: { fromDate: params.tuNgay, toDate: params.denNgay, locationId: params.locationId },
     });
-  },
-
-  /** Việc đang chờ trong ngày — không phụ thuộc kỳ đang chọn. */
-  homNay(locationId?: string): Promise<HomNay> {
-    return api.get<HomNay>(`${BASE}/today`, { query: { locationId } });
   },
 };

@@ -95,6 +95,10 @@ export const keys = {
     list: ['quan-tri-tenant', 'list'] as const,
     detail: (id: string) => ['quan-tri-tenant', 'detail', id] as const,
   },
+  /* "Tài khoản của tôi" — tài khoản của chính người đăng nhập. */
+  taiKhoanCuaToi: {
+    all: ['tai-khoan-cua-toi'] as const,
+  },
   taiKhoan: {
     all: ['tai-khoan'] as const,
     list: (params: object) => ['tai-khoan', 'list', params] as const,
@@ -115,6 +119,8 @@ export const keys = {
     all: ['san-pham'] as const,
     list: (params: object) => ['san-pham', 'list', params] as const,
     detail: (id: string) => ['san-pham', 'detail', id] as const,
+    /* PRD-02: lịch sử phiên bản giá của một sản phẩm. */
+    phienBan: (id: string) => ['san-pham', 'phien-ban', id] as const,
     bangGia: ['san-pham', 'bang-gia'] as const,
     /* Đếm trên toàn danh mục và doanh số theo sản phẩm — nằm dưới cùng tiền tố
        'san-pham' nên `all` quét hết khi giá hay trạng thái đổi. */
@@ -150,6 +156,27 @@ export const keys = {
     /* Yêu cầu huỷ phiếu thu (PAY-13) theo CLB / trạng thái. */
     yeuCauHuy: (params: object) => ['ban-hang-quay', 'yeu-cau-huy', params] as const,
   },
+  /* RPT-07 — gói sắp hết hạn & tái tục. */
+  taiTuc: {
+    all: ['tai-tuc'] as const,
+    list: (params: object) => ['tai-tuc', 'list', params] as const,
+  },
+  /* Check-in tại quầy (CHK-01…07, CHK-10) — hồ sơ vào cửa theo khách + CLB, lượt trong ngày. */
+  checkIn: {
+    all: ['check-in'] as const,
+    hoSo: (khachId: string, locationId: string) => ['check-in', 'ho-so', locationId, khachId] as const,
+    luot: (locationId: string, chi: string) => ['check-in', 'luot', locationId, chi] as const,
+  },
+  /* SYS-05 — chuông thông báo / việc nội bộ. */
+  thongBao: {
+    all: ['thong-bao'] as const,
+    hopThu: (caDaXuLy: boolean) => ['thong-bao', 'hop-thu', caDaXuLy] as const,
+  },
+  /* Đơn phí dịch vụ (ORD-06). */
+  donPhi: {
+    all: ['don-phi'] as const,
+    list: (params: object) => ['don-phi', 'list', params] as const,
+  },
   lead: {
     all: ['lead'] as const,
     list: (params: object) => ['lead', 'list', params] as const,
@@ -162,6 +189,9 @@ export const keys = {
     /* Danh mục nguồn để quản lý (cả nguồn đang ẩn) — ngoài tiền tố 'lead' như danhMuc. */
     nguon: ['lead-nguon'] as const,
     detail: (id: string) => ['lead', 'detail', id] as const,
+    /* Vé trải nghiệm (CRM-08) — dưới tiền tố 'lead' để leadThayDoi làm mới cùng lúc. */
+    veTraiNghiem: (id: string) => ['lead', 've-trai-nghiem', id] as const,
+    loaiVe: (params: object) => ['lead', 'loai-ve', params] as const,
     hopDongChoChot: (id: string) => ['lead', 'hop-dong-cho-chot', id] as const,
     /* Danh mục sản phẩm để lập hợp đồng — ít đổi, nằm NGOÀI tiền tố 'lead' để
        mỗi lần lead thay đổi không phải tải lại cả bảng giá. */
@@ -235,10 +265,7 @@ export const keys = {
     /* Mọi sự kiện nghiệp vụ đều invalidate nhánh này → dashboard tự làm mới.
        Các khoá con nằm dưới cùng tiền tố nên `all` quét hết. */
     all: ['tong-quan'] as const,
-    tomTat: (params: object) => ['tong-quan', 'tom-tat', params] as const,
-    doanhThu: (params: object) => ['tong-quan', 'doanh-thu', params] as const,
-    topSanPham: (params: object) => ['tong-quan', 'top-san-pham', params] as const,
-    homNay: (locationId?: string) => ['tong-quan', 'hom-nay', locationId ?? 'all'] as const,
+    xem: (params: object) => ['tong-quan', 'xem', params] as const,
   },
 } as const;
 
@@ -269,6 +296,14 @@ export const AFFECTED_BY = {
      được cái nào" của màn Sản phẩm tính từ chính hợp đồng và giao dịch quầy. */
   banHopDong: [keys.hopDong.all, keys.hoiVien.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all, keys.duyetGiam.all],
   leadThayDoi: [keys.lead.all, keys.tongQuan.all],
+  /* Thu đủ đơn phí mở khoá thay đổi gói (tạm khoá tự bắt đầu, yêu cầu áp dụng được — ORD-06). */
+  donPhiThayDoi: [keys.donPhi.all, keys.congNo.all, keys.hoiVien.all, keys.tongQuan.all],
+  /* Quét tái tục tạo Lead / việc nhắc. */
+  taiTucQuet: [keys.taiTuc.all, keys.lead.all, keys.thongBao.all],
+  thongBaoThayDoi: [keys.thongBao.all],
+  /* Vào cửa / từ chối / ngoại lệ: hồ sơ vào cửa, lượt hôm nay, khối "vào cửa" của Tổng quan; vé
+     trải nghiệm bị trừ buổi (màn Lead) và lịch PT chuyển "Khách đã vào" (màn Lịch PT). */
+  vaoCua: [keys.checkIn.all, keys.tongQuan.all, keys.lead.all, keys.lichPt.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
   /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')

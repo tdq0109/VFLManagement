@@ -1,5 +1,5 @@
 import { addDays, monthBounds, toIsoDate } from '@/lib/format/date';
-import type { DiemDoanhThu, Ky, MaKy } from './types';
+import type { DiemDoanhThu, DiemTien, Ky, MaKy } from './types';
 
 /* Chọn kỳ, so sánh kỳ, dựng thang biểu đồ — hàm thuần, không import React.
 
@@ -112,6 +112,11 @@ export function dienDayChuoiNgay(diem: readonly DiemDoanhThu[], ky: Ky): DiemDoa
   return chuoiNgay(ky).map(
     (ngay) => theoNgay.get(ngay) ?? { ngay, doanhThu: 0, soGiaoDich: 0 },
   );
+}
+
+/** Điểm tiền của API → cột biểu đồ: cột vẽ tiền THUẦN (thu − chi) của ngày. */
+export function diemTuTien(diem: readonly DiemTien[]): DiemDoanhThu[] {
+  return diem.map((d) => ({ ngay: d.ngay, doanhThu: d.thuan, soGiaoDich: d.soPhieu }));
 }
 
 export function tongDoanhThu(diem: readonly DiemDoanhThu[]): number {
