@@ -66,6 +66,23 @@ export function useDongCa() {
   );
 }
 
+/** PAY-15: Quản lý CLB / Kế toán đối soát ca đã chốt của người khác. */
+export function useDoiSoatCa() {
+  const lamMoi = useLamMoiCa();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (vars: { caId: string; ghiChu?: string }) => banHangQuayApi.doiSoatCa(vars.caId, vars.ghiChu),
+      onSuccess: async (ca: CaThuNgan) => {
+        await lamMoi(ca.locationId);
+        toast.ok(t('quay.doiSoat.daXong', { maCa: ca.maCa }));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
 export function useBanHang(locationId: string) {
   const lamMoi = useLamMoiCa();
   const t = useT();

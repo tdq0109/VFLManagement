@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { khachHangApi } from '@/features/khach-hang/api';
-import { sanPhamApi, trangThaiKhuyenMai } from '@/features/san-pham';
+import { LOAI_KHONG_HOP_DONG, sanPhamApi, trangThaiKhuyenMai } from '@/features/san-pham';
 import { useSession } from '@/components/auth/SessionProvider';
 import { keys } from '@/lib/query/keys';
 
@@ -63,7 +63,11 @@ export function useSanPhamBanDuoc(locationId: string | undefined, enabled: boole
        hàng đang bán được còn tệ hơn. */
     select: (ds) => ({
       ...ds,
-      items: ds.items.filter((sp) => sp.phienBanConHieuLuc !== false),
+      /* Phí dịch vụ đi đơn phí riêng, vé trải nghiệm cấp từ Lead — cả hai không vào hợp
+         đồng (BR-51); backend cũng chặn lúc lưu. */
+      items: ds.items.filter(
+        (sp) => sp.phienBanConHieuLuc !== false && !LOAI_KHONG_HOP_DONG.includes(sp.loai),
+      ),
     }),
     enabled,
   });

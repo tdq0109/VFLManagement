@@ -7,7 +7,7 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { KhoiChuyenKhoan } from '@/packages/vietqr';
 import { money } from '@/lib/format';
 import type { TaiKhoanNhanTien } from '@/lib/api/types';
-import { soMon, thanhTien, tongGioHang } from '../quay';
+import { soMon, thanhTien, tongGioHang, vatGioHang } from '../quay';
 import {
   PHUONG_THUC_KHOA,
   PHUONG_THUC_ORDER,
@@ -58,6 +58,7 @@ export function GioHang({
   const t = useT();
   const uid = useId();
   const tong = tongGioHang(gio);
+  const vat = vatGioHang(gio);
 
   return (
     <Card className="space-y-4">
@@ -81,7 +82,10 @@ export function GioHang({
             <li key={d.sanPhamId} className="flex items-center gap-2 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-ink">{d.ten}</p>
-                <p className="text-xs tabular-nums text-muted">{money(d.donGia)}</p>
+                <p className="text-xs tabular-nums text-muted">
+                  {money(d.donGia)}
+                  {d.thueSuat ? ` ${t('quay.congVat', { phanTram: Math.round(d.thueSuat * 100) })}` : ''}
+                </p>
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
@@ -114,6 +118,19 @@ export function GioHang({
         </ul>
       )}
 
+      {/* QĐ1: giá niêm yết chưa VAT — hiện tạm tính, VAT cộng thêm, rồi số khách trả. */}
+      {vat > 0 ? (
+        <div className="space-y-1 border-t border-line pt-3 text-sm">
+          <div className="flex justify-between">
+            <span className="text-muted">{t('quay.tamTinhChuaVat')}</span>
+            <span className="tabular-nums text-ink">{money(tong - vat)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-muted">{t('quay.vat')}</span>
+            <span className="tabular-nums text-ink">{money(vat)}</span>
+          </div>
+        </div>
+      ) : null}
       <div className="flex items-baseline justify-between border-t border-line pt-3">
         <span className="text-sm text-muted">{t('quay.tongTien')}</span>
         <span className="text-xl font-bold tabular-nums text-brand-ink">{money(tong)}</span>

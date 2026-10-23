@@ -51,6 +51,7 @@ export function DongSanPham({
           ten: sp.ten,
           giaNiemYet: sp.giaNiemYet,
           donGia: sp.giaNiemYet,
+          thueSuat: sp.thueSuat ?? 0,
           soLuong: 1,
           soNguoiToiDa: sp.soNguoi ?? 1,
           nguoiThamGia: [],

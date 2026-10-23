@@ -39,6 +39,11 @@ export const banHangQuayApi = {
     return api.post<CaThuNgan>(`${BASE}/sessions/${caId}/close`, input);
   },
 
+  /** PAY-15: đối soát ca đã chốt — người khác người thu (backend trả SELF_RECONCILE_NOT_ALLOWED). */
+  doiSoatCa(caId: string, ghiChu?: string): Promise<CaThuNgan> {
+    return api.post<CaThuNgan>(`${BASE}/sessions/${caId}/reconcile`, { ghiChu: ghiChu || null });
+  },
+
   /** Hàng bán được tại quầy — vé ngày và phụ kiện đang mở bán. */
   hangQuay(locationId: string): Promise<HangQuay[]> {
     return api.get<HangQuay[]>(`${BASE}/items`, { query: { locationId } });

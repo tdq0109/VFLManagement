@@ -37,8 +37,11 @@ export const TRANG_THAI_CA_KHOA: Record<TrangThaiCa, string> = {
 export interface DongHang {
   sanPhamId: string;
   ten: string;
+  /** QĐ1: đơn giá niêm yết CHƯA VAT. */
   donGia: Vnd;
   soLuong: number;
+  /** Thuế suất 0..1 — VAT cộng thêm theo dòng. Lịch sử giao dịch không có thì coi 0. */
+  thueSuat?: number;
 }
 
 /** Yêu cầu huỷ đang chờ duyệt của một giao dịch (PAY-13). */
@@ -100,6 +103,10 @@ export interface CaThuNgan {
   /** Số backend tính, để đối chiếu — màn vẫn tự tính từ giaoDich. */
   tienMatKyVong?: Vnd;
   soYeuCauHuyCho?: number;
+  /* PAY-15: người thứ hai (Quản lý CLB / Kế toán, khác người thu) đối soát ca đã chốt. */
+  doiSoatLuc?: IsoDateTime | null;
+  nguoiDoiSoatTen?: string | null;
+  ghiChuDoiSoat?: string | null;
 }
 
 /** Sản phẩm bán được tại quầy (vé ngày, phụ kiện…). */
@@ -107,9 +114,12 @@ export interface HangQuay {
   id: string;
   maSanPham: string;
   ten: string;
+  /** Giá niêm yết CHƯA VAT (QĐ1). */
   gia: Vnd;
   /** day_pass | pool_ticket | retail */
   loai?: string;
+  /** Thuế suất 0..1 — VAT cộng thêm khi tính tiền. */
+  thueSuat?: number;
 }
 
 export interface MoCaInput {

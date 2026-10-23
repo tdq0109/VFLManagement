@@ -125,6 +125,11 @@ export function thanhTienDong(dong: Pick<DongHopDong, 'donGia' | 'soLuong'>): Vn
 export interface TongHopDong {
   tamTinh: Vnd;
   giam: Vnd;
+  /** Sau giảm, CHƯA VAT (QĐ1). */
+  truocThue: Vnd;
+  /** VAT cộng thêm. */
+  vat: Vnd;
+  /** Số khách trả = truocThue + vat. */
   tong: Vnd;
 }
 
@@ -155,8 +160,23 @@ export interface TongHopDong {
  */
 export function tinhTongHopDong(dong: readonly DongHopDong[]): TongHopDong {
   const tamTinh = dong.reduce((t, d) => t + (d.giaNiemYet || d.donGia) * d.soLuong, 0);
-  const tong = dong.reduce((t, d) => t + thanhTienDong(d), 0);
-  return { tamTinh, giam: Math.max(0, tamTinh - tong), tong };
+  /* QĐ1: dòng đã lưu mang sẵn `thanhTien` (gross) và `thue` từ backend — dùng nguyên, không tính
+     lại. Dòng nháp chưa có thì ước lượng: VAT = round(sau giảm × thuế suất), đúng cách backend
+     cộng thuế (ThueVat). Bảng giá của backend (BangGiaBackend) vẫn là con số chính thức. */
+  let truocThue = 0;
+  let vat = 0;
+  for (const d of dong) {
+    if (d.thanhTien !== undefined) {
+      const thue = d.thue ?? 0;
+      truocThue += d.thanhTien - thue;
+      vat += thue;
+    } else {
+      const sauGiam = thanhTienDong(d);
+      truocThue += sauGiam;
+      vat += d.giaGomThue ? 0 : Math.round(sauGiam * (d.thueSuat ?? 0));
+    }
+  }
+  return { tamTinh, giam: Math.max(0, tamTinh - truocThue), truocThue, vat, tong: truocThue + vat };
 }
 
 /**

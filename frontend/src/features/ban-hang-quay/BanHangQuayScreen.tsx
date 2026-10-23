@@ -125,7 +125,7 @@ export function BanHangQuayScreen() {
   }
 
   function themMon(mon: HangQuay) {
-    setGio((g) => themVaoGio(g, { sanPhamId: mon.id, ten: mon.ten, donGia: mon.gia }));
+    setGio((g) => themVaoGio(g, { sanPhamId: mon.id, ten: mon.ten, donGia: mon.gia, thueSuat: mon.thueSuat ?? 0 }));
   }
 
   function thuTien() {

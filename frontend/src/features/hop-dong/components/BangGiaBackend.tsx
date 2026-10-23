@@ -139,13 +139,15 @@ export function BangGiaBackend({ preview, dangTinh, daCu, daThu, className }: Pr
           trước khi thương lượng, không phải sau khi bị từ chối. */}
       <Dong label={t('hopDong.gia.tran')} value={tien(preview.capAmount)} />
 
-      {/* "VAT đã gồm trong giá" — không phải "+ VAT". Giá niêm yết là giá gross; thuế được
-          TÁCH RA khỏi nó, không cộng thêm vào. UI-C02 ghi đúng cách này, và nó khớp ràng buộc
-          ck_order_items_6 (gross = net + tax). */}
-      <Dong label={t('hopDong.gia.vatDaGom')} value={tien(preview.totalTax)} />
+      {/* QĐ1 (13/10/2026, SRS PAY-02 / AC-020): giá niêm yết CHƯA VAT — VAT CỘNG THÊM sau mọi
+          khoản giảm: niêm yết 10.000.000 → khách trả 10.800.000. totalNet là tiền sau giảm chưa
+          thuế, totalGross = totalNet + totalTax là số khách trả. */}
+      <div className="border-t border-line">
+        <Dong label={t('hopDong.gia.truocThue')} value={tien(preview.totalNet)} />
+        <Dong label={t('hopDong.gia.vatCongThem')} value={`+ ${tien(preview.totalTax)}`} />
+      </div>
       <div className="border-t border-line">
         <Dong label={t('hopDong.gia.tongHopDong')} value={tien(preview.totalGross)} manh />
-        <Dong label={t('hopDong.gia.chuaThue')} value={tien(preview.totalNet)} />
       </div>
 
       {daThu !== undefined ? (

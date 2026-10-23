@@ -87,6 +87,9 @@ export function BangTongTien({ dong, khuyenMai, daThu, choXacMinh, nguonGiam, cl
           value={`- ${money(so.giam)}`}
         />
       ) : null}
+      {/* QĐ1: VAT cộng thêm sau mọi khoản giảm. */}
+      <Dong label={t('hopDong.truocThue')} value={money(so.truocThue)} />
+      <Dong label={t('hopDong.vatCongThem')} value={money(so.vat)} />
       <div className="border-t border-line">
         <Dong label={t('hopDong.tongHopDong')} value={money(so.tong)} manh />
       </div>

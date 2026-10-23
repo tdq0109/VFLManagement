@@ -8,12 +8,29 @@ import { VAO_KET, type CaThuNgan, type DongHang, type GiaoDich, type PhuongThuc 
    vào tiền mặt kỳ vọng thì ca nào cũng báo thiếu và thu ngân bị nghi oan); giao
    dịch đã huỷ không tính vào bất kỳ tổng nào. */
 
+/** Tiền dòng CHƯA VAT. */
 export function thanhTien(dong: Pick<DongHang, 'donGia' | 'soLuong'>): Vnd {
   return dong.donGia * dong.soLuong;
 }
 
+/** VAT cộng thêm của dòng — QĐ1: round(tiền dòng × thuế suất), đúng cách backend tính (ThueVat). */
+export function vatDong(dong: Pick<DongHang, 'donGia' | 'soLuong' | 'thueSuat'>): Vnd {
+  return Math.round(thanhTien(dong) * (dong.thueSuat ?? 0));
+}
+
+/** Số khách trả của dòng = tiền dòng + VAT. */
+export function thanhTienGomVat(dong: Pick<DongHang, 'donGia' | 'soLuong' | 'thueSuat'>): Vnd {
+  return thanhTien(dong) + vatDong(dong);
+}
+
+/** Tổng giỏ = số khách trả (đã cộng VAT) — khớp số backend ghi vào phiếu thu. */
 export function tongGioHang(dong: readonly DongHang[]): Vnd {
-  return dong.reduce((tong, d) => tong + thanhTien(d), 0);
+  return dong.reduce((tong, d) => tong + thanhTienGomVat(d), 0);
+}
+
+/** Tổng VAT của giỏ. */
+export function vatGioHang(dong: readonly DongHang[]): Vnd {
+  return dong.reduce((tong, d) => tong + vatDong(d), 0);
 }
 
 export function soMon(dong: readonly DongHang[]): number {

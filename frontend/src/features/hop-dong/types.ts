@@ -117,6 +117,15 @@ export interface DongHopDong {
   soNguoiToiDa?: number;
   /** Danh sách được chốt trên hợp đồng và sẽ cùng tham gia một gói. */
   nguoiThamGia?: NguoiThamGiaHopDong[];
+  /* QĐ1 (V39): giaNiemYet / donGia là tiền CHƯA VAT, VAT cộng thêm theo dòng. */
+  /** Thuế suất 0..1 (0.08 = 8%). Dòng nháp lấy từ sản phẩm; dòng đã lưu lấy từ backend. */
+  thueSuat?: number;
+  /** VAT cộng thêm của dòng (backend). Dòng cũ trước V39 = 0 vì thuế đã nằm trong giá. */
+  thue?: Vnd;
+  /** Số khách trả của dòng = sau giảm + VAT (backend). */
+  thanhTien?: Vnd;
+  /** Dòng lập trước V39: giá đã gồm VAT. */
+  giaGomThue?: boolean;
 }
 
 export interface NguoiThamGiaHopDong {
