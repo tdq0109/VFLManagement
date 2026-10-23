@@ -16,6 +16,15 @@ export function useSanPhamList(params: SanPhamListParams, enabled = true) {
   });
 }
 
+/** Lịch sử phiên bản giá (PRD-02). `id = null` thì không gọi. */
+export function usePhienBanGia(id: string | null) {
+  return useQuery({
+    queryKey: keys.sanPham.phienBan(id ?? ''),
+    queryFn: () => sanPhamApi.phienBan(id as string),
+    enabled: id !== null,
+  });
+}
+
 /** Chi tiết một sản phẩm. `id = null` thì không gọi. */
 export function useSanPhamDetail(id: string | null) {
   return useQuery({

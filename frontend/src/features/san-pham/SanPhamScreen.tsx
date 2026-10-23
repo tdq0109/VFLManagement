@@ -395,6 +395,7 @@ export function SanPhamScreen() {
           {sp && panel.mode === 'edit' ? (
             <SanPhamForm
               defaultValue={sp}
+              choLenLich
               locations={locationOptions}
               fieldErrors={fieldErrorsOf(updateMut.error)}
               submitting={updateMut.isPending}

@@ -50,6 +50,25 @@ export function useUpdateSanPham() {
   );
 }
 
+/** Bỏ phiên bản Nháp — giá đang áp dụng giữ nguyên, không còn lịch đổi giá. */
+export function useXoaPhienBanNhap() {
+  const qc = useQueryClient();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (vars: { id: string; versionId: string }) =>
+        sanPhamApi.xoaPhienBanNhap(vars.id, vars.versionId),
+      onSuccess: async (updated: SanPham) => {
+        qc.setQueryData(keys.sanPham.detail(updated.id), updated);
+        await invalidateAffected(qc, 'sanPhamThayDoi');
+        toast.ok(t('sanPham.phienBan.daXoaNhap'));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
 export function useDoiTrangThaiSanPham() {
   const qc = useQueryClient();
   const t = useT();

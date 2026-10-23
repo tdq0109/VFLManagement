@@ -3,6 +3,7 @@ import type { Paged } from '@/lib/api/types';
 import type {
   KhuyenMai,
   KhuyenMaiInput,
+  PhienBanGia,
   SanPham,
   SanPhamInput,
   SanPhamListParams,
@@ -77,6 +78,16 @@ export const sanPhamApi = {
 
   doiTrangThai(id: string, trangThai: SanPhamStatus): Promise<SanPham> {
     return api.patch<SanPham>(`${BASE}/${id}/trang-thai`, { trangThai });
+  },
+
+  /** PRD-02: lịch sử phiên bản giá, mới nhất trước. */
+  phienBan(id: string): Promise<PhienBanGia[]> {
+    return api.get<PhienBanGia[]>(`${BASE}/${id}/phien-ban`);
+  },
+
+  /** Bỏ phiên bản Nháp (giá đã lên lịch). 409 nếu không còn là Nháp. */
+  xoaPhienBanNhap(id: string, versionId: string): Promise<SanPham> {
+    return api.delete<SanPham>(`${BASE}/${id}/phien-ban/${versionId}`);
   },
 
   // Khuyến mãi

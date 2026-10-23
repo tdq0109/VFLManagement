@@ -21,6 +21,8 @@
     Căn cứ là controller có thật ở `crm/src/main/java/vn/vfl/crm/controller`,
     không phải tên màn:
 
+      /tong-quan     → TongQuanController        /api/v1/tong-quan
+      /check-in      → CheckInQuayController     /api/v1/check-in (đợt D, CHK-01…07, CHK-10)
       /lead          → LeadFlowController, LeadHoSoController, LeadBaoCaoController  /api/v1/lead
       /san-pham      → SanPhamController         /api/v1/san-pham
                        KhuyenMaiController       /api/v1/khuyen-mai
@@ -44,6 +46,10 @@
       /ban-hang/hoan-tien  → TienController       /api/v1/refund-requests (+ /api/v1/cong-no,
                                                   /api/v1/payments/{id}/bien-nhan) (đợt C) */
 const MAN_CO_API: readonly string[] = [
+  /* Tổng quan (RPT-01…05, RPT-07): TongQuanController — một lần gọi /v1/tong-quan. */
+  '/tong-quan',
+  /* Check-in tại quầy (CHK-01…07, CHK-10, PTB-06): CheckInQuayController. */
+  '/check-in',
   '/lead',
   '/san-pham',
   '/hoi-vien',
@@ -51,11 +57,17 @@ const MAN_CO_API: readonly string[] = [
   '/goi-san-pham',
   '/nhan-vien',
   '/tai-khoan',
+  /* Tài khoản của tôi: TaiKhoanCuaToiController (mọi người đã đăng nhập). */
+  '/tai-khoan-cua-toi',
   /* Màn Hợp đồng đã nối API thật từ khi HopDongController có mặt (danh sách, chi tiết, tạo,
      chuyển bước, thu tiền, xác nhận thanh toán). Thiếu dòng này thì `duLieuMau()` trả true và
      màn treo dải "Dữ liệu mẫu" trong khi mọi lời gọi đều đi tới backend thật — một lời cảnh
      báo sai còn tệ hơn không cảnh báo, vì nó dạy người dùng bỏ qua dải đó. */
   '/ban-hang/hop-dong',
+  /* Đơn phí dịch vụ (ORD-06, đợt E): DonPhiDichVuController. */
+  '/ban-hang/phi-dich-vu',
+  /* Gói sắp hết hạn & tái tục (RPT-07, đợt F): TaiTucController. */
+  '/tai-tuc',
   '/quan-tri/doanh-nghiep',
   '/lich-pt',
   '/clb',
@@ -71,8 +83,9 @@ const MAN_CO_API: readonly string[] = [
     backend, không phải `/api/v1`. Một màn có thể dùng nhiều tiền tố, và nhiều
     màn có thể chung một tiền tố. */
 const NHOM: readonly { href: string; api: readonly string[] }[] = [
-  { href: '/tong-quan', api: ['/v1/dashboard', '/v1/tong-quan'] },
-  { href: '/lead', api: ['/v1/lead', '/v1/leads'] },
+  { href: '/tong-quan', api: ['/v1/tong-quan'] },
+  { href: '/check-in', api: ['/v1/check-in'] },
+  { href: '/lead', api: ['/v1/lead', '/v1/leads', '/v1/ve-trai-nghiem'] },
   {
     href: '/hoi-vien',
     api: [
@@ -87,6 +100,7 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
   { href: '/goi-san-pham', api: ['/v1/catalog'] },
   { href: '/nhan-vien', api: ['/v1/nhan-vien', '/v1/nhan-su', '/v1/employees'] },
   { href: '/tai-khoan', api: ['/v1/accounts'] },
+  { href: '/tai-khoan-cua-toi', api: ['/v1/tai-khoan-cua-toi'] },
   { href: '/san-pham', api: ['/v1/san-pham', '/v1/khuyen-mai', '/v1/voucher'] },
   { href: '/dat-lich', api: ['/v1/schedules', '/v1/dat-lich'] },
   { href: '/ban-hang/quay', api: ['/v1/pos', '/v1/ban-hang-quay'] },
@@ -97,6 +111,8 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
     href: '/ban-hang/hop-dong',
     api: ['/v1/orders', '/v1/contracts', '/v1/hop-dong', '/v1/cong-no', '/v1/payments'],
   },
+  { href: '/ban-hang/phi-dich-vu', api: ['/v1/don-phi-dich-vu'] },
+  { href: '/tai-tuc', api: ['/v1/tai-tuc'] },
   { href: '/quan-tri/doanh-nghiep', api: ['/v1/quan-tri'] },
   /* Tab "Lịch làm của tôi" gọi /v1/nhan-su/xep-ca/cua-toi. */
   { href: '/lich-pt', api: ['/v1/lich-pt', '/v1/nhan-su'] },

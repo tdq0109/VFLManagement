@@ -1,6 +1,6 @@
 'use client';
 
-import { CreditCard, Dumbbell, Layers, ShoppingBasket, Tag } from 'lucide-react';
+import { CreditCard, Dumbbell, Layers, Receipt, ShoppingBasket, Tag, Ticket } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -22,6 +22,8 @@ const ICON: Record<LoaiSanPham, LucideIcon> = {
   mbs: CreditCard,
   pt: Dumbbell,
   'ban-le': ShoppingBasket,
+  'phi-dich-vu': Receipt,
+  've-trai-nghiem': Ticket,
 };
 
 /* Vạch màu trên đầu mỗi ô — chỉ để mắt bắt nhóm nhanh, không mang nghĩa trạng
@@ -30,6 +32,8 @@ const VACH: Record<LoaiSanPham, string> = {
   mbs: 'bg-brand',
   pt: 'bg-alt',
   'ban-le': 'bg-warn',
+  'phi-dich-vu': 'bg-muted',
+  've-trai-nghiem': 'bg-ok',
 };
 
 interface Props {

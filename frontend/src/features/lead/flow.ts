@@ -145,7 +145,8 @@ export function kiemTraLech(lead: LeadTomTat): string[] {
       if (!lead.luotDen) loi.push('lead.lech.visitedKhongCoLuotDen');
       break;
     case 'trial':
-      if (!lead.tapThu) loi.push('lead.lech.trialKhongCoBuoi');
+      /* CRM-08: vé trải nghiệm (vé gym / MBS) cũng là bằng chứng của bước này. */
+      if (!lead.tapThu && !lead.coVeTraiNghiem) loi.push('lead.lech.trialKhongCoBuoi');
       break;
     case 'won':
       if (!lead.hopDong) loi.push('lead.lech.wonKhongCoHopDong');

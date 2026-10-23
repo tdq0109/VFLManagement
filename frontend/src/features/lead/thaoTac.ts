@@ -23,6 +23,7 @@ export type LoaiThaoTac =
   | 'tap-thu'
   | 'tap-thu-pt'
   | 'ket-qua-tap'
+  | 've-trai-nghiem'
   | 'chot'
   | 'dong'
   | 'giao-sale'
@@ -55,6 +56,7 @@ export const CO_FORM: ReadonlySet<LoaiThaoTac> = new Set<LoaiThaoTac>([
   'tap-thu',
   'tap-thu-pt',
   'ket-qua-tap',
+  've-trai-nghiem',
   'chot',
   'dong',
   'ghi-cham-soc',
@@ -151,6 +153,11 @@ export function keHoachThaoTac(
   // CRM-10: sale tự chuyển tới giai đoạn phía sau (vd. Đang tư vấn) khi không có sự kiện nào đẩy.
   if (mo && giaiDoanChuyenTay(lead.stage).length > 0) {
     phu.push(tt('chuyen-giai-doan', 'lead.hanhDong.chuyenGiaiDoan'));
+  }
+  /* CRM-08: khách đã lên CLB thì cấp được vé trải nghiệm (0đ hoặc có phí); cấp vé đưa lead tới
+     bước Trải nghiệm nếu chưa tới. */
+  if (mo && ['visited', 'trial', 'consulting'].includes(lead.stage)) {
+    phu.push(tt('ve-trai-nghiem', 'lead.hanhDong.capVeTraiNghiem'));
   }
   if (mo && coGiaoSale && chinh?.id !== 'giao-sale') {
     phu.push(tt('giao-sale', lead.saleId ? 'lead.hanhDong.doiSale' : 'lead.hanhDong.giaoSale'));

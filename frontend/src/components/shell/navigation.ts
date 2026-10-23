@@ -28,7 +28,15 @@ export interface NavItem {
 }
 
 export const NAV: readonly NavItem[] = [
-  { labelKey: 'nav.tongQuan', href: '/tong-quan' },
+  /* Tổng quan gom báo cáo RPT-01…05, RPT-07: mỗi khối cần một trong ba mã REPORT_* tại CLB
+     (TongQuanService). Không mã nào thì mọi lời gọi 403 — ẩn mục để người đó không mở app
+     vào thẳng một trang báo thiếu quyền. Mã cũ (REPORT_VIEW…) đã được backend mở rộng sang
+     mã SRS trong tập quyền phiên (MaQuyenSrs). */
+  {
+    labelKey: 'nav.tongQuan',
+    href: '/tong-quan',
+    permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
+  },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
      /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
      hoặc LEAD_VIEW_ASSIGNED (lead giao cho mình) — đúng hai mã LeadQueryService kiểm; không
@@ -50,7 +58,18 @@ export const NAV: readonly NavItem[] = [
      Tập thử, Cảnh báo SLA (/lead/van-hanh/*). Cùng hai mã quyền đọc lead với các mục trên; mỗi
      người chỉ thấy lead trong tầm của mình, chỉnh ngưỡng SLA chỉ Quản lý trở lên. */
   { labelKey: 'nav.vanHanhCrm', href: '/lead/van-hanh', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
+  /* Check-in tại quầy (CheckInQuayController /api/v1/check-in — CHK-01…07, CHK-10). Mã khớp
+     `CheckInQuayService.QUYEN_VAO`, kiểm theo CLB; ACCESS_CHECKIN là mã cũ, backend tính là giữ
+     CHECKIN_PERFORM (MaQuyenSrs). Cho vào ngoại lệ (CHECKIN_OVERRIDE) là nút trong màn. */
+  { labelKey: 'nav.checkIn', href: '/check-in', permissionAny: ['CHECKIN_PERFORM', 'ACCESS_CHECKIN'] },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
+  /* RPT-07 — gói sắp hết hạn & Lead tái tục (đợt F). Mã quyền khớp `GoiSapHetHanService.READ`
+     (Quản lý trở lên luôn thấy — backend cho hasAnyRole ADMIN/DIRECTOR/MANAGER). */
+  {
+    labelKey: 'nav.taiTuc',
+    href: '/tai-tuc',
+    permissionAny: ['REPORT_SALES', 'LEAD_VIEW', 'LEAD_WORK', 'MEMBER_VIEW'],
+  },
   {
     labelKey: 'nav.khachHang',
     href: '/khach-hang',
@@ -134,6 +153,13 @@ export const NAV: readonly NavItem[] = [
        backend chấp nhận trong giai đoạn chuyển đổi. Danh sách này khớp
        `HopDongQueryService.QUYEN_DOC`, tức đúng điều kiện backend dùng để cho đọc hợp đồng. */
     permissionAny: ['CONTRACT_VIEW', 'ORDER_CREATE', 'SALES_WRITE'],
+  },
+  /* Đơn phí dịch vụ (ORD-06): phí tạm khóa, chuyển nhượng… không qua hợp đồng. Mã quyền
+     khớp `DonPhiDichVuService.READ`. */
+  {
+    labelKey: 'nav.donPhi',
+    href: '/ban-hang/phi-dich-vu',
+    permissionAny: ['ORDER_CREATE', 'SALES_WRITE', 'PAYMENT_COLLECT', 'PAYMENT_CONFIRM'],
   },
   /* Màn Đối soát vận hành: sáu tín hiệu, mỗi tín hiệu là một lỗi đã xảy ra thật.
 

@@ -2,6 +2,7 @@
 export { SanPhamScreen } from './SanPhamScreen';
 export {
   LOAI_HINH_KHOA,
+  LOAI_KHONG_HOP_DONG,
   LOAI_SAN_PHAM_KHOA,
   NHOM_PT_KHOA,
   SAN_PHAM_STATUS_KHOA,

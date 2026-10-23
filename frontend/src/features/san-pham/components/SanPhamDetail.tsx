@@ -25,6 +25,7 @@ import {
   type SanPhamStatus,
 } from '../types';
 import { NhomCon, PhamViClb, QuyCach } from './NhanSanPham';
+import { PhienBanGiaPanel } from './PhienBanGiaPanel';
 
 /* Ngăn chi tiết một sản phẩm, đọc từ trên xuống theo đúng thứ tự người dùng
    quan tâm:
@@ -185,12 +186,36 @@ export function SanPhamDetail({
             ? t('sanPham.gioiHanMuaGiaTri', { so: sanPham.gioiHanMoiNguoi })
             : t('sanPham.khongGioiHanMua')}
         </Row>
+        {sanPham.ve ? (
+          <Row label={t('sanPham.ve.cauHinh')}>
+            {t(`sanPham.ve.dichVu.${sanPham.ve.dichVu}`)} ·{' '}
+            {sanPham.ve.cachTinh === 'theo-buoi'
+              ? t('sanPham.ve.moTaTheoBuoi', { so: sanPham.ve.soBuoi ?? 0 })
+              : t(
+                  sanPham.ve.tinhTu === 'lan-dau' ? 'sanPham.ve.moTaTheoNgayLanDau' : 'sanPham.ve.moTaTheoNgay',
+                  { so: sanPham.ve.soNgay ?? 0 },
+                )}
+            {sanPham.ve.hanDung ? ` · ${t('sanPham.ve.moTaHanDung', { so: sanPham.ve.hanDung })}` : ''}
+          </Row>
+        ) : null}
+        <Row label={t('sanPham.canHopDongNhan')}>
+          {(sanPham.canHopDong ?? (sanPham.loai === 'mbs' || sanPham.loai === 'pt'))
+            ? t('chung.co')
+            : t('chung.khong')}
+        </Row>
+        {sanPham.loai === 'phi-dich-vu' ? (
+          <Row label={t('sanPham.phiDung.nhan')}>
+            {sanPham.phiDung ? t(`sanPham.phiDung.${sanPham.phiDung}`) : t('sanPham.phiDung.khong')}
+          </Row>
+        ) : null}
         <Row label={t('chung.cauLacBo')}>
           <PhamViClb sanPham={sanPham} />
         </Row>
         <Row label={t('sanPham.ngayTao')}>{fmtDate(sanPham.ngayTao)}</Row>
         <Row label={t('chung.moTa')}>{sanPham.moTa ?? '—'}</Row>
       </div>
+
+      <PhienBanGiaPanel sanPham={sanPham} duocSua={duocSua} />
 
       {duocSua ? (
         <Button

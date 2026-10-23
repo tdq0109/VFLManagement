@@ -31,6 +31,7 @@ import {
 } from '../../hooks/useLeadMutations';
 import { mocGoiY, sangODatetime, tuODatetime } from '../../thoiGian';
 import { giaiDoanChuyenTay } from '../../flow';
+import { moTaLoaiVe, useVeCuaLead } from '@/features/ve-trai-nghiem';
 
 /* Khoá chống lặp cho một lần thu: sinh MỘT lần cho mỗi lượt điền form, giữ nguyên khi bấm lại
    (mạng chập chờn, lỗi giữa chừng) để backend nhận ra đó là cùng một lần thu, không ghi hai
@@ -319,6 +320,12 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
   const [hlvId, setHlvId] = useState('');
   const { clb, setClb, options } = useClbThaoTac(lead);
   const hlv = danhMuc?.hlv.filter((s) => s.locationId === clb) ?? [];
+  /* CRM-08: buổi thử có lịch đặt bằng vé PT (buổi PT) hoặc vé lớp / MBS (buổi Club). */
+  const dsVe = (useVeCuaLead(lead.id).data ?? []).filter(
+    (v) => v.trangThai === 'con-hieu-luc' && (loai === 'pt' ? v.dichVu === 'pt' : v.dichVu !== 'pt'),
+  );
+  const [veId, setVeId] = useState('');
+  const veChon = dsVe.some((v) => v.id === veId) ? veId : '';
 
   return (
     <form
@@ -327,7 +334,10 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
         const iso = tuODatetime(batDau);
         if (!iso || !clb) return;
         dat.mutate(
-          { id: lead.id, input: { loai, batDau: iso, hlvId: hlvId || undefined, locationId: clb } },
+          {
+            id: lead.id,
+            input: { loai, batDau: iso, hlvId: hlvId || undefined, locationId: clb, veTraiNghiemId: veChon || undefined },
+          },
           { onSuccess: onXong },
         );
       }}
@@ -369,6 +379,18 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
             </select>
           </FormField>
         </div>
+        {dsVe.length > 0 ? (
+          <FormField label={t('veTraiNghiem.dungVe')} htmlFor="tt-ve" error={loiCua(dat.error, 'veTraiNghiemId')}>
+            <select id="tt-ve" className="field text-sm" value={veChon} onChange={(e) => setVeId(e.target.value)}>
+              <option value="">{t('veTraiNghiem.khongDungVe')}</option>
+              {dsVe.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.ma} · {v.tenLoai} · {moTaLoaiVe(t, v)}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        ) : null}
         <p className="text-[11px] text-muted">{t('lead.hanhDong.tapThuGoiY', { stage: t(`lead.stage.trial_${loai}`) })}</p>
         <NutForm pending={dat.isPending} nhan={t('lead.hanhDong.datTapThuNut')} onHuy={onXong} />
       </KhungForm>

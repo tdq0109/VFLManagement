@@ -14,6 +14,7 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
+  Ticket,
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ import {
   TapThuForm,
 } from './HanhDong';
 import { HoSoKhach } from './HoSoKhach';
+import { CapVeForm } from '@/features/ve-trai-nghiem';
 
 /* Hộp thoại thao tác trên một lead. Nút mở nằm ở cột "Bước tiếp theo"
    (LeadDetailSidePanel) và nút "Sửa hồ sơ" của tab Hồ sơ; mỗi thao tác có form
@@ -55,6 +57,7 @@ export const ICON_THAO_TAC: Record<LoaiThaoTac, LucideIcon> = {
   'tap-thu': Dumbbell,
   'tap-thu-pt': Dumbbell,
   'ket-qua-tap': Dumbbell,
+  've-trai-nghiem': Ticket,
   chot: Handshake,
   dong: CircleSlash,
   'giao-sale': UserPlus,
@@ -127,6 +130,10 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
       break;
     case 'ket-qua-tap':
       noiDung = lead.tapThu ? <KetQuaTapThuForm {...fp} tapThu={lead.tapThu} /> : null;
+      break;
+    case 've-trai-nghiem':
+      moTa = t('veTraiNghiem.capVeMoTa');
+      noiDung = <CapVeForm lead={lead} onXong={onDong} />;
       break;
     case 'chot':
       noiDung = <ChotForm {...fp} />;

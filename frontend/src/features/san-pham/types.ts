@@ -23,15 +23,70 @@ import type { IsoDate, Vnd } from '@/lib/api/types';
    ============================================================================ */
 
 /** Loại thẻ — cột "LOẠI THẺ" của sổ doanh số. */
-export type LoaiSanPham = 'mbs' | 'pt' | 'ban-le';
+export type LoaiSanPham = 'mbs' | 'pt' | 'ban-le' | 'phi-dich-vu' | 've-trai-nghiem';
 
 export const LOAI_SAN_PHAM_KHOA: Record<LoaiSanPham, string> = {
   mbs: 'sanPham.loai.mbs',
   pt: 'sanPham.loai.pt',
   'ban-le': 'sanPham.loai.ban-le',
+  'phi-dich-vu': 'sanPham.loai.phi-dich-vu',
+  've-trai-nghiem': 'sanPham.loai.ve-trai-nghiem',
 };
 
-export const LOAI_SAN_PHAM_ORDER: LoaiSanPham[] = ['mbs', 'pt', 'ban-le'];
+export const LOAI_SAN_PHAM_ORDER: LoaiSanPham[] = ['mbs', 'pt', 'ban-le', 'phi-dich-vu', 've-trai-nghiem'];
+
+/* Phí dịch vụ (ORD-06) và vé trải nghiệm (CRM-08) KHÔNG đi qua hợp đồng và không
+   sinh gói — form hợp đồng phải lọc hai loại này ra. */
+/** ORD-06: sản phẩm Phí dịch vụ dùng cho loại yêu cầu nào (mỗi loại một sản phẩm đang bán). */
+export type PhiDung = 'tam-khoa' | 'chuyen-nhuong' | 'gia-han';
+export const PHI_DUNG_ORDER: PhiDung[] = ['tam-khoa', 'chuyen-nhuong', 'gia-han'];
+
+export const LOAI_KHONG_HOP_DONG: LoaiSanPham[] = ['phi-dich-vu', 've-trai-nghiem'];
+
+/** Dịch vụ của vé trải nghiệm: MBS vào cửa; PT / lớp đặt buổi thử có lịch. */
+export type DichVuVe = 'mbs' | 'pt' | 'class';
+export const DICH_VU_VE_ORDER: DichVuVe[] = ['mbs', 'pt', 'class'];
+export type CachTinhVe = 'theo-buoi' | 'theo-ngay';
+export type TinhTuVe = 'ngay-cap' | 'lan-dau';
+
+/** Cấu hình một loại vé trải nghiệm (RV-T21/T22). */
+export interface CauHinhVe {
+  dichVu: DichVuVe;
+  cachTinh: CachTinhVe;
+  soBuoi?: number;
+  soNgay?: number;
+  tinhTu?: TinhTuVe;
+  /** Hạn dùng (ngày) kể từ ngày cấp — vé theo buổi, hoặc vé "từ lần dùng đầu" chưa dùng. */
+  hanDung?: number;
+}
+
+/** PRD-02: Nháp (đã lên lịch) → Đang hiệu lực → Hết hiệu lực. */
+export type TrangThaiPhienBan = 'nhap' | 'dang-hieu-luc' | 'het-hieu-luc';
+
+export interface PhienBanNhap {
+  id: string;
+  soPhienBan: number;
+  giaNiemYet: Vnd;
+  thueSuat?: number;
+  /** yyyy-MM-dd — giá này tự áp dụng từ 00:00 ngày đó. */
+  hieuLucTu: IsoDate;
+}
+
+/** Một dòng lịch sử phiên bản giá. */
+export interface PhienBanGia {
+  id: string;
+  soPhienBan: number;
+  giaNiemYet: Vnd;
+  thueSuat?: number;
+  soThang?: number;
+  thoiHanNgay?: number;
+  hieuLucTu: string;
+  hieuLucDen?: string;
+  trangThai: TrangThaiPhienBan;
+  /** > 0 thì phiên bản đã bán, không xoá được. */
+  soDongDon: number;
+  ve?: CauHinhVe;
+}
 
 /** Loại hình tập của thẻ hội viên. Chỉ có nghĩa với `loai === 'mbs'`. */
 export type LoaiHinhTap = 'gym-class' | 'class' | 'gym';
@@ -123,6 +178,16 @@ export interface SanPham {
 
   trangThai: SanPhamStatus;
   ngayTao: IsoDate;
+
+  /** PRD-01 "có cần hợp đồng". Backend cũ không trả thì coi như MBS / PT cần. */
+  canHopDong?: boolean;
+  /** Chỉ Phí dịch vụ: tự lập đơn phí khi duyệt yêu cầu loại này. */
+  phiDung?: PhiDung;
+  phienBanTrangThai?: TrangThaiPhienBan;
+  /** Chỉ vé trải nghiệm. */
+  ve?: CauHinhVe;
+  /** Giá đã lên lịch, chưa tới ngày. */
+  phienBanNhap?: PhienBanNhap;
 }
 
 /* '-' đứng đầu là giảm dần, giống quy ước `sort` ở lib/api/types.ts. */
@@ -185,6 +250,16 @@ export interface SanPhamInput {
   soNguoi?: number;
   gioiHanMoiNguoi?: number;
   locationIds?: string[];
+  canHopDong?: boolean;
+  phiDung?: PhiDung;
+  /** yyyy-MM-dd. Ngày sau hôm nay = giá mới thành phiên bản Nháp. */
+  hieuLucTu?: string;
+  veDichVu?: DichVuVe;
+  veCachTinh?: CachTinhVe;
+  veSoBuoi?: number;
+  veSoNgay?: number;
+  veTinhTu?: TinhTuVe;
+  veHanDung?: number;
 }
 
 /* HAI KIỂU DƯỚI ĐÂY LÀ HỢP ĐỒNG API CỦA MÀN BÁO CÁO & THỐNG KÊ, không phải của

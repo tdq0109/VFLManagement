@@ -9,6 +9,7 @@ import {
   Dumbbell,
   FileSignature,
   MapPin,
+  Ticket,
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { useDoVeMbs, useMoCoHoiMoi } from '../hooks/useLeadMutations';
 import { CO_FORM, keHoachThaoTac, type ThaoTac } from '../thaoTac';
 import type { LeadChiTiet } from '../types';
 import { ICON_THAO_TAC, type ThaoTacDangMo } from './chi-tiet/ThaoTacLead';
+import { VeTraiNghiemLead, useVeCuaLead } from '@/features/ve-trai-nghiem';
 
 /* Cột phải của chi tiết lead: "Bước tiếp theo" theo đúng stage hiện tại, rồi
    phụ trách và các bằng chứng đã có (lịch hẹn, lượt đến, buổi tập thử, hợp đồng).
@@ -58,6 +60,7 @@ export function LeadDetailSidePanel({ lead, onMo, onGiaoSale, onMoLead, onGhiCha
   }
 
   const dangChay = doMbs.isPending || moMoi.isPending;
+  const ve = useVeCuaLead(lead.id);
   const ChinhIcon = chinh ? ICON_THAO_TAC[chinh.id] : null;
 
   return (
@@ -170,6 +173,9 @@ export function LeadDetailSidePanel({ lead, onMo, onGiaoSale, onMoLead, onGhiCha
               />
             </>
           ) : null}
+        </TheBangChung>
+        <TheBangChung icon={Ticket} tieuDe={t('lead.bangChung.veTraiNghiem')} rong={!ve.data?.length}>
+          <VeTraiNghiemLead lead={lead} />
         </TheBangChung>
         <TheBangChung icon={FileSignature} tieuDe={t('lead.bangChung.hopDong')} rong={!lead.hopDong}>
           {lead.hopDong ? (

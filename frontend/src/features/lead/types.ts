@@ -183,6 +183,8 @@ export interface LeadTomTat {
   /** CRM-10: giá trị dự kiến (đồng) và ngày dự kiến chốt 'YYYY-MM-DD'. */
   giaTriDuKien?: Vnd | null;
   ngayDuKienChot?: string | null;
+  /** Có vé trải nghiệm chưa hủy — bằng chứng của bước Trải nghiệm (CRM-08). */
+  coVeTraiNghiem?: boolean;
 }
 
 /** lead_activities.activity_type */
@@ -644,6 +646,8 @@ export interface TapThuInput {
   batDau: string;
   hlvId?: string;
   locationId?: string;
+  /** Vé trải nghiệm PT / lớp dùng cho buổi này (CRM-08) — hoàn thành buổi thì trừ buổi. */
+  veTraiNghiemId?: string;
 }
 
 export interface KetQuaTapThuInput {
