@@ -48,6 +48,7 @@ public class AuthService {
     private final ObjectMapper objectMapper;
     private final PermissionEvaluator permissionEvaluator;
     private final UserProfileService userProfileService;
+    private final PhienDangNhap phienDangNhap;
 
     public AuthService(UserRepository userRepository,
                        TenantRepository tenantRepository,
@@ -59,7 +60,8 @@ public class AuthService {
                        StringRedisTemplate redisTemplate,
                        ObjectMapper objectMapper,
                        PermissionEvaluator permissionEvaluator,
-                       UserProfileService userProfileService) {
+                       UserProfileService userProfileService,
+                       PhienDangNhap phienDangNhap) {
         this.userRepository = userRepository;
         this.tenantRepository = tenantRepository;
         this.tenantUserRoleRepository = tenantUserRoleRepository;
@@ -71,6 +73,7 @@ public class AuthService {
         this.objectMapper = objectMapper;
         this.permissionEvaluator = permissionEvaluator;
         this.userProfileService = userProfileService;
+        this.phienDangNhap = phienDangNhap;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -135,12 +138,12 @@ public class AuthService {
         // 5. Build principal with roles & permissions
         TenantUserPrincipal principal = buildPrincipal(activeUser, validUsers);
 
-        // 6. Generate tokens
-        String accessToken = jwtTokenProvider.generateAccessToken(principal);
+        // 6. Generate tokens — access token mang sid = family để thu hồi theo phiên (PhienDangNhap)
+        String familyId = UUID.randomUUID().toString();
+        String accessToken = jwtTokenProvider.generateAccessToken(principal, familyId);
         String refreshToken = jwtTokenProvider.generateRefreshToken();
 
         // 7. Store refresh token in Redis
-        String familyId = UUID.randomUUID().toString();
         storeRefreshToken(refreshToken, activeUser.getId(), activeUser.getTenant().getId(),
                 familyId, ipAddress, userAgent);
 
@@ -181,6 +184,12 @@ public class AuthService {
         // 3. Revoke old refresh token
         redisTemplate.delete(redisKey);
 
+        /* 3b. Tài khoản đã bị thu hồi mọi phiên (đổi / đặt lại mật khẩu, khoá) sau khi token này
+           được cấp: không cấp tiếp — phiên này phải đăng nhập lại. */
+        if (phienDangNhap.biThuHoi(data.getUserId(), data.getFamilyId(), data.getCreatedAtEpochMs())) {
+            throw new TokenRefreshException("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.");
+        }
+
         // 4. Load user and build new tokens
         User user = userRepository.findByTenantIdAndId(data.getTenantId(), data.getUserId())
                 .orElseThrow(() -> new TokenRefreshException("User not found"));
@@ -200,7 +209,7 @@ public class AuthService {
         TenantUserPrincipal principal = buildPrincipal(user, allUsers);
 
         // 5. Generate new token pair (same family)
-        String newAccessToken = jwtTokenProvider.generateAccessToken(principal);
+        String newAccessToken = jwtTokenProvider.generateAccessToken(principal, data.getFamilyId());
         String newRefreshToken = jwtTokenProvider.generateRefreshToken();
         storeRefreshToken(newRefreshToken, data.getUserId(), data.getTenantId(),
                 data.getFamilyId(), ipAddress, userAgent);
@@ -324,6 +333,34 @@ public class AuthService {
     /**
      * Build TenantUserPrincipal with roles, permissions, and tenant list.
      */
+    /**
+     * Xác thực tại chỗ một tài khoản khác trong CÙNG tenant, không cấp token, không đổi phiên đang
+     * đăng nhập — dùng khi Quản lý CLB nhập tài khoản + mật khẩu của mình trên máy lễ tân để duyệt
+     * một thao tác (CHK-07 cho vào ngoại lệ).
+     *
+     * <p>Mật khẩu chỉ được so với băm, không lưu, không ghi log. Sai tài khoản, sai mật khẩu, tài
+     * khoản bị khoá hay tenant khác đều trả rỗng như nhau — bên gọi không phân biệt được để dò.
+     *
+     * @param login tên đăng nhập hoặc email nhân viên, như màn đăng nhập
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<TenantUserPrincipal> xacThucTaiCho(Long tenantId, String login, String password) {
+        if (tenantId == null || login == null || login.isBlank() || password == null || password.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        String l = login.trim();
+        List<User> users = userRepository.findAllByLoginWithTenant(l);
+        if (users.isEmpty() && l.contains("@")) {
+            users = userRepository.findAllByEmployeeEmailWithTenant(l);
+        }
+        return users.stream()
+                .filter(u -> u.getTenant().getId().equals(tenantId))
+                .filter(u -> Boolean.TRUE.equals(u.getIsActive()))
+                .filter(u -> u.getPasswordHash() != null && passwordEncoder.matches(password, u.getPasswordHash()))
+                .findFirst()
+                .map(u -> buildPrincipal(u, List.of(u)));
+    }
+
     private TenantUserPrincipal buildPrincipal(User activeUser, List<User> allTenantUsers) {
         Long tenantId = activeUser.getTenant().getId();
 

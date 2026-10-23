@@ -35,11 +35,22 @@ public class JwtTokenProvider {
      * Generate JWT access token with user claims.
      */
     public String generateAccessToken(TenantUserPrincipal principal) {
+        return generateAccessToken(principal, null);
+    }
+
+    /**
+     * @param sid phiên đăng nhập (family refresh token) — claim {@code sid}, để thu hồi theo phiên
+     *            ({@code PhienDangNhap}): đổi mật khẩu giữ phiên hiện tại, thu hồi phiên khác.
+     */
+    public String generateAccessToken(TenantUserPrincipal principal, String sid) {
         Instant now = Instant.now();
         Instant expiry = now.plusMillis(accessTokenExpiryMs);
 
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("tid", principal.getActiveTenantId());
+        if (sid != null) claims.put("sid", sid);
+        /* iat chuẩn JWT chỉ tới GIÂY; thu hồi phiên so mốc tới mili-giây (PhienDangNhap) nên ghi thêm. */
+        claims.put("iatMs", now.toEpochMilli());
         claims.put("tcode", principal.getActiveTenantCode());
         claims.put("login", principal.getLogin());
         claims.put("roles", List.copyOf(principal.getRoles()));

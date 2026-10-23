@@ -24,10 +24,18 @@ import java.util.stream.Collectors;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private final JwtTokenProvider jwtTokenProvider;
+    /** Thuộc tính request mang sid (phiên đăng nhập) của access token — đổi mật khẩu giữ phiên này. */
+    public static final String ATTR_SID = "crm.sid";
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider) {
+    private final JwtTokenProvider jwtTokenProvider;
+    /* ObjectProvider: lát web của test (@WebMvcTest) không nạp service / Redis — khi đó bỏ qua kiểm
+       thu hồi; ứng dụng thật luôn có bean này. */
+    private final org.springframework.beans.factory.ObjectProvider<vn.vfl.crm.service.auth.PhienDangNhap> phienDangNhap;
+
+    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
+                                   org.springframework.beans.factory.ObjectProvider<vn.vfl.crm.service.auth.PhienDangNhap> phienDangNhap) {
         this.jwtTokenProvider = jwtTokenProvider;
+        this.phienDangNhap = phienDangNhap;
     }
 
     @Override
@@ -40,6 +48,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Claims claims = jwtTokenProvider.parseToken(token);
 
             Long userId = Long.valueOf(claims.getSubject());
+            String sid = claims.get("sid", String.class);
+            /* Phiên đã bị thu hồi (đổi / đặt lại mật khẩu, khoá tài khoản): không xác thực — request
+               đi tiếp như chưa đăng nhập và nhận 401, client phải đăng nhập lại. Không chờ token hết hạn. */
+            Long iatMs = claims.get("iatMs", Long.class);
+            if (daThuHoi(userId, sid, iatMs != null ? new java.util.Date(iatMs) : claims.getIssuedAt())) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+            if (sid != null) request.setAttribute(ATTR_SID, sid);
             Long tenantId = claims.get("tid", Long.class);
             String tenantCode = claims.get("tcode", String.class);
             String login = claims.get("login", String.class);
@@ -78,6 +95,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Redis không trả lời thì cho qua (log cảnh báo): access token chỉ sống 15 phút và refresh
+     * vẫn bị chặn ở {@code AuthService.refresh}; chặn hết khi Redis chập chờn là làm sập mọi màn.
+     */
+    private boolean daThuHoi(Long userId, String sid, java.util.Date iat) {
+        try {
+            vn.vfl.crm.service.auth.PhienDangNhap p = phienDangNhap.getIfAvailable();
+            return p != null && p.biThuHoi(userId, sid, iat == null ? 0L : iat.getTime());
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(JwtAuthenticationFilter.class)
+                    .warn("Không kiểm được thu hồi phiên (Redis): {}", e.getMessage());
+            return false;
+        }
     }
 
     private String extractToken(HttpServletRequest request) {

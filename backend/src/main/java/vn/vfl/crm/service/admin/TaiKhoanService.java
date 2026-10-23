@@ -91,6 +91,7 @@ public class TaiKhoanService {
     private final PasswordEncoder passwordEncoder;
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
+    private final vn.vfl.crm.service.auth.PhienDangNhap phienDangNhap;
 
     // ═══════════════════════════════════════════════════════════════
     // Đọc
@@ -261,6 +262,9 @@ public class TaiKhoanService {
         Boolean truoc = user.getIsActive();
         user.setIsActive(bat);
         userRepository.save(user);
+        /* Khoá (và "xoá" — cũng là khoá) có hiệu lực NGAY: thu hồi mọi phiên đang mở, không để
+           access token còn hạn và refresh token tiếp tục chạy. */
+        if (!bat) phienDangNhap.thuHoiTatCa(user.getId(), null);
 
         auditService.log("User", id, bat ? "ENABLE" : "DISABLE",
                 Map.of("dangHoatDong", truoc == null ? false : truoc),
@@ -273,7 +277,8 @@ public class TaiKhoanService {
      *
      * <p>Không hỏi mật khẩu cũ: đây là đường của người quản trị cho người đã quên, không phải
      * màn "đổi mật khẩu của tôi". Chính vì thế nó nằm sau {@code ACCOUNT_MANAGE} và được ghi
-     * vào nhật ký kiểm toán với mật khẩu đã che ({@code AuditService.SENSITIVE_FIELDS}).
+     * vào nhật ký kiểm toán với mật khẩu đã che ({@code AuditService.SENSITIVE_FIELDS}). Mọi phiên đăng
+     * nhập của tài khoản bị thu hồi ({@code PhienDangNhap}).
      */
     @Transactional
     public void datLaiMatKhau(Long id, TaiKhoanViews.DoiMatKhau body) {
@@ -284,6 +289,9 @@ public class TaiKhoanService {
         User user = timTrongTenant(tenantId, id);
         user.setPasswordHash(passwordEncoder.encode(body.matKhauMoi()));
         userRepository.save(user);
+        /* Người được đặt lại mật khẩu phải đăng nhập lại ở MỌI thiết bị — kể cả thiết bị đang mở phiên
+           (có thể là người đã lấy được mật khẩu cũ). */
+        phienDangNhap.thuHoiTatCa(user.getId(), null);
 
         auditService.log("User", id, "RESET_PASSWORD", null, body);
     }
