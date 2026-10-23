@@ -167,8 +167,12 @@ class OrderDiscountPersistenceTest {
         verify(orderItemRepository).save(item.capture());
         assertThat(item.getValue().getDiscountAmount())
                 .isEqualByComparingTo(new BigDecimal("6000000.00"));
-        assertThat(item.getValue().getGrossAmount())
+        // QĐ1: 20.000.000 − 6.000.000 = 14.000.000 chưa VAT; + VAT 8% = 15.120.000 khách trả.
+        assertThat(item.getValue().getNetAmount())
                 .isEqualByComparingTo(new BigDecimal("14000000.00"));
+        assertThat(item.getValue().getGrossAmount())
+                .isEqualByComparingTo(new BigDecimal("15120000.00"));
+        assertThat(item.getValue().getPriceIncludesTax()).isFalse();
     }
 
     @Test
@@ -274,8 +278,9 @@ class OrderDiscountPersistenceTest {
 
         ArgumentCaptor<OrderItem> item = ArgumentCaptor.forClass(OrderItem.class);
         verify(orderItemRepository).save(item.capture());
-        // 20.000.000 × (1 − 0,20) = 16.000.000
-        assertThat(item.getValue().getGrossAmount()).isEqualByComparingTo("16000000.00");
+        // 20.000.000 × (1 − 0,20) = 16.000.000 chưa VAT (ck_order_items_7 kiểm net); + VAT 8%.
+        assertThat(item.getValue().getNetAmount()).isEqualByComparingTo("16000000.00");
+        assertThat(item.getValue().getGrossAmount()).isEqualByComparingTo("17280000.00");
         // Không có khoản giảm CẤP HỢP ĐỒNG nào, nên không ghi bản ghi riêng.
         verify(contractDiscountService, never()).chot(any(), any(), any(), any(), anyLong());
     }

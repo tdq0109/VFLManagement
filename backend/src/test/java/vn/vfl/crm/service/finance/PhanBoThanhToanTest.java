@@ -65,10 +65,20 @@ class PhanBoThanhToanTest {
     }
 
     private OrderItem dong(Long id, String gross, String taxRate) {
+        BigDecimal g = new BigDecimal(gross);
+        BigDecimal r = new BigDecimal(taxRate);
+        // Thuế chứa trong gross của dòng (gross = net + tax) — cách nào lập dòng cũng thoả.
+        return dong(id, gross, taxRate, g.multiply(r).divide(BigDecimal.ONE.add(r), 2, java.math.RoundingMode.HALF_UP)
+                .toPlainString());
+    }
+
+    private OrderItem dong(Long id, String gross, String taxRate, String tax) {
         OrderItem d = new OrderItem();
         d.setId(id);
         d.setGrossAmount(new BigDecimal(gross));
         d.setTaxRate(new BigDecimal(taxRate));
+        d.setTaxAmount(new BigDecimal(tax));
+        d.setNetAmount(d.getGrossAmount().subtract(d.getTaxAmount()));
         return d;
     }
 
@@ -105,6 +115,22 @@ class PhanBoThanhToanTest {
         assertThat(a.getTaxAmount()).isEqualByComparingTo("1185185.19");
         // ck_payment_allocations_2: gross = net + tax, đúng tuyệt đối.
         assertThat(a.getNetAmount().add(a.getTaxAmount())).isEqualByComparingTo(a.getGrossAmount());
+    }
+
+    @Test
+    @DisplayName("QĐ1: thu đủ dòng 1.333.332 (thuế làm tròn 98.765) — thuế phân bổ khớp đúng thuế dòng")
+    void thueTheoTyLeCuaDong() {
+        Order o = order(1L);
+        given(paymentAllocationRepository.findByPaymentId(99L)).willReturn(List.of());
+        // 1.234.567 chưa VAT, thuế 8% làm tròn tới đồng = 98.765 (không phải 98.765,33 tách ngược).
+        given(orderItemRepository.findByOrderId(1L))
+                .willReturn(List.of(dong(10L, "1333332.00", "0.08", "98765.00")));
+
+        service.phanBo(phieu("1333332.00", "receipt"), o);
+
+        PaymentAllocation a = batLay().get(0);
+        assertThat(a.getTaxAmount()).isEqualByComparingTo("98765.00");
+        assertThat(a.getNetAmount()).isEqualByComparingTo("1234567.00");
     }
 
     @Test

@@ -287,6 +287,11 @@ public class HopDongQueryService {
         long niemYet = vnd(i.getUnitPriceGross());
         long thanhTien = vnd(i.getGrossAmount());
         int sl = i.getQuantity() == null ? 1 : i.getQuantity();
+        /* QĐ1 (V39): dòng mới có đơn giá chưa VAT, thuế cộng thêm — đơn giá thực = net / sl. Dòng cũ
+           (price_includes_tax) có đơn giá đã gồm VAT — đơn giá thực = gross / sl, thuế không cộng. */
+        boolean gomThue = Boolean.TRUE.equals(i.getPriceIncludesTax());
+        long thue = gomThue ? 0 : vnd(i.getTaxAmount());
+        long sauGiam = thanhTien - thue;
         return new HopDongViews.DongHopDong(
                 i.getProductVersion() == null || i.getProductVersion().getProduct() == null ? null
                         : String.valueOf(i.getProductVersion().getProduct().getId()),
@@ -295,9 +300,9 @@ public class HopDongQueryService {
                 niemYet,
                 i.getProductVersion() == null || i.getProductVersion().getFloorPriceGross() == null
                         ? 0 : vnd(i.getProductVersion().getFloorPriceGross()),
-                // Đơn giá thực bán = thành tiền / số lượng, tức đã trừ mọi khoản giảm phân bổ
+                // Đơn giá thực bán = tiền sau giảm / số lượng, tức đã trừ mọi khoản giảm phân bổ
                 // về dòng. Lấy unitPriceGross sẽ hiện giá niêm yết và mâu thuẫn với thành tiền.
-                sl == 0 ? thanhTien : thanhTien / sl,
+                sl == 0 ? sauGiam : sauGiam / sl,
                 sl,
                 i.getProductVersion() == null || i.getProductVersion().getMaxParticipants() == null
                         ? 1 : i.getProductVersion().getMaxParticipants(),
@@ -310,7 +315,11 @@ public class HopDongQueryService {
                                 p.getCustomer().getFullName(),
                                 p.getCustomer().getPhone(),
                                 p.getRelationshipLabel()))
-                        .toList());
+                        .toList(),
+                i.getTaxRate() == null ? 0d : i.getTaxRate().doubleValue(),
+                thue,
+                thanhTien,
+                gomThue);
     }
 
     /** Bản PDF đã lưu — chỉ siêu dữ liệu, không kéo nội dung tệp. */

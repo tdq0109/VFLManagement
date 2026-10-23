@@ -194,6 +194,15 @@ public class OrderService {
         for (OrderItemRequest itemReq : req.getItems()) {
             lineNo++;
             ProductVersion pv = phienBanBanDuoc(tenant.getId(), itemReq.getProductVersionId(), lineNo - 1);
+            /* BR-51 / ORD-06 (V36): phí dịch vụ đi đơn phí riêng, vé trải nghiệm cấp từ Lead —
+               cả hai không nằm trong hợp đồng và không sinh gói. */
+            String loaiSp = pv.getProduct().getProductType();
+            if ("service_fee".equals(loaiSp) || "trial_pass".equals(loaiSp)) {
+                throw new FieldValidationException("items[" + (lineNo - 1) + "].productVersionId",
+                        "service_fee".equals(loaiSp)
+                                ? "Phí dịch vụ lập bằng đơn phí dịch vụ, không đưa vào hợp đồng."
+                                : "Vé trải nghiệm cấp từ Lead, không đưa vào hợp đồng.");
+            }
             kiemSanPhamDuDieuKien(tenantId, pv, req.getBranchId(), dangChanSanPham, lineNo - 1);
 
             int qty = itemReq.getQuantity() != null ? itemReq.getQuantity() : 1;
@@ -204,43 +213,22 @@ public class OrderService {
             discAmt = discAmt.add(giamHopDong.phanBoCuaDong(lineNo));
             BigDecimal taxRate = pv.getTaxRate();
 
-            // Money, as the schema defines it. Two invariants are enforced by CHECK
-            // constraints on order_items, and the previous arithmetic broke both:
-            //
-            //   ck_order_items_7  gross = round(qty * unit_price_gross * (1 - discount_rate), 2)
-            //                             - discount_amount
-            //   ck_order_items_6  gross = net + tax
-            //
-            // GROSS IS TAX-INCLUSIVE. The column is list_price_gross and ck_6 says gross is
-            // the whole of it, so tax is EXTRACTED from gross, not added on top. The old code
-            // computed tax = gross * rate and then net = gross + tax, which inverted the model:
-            // it inflated the line total by the tax and reported a net larger than the gross.
-            // Nothing caught it because no order item had ever been inserted into a database
-            // that carries these constraints.
-            //
-            // discount_amount holds ONLY the absolute discount. Folding the percentage discount
-            // into it as well (what the old code stored) double-counts under ck_7, which
-            // applies discount_rate and discount_amount separately.
-            BigDecimal rateFactor = BigDecimal.ONE.subtract(discRate);
-            BigDecimal grossAfterRate = unitPrice
-                    .multiply(BigDecimal.valueOf(qty))
-                    .multiply(rateFactor)
-                    .setScale(2, RoundingMode.HALF_UP);
-            BigDecimal grossAfterDisc = grossAfterRate.subtract(discAmt);
+            /* Tiền dòng theo QĐ1 (V39): đơn giá và khoản giảm là tiền CHƯA VAT, thuế cộng thêm.
 
-            if (grossAfterDisc.signum() < 0) {
+                 ck_order_items_7  net   = round(qty × unit_price_gross × (1 − discount_rate), 2)
+                                           − discount_amount        (dòng price_includes_tax = false)
+                 ck_order_items_6  gross = net + tax
+
+               discount_amount chỉ giữ khoản giảm TUYỆT ĐỐI; phần trăm nằm ở discount_rate — gộp cả hai
+               vào discount_amount là trừ hai lần dưới ck_7. Phép tính nằm ở ThueVat, dùng chung với bộ
+               tính giá hợp đồng, để số trên dòng đơn khớp đúng bảng giá đã xem trước. */
+            vn.vfl.crm.service.sales.pricing.ThueVat.Dong tien =
+                    vn.vfl.crm.service.sales.pricing.ThueVat.dongDon(unitPrice, qty, discRate, discAmt, taxRate);
+            if (tien == null) {
                 // ck_order_items_5 forbids a negative line; refuse rather than write one.
                 throw new FieldValidationException("items[" + (lineNo - 1) + "].discountAmount",
                         "Giảm giá vượt quá giá trị dòng hàng");
             }
-
-            // tax = gross * rate / (1 + rate) — the tax contained in a tax-inclusive amount.
-            BigDecimal taxAmount = taxRate.signum() == 0
-                    ? BigDecimal.ZERO.setScale(2)
-                    : grossAfterDisc.multiply(taxRate)
-                            .divide(BigDecimal.ONE.add(taxRate), 2, RoundingMode.HALF_UP);
-            // Derived by subtraction so gross = net + tax holds exactly, with no rounding drift.
-            BigDecimal netAmount = grossAfterDisc.subtract(taxAmount);
 
             kiemNgayHen(tenantId, itemReq.getRequestedStartAt(), lineNo - 1);
 
@@ -255,9 +243,10 @@ public class OrderService {
                     .discountAmount(discAmt)
                     .discountReason(itemReq.getDiscountReason())
                     .taxRate(taxRate)
-                    .grossAmount(grossAfterDisc)
-                    .taxAmount(taxAmount)
-                    .netAmount(netAmount)
+                    .grossAmount(tien.gross())
+                    .taxAmount(tien.tax())
+                    .netAmount(tien.net())
+                    .priceIncludesTax(false)
                     .isGift(itemReq.getIsGift() != null ? itemReq.getIsGift() : false)
                     .giftDescription(itemReq.getGiftDescription())
                     .bonusSessions(itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0)

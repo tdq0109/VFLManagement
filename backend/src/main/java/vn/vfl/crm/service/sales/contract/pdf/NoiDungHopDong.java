@@ -42,7 +42,11 @@ public record NoiDungHopDong(
         String tongBangChu,
         String khuyenMai,
         XacNhanNoiBo xacNhanNoiBo,
-        String ghiChu) {
+        String ghiChu,
+        /* QĐ1: tổng sau chiết khấu, CHƯA VAT — VAT cộng lên số này ra tổng thanh toán. */
+        String truocThue,
+        /* Mọi dòng lập trước V39 (giá đã gồm VAT): in theo cách cũ "Trong đó VAT". */
+        boolean giaGomThue) {
 
     /** Bên A: pháp nhân của tenant, cùng CLB nơi bán. */
     public record BenA(

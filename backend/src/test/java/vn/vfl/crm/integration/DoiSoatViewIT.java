@@ -244,7 +244,10 @@ class DoiSoatViewIT {
                 Long.class);
     }
 
-    /** Một dòng đơn với gross = net + tax, thuế TÁCH khỏi gross (ck_order_items_6). */
+    /**
+     * Một dòng đơn tổng {@code gross} (số khách trả), gross = net + tax (ck_order_items_6). QĐ1 (V39):
+     * đơn giá là tiền CHƯA VAT nên {@code unit_price_gross = net} để ck_order_items_7 (kiểm net) đúng.
+     */
     private long dungDongDon(long orderId, String gross) {
         java.math.BigDecimal g = new java.math.BigDecimal(gross);
         java.math.BigDecimal thue = g.multiply(new java.math.BigDecimal("0.08"))
@@ -255,7 +258,7 @@ class DoiSoatViewIT {
                         + " discount_rate, discount_amount, tax_rate, gross_amount, tax_amount,"
                         + " net_amount, is_gift, bonus_months, bonus_days, bonus_sessions) VALUES ("
                         + TENANT + ", " + orderId + ", 1, " + productVersionId
-                        + ", 'new', 'Gói đối soát v1', 1, " + g.toPlainString()
+                        + ", 'new', 'Gói đối soát v1', 1, " + g.subtract(thue).toPlainString()
                         + ", 0, 0, 0.08, " + g.toPlainString() + ", " + thue.toPlainString()
                         + ", " + g.subtract(thue).toPlainString()
                         + ", false, 0, 0, 0) RETURNING id",

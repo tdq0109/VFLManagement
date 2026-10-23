@@ -302,6 +302,7 @@ public class HopDongPdfService {
         BigDecimal tong = BigDecimal.ZERO;
         BigDecimal thue = BigDecimal.ZERO;
         java.util.Set<BigDecimal> cacMucThue = new java.util.TreeSet<>();
+        boolean moiDongGomThue = !items.isEmpty();
         int stt = 0;
         for (OrderItem i : items) {
             stt++;
@@ -309,6 +310,11 @@ public class HopDongPdfService {
             BigDecimal niemYet = khong(i.getUnitPriceGross());
             BigDecimal giam = khong(i.getDiscountAmount());
             BigDecimal thanhTien = khong(i.getGrossAmount());
+            /* QĐ1 (V39): đơn giá / chiết khấu / thành tiền của dòng là tiền CHƯA VAT; VAT in ở phần
+               tổng. Dòng cũ (price_includes_tax) đã gồm VAT nên thành tiền = gross như trước. */
+            boolean gomThue = Boolean.TRUE.equals(i.getPriceIncludesTax());
+            moiDongGomThue &= gomThue;
+            BigDecimal tienDong = gomThue ? thanhTien : thanhTien.subtract(khong(i.getTaxAmount()));
             tongNiemYet = tongNiemYet.add(niemYet.multiply(BigDecimal.valueOf(sl)));
             tongGiam = tongGiam.add(giam);
             tong = tong.add(thanhTien);
@@ -333,8 +339,8 @@ public class HopDongPdfService {
                     tien(niemYet),
                     giam.signum() > 0 ? "- " + tien(giam) : tien(BigDecimal.ZERO),
                     // Đơn giá thực bán = thành tiền / số lượng: đã trừ mọi khoản giảm phân bổ về dòng.
-                    tien(thanhTien.divide(BigDecimal.valueOf(sl), 0, RoundingMode.HALF_UP)),
-                    tien(thanhTien),
+                    tien(tienDong.divide(BigDecimal.valueOf(sl), 0, RoundingMode.HALF_UP)),
+                    tien(tienDong),
                     pv == null ? null : trim(pv.getTerms())));
         }
 
@@ -398,7 +404,9 @@ public class HopDongPdfService {
                 SoThanhChu.dong(tongVnd),
                 khuyenMai,
                 xacNhan,
-                trim(o.getNotes()));
+                trim(o.getNotes()),
+                tien(tong.subtract(thue)),
+                moiDongGomThue);
     }
 
     /** Khối Bên A (pháp nhân tenant + CLB bán) — dùng chung cho hợp đồng và phụ lục. */

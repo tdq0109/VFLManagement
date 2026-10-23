@@ -92,14 +92,20 @@ public class PhanBoThanhToan {
             // ck_payment_allocations_1 đòi gross > 0: dòng không nhận được đồng nào thì bỏ qua.
             if (phan.signum() <= 0) continue;
 
-            /* gross ĐÃ GỒM THUẾ (ck_order_items_6 và cả hệ thống dùng quy ước này), nên thuế
-               được TÁCH RA khỏi gross chứ không cộng thêm. net suy bằng phép trừ để
-               ck_payment_allocations_2 (gross = net + tax) đúng tuyệt đối, không trôi làm tròn. */
+            /* Tiền thu là tiền khách trả, ĐÃ GỒM thuế của dòng (gross = net + tax, ck_order_items_6),
+               nên phần thuế của khoản thu được tách theo đúng tỷ lệ thuế / gross CỦA DÒNG — thu đủ thì
+               Σ thuế phân bổ ≡ thuế dòng, kể cả khi thuế dòng được làm tròn theo QĐ1 (cộng thêm,
+               ThueVat). Dòng chưa có gross (không thể với ck_5, nhưng phòng hờ) thì tách theo thuế suất.
+               net suy bằng phép trừ để ck_payment_allocations_2 (gross = net + tax) đúng tuyệt đối. */
             BigDecimal thueSuat = d.getTaxRate() == null ? BigDecimal.ZERO : d.getTaxRate();
+            BigDecimal grossDong = d.getGrossAmount() == null ? BigDecimal.ZERO : d.getGrossAmount();
+            BigDecimal thueDong = d.getTaxAmount() == null ? BigDecimal.ZERO : d.getTaxAmount();
             BigDecimal thue = thueSuat.signum() == 0
                     ? BigDecimal.ZERO.setScale(2)
-                    : phan.multiply(thueSuat)
-                            .divide(BigDecimal.ONE.add(thueSuat), 2, RoundingMode.HALF_UP);
+                    : grossDong.signum() > 0
+                            ? phan.multiply(thueDong).divide(grossDong, 2, RoundingMode.HALF_UP)
+                            : phan.multiply(thueSuat).divide(BigDecimal.ONE.add(thueSuat), 2, RoundingMode.HALF_UP);
+            if (thue.compareTo(phan) > 0) thue = phan;
             BigDecimal net = phan.subtract(thue);
 
             paymentAllocationRepository.save(PaymentAllocation.builder()

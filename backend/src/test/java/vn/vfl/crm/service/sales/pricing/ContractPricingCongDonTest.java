@@ -52,7 +52,7 @@ class ContractPricingCongDonTest {
     }
 
     @Test
-    @DisplayName("KM 20% + giảm tay 10%: số phải trả = niêm yết − KM − giảm tay, VAT tách đúng")
+    @DisplayName("KM 20% + giảm tay 10%: số phải trả = (niêm yết − KM − giảm tay) + VAT 8% (PAY-02, QĐ1)")
     void congDonDungSo() {
         KetQuaCongDon kq = ContractPricingCalculator.tinhCongDon(
                 req(DiscountSource.PROGRAM, 5L, 1_080_000L, "Khách quen"), KM20, null);
@@ -60,8 +60,9 @@ class ContractPricingCongDonTest {
         assertThat(kq.giamKhuyenMai()).isEqualByComparingTo(bd(2_160_000));
         assertThat(kq.giamTay()).isEqualByComparingTo(bd(1_080_000));
         Breakdown t = kq.tong();
-        assertThat(t.totalGross()).isEqualByComparingTo(bd(7_560_000));
-        assertThat(t.totalTax()).isEqualByComparingTo(bd(560_000));
+        assertThat(t.totalNet()).isEqualByComparingTo(bd(7_560_000));
+        assertThat(t.totalTax()).isEqualByComparingTo(bd(604_800));
+        assertThat(t.totalGross()).isEqualByComparingTo(bd(8_164_800));
         assertThat(t.manualReason()).isEqualTo("Khách quen");
         assertThat(kq.theoNguon()).hasSize(2);
         assertThat(kq.theoNguon().get(0).discountAmount()

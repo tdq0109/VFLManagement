@@ -51,10 +51,11 @@ class HopDongPdfRendererTest {
                         "01/10/2026", List.of("Lê Thị Hoa (Vợ)"), 1,
                         "14.000.000 đ", "- 2.000.000 đ", "12.000.000 đ", "12.000.000 đ",
                         "Không bảo lưu quá 30 ngày <script>alert(1)</script>")),
-                "14.000.000 đ", "- 2.000.000 đ", "12.000.000 đ", "8%", "888.889 đ",
-                "12.000.000 đ", "0 đ", "Mười hai triệu đồng", "Chương trình Hè sôi động (HE26)",
+                // QĐ1: niêm yết chưa VAT; 12.000.000 trước thuế + VAT 8% = 12.960.000.
+                "14.000.000 đ", "- 2.000.000 đ", "12.960.000 đ", "8%", "960.000 đ",
+                "12.960.000 đ", "0 đ", "Mười hai triệu chín trăm sáu mươi nghìn đồng", "Chương trình Hè sôi động (HE26)",
                 new NoiDungHopDong.XacNhanNoiBo("Phạm Tư Vấn", "09:20 ngày 20/09/2026", null, null),
-                null);
+                null, "12.000.000 đ", false);
     }
 
     @Test
@@ -68,7 +69,10 @@ class HopDongPdfRendererTest {
                 .contains("HD-00042")
                 .contains("Nguyễn Văn Ấn")
                 .contains("Công Ty Cổ Phần Fitness Việt Nam")
-                .contains("Mười hai triệu đồng")
+                .contains("Mười hai triệu chín trăm sáu mươi nghìn đồng")
+                .contains("Thành tiền trước thuế")
+                .contains("Thuế GTGT (8%)")
+                .contains("960.000 đ")
                 .contains("PHẦN II — ĐIỀU KHOẢN HỘI VIÊN CHÍNH")
                 .contains("PHỤ LỤC 03")
                 .contains("BẢN NHÁP NỘI BỘ")

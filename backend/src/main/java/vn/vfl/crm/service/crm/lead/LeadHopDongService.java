@@ -184,6 +184,8 @@ public class LeadHopDongService {
         List<Object[]> rows = em.createQuery(
                         "select p, v from Product p, ProductVersion v "
                                 + "where v.product.id = p.id and p.tenant.id = :t and p.isActive = true "
+                                /* Phí dịch vụ và vé trải nghiệm không bán qua hợp đồng (BR-51, V36). */
+                                + "and p.productType not in ('service_fee', 'trial_pass') "
                                 + "and v.validFrom <= :luc and (v.validTo is null or v.validTo > :luc) "
                                 + "order by p.name, v.versionNo", Object[].class)
                 .setParameter("t", tenantId)
@@ -330,7 +332,7 @@ public class LeadHopDongService {
                     .saleType(giaHan ? "renew" : "new")
                     .descriptionSnapshot(catNgan(v.getProduct().getName(), 255))
                     .quantity(lb.quantity())
-                    /* unit_price_gross là giá NIÊM YẾT, khoản giảm nằm trọn ở discount_amount.
+                    /* unit_price_gross là giá NIÊM YẾT (chưa VAT), khoản giảm nằm trọn ở discount_amount.
                        Đặt cả discount_rate lẫn discount_amount cho cùng một khoản giảm là
                        tính hai lần và vi phạm ck_order_items_7. */
                     .unitPriceGross(lb.lineBase().divide(
@@ -342,6 +344,7 @@ public class LeadHopDongService {
                     .grossAmount(lb.grossAmount())
                     .taxAmount(lb.taxAmount())
                     .netAmount(lb.netAmount())
+                    .priceIncludesTax(false) // QĐ1: đơn giá / giảm chưa VAT, thuế cộng thêm
                     .isGift(false)
                     .bonusSessions(0).bonusDays(0).bonusMonths(0)
                     .build());
@@ -585,6 +588,7 @@ public class LeadHopDongService {
         if (pid == null) return null;
         return em.createQuery("select v from ProductVersion v join fetch v.product p "
                         + "where p.id = :p and p.tenant.id = :t and p.isActive = true "
+                        + "and p.productType not in ('service_fee', 'trial_pass') "
                         + "and v.validFrom <= :luc and (v.validTo is null or v.validTo > :luc) "
                         + "order by v.versionNo desc", ProductVersion.class)
                 .setParameter("p", pid)

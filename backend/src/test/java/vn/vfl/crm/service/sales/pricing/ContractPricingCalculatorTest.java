@@ -71,7 +71,10 @@ class ContractPricingCalculatorTest {
             assertThat(b.capAmount()).isEqualByComparingTo(bd(6_000_000));
             assertThat(b.discountAmount()).isEqualByComparingTo(bd(6_000_000));
             assertThat(b.effectiveRate()).isEqualByComparingTo(new BigDecimal("0.300000"));
-            assertThat(b.totalGross()).isEqualByComparingTo(bd(14_000_000));
+            // QĐ1: trần và khoản giảm trên giá chưa VAT; VAT 8% cộng sau giảm.
+            assertThat(b.totalNet()).isEqualByComparingTo(bd(14_000_000));
+            assertThat(b.totalTax()).isEqualByComparingTo(bd(1_120_000));
+            assertThat(b.totalGross()).isEqualByComparingTo(bd(15_120_000));
         }
 
         /** Một đồng quá trần là quá trần. VND nguyên đồng nên "6.000.001" có nghĩa. */
@@ -223,7 +226,8 @@ class ContractPricingCalculatorTest {
 
             assertThat(b.lineDiscount()).isEqualByComparingTo(bd(0));
             assertThat(b.baseAmount()).isEqualByComparingTo(bd(12_000_000));
-            assertThat(b.totalGross()).isEqualByComparingTo(bd(12_000_000));
+            assertThat(b.totalNet()).isEqualByComparingTo(bd(12_000_000));
+            assertThat(b.totalGross()).isEqualByComparingTo(bd(12_960_000));
         }
     }
 
@@ -353,7 +357,7 @@ class ContractPricingCalculatorTest {
     // ════════════════════════════════════════════════════════════════════
 
     @Nested
-    @DisplayName("Tổng dòng khớp tổng hợp đồng, thuế tách từ giá đã gồm thuế")
+    @DisplayName("Tổng dòng khớp tổng hợp đồng, VAT cộng thêm theo dòng (QĐ1)")
     class DoiSoat {
 
         @Test
@@ -375,23 +379,52 @@ class ContractPricingCalculatorTest {
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             assertThat(tongPhanBo).isEqualByComparingTo(b.sourceDiscount());
 
-            assertThat(b.totalGross()).isEqualByComparingTo(bd(9_000_000));
+            assertThat(b.totalNet()).isEqualByComparingTo(bd(9_000_000));
+            // Thuế làm tròn THEO DÒNG rồi cộng: Σ thuế dòng ≡ tổng thuế, tổng = net + thuế.
+            BigDecimal tongThue = b.lines().stream()
+                    .map(LineBreakdown::taxAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            assertThat(tongThue).isEqualByComparingTo(b.totalTax());
+            assertThat(b.totalGross()).isEqualByComparingTo(b.totalNet().add(b.totalTax()));
         }
 
         /**
-         * Thuế tách RA KHỎI giá gross, không cộng thêm vào.
+         * AC-020 (SRS v2.1, QĐ1): giá niêm yết CHƯA VAT, VAT cộng thêm.
          *
-         * <p>gross 10.800.000 với VAT 8% → tax = 10.800.000 × 0,08 / 1,08 = 800.000,
-         * net = 10.000.000. Ràng buộc {@code ck_order_items_6} đòi gross = net + tax.
+         * <p>Niêm yết 10.000.000, thuế 8%, không giảm → số phải trả 10.800.000, thuế lưu 800.000.
+         * Ràng buộc {@code ck_order_items_6} đòi gross = net + tax.
          */
         @Test
-        void thueTachRaKhoiGrossChuKhongCongThem() {
+        void ac020GiaChuaVatCongThueKhiTinhTien() {
             Breakdown b = ContractPricingCalculator.tinh(
-                    khongGiam(dong(10_800_000, 10_800_000, 1)), null);
+                    khongGiam(dong(10_000_000, 10_000_000, 1)), null);
 
-            assertThat(b.totalTax()).isEqualByComparingTo(bd(800_000));
             assertThat(b.totalNet()).isEqualByComparingTo(bd(10_000_000));
-            assertThat(b.totalNet().add(b.totalTax())).isEqualByComparingTo(b.totalGross());
+            assertThat(b.totalTax()).isEqualByComparingTo(bd(800_000));
+            assertThat(b.totalGross()).isEqualByComparingTo(bd(10_800_000));
+        }
+
+        /** PAY-02: thuế tính trên tiền SAU giảm, không trên giá niêm yết. */
+        @Test
+        void thueTinhSauGiam() {
+            Breakdown b = ContractPricingCalculator.tinh(
+                    req(DiscountSource.MANUAL, null, bd(2_000_000), "Khách cũ", true,
+                            dong(10_000_000, 10_000_000, 1)),
+                    null);
+
+            assertThat(b.totalNet()).isEqualByComparingTo(bd(8_000_000));
+            assertThat(b.totalTax()).isEqualByComparingTo(bd(640_000));
+            assertThat(b.totalGross()).isEqualByComparingTo(bd(8_640_000));
+        }
+
+        /** Làm tròn tới đồng: 1.234.567 × 8% = 98.765,36 → 98.765. */
+        @Test
+        void thueLamTronToiDong() {
+            Breakdown b = ContractPricingCalculator.tinh(
+                    khongGiam(dong(1_234_567, 1_234_567, 1)), null);
+
+            assertThat(b.totalTax()).isEqualByComparingTo(bd(98_765));
+            assertThat(b.totalGross()).isEqualByComparingTo(bd(1_333_332));
         }
 
         @Test

@@ -94,7 +94,7 @@ class ContractDocumentIT {
         assertThat(phatHanh.getSha256()).isEqualTo(sha256(phatHanh.getContent()));
         assertThat(phatHanh.isReprinted()).isFalse();
         assertThat(chu(phatHanh.getContent())).contains("HD-PDF-1").contains("Khách PDF Ấn Độ")
-                .contains("Gói PDF 12 tháng").contains("Mười hai triệu đồng");
+                .contains("Gói PDF 12 tháng").contains("Mười hai triệu chín trăm sáu mươi nghìn đồng");
 
         var sauPhatHanh = contractRepository.findByTenantIdAndId(TENANT, id).orElseThrow();
         assertThat(sauPhatHanh.getContentHash()).isEqualTo(phatHanh.getSha256());
@@ -260,7 +260,8 @@ class ContractDocumentIT {
     }
 
     /**
-     * Khách + gói + đơn một dòng 12 000 000 (đã gồm 8% VAT) + phiếu thu đã xác minh + hợp đồng.
+     * Khách + gói + đơn một dòng 14 000 000 − 2 000 000 = 12 000 000 chưa VAT, + VAT 8% = 12 960 000
+     * (QĐ1, V39) + phiếu thu đã xác minh + hợp đồng.
      *
      * @param daKyCu hợp đồng "cũ": đã ký giấy với một mã băm kiểu trước V18, chưa có tệp nào
      */
@@ -282,10 +283,10 @@ class ContractDocumentIT {
             st.executeUpdate("INSERT INTO order_items (tenant_id, order_id, line_no, product_version_id,"
                     + " description_snapshot, quantity, unit_price_gross, discount_rate, discount_amount, tax_rate,"
                     + " gross_amount, tax_amount, net_amount) VALUES (" + TENANT + ", " + don + ", 1, " + pv
-                    + ", 'Gói PDF 12 tháng', 1, 14000000, 0, 2000000, 0.08, 12000000, 888888.89, 11111111.11)");
+                    + ", 'Gói PDF 12 tháng', 1, 14000000, 0, 2000000, 0.08, 12960000, 960000, 12000000)");
             st.executeUpdate("INSERT INTO payments (tenant_id, receipt_no, order_id, direction, method, status,"
                     + " amount, paid_at, received_by, confirmed_at, confirmed_by, idempotency_key) VALUES ("
-                    + TENANT + ", 'PT-" + so + "', " + don + ", 'receipt', 'cash', 'confirmed', 12000000, now(), "
+                    + TENANT + ", 'PT-" + so + "', " + don + ", 'receipt', 'cash', 'confirmed', 12960000, now(), "
                     + userId + ", now(), " + userId + ", 'pdf-" + so + "')");
             String ky = daKyCu
                     ? ", signed_at, signature_mode, content_hash, completed_at) VALUES (" + TENANT + ", '" + so

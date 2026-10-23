@@ -152,7 +152,7 @@
       <th style="width: 6mm;">#</th>
       <th>Nội dung</th>
       <th class="c" style="width: 9mm;">SL</th>
-      <th class="r" style="width: 24mm;">Niêm yết</th>
+      <th class="r" style="width: 24mm;" th:text="${hd.giaGomThue()} ? 'Niêm yết' : 'Niêm yết (chưa VAT)'">Niêm yết</th>
       <th class="r" style="width: 22mm;">Chiết khấu</th>
       <th class="r" style="width: 24mm;">Đơn giá</th>
       <th class="r" style="width: 26mm;">Thành tiền</th>
@@ -178,10 +178,20 @@
 </table>
 
 <table class="tot">
+  <!-- QĐ1 (V39): giá niêm yết chưa VAT, VAT cộng thêm. Hợp đồng lập trước V39 in theo cách cũ. -->
+  <th:block th:if="${!hd.giaGomThue()}">
+  <tr><td>Giá niêm yết (chưa VAT)</td><td class="r" th:text="${hd.tongNiemYet()}">0 đ</td></tr>
+  <tr><td>Chiết khấu</td><td class="r" th:text="${hd.tongChietKhau()}">0 đ</td></tr>
+  <tr><td>Thành tiền trước thuế</td><td class="r" th:text="${hd.truocThue()}">0 đ</td></tr>
+  <tr><td th:text="'Thuế GTGT (' + ${hd.thueSuat()} + ')'">VAT (—)</td><td class="r" th:text="${hd.tienThue()}">0 đ</td></tr>
+  <tr class="b"><td>Tổng thanh toán</td><td class="r" th:text="${hd.tongThanhToan()}">0 đ</td></tr>
+  </th:block>
+  <th:block th:if="${hd.giaGomThue()}">
   <tr><td>Giá niêm yết</td><td class="r" th:text="${hd.tongNiemYet()}">0 đ</td></tr>
   <tr><td>Chiết khấu</td><td class="r" th:text="${hd.tongChietKhau()}">0 đ</td></tr>
   <tr class="b"><td>Tổng thanh toán (đã gồm VAT)</td><td class="r" th:text="${hd.tongThanhToan()}">0 đ</td></tr>
   <tr><td th:text="'Trong đó VAT (' + ${hd.thueSuat()} + ')'">VAT (—)</td><td class="r" th:text="${hd.tienThue()}">0 đ</td></tr>
+  </th:block>
   <tr><td>Đã thanh toán</td><td class="r" th:text="${hd.daThanhToan()}">0 đ</td></tr>
   <tr><td>Còn lại</td><td class="r" th:text="${hd.conLai()}">0 đ</td></tr>
 </table>

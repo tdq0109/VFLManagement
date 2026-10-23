@@ -38,13 +38,22 @@ public final class HopDongViews {
             /** Phiên bản giá đã bán. Hợp đồng cũ có thể trống. */
             String phienBanId,
             String ten,
+            /** QĐ1: chưa VAT (dòng cũ trước V39: đã gồm VAT — xem {@code giaGomThue}). */
             long giaNiemYet,
             long giaSan,
-            /** Đơn giá thực bán sau mọi khoản giảm phân bổ về dòng. */
+            /** Đơn giá thực bán sau mọi khoản giảm phân bổ về dòng, cùng cơ sở thuế với giaNiemYet. */
             long donGia,
             int soLuong,
             int soNguoiToiDa,
-            List<NguoiThamGia> nguoiThamGia) {
+            List<NguoiThamGia> nguoiThamGia,
+            /** Thuế suất của dòng (0..1). */
+            double thueSuat,
+            /** VAT cộng thêm của dòng; dòng cũ (giaGomThue) = 0 vì thuế đã nằm trong giá. */
+            long thue,
+            /** Số khách trả của dòng (gross = sau giảm + VAT). */
+            long thanhTien,
+            /** Dòng lập trước V39: giá đã gồm VAT. */
+            boolean giaGomThue) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
