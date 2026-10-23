@@ -44,4 +44,27 @@ public final class AccessReasonCode {
     public static final String NO_ENTITLEMENT = "NO_ENTITLEMENT";
     /** P08 is not configured for this tenant. */
     public static final String POLICY_NOT_CONFIGURED = "POLICY_NOT_CONFIGURED";
+
+    // ── Bộ mã thống nhất của SRS v2.1 (BR-81) — màn check-in tại quầy (đợt D) ──
+
+    /** CHK-01: không nhận diện được khách (quét mã không khớp hồ sơ nào). */
+    public static final String CUSTOMER_NOT_FOUND = "CUSTOMER_NOT_FOUND";
+    /** CHK-02: không có quyền vào cửa nào dùng được lúc này. */
+    public static final String NO_VALID_ENTITLEMENT = "NO_VALID_ENTITLEMENT";
+    /** CHK-02: gói / vé đã hết hạn (hoặc đã dùng hết). */
+    public static final String PACKAGE_EXPIRED = "PACKAGE_EXPIRED";
+    /** CHK-02: gói chưa kích hoạt / vé có phí chưa thu đủ. */
+    public static final String PACKAGE_NOT_ACTIVATED = "PACKAGE_NOT_ACTIVATED";
+    /** CHK-03: CLB này không nằm trong danh sách CLB của gói / vé / lịch. */
+    public static final String WRONG_CLUB = "WRONG_CLUB";
+    /** CHK-04: gói đang Tạm khoá (bảo lưu). */
+    public static final String PACKAGE_FROZEN = "PACKAGE_FROZEN";
+    /** CHK-04: đơn của gói có kỳ quá hạn đã qua 7 ngày ân hạn. */
+    public static final String PAYMENT_OVERDUE = "PAYMENT_OVERDUE";
+    /** CHK-04: hồ sơ khách bị chặn vào cửa. */
+    public static final String ACCESS_RESTRICTED = "ACCESS_RESTRICTED";
+    /** CHK-10: có lịch PT nhưng ngoài khung từ 30 phút trước giờ bắt đầu tới hết giờ kết thúc. */
+    public static final String NO_BOOKING_IN_WINDOW = "NO_BOOKING_IN_WINDOW";
+    /** CHK-05: quét lại trong 30 phút — báo, không tạo lượt, không phải lượt bị từ chối. */
+    public static final String DUPLICATE_CHECKIN = "DUPLICATE_CHECKIN";
 }

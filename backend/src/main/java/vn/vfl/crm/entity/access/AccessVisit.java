@@ -35,7 +35,8 @@ public class AccessVisit {
     private Branch branch;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "participant_id", nullable = false)
+    /** NULL với lượt vé trải nghiệm / ngoại lệ (V40). */
+    @JoinColumn(name = "participant_id")
     private MembershipParticipant participant;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -43,7 +44,8 @@ public class AccessVisit {
     private Customer customer;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "entitlement_id", nullable = false)
+    /** NULL với lượt vé trải nghiệm / ngoại lệ (V40). */
+    @JoinColumn(name = "entitlement_id")
     private MembershipEntitlement entitlement;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -69,6 +71,33 @@ public class AccessVisit {
 
     @Column(name = "idempotency_key", nullable = false, length = 150)
     private String idempotencyKey;
+
+    /** package | trial | pt_booking | exception — V40, CHK-02/07/10. */
+    @Builder.Default
+    @Column(name = "visit_kind", nullable = false, length = 20)
+    private String visitKind = "package";
+
+    @Column(name = "trial_pass_id")
+    private Long trialPassId;
+
+    @Column(name = "booking_id")
+    private Long bookingId;
+
+    /** Số lượt đã trừ cho lượt này (BR-80). Sổ thật vẫn là usage_ledger / trial_pass_uses. */
+    @Builder.Default
+    @Column(name = "units_deducted", nullable = false)
+    private Integer unitsDeducted = 0;
+
+    /** CHK-07: lý do cho vào ngoại lệ — bắt buộc với visit_kind = exception. */
+    @Column(name = "override_reason", columnDefinition = "text")
+    private String overrideReason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "override_by")
+    private User overrideBy;
+
+    @Column(name = "denied_attempt_id")
+    private Long deniedAttemptId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

@@ -193,6 +193,7 @@ public class CheckInService {
                 // From the request. (tenant_id, idempotency_key) is unique on access_visits, so
                 // two concurrent scans of the same key collide instead of both creating a visit.
                 .idempotencyKey(visitKey(req, participant, now))
+                .unitsDeducted(unitsDeducted != null ? unitsDeducted : 0)
                 .build());
 
         if (unitsDeducted != null && unitsDeducted > 0) {

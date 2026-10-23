@@ -47,7 +47,15 @@ public class AccessController {
         return ResponseEntity.ok(ApiResponse.ok(checkInService.checkIn(req)));
     }
 
-    /** Idempotent: repeating it keeps the first checkout time and deducts nothing more. */
+    /**
+     * Idempotent: repeating it keeps the first checkout time and deducts nothing more.
+     *
+     * @deprecated SRS v2.1 CHK-05 (chốt 22/10/2026): bản đầu không có check-out. Luồng vào cửa tại quầy
+     * ({@code /api/v1/check-in}) không gọi API này và không dùng luật ALREADY_INSIDE — quét lại trong
+     * 30 phút báo DUPLICATE_CHECKIN, gói tính lượt trừ 1 lượt cho lần vào đầu trong ngày tại mỗi CLB.
+     * Giữ lại cho bên gọi cũ.
+     */
+    @Deprecated(since = "đợt D")
     @PostMapping("/check-out/{visitId}")
     public ResponseEntity<ApiResponse<AccessVisitResponse>> checkOut(@PathVariable Long visitId) {
         return ResponseEntity.ok(ApiResponse.ok(checkInService.checkOut(visitId)));

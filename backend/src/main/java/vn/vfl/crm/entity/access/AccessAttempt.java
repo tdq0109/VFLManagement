@@ -59,6 +59,17 @@ public class AccessAttempt {
     @JoinColumn(name = "operator_user_id")
     private User operatorUser;
 
+    /** Khách được nhận diện ở quầy, kể cả khi không có người dùng gói nào (V40). */
+    @Column(name = "customer_id")
+    private Long customerId;
+
+    @Column(name = "trial_pass_id")
+    private Long trialPassId;
+
+    /** Lý do đọc được cho lễ tân; mã ở {@link #reasonCode} (BR-81). */
+    @Column(name = "reason_detail", columnDefinition = "text")
+    private String reasonDetail;
+
     @PrePersist
     protected void onCreate() {
         if (attemptedAt == null) attemptedAt = OffsetDateTime.now();
