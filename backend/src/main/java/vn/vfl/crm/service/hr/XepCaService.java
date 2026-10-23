@@ -569,8 +569,9 @@ public class XepCaService {
         long id = soMoi("employee_shifts");
         chay(em.createNativeQuery("""
                         insert into employee_shifts (id, tenant_id, employee_id, branch_id, shift_template_id,
-                                                     starts_at, ends_at, expected_break_minutes, status, assigned_by)
-                        values (:id, :t, :e, :b, nullif(:m, 0), :bd, :kt, :n, 'scheduled', :u)
+                                                     starts_at, ends_at, expected_break_minutes, status, assigned_by,
+                                                     created_at, updated_at)
+                        values (:id, :t, :e, :b, nullif(:m, 0), :bd, :kt, :n, 'scheduled', :u, now(), now())
                         """)
                 .setParameter("id", id).setParameter("t", c.tenantId()).setParameter("e", nv).setParameter("b", branch)
                 .setParameter("m", g.mauId() == null ? 0L : g.mauId()).setParameter("bd", bd).setParameter("kt", kt)
@@ -840,8 +841,8 @@ public class XepCaService {
                 long id = soMoi("employee_busy_blocks");
                 chay(em.createNativeQuery("""
                                 insert into employee_busy_blocks (id, tenant_id, employee_id, branch_id, employee_shift_id,
-                                                                  starts_at, ends_at, block_kind, status, reason, is_private, created_by)
-                                values (:id, :t, :e, :b, nullif(:ca, 0), :bd, :kt, :loai, 'active', :ly, :rieng, :u)
+                                                                  starts_at, ends_at, block_kind, status, reason, is_private, created_by, created_at, updated_at)
+                                values (:id, :t, :e, :b, nullif(:ca, 0), :bd, :kt, :loai, 'active', :ly, :rieng, :u, now(), now())
                                 """)
                         .setParameter("id", id).setParameter("t", c.tenantId()).setParameter("e", nv).setParameter("b", branch)
                         .setParameter("ca", ca == null ? 0L : lng(ca)).setParameter("bd", bd).setParameter("kt", kt)
@@ -965,8 +966,8 @@ public class XepCaService {
             id = soMoi("shift_templates");
             chay(em.createNativeQuery("""
                             insert into shift_templates (id, tenant_id, branch_id, code, name, start_time, end_time,
-                                                         end_day_offset, expected_break_minutes)
-                            values (:id, :t, :b, :ma, :ten, cast(:bd as time), cast(:kt as time), :off, :n)
+                                                         end_day_offset, expected_break_minutes, created_at, updated_at)
+                            values (:id, :t, :b, :ma, :ten, cast(:bd as time), cast(:kt as time), :off, :n, now(), now())
                             """)
                     .setParameter("id", id).setParameter("t", c.tenantId()).setParameter("b", branch)
                     .setParameter("ma", ma).setParameter("ten", ten).setParameter("bd", bd.toString())

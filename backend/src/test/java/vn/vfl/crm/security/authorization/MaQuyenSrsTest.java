@@ -56,10 +56,19 @@ class MaQuyenSrsTest {
         assertThat(MaQuyenSrs.moRong(List.of("ACCOUNT_ROLE_ASSIGN"))).contains("USER_ROLE_MANAGE");
     }
 
+    /* QĐ2 sửa ở họp 15/10 (V35, SRS v2.1 ORD-01): giảm tay được làm lại theo hạn mức + duyệt. Mã cũ
+       CONTRACT_DISCOUNT_MANUAL là tương đương của DISCOUNT_MANUAL — đó là đường DUY NHẤT; không mã cũ nào
+       khác được kéo theo quyền giảm tay, và quyền DUYỆT giảm (L1 / L2) không bao giờ được suy ra. */
     @Test
-    @DisplayName("không bao giờ suy ra giảm giá tay (quyết định 2)")
-    void khongGiamTay() {
+    @DisplayName("giảm tay chỉ suy từ đúng mã tương đương; quyền duyệt giảm không bao giờ được suy ra (QĐ2, V35)")
+    void giamTayChiTuMaTuongDuong() {
+        assertThat(MaQuyenSrs.moRong(List.of("CONTRACT_DISCOUNT_MANUAL"))).contains("DISCOUNT_MANUAL");
+
+        Set<String> khac = new java.util.HashSet<>(MaQuyenSrs.CU_SANG_SRS.keySet());
+        khac.remove("CONTRACT_DISCOUNT_MANUAL");
+        assertThat(MaQuyenSrs.moRong(khac)).doesNotContain("DISCOUNT_MANUAL");
+
         Set<String> tatCa = MaQuyenSrs.moRong(MaQuyenSrs.CU_SANG_SRS.keySet());
-        assertThat(tatCa).doesNotContain("DISCOUNT_MANUAL", "CONTRACT_DISCOUNT_MANUAL");
+        assertThat(tatCa).doesNotContain("DISCOUNT_APPROVE_L1", "DISCOUNT_APPROVE_L2");
     }
 }

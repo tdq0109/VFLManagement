@@ -187,8 +187,9 @@ public class ClbService {
         long id = ((Number) em.createNativeQuery("select nextval(pg_get_serial_sequence('public.branches', 'id'))")
                 .getSingleResult()).longValue();
         chay(em.createNativeQuery("""
-                        insert into branches (id, tenant_id, code, name, address, phone, timezone, is_active)
-                        values (:id, :t, :ma, :ten, nullif(:dc, ''), nullif(:dt, ''), :tz, true)
+                        insert into branches (id, tenant_id, code, name, address, phone, timezone, is_active,
+                                              created_at, updated_at)
+                        values (:id, :t, :ma, :ten, nullif(:dc, ''), nullif(:dt, ''), :tz, true, now(), now())
                         """)
                 .setParameter("id", id).setParameter("t", t).setParameter("ma", ma).setParameter("ten", ten)
                 .setParameter("dc", diaChi == null ? "" : diaChi).setParameter("dt", dienThoai == null ? "" : dienThoai)
