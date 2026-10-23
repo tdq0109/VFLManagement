@@ -78,6 +78,13 @@ public class PosController {
         return ca.dongCa(id, body);
     }
 
+    /** PAY-15: người thứ hai đối soát ca đã chốt (khác người thu). */
+    @PostMapping("/pos/sessions/{id}/reconcile")
+    public PosViews.CaThuNgan doiSoatCa(@PathVariable String id,
+                                        @RequestBody(required = false) PosViews.DoiSoatCa body) {
+        return ca.doiSoatCa(id, body);
+    }
+
     @PostMapping("/pos/sessions/{id}/handover")
     public PosViews.KetQuaChuyenCa chuyenCa(@PathVariable String id, @RequestBody PosViews.DongCa body) {
         return ca.chuyenCa(id, body);

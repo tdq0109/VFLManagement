@@ -198,17 +198,18 @@ public class CaThuNganService {
                 .getResultList()) {
             Object[] r = (Object[]) row;
             ra.add(new PosViews.HangQuay(String.valueOf(((Number) r[0]).longValue()), (String) r[1],
-                    (String) r[2], vnd(r[3]), (String) r[4]));
+                    (String) r[2], vnd(r[3]), (String) r[4],
+                    r[6] == null ? 0d : ((Number) r[6]).doubleValue()));
         }
         return ra;
     }
 
     /** Sản phẩm bán tại quầy + phiên bản giá đang hiệu lực (phiên bản mới nhất còn trong hạn). */
     private static final String SQL_HANG = """
-            select p.id, p.code, p.name, v.list_price_gross, p.product_type, v.id
+            select p.id, p.code, p.name, v.list_price_gross, p.product_type, v.id, v.tax_rate
               from products p
               join lateral (
-                    select pv.id, pv.list_price_gross from product_versions pv
+                    select pv.id, pv.list_price_gross, pv.tax_rate from product_versions pv
                      where pv.tenant_id = p.tenant_id and pv.product_id = p.id
                        and pv.valid_from <= now() and (pv.valid_to is null or pv.valid_to > now())
                      order by pv.version_no desc limit 1) v on true
@@ -237,8 +238,10 @@ public class CaThuNganService {
         String trangThai = tt == null ? "" : switch (tt) {
             case "dang-mo" -> "open";
             case "da-dong" -> "closed";
+            case "cho-doi-soat" -> "closed-unreconciled";
+            case "da-doi-soat" -> "reconciled";
             default -> throw ProblemException.field(400, "Trạng thái không hợp lệ.", "status",
-                    "Chọn dang-mo hoặc da-dong.");
+                    "Chọn dang-mo, da-dong, cho-doi-soat hoặc da-doi-soat.");
         };
         long thuNgan = idLoc(cashierId);
 
@@ -247,7 +250,9 @@ public class CaThuNganService {
                          where c.tenant_id = :t and c.business_date between :tu and :den
                            and (c.branch_id in (:dsDoiSoat)
                                 or (c.branch_id in (:dsCuaMinh) and c.cashier_user_id = :u))
-                           and (:tt = '' or c.status = :tt)
+                           and (:tt = '' or c.status = :tt
+                                or (:tt = 'closed-unreconciled' and c.status = 'closed' and c.reconciled_at is null)
+                                or (:tt = 'reconciled' and c.reconciled_at is not null))
                            and (:tn = 0 or c.cashier_user_id = :tn)
                          order by c.opened_at desc
                          limit 500
@@ -424,6 +429,63 @@ public class CaThuNganService {
         return dem;
     }
 
+    /**
+     * Đối soát ca đã chốt (PAY-15, AC-036, BR-65): người thứ hai — Quản lý CLB hoặc Kế toán
+     * ({@code SHIFT_RECONCILE}) — xem tiền đếm / kỳ vọng / chênh lệch rồi xác nhận. Người thu không tự
+     * đối soát ca của mình ({@code SELF_RECONCILE_NOT_ALLOWED}; DB cũng chặn bằng
+     * {@code ck_cash_sessions_not_self_reconcile}). Két lệch thì nhận xét đối soát bắt buộc.
+     */
+    @Transactional
+    public PosViews.CaThuNgan doiSoatCa(String caId, PosViews.DoiSoatCa in) {
+        Nguoi n = new Nguoi();
+        Ca ca = khoaCa(n, caId);
+        if (!n.doiSoat(ca.branchId())) {
+            throw new ProblemException(403, "Đối soát ca cần quyền SHIFT_RECONCILE tại CLB này.", null, "PERMISSION_DENIED");
+        }
+        if (ca.cashierId() == n.userId) {
+            throw new ProblemException(403, "Người thu không tự đối soát ca của mình — nhờ Quản lý CLB hoặc Kế toán.",
+                    null, "SELF_RECONCILE_NOT_ALLOWED");
+        }
+        if ("open".equals(ca.status())) {
+            throw new ProblemException(409, "Ca " + ca.code() + " chưa chốt — người thu đóng ca trước.", null, "SHIFT_NOT_CLOSED");
+        }
+        Object[] r = (Object[]) em.createNativeQuery("""
+                        select reconciled_at is not null, coalesce(counted_cash, 0), coalesce(expected_cash, 0)
+                          from cash_sessions where tenant_id = :t and id = :c
+                        """)
+                .setParameter("t", n.tenantId).setParameter("c", ca.id()).getSingleResult();
+        if (Boolean.TRUE.equals(r[0])) {
+            return docCa(n, List.of(ca.id())).getFirst();
+        }
+        if (daChot(n.tenantId, ca.branchId(), ca.businessDate())) {
+            throw ProblemException.conflict("Ngày " + ca.businessDate() + " đã chốt.");
+        }
+        long chenh = vnd(r[1]) - vnd(r[2]);
+        String ghiChu = in == null ? null : LeadFlow.trimToNull(in.ghiChu());
+        if (chenh != 0 && ghiChu == null) {
+            throw ProblemException.field(400, "Ca lệch " + chenh + " đ — ghi nhận xét đối soát.",
+                    "ghiChu", "Két lệch thì người đối soát phải ghi nhận xét.");
+        }
+        try {
+            em.createNativeQuery("""
+                            update cash_sessions
+                               set reconciled_at = now(), reconciled_by = :u, reconcile_note = nullif(:gc, ''),
+                                   updated_at = now()
+                             where tenant_id = :t and id = :c and status = 'closed' and reconciled_at is null
+                            """)
+                    .setParameter("u", n.userId).setParameter("gc", ghiChu == null ? "" : ghiChu)
+                    .setParameter("t", n.tenantId).setParameter("c", ca.id())
+                    .executeUpdate();
+        } catch (RuntimeException e) {
+            throw doiLoiDb(e);
+        }
+        Map<String, Object> sau = new LinkedHashMap<>();
+        sau.put("chenhLech", chenh);
+        if (ghiChu != null) sau.put("ghiChu", ghiChu);
+        auditService.log("CashSession", ca.id(), "RECONCILE", null, sau, ca.branchId());
+        return docCa(n, List.of(ca.id())).getFirst();
+    }
+
     /* ════════════════════════ Bán tại quầy ════════════════════════ */
 
     /**
@@ -516,9 +578,10 @@ public class CaThuNganService {
             ProductVersion pv = em.find(ProductVersion.class, ((Number) r[5]).longValue());
             BigDecimal donGia = pv.getListPriceGross();
             BigDecimal thue = pv.getTaxRate() == null ? BigDecimal.ZERO : pv.getTaxRate();
-            BigDecimal gross = donGia.multiply(BigDecimal.valueOf(e.getValue())).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal tax = thue.signum() == 0 ? BigDecimal.ZERO.setScale(2)
-                    : gross.multiply(thue).divide(BigDecimal.ONE.add(thue), 2, RoundingMode.HALF_UP);
+            /* QĐ1: giá niêm yết chưa VAT; thuế cộng theo dòng (ThueVat, cùng phép tính với hợp đồng). */
+            vn.vfl.crm.service.sales.pricing.ThueVat.Dong tien =
+                    vn.vfl.crm.service.sales.pricing.ThueVat.dongDon(donGia, e.getValue(), BigDecimal.ZERO, BigDecimal.ZERO, thue);
+            BigDecimal gross = tien.gross();
             lineNo++;
             em.persist(OrderItem.builder()
                     .tenant(tenant).order(don).lineNo(lineNo).productVersion(pv)
@@ -530,8 +593,9 @@ public class CaThuNganService {
                     .discountAmount(BigDecimal.ZERO)
                     .taxRate(thue)
                     .grossAmount(gross)
-                    .taxAmount(tax)
-                    .netAmount(gross.subtract(tax))
+                    .taxAmount(tien.tax())
+                    .netAmount(tien.net())
+                    .priceIncludesTax(false)
                     .isGift(false)
                     .bonusSessions(0).bonusDays(0).bonusMonths(0)
                     .build());
@@ -603,6 +667,20 @@ public class CaThuNganService {
         if (!dangMo.isEmpty()) {
             throw ProblemException.conflict("Còn ca chưa đóng: " + String.join(", ", dangMo.stream().map(String::valueOf).toList())
                     + ". Đóng hết ca trong ngày rồi mới chốt.");
+        }
+        /* PAY-15: mọi ca trong ngày phải được người thứ hai đối soát rồi mới chốt ngày. */
+        List<?> chuaDoiSoat = em.createNativeQuery("""
+                        select session_code from cash_sessions
+                         where tenant_id = :t and branch_id = :b and business_date = :d
+                           and status = 'closed' and reconciled_at is null
+                         order by session_code
+                        """)
+                .setParameter("t", n.tenantId).setParameter("b", branch).setParameter("d", d).getResultList();
+        if (!chuaDoiSoat.isEmpty()) {
+            throw new ProblemException(409, "Còn ca chưa đối soát: "
+                    + String.join(", ", chuaDoiSoat.stream().map(String::valueOf).toList())
+                    + ". Quản lý CLB hoặc Kế toán (không phải người thu) đối soát từng ca trước khi chốt ngày.",
+                    null, "SHIFT_NOT_RECONCILED");
         }
         if (HuyPhieuThuService.coBang(em)) {
             long cho = ((Number) em.createNativeQuery("""
@@ -676,13 +754,17 @@ public class CaThuNganService {
             select c.id, c.session_code, c.cashier_user_id, coalesce(e.full_name, u.login), c.branch_id, b.name,
                    c.business_date, cast(extract(epoch from c.opened_at) * 1000 as bigint),
                    cast(extract(epoch from c.closed_at) * 1000 as bigint), c.opening_cash, c.counted_cash,
-                   c.close_note, c.status, c.handover_from_id, c.closed_by, coalesce(e2.full_name, u2.login)
+                   c.close_note, c.status, c.handover_from_id, c.closed_by, coalesce(e2.full_name, u2.login),
+                   cast(extract(epoch from c.reconciled_at) * 1000 as bigint), coalesce(e3.full_name, u3.login),
+                   c.reconcile_note
               from cash_sessions c
               join branches b on b.tenant_id = c.tenant_id and b.id = c.branch_id
               join users u on u.tenant_id = c.tenant_id and u.id = c.cashier_user_id
               left join employees e on e.tenant_id = u.tenant_id and e.id = u.employee_id
               left join users u2 on u2.tenant_id = c.tenant_id and u2.id = c.closed_by
               left join employees e2 on e2.tenant_id = u2.tenant_id and e2.id = u2.employee_id
+              left join users u3 on u3.tenant_id = c.tenant_id and u3.id = c.reconciled_by
+              left join employees e3 on e3.tenant_id = u3.tenant_id and e3.id = u3.employee_id
              where c.tenant_id = :t and c.id in (:ids)
             """;
 
@@ -706,10 +788,12 @@ public class CaThuNganService {
                     String.valueOf(id), (String) r[1], String.valueOf(thuNgan), (String) r[3],
                     String.valueOf(((Number) r[4]).longValue()), (String) r[5], String.valueOf(r[6]),
                     isoMs(r[7]), isoMs(r[8]), dau, r[10] == null ? null : vnd(r[10]), (String) r[11],
-                    "open".equals(r[12]) ? "dang-mo" : "da-dong", thuNgan == n.userId,
+                    "open".equals(r[12]) ? "dang-mo" : "da-dong", /* đã đối soát: doiSoatLuc != null */
+                    thuNgan == n.userId,
                     r[13] == null ? null : String.valueOf(((Number) r[13]).longValue()),
                     r[14] == null ? null : String.valueOf(((Number) r[14]).longValue()), (String) r[15],
-                    kyVong, cho.getOrDefault(id, 0), ds));
+                    kyVong, cho.getOrDefault(id, 0), ds,
+                    r[16] == null ? null : isoMs(r[16]), (String) r[17], (String) r[18]));
         }
         return ids.stream().map(theoId::get).filter(Objects::nonNull).toList();
     }

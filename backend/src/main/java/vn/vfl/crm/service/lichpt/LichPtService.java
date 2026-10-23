@@ -107,9 +107,20 @@ public class LichPtService {
      * @param anHan       ân hạn sau giờ bắt đầu, phút: trong ân hạn còn check-in; quá thì ghi Vắng (PTB-06/08)
      * @param hanDoiLich  hạn đổi lịch trước giờ tập, phút; null = theo hạn huỷ của gói (PTB-04)
      * @param rieng       là dòng riêng của CLB (không phải luật chung / mặc định)
+     * @param datTruocNgay RV-T10: đặt lịch xa nhất bao nhiêu ngày tới (PTB-02), mặc định 14
+     * @param buoiMoiNgay  RV-T36: tối đa bao nhiêu buổi / ngày / khách (PTB-02), mặc định 5
      */
-    record LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng) {
-        static final LuatPt MAC_DINH = new LuatPt(true, 60, 15, null, false);
+    record LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng,
+                  int datTruocNgay, int buoiMoiNgay) {
+        static final int DAT_TRUOC_MAC_DINH = 14;
+        static final int BUOI_MOI_NGAY_MAC_DINH = 5;
+
+        /* QĐ12 (họp 15/10): mở check-in 30 phút trước giờ tập, ân hạn 15 phút — theo SRS PTB-06. */
+        static final LuatPt MAC_DINH = new LuatPt(true, 30, 15, null, false);
+
+        LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng) {
+            this(canXacNhan, moCheckIn, anHan, hanDoiLich, rieng, DAT_TRUOC_MAC_DINH, BUOI_MOI_NGAY_MAC_DINH);
+        }
 
         /** Mốc không đổi lịch được nữa (ms) — theo luật, hoặc theo hạn huỷ của gói. */
         long hanDoi(long batDau, int cutoffGoiPhut) {
@@ -130,6 +141,11 @@ public class LichPtService {
 
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
+
+    /* PTP-08: đồng bộ trạng thái Hết buổi ngay sau khi trừ / hoàn buổi (AC-066). Field injection để
+       không đổi constructor đang dùng. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LichPtTuDong tuDong;
 
     public LichPtService(PermissionEvaluator permissionEvaluator, AuditService auditService) {
         this.permissionEvaluator = permissionEvaluator;
@@ -236,12 +252,27 @@ public class LichPtService {
                 l.moCheckIn(), l.anHan(), l.hanDoiLich());
     }
 
+    /**
+     * Khung check-in buổi PT tại một CLB, cho màn vào cửa (CHK-10, PTB-06): cùng luật mà
+     * {@link #checkIn(String)} dùng, nên quầy không cho vào theo một khung khác màn Lịch PT.
+     *
+     * @param moTruocPhut mở check-in trước giờ bắt đầu, phút
+     * @param anHanPhut   ân hạn sau giờ bắt đầu, phút — trong ân hạn lịch còn chuyển "Khách đã vào"
+     */
+    public record KhungCheckIn(int moTruocPhut, int anHanPhut) {}
+
+    public KhungCheckIn khungCheckIn(long tenantId, long branchId) {
+        Map<Long, LuatPt> luat = docLuat(tenantId);
+        LuatPt l = luat.getOrDefault(branchId, luat.getOrDefault(0L, LuatPt.MAC_DINH));
+        return new KhungCheckIn(l.moCheckIn(), l.anHan());
+    }
+
     /** Mọi dòng luật của tenant: key = branch_id, 0 = luật chung. */
     private Map<Long, LuatPt> docLuat(long tenantId) {
         Map<Long, LuatPt> out = new LinkedHashMap<>();
         for (Object row : em.createNativeQuery("""
                         select coalesce(branch_id, 0) as clb, require_confirmation, checkin_open_minutes, grace_minutes,
-                               coalesce(reschedule_cutoff_minutes, -1) as han_doi
+                               coalesce(reschedule_cutoff_minutes, -1) as han_doi, max_advance_days, max_daily_sessions
                           from pt_booking_policies
                          where tenant_id = :t
                         """)
@@ -250,7 +281,7 @@ public class LichPtService {
             long b = lng(r[0]);
             int han = ((Number) r[4]).intValue();
             out.put(b, new LuatPt(Boolean.TRUE.equals(r[1]), ((Number) r[2]).intValue(), ((Number) r[3]).intValue(),
-                    han < 0 ? null : han, b != 0));
+                    han < 0 ? null : han, b != 0, ((Number) r[5]).intValue(), ((Number) r[6]).intValue()));
         }
         return out;
     }
@@ -865,6 +896,7 @@ public class LichPtService {
         }
         kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
+        kiemLuatDat(n, branch, khach, ent, batDau, zone, 0L);
 
         /* PTB-02/03: luật CLB cần xác nhận thì buổi mới ở "Chờ xác nhận" (vẫn giữ chỗ và giữ buổi). */
         boolean canXacNhan = n.luat(branch).canXacNhan();
@@ -904,6 +936,7 @@ public class LichPtService {
                         + "where tenant_id = :t and id = :b")
                 .setParameter("u", n.userId).setParameter("t", n.tenantId).setParameter("b", b.id));
         suKien(n, b.id, "pending", "confirmed", "Xác nhận lịch PT", "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
 
@@ -948,6 +981,7 @@ public class LichPtService {
         kiemHlv(n.tenantId, hlv, b.branch);
         kiemGioMoCua(n.tenantId, b.branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, b.khach, b.branch, batDau, ketThuc, b.session, zone);
+        kiemLuatDat(n, b.branch, b.khach, b.entitlement, batDau, zone, b.id);
         if (quaHan) lyDo = lyDo + " (quá hạn đổi lịch — Quản lý đổi)";
 
         // Huỷ buổi cũ TRƯỚC: trigger chống trùng sẽ thấy buổi cũ của chính HLV này nếu giờ mới chồng giờ cũ.
@@ -958,6 +992,7 @@ public class LichPtService {
         chay(em.createNativeQuery("update bookings set session_id = :s, updated_at = now() where tenant_id = :t and id = :b")
                 .setParameter("s", moi).setParameter("t", n.tenantId).setParameter("b", b.id));
         suKien(n, b.id, b.trangThai, b.trangThai, lyDo, "reschedule", b.session, moi, null, null);
+        dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
 
@@ -990,6 +1025,7 @@ public class LichPtService {
                 .setParameter("ly", lyDo).setParameter("t", n.tenantId).setParameter("s", b.session));
         suKien(n, b.id, b.trangThai, "cancelled", (muon ? "Huỷ muộn" + (tru ? " (đã trừ buổi)" : "") + ": " : "") + lyDo,
                 "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
 
@@ -1028,7 +1064,45 @@ public class LichPtService {
                 .setParameter("nv", n.employeeId == null ? 0L : n.employeeId)
                 .setParameter("t", n.tenantId).setParameter("s", b.session));
         suKien(n, b.id, b.trangThai, "checked_in", "Check-in", "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
+    }
+
+    /**
+     * PTB-06 từ màn check-in tại quầy: khách vào cửa trong khung check-in của buổi PT đã xác nhận →
+     * lịch chuyển "Khách đã vào cửa" (xác nhận thứ nhất trong ba).
+     *
+     * <p>Bên gọi ({@code CheckInQuayService}) đã kiểm CHECKIN_PERFORM tại CLB của buổi và đã đối
+     * chiếu khung theo {@link #khungCheckIn(long, long)}. Ở đây chỉ chuyển trạng thái, có điều kiện
+     * {@code status = 'confirmed'}: hai lễ tân bấm cùng lúc thì một người chuyển, người kia không làm gì.
+     * Buổi tập thử của lead (is_trial) không đi qua đây — màn Khách tiềm năng ghi nhận buổi đó.
+     *
+     * @return true khi đã chuyển
+     */
+    @Transactional
+    public boolean ghiNhanVaoCuaTaiQuay(long tenantId, long userId, long bookingId) {
+        Object emp = em.createNativeQuery("select employee_id from users where tenant_id = :t and id = :u")
+                .setParameter("t", tenantId).setParameter("u", userId)
+                .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        int doi = em.createNativeQuery("""
+                        update bookings set status = 'checked_in', checked_in_at = now(), updated_at = now()
+                         where tenant_id = :t and id = :b and status = 'confirmed' and not is_trial
+                        """)
+                .setParameter("t", tenantId).setParameter("b", bookingId).executeUpdate();
+        if (doi == 0) return false;
+        em.createNativeQuery("""
+                        update sessions set status = 'in_progress', actual_started_at = coalesce(actual_started_at, now()),
+                               reception_employee_id = coalesce(reception_employee_id, nullif(:nv, 0)), updated_at = now()
+                         where tenant_id = :t and id = (select session_id from bookings where tenant_id = :t and id = :b)
+                        """)
+                .setParameter("nv", emp == null ? 0L : ((Number) emp).longValue())
+                .setParameter("t", tenantId).setParameter("b", bookingId).executeUpdate();
+        em.createNativeQuery("""
+                        insert into booking_events (tenant_id, booking_id, from_status, to_status, actor_user_id, reason, event_type)
+                        values (:t, :b, 'confirmed', 'checked_in', :u, 'Vào cửa tại quầy', 'status')
+                        """)
+                .setParameter("t", tenantId).setParameter("b", bookingId).setParameter("u", userId).executeUpdate();
+        return true;
     }
 
     /** Hoàn thành buổi (PTB-07): trừ buổi qua usage_ledger, nhả phần giữ chỗ. */
@@ -1056,6 +1130,7 @@ public class LichPtService {
                 .setParameter("ghi", chuoi(ghi)).setParameter("t", n.tenantId).setParameter("b", b.id));
         ketThucBuoi(n, b, "completed", "");
         suKien(n, b.id, b.trangThai, "completed", ghi == null ? "Hoàn thành" : ghi, "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
 
@@ -1089,6 +1164,7 @@ public class LichPtService {
         ketThucBuoi(n, b, "completed", "no_show");
         suKien(n, b.id, b.trangThai, "no_show", "Vắng" + (tru ? " (đã trừ buổi)" : " (không trừ buổi)")
                 + (ghi == null ? "" : ": " + ghi), "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
 
@@ -1158,6 +1234,7 @@ public class LichPtService {
         auditService.log("Booking", b.id, "PT_OVERRIDE",
                 Map.of("trangThai", b.trangThai, "daTruBuoi", b.daTru),
                 Map.of("trangThai", tt, "buoi", buoi, "lyDo", lyDo), b.branch);
+        dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
 
@@ -1475,6 +1552,16 @@ public class LichPtService {
         return session;
     }
 
+    /** PTP-08: gói PT của buổi còn 0 buổi và không còn lịch giữ buổi → Hết buổi; có lại buổi → Đang hiệu lực. */
+    private void dongBoHetBuoi(Nguoi n, Buoi b) {
+        if (tuDong == null || b.entitlement == 0) return;
+        em.flush();
+        Object m = em.createNativeQuery("select membership_id from membership_entitlements where tenant_id = :t and id = :e")
+                .setParameter("t", n.tenantId).setParameter("e", b.entitlement)
+                .getResultList().stream().findFirst().orElse(null);
+        if (m != null) tuDong.capNhatHetBuoi(n.tenantId, ((Number) m).longValue());
+    }
+
     private void ketThucBuoi(Nguoi n, Buoi b, String trangThai, String ketQua) {
         chay(em.createNativeQuery("""
                         update sessions
@@ -1549,6 +1636,63 @@ public class LichPtService {
     private long soMoi(String bang) {
         return ((Number) em.createNativeQuery("select nextval(pg_get_serial_sequence('public." + bang + "', 'id'))")
                 .getSingleResult()).longValue();
+    }
+
+    /**
+     * PTB-02 — ba luật đặt / đổi lịch theo SRS (tham số theo CLB, mặc định mục 9):
+     * <ul>
+     *   <li>RV-T10: không đặt xa quá {@code datTruocNgay} ngày tới → {@code BOOKING_TOO_FAR_AHEAD};</li>
+     *   <li>RV-T36: mỗi khách tối đa {@code buoiMoiNgay} buổi PT trong một ngày (giờ CLB) →
+     *       {@code DAILY_SESSION_LIMIT};</li>
+     *   <li>PAY-16: đơn của gói có kỳ trả quá hạn quá 7 ngày → {@code PAYMENT_OVERDUE} (cùng luật vào cửa CHK-04).</li>
+     * </ul>
+     *
+     * @param boQua booking đang đổi lịch (không tự đếm chính nó); 0 khi đặt mới
+     */
+    private void kiemLuatDat(Nguoi n, long branch, long khach, long entitlement, OffsetDateTime batDau,
+                             ZoneId zone, long boQua) {
+        LuatPt luat = n.luat(branch);
+        java.time.LocalDate ngay = batDau.atZoneSameInstant(zone).toLocalDate();
+        java.time.LocalDate xaNhat = java.time.LocalDate.now(zone).plusDays(luat.datTruocNgay());
+        if (ngay.isAfter(xaNhat)) {
+            throw new ProblemException(400, "Chỉ đặt lịch PT trong " + luat.datTruocNgay() + " ngày tới (tới hết "
+                    + xaNhat.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ").",
+                    Map.of("batDau", List.of("Quá " + luat.datTruocNgay() + " ngày tới.")), "BOOKING_TOO_FAR_AHEAD");
+        }
+        OffsetDateTime dau = ngay.atStartOfDay(zone).toOffsetDateTime();
+        long daDat = ((Number) em.createNativeQuery("""
+                        select count(*) from bookings b
+                          join sessions s on s.tenant_id = b.tenant_id and s.id = b.session_id
+                         where b.tenant_id = :t and b.customer_id = :kh and s.session_kind = 'pt'
+                           and b.status not in ('cancelled')
+                           and s.starts_at >= :tu and s.starts_at < :den and b.id <> :bo
+                        """)
+                .setParameter("t", n.tenantId).setParameter("kh", khach)
+                .setParameter("tu", dau).setParameter("den", dau.plusDays(1)).setParameter("bo", boQua)
+                .getSingleResult()).longValue();
+        if (daDat >= luat.buoiMoiNgay()) {
+            throw new ProblemException(409, "Khách đã có " + daDat + " buổi PT trong ngày "
+                    + ngay.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    + " — tối đa " + luat.buoiMoiNgay() + " buổi / ngày.", null, "DAILY_SESSION_LIMIT");
+        }
+        Object no = em.createNativeQuery("""
+                        select coalesce((select sum(i.amount_due) from payment_installments i
+                                          where i.tenant_id = o.tenant_id and i.order_id = o.id
+                                            and i.due_at < now() - interval '7 days'), 0)
+                             > coalesce((select v.thu_thuan from v_cong_no_don v
+                                          where v.tenant_id = o.tenant_id and v.order_id = o.id), 0)
+                          from membership_entitlements e
+                          join memberships m on m.tenant_id = e.tenant_id and m.id = e.membership_id
+                          join order_items oi on oi.tenant_id = m.tenant_id and oi.id = m.order_item_id
+                          join orders o on o.tenant_id = oi.tenant_id and o.id = oi.order_id
+                         where e.tenant_id = :t and e.id = :e
+                        """)
+                .setParameter("t", n.tenantId).setParameter("e", entitlement)
+                .getResultList().stream().findFirst().orElse(Boolean.FALSE);
+        if (Boolean.TRUE.equals(no)) {
+            throw new ProblemException(409, "Đơn của gói có kỳ trả quá hạn quá 7 ngày — thu nợ trước khi đặt lịch.",
+                    null, "PAYMENT_OVERDUE");
+        }
     }
 
     /** executeUpdate; lỗi SLOT_CONFLICT của trigger chống trùng → 409. */

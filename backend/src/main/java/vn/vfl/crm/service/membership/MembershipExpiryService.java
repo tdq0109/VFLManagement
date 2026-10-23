@@ -25,6 +25,9 @@ import java.util.Map;
  * lúc này là kết thúc oan một gói khách đã trả tiền giữ chỗ.
  *
  * <p>Mỗi gói một dòng {@code audit_logs} (người thực hiện = hệ thống), như lượt kích hoạt gói hẹn.
+ *
+ * <p>MEM-11: lịch PT / lịch lớp tương lai dùng gói bị huỷ ngay trong cùng giao dịch, không trừ buổi
+ * ({@code LichPtTuDong.huyLichTuongLai}).
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +35,7 @@ import java.util.Map;
 public class MembershipExpiryService {
 
     private final AuditService auditService;
+    private final vn.vfl.crm.service.lichpt.LichPtTuDong lichPtTuDong;
 
     @PersistenceContext
     private EntityManager em;
@@ -83,7 +87,10 @@ public class MembershipExpiryService {
                             "validUntil", String.valueOf(r[2]),
                             "at", String.valueOf(bayGio)));
         }
-        log.info("Gói hết hạn (tenant {}): {} gói chuyển sang expired", tenantId, ids.size());
+        /* MEM-11 / PTP-07: hết hạn thì huỷ lịch tương lai dùng gói, không trừ buổi. */
+        int huy = lichPtTuDong.huyLichTuongLai(tenantId, ids,
+                "[tự động] Gói đã hết hạn (MEM-11) — huỷ lịch, không trừ buổi");
+        log.info("Gói hết hạn (tenant {}): {} gói chuyển sang expired, huỷ {} lịch tương lai", tenantId, ids.size(), huy);
         return ids.size();
     }
 }

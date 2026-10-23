@@ -48,10 +48,16 @@ public final class PosViews {
                             String locationName, String ngayLamViec, String moLuc, String dongLuc,
                             long tienDauCa, Long tienDemCuoiCa, String ghiChuDongCa, String trangThai,
                             boolean cuaToi, String nhanTuCaId, String nguoiDongId, String nguoiDongTen,
-                            long tienMatKyVong, int soYeuCauHuyCho, List<GiaoDich> giaoDich) {}
+                            long tienMatKyVong, int soYeuCauHuyCho, List<GiaoDich> giaoDich,
+                            /* PAY-15: người thứ hai đối soát (khác người thu); null = chưa đối soát. */
+                            String doiSoatLuc, String nguoiDoiSoatTen, String ghiChuDoiSoat) {}
+
+    /** PAY-15: đối soát ca đã chốt. Ghi chú bắt buộc khi két lệch (xem service). */
+    public record DoiSoatCa(String ghiChu) {}
 
     /** Hàng bán được tại quầy: sản phẩm vé ngày / vé bơi / bán lẻ đang có giá hiệu lực. */
-    public record HangQuay(String id, String maSanPham, String ten, long gia, String loai) {}
+    /** {@code gia} là giá niêm yết CHƯA VAT (QĐ1); {@code thueSuat} 0..1 — VAT cộng theo dòng. */
+    public record HangQuay(String id, String maSanPham, String ten, long gia, String loai, double thueSuat) {}
 
     public record ChotNgay(String id, String ngay, String locationId, String locationName, String chotLuc,
                            String nguoiChotId, String nguoiChotTen, String ghiChu, int soCa, long tienMat,
