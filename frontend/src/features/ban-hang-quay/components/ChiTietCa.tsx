@@ -1,4 +1,8 @@
-import { Pill } from '@/components/ui';
+import { useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+import { Button, FormField, Pill } from '@/components/ui';
+import { ApiError } from '@/lib/api';
+import { useDoiSoatCa } from '../hooks/useQuayMutations';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -110,6 +114,8 @@ export function ChiTietCa({ dong: d }: Props) {
         </p>
       </div>
 
+      <DoiSoatKhoi dong={d} />
+
       <div>
         <h3 className="mb-2 text-sm font-bold text-ink">
           {t('quay.giamSat.soGiaoDichCuaCa', { so: so.length })}
@@ -121,6 +127,48 @@ export function ChiTietCa({ dong: d }: Props) {
             <SoGiaoDichBang dong={so} anCotCa />
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/* PAY-15 (AC-036): ca đã chốt → người thứ hai đối soát. Người thu không tự đối soát ca của mình —
+   backend chặn (SELF_RECONCILE_NOT_ALLOWED), màn này ẩn nút cho đỡ bấm nhầm. Két lệch thì bắt buộc
+   nhận xét. Chốt ngày đòi mọi ca đã đối soát. */
+function DoiSoatKhoi({ dong: d }: Props) {
+  const t = useT();
+  const ca = d.ca;
+  const doiSoat = useDoiSoatCa();
+  const [ghiChu, setGhiChu] = useState('');
+  if (ca.trangThai !== 'da-dong') return null;
+
+  if (ca.doiSoatLuc) {
+    return (
+      <div className="rounded-control bg-pill-ok-bg px-3 py-2 text-sm text-pill-ok-fg">
+        {t('quay.doiSoat.daDoiSoat', { nguoi: ca.nguoiDoiSoatTen ?? '—', luc: fmtDateTime(ca.doiSoatLuc) })}
+        {ca.ghiChuDoiSoat ? <span className="block text-xs">{ca.ghiChuDoiSoat}</span> : null}
+      </div>
+    );
+  }
+  if (ca.cuaToi) {
+    return <p className="rounded-control bg-bg px-3 py-2 text-xs text-muted">{t('quay.doiSoat.khongTuDoiSoat')}</p>;
+  }
+  const lech = d.lech !== null && d.lech !== 0;
+  const loi = doiSoat.error instanceof ApiError ? doiSoat.error.fieldErrors.ghiChu : undefined;
+  return (
+    <div className="space-y-2 rounded-control border border-line p-3">
+      <p className="text-sm font-semibold text-ink">{t('quay.doiSoat.tieuDe')}</p>
+      <FormField label={t('quay.doiSoat.nhanXet')} htmlFor={`doi-soat-${ca.id}`} error={loi} required={lech}
+        hint={lech ? t('quay.doiSoat.lechBatBuoc') : undefined}>
+        <textarea id={`doi-soat-${ca.id}`} className="field min-h-16" value={ghiChu}
+          onChange={(e) => setGhiChu(e.target.value)} />
+      </FormField>
+      <div className="flex justify-end">
+        <Button size="sm" disabled={doiSoat.isPending || (lech && ghiChu.trim() === '')}
+          onClick={() => doiSoat.mutate({ caId: ca.id, ghiChu: ghiChu.trim() || undefined })}>
+          <CheckCircle2 className="h-4 w-4" />
+          {t('quay.doiSoat.xacNhan')}
+        </Button>
       </div>
     </div>
   );
