@@ -1,0 +1,689 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import { CheckCircle2, QrCode, Search, ShieldAlert, XCircle } from 'lucide-react';
+import { Button, Card, HopThoai, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
+import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { fmtDate, fmtDateTime, initials } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { khoaChongLap } from './api';
+import { QuetQr } from './components/QuetQr';
+import { useHoSoVaoCua, useLuotHomNay, useNgoaiLe, useTimKhach, useVaoCua } from './hooks';
+import type { GoiKhach, HoSoVaoCua, KetQuaVaoCua, KhachTim, LocLuot, Luot, QuyenVaoCua } from './types';
+
+/* Check-in tại quầy (đợt D — SRS v2.1 L06: CHK-01…07, CHK-10, PTB-06).
+
+   Một vòng ở quầy: tìm khách (SĐT / mã / quét QR) → xem gói, hạn, CLB, số buổi còn lại và các
+   quyền vào cửa theo thứ tự CHK-02 → bấm Vào cửa. Backend quyết định đạt hay không và ghi lượt
+   (vào hoặc bị từ chối, có mã lý do). Bị từ chối thì Quản lý CLB cho vào ngoại lệ, bắt buộc lý do.
+
+   Ô tìm kiếm giữ focus sau mỗi lượt: đầu đọc USB (để sau) gõ mã như bàn phím rồi Enter, nên khi
+   cắm vào là dùng được ngay mà không phải sửa màn. */
+
+const LOC: LocLuot[] = ['tat-ca', 'vao', 'tu-choi', 'ngoai-le'];
+
+export function CheckInScreen() {
+  const t = useT();
+  const { current } = useLocationScope();
+  const locationId = current !== ALL_LOCATIONS ? current : undefined;
+
+  if (!locationId) {
+    return <Card className="text-center text-sm text-muted">{t('checkIn.chonClbCuThe')}</Card>;
+  }
+  /* key: đổi CLB là dựng lại quầy — hồ sơ vào cửa tính theo CLB, khách đang chọn bỏ đi. */
+  return <Quay key={locationId} locationId={locationId} />;
+}
+
+function Quay({ locationId }: { locationId: string }) {
+  const t = useT();
+  const [q, setQ] = useState('');
+  const [ketQuaTim, setKetQuaTim] = useState<KhachTim[] | null>(null);
+  const [khongThay, setKhongThay] = useState(false);
+  const [khachId, setKhachId] = useState<string | null>(null);
+  const [moQr, setMoQr] = useState(false);
+  const o = useRef<HTMLInputElement>(null);
+  const tim = useTimKhach();
+
+  const timKhach = (chuoi: string, quet: boolean) => {
+    const s = chuoi.trim();
+    if (!s) return;
+    tim.mutate(
+      { q: s, locationId, quet },
+      {
+        onSuccess: (kq) => {
+          setKhongThay(kq.khach.length === 0);
+          const motNguoi = kq.khach.length === 1 ? kq.khach[0] : undefined;
+          if (motNguoi) {
+            setKhachId(motNguoi.id);
+            setKetQuaTim(null);
+            setQ('');
+          } else {
+            setKhachId(null);
+            setKetQuaTim(kq.khach);
+          }
+        },
+      },
+    );
+  };
+
+  const xongLuot = () => {
+    setQ('');
+    o.current?.focus();
+  };
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="space-y-4">
+        <Card className="space-y-3">
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              timKhach(q, false);
+            }}
+          >
+            <input
+              ref={o}
+              autoFocus
+              className="field flex-1"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t('checkIn.timPlaceholder')}
+              aria-label={t('checkIn.timPlaceholder')}
+            />
+            <Button type="submit" disabled={tim.isPending || !q.trim()}>
+              <Search className="h-4 w-4" aria-hidden />
+              {t('checkIn.tim')}
+            </Button>
+            <Button variant="ghost" onClick={() => setMoQr(true)}>
+              <QrCode className="h-4 w-4" aria-hidden />
+              {t('checkIn.quetQr')}
+            </Button>
+          </form>
+
+          {khongThay ? (
+            <p className="rounded-control bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg">
+              {t('checkIn.khongThayKhach')}
+            </p>
+          ) : null}
+
+          {ketQuaTim && ketQuaTim.length > 1 ? (
+            <div className="space-y-1">
+              <p className="text-xs text-muted">{t('checkIn.chonNguoi', { so: ketQuaTim.length })}</p>
+              <ul className="divide-y divide-line rounded-control border border-line">
+                {ketQuaTim.map((k) => (
+                  <li key={k.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-brand-soft"
+                      onClick={() => {
+                        setKhachId(k.id);
+                        setKetQuaTim(null);
+                      }}
+                    >
+                      <AnhKhach ten={k.hoTen} anh={k.anh} nho />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-ink">{k.hoTen}</span>
+                        <span className="block text-xs text-muted">
+                          {[k.maKhach, k.sdt, k.namSinh].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      {k.biChan ? <Pill tone="bad">{t('checkIn.biChan')}</Pill> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </Card>
+
+        <LuotHomNay locationId={locationId} onChon={(id) => setKhachId(id)} />
+      </div>
+
+      <div>
+        {khachId ? (
+          <HoSo key={khachId} khachId={khachId} locationId={locationId} onXong={xongLuot} />
+        ) : (
+          <Card className="text-center text-sm text-muted">{t('checkIn.chuaChonKhach')}</Card>
+        )}
+      </div>
+
+      <HopThoai open={moQr} onOpenChange={setMoQr} title={t('checkIn.quetQr')} description={t('checkIn.qr.moTa')}>
+        {moQr ? (
+          <QuetQr
+            onKetQua={(ma) => {
+              setMoQr(false);
+              timKhach(ma, true);
+            }}
+          />
+        ) : null}
+      </HopThoai>
+    </div>
+  );
+}
+
+/* ════════════════════════ Hồ sơ vào cửa ════════════════════════ */
+
+function HoSo({ khachId, locationId, onXong }: { khachId: string; locationId: string; onXong: () => void }) {
+  const t = useT();
+  const hs = useHoSoVaoCua(khachId, locationId);
+  const vaoCua = useVaoCua();
+  const [chon, setChon] = useState<string | null>(null);
+  const [ketQua, setKetQua] = useState<KetQuaVaoCua | null>(null);
+  const [moNgoaiLe, setMoNgoaiLe] = useState(false);
+  /* Một khoá cho một lần bấm: bấm lại sau lỗi mạng trả đúng lượt cũ thay vì tạo lượt thứ hai. */
+  const [khoa, setKhoa] = useState(khoaChongLap);
+
+  const d = hs.data;
+  const quyenChon = chon ?? d?.quyenDeXuat ?? null;
+  const quyen = d?.quyen.find((x) => x.khoa === quyenChon);
+
+  const bam = () => {
+    vaoCua.mutate(
+      { khachId, locationId, quyen: quyenChon ?? undefined, idempotencyKey: khoa },
+      {
+        onSuccess: (kq) => {
+          setKetQua(kq);
+          setKhoa(khoaChongLap());
+          onXong();
+        },
+      },
+    );
+  };
+
+  return (
+    <Card className="space-y-4">
+      <QueryState isLoading={hs.isLoading} isError={hs.isError} error={hs.error} onRetry={() => void hs.refetch()}>
+        {d ? (
+          <>
+            <DauHoSo d={d} />
+
+            {ketQua ? <BangKetQua kq={ketQua} /> : d.vuaVao ? <VuaVao luot={d.vuaVao} /> : null}
+
+            {ketQua?.ketQua === 'tu-choi' || (!ketQua && d.maLyDo) ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Lễ tân đề nghị; Quản lý CLB duyệt ngay trong hộp thoại bằng tài khoản của mình. */}
+                {ketQua?.ketQua === 'tu-choi' ? (
+                  <Button variant="danger" onClick={() => setMoNgoaiLe(true)}>
+                    <ShieldAlert className="h-4 w-4" aria-hidden />
+                    {t('checkIn.ngoaiLe.nut')}
+                  </Button>
+                ) : (
+                  <span className="text-xs text-muted">{t('checkIn.ngoaiLe.ghiTuChoiTruoc')}</span>
+                )}
+              </div>
+            ) : null}
+
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold text-ink">{t('checkIn.quyenVaoCua')}</h3>
+              {d.quyen.length === 0 ? (
+                <p className="text-sm text-muted">{t('checkIn.khongCoQuyen')}</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {d.quyen.map((x) => (
+                    <DongQuyen
+                      key={x.khoa}
+                      q={x}
+                      chon={x.khoa === quyenChon}
+                      onChon={() => setChon(x.khoa)}
+                    />
+                  ))}
+                </ul>
+              )}
+              {!d.quyenDeXuat && d.maLyDo ? (
+                <p className="rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
+                  {t(`checkIn.lyDo.${d.maLyDo}`)}
+                  {d.lyDo ? ` — ${d.lyDo}` : ''}
+                </p>
+              ) : null}
+            </section>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+              <Button onClick={bam} disabled={vaoCua.isPending} variant={quyen?.hopLe ? 'primary' : 'danger'}>
+                {quyen?.hopLe ? t('checkIn.choVao') : t('checkIn.ghiTuChoi')}
+              </Button>
+              {quyen?.hopLe ? (
+                <span className="text-xs text-muted">
+                  {quyen.truLuot ? t('checkIn.seTruLuot') : t('checkIn.khongTruLuot')}
+                </span>
+              ) : null}
+            </div>
+
+            <DanhSachGoi goi={d.goi} />
+            <GanDay luot={d.ganDay} />
+
+            <NgoaiLeForm
+              open={moNgoaiLe}
+              onOpenChange={setMoNgoaiLe}
+              khachId={khachId}
+              locationId={locationId}
+              luotTuChoiId={ketQua?.ketQua === 'tu-choi' ? ketQua.luot?.id : undefined}
+              onXong={(kq) => {
+                setKetQua(kq);
+                setMoNgoaiLe(false);
+                onXong();
+              }}
+            />
+          </>
+        ) : null}
+      </QueryState>
+    </Card>
+  );
+}
+
+function DauHoSo({ d }: { d: HoSoVaoCua }) {
+  const t = useT();
+  return (
+    <div className="flex items-start gap-4">
+      <AnhKhach ten={d.hoTen} anh={d.anh} />
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-bold text-ink">{d.hoTen}</h2>
+          {d.biChan ? <Pill tone="bad">{t('checkIn.biChan')}</Pill> : null}
+        </div>
+        <p className="text-sm text-muted">
+          {[d.maKhach, d.maHoiVien, d.sdt, d.namSinh ? t('checkIn.namSinh', { nam: d.namSinh }) : null]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AnhKhach({ ten, anh, nho }: { ten: string; anh: string | null; nho?: boolean }) {
+  const kichThuoc = nho ? 'h-9 w-9 text-xs' : 'h-20 w-20 text-xl';
+  if (anh) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={anh} alt={ten} className={cn('shrink-0 rounded-full object-cover', kichThuoc)} />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className={cn('flex shrink-0 items-center justify-center rounded-full bg-brand-tint font-bold text-brand-ink', kichThuoc)}
+    >
+      {initials(ten)}
+    </span>
+  );
+}
+
+function DongQuyen({ q, chon, onChon }: { q: QuyenVaoCua; chon: boolean; onChon: () => void }) {
+  const t = useT();
+  return (
+    <li>
+      <label
+        className={cn(
+          'flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2',
+          chon ? 'border-brand bg-brand-soft' : 'border-line',
+        )}
+      >
+        <input type="radio" name="quyen-vao-cua" className="mt-1" checked={chon} onChange={onChon} />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-ink">{t(`checkIn.loaiQuyen.${q.loai}`)}</span>
+            <span className="text-sm text-ink">{q.ten}</span>
+            {q.ma ? <span className="font-mono text-[11px] text-muted">{q.ma}</span> : null}
+          </span>
+          <span className="block text-xs text-muted">
+            {q.loai === 'lich-pt'
+              ? t('checkIn.khungLich', { tu: gio(q.batDau), den: gio(q.ketThuc), clb: q.clb ?? '' })
+              : [
+                  q.hetHan ? t('checkIn.hetHan', { ngay: fmtDate(q.hetHan) }) : t('checkIn.khongThoiHan'),
+                  q.conLai !== null ? t('checkIn.conLai', { so: q.conLai }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+          </span>
+          {!q.hopLe && q.maLyDo ? (
+            <span className="block text-xs text-bad">
+              {t(`checkIn.lyDo.${q.maLyDo}`)}
+              {q.lyDo ? ` — ${q.lyDo}` : ''}
+            </span>
+          ) : null}
+        </span>
+        <Pill tone={q.hopLe ? 'ok' : 'bad'}>{q.hopLe ? t('checkIn.hopLe') : t('checkIn.khongHopLe')}</Pill>
+      </label>
+    </li>
+  );
+}
+
+function BangKetQua({ kq }: { kq: KetQuaVaoCua }) {
+  const t = useT();
+  if (kq.ketQua === 'cho-vao') {
+    const ngoaiLe = kq.luot?.kieu === 'exception';
+    return (
+      <div className="flex items-start gap-2 rounded-control bg-pill-ok-bg px-3 py-2 text-sm text-pill-ok-fg">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span>
+          <span className="block font-semibold">
+            {ngoaiLe ? t('checkIn.daVaoNgoaiLe') : t('checkIn.daVao', { gio: gio(kq.luot?.luc ?? null) })}
+          </span>
+          {kq.truLuot > 0 ? (
+            <span className="block">
+              {kq.conLai !== null
+                ? t('checkIn.daTruConLai', { tru: kq.truLuot, so: kq.conLai })
+                : t('checkIn.daTru', { tru: kq.truLuot })}
+            </span>
+          ) : null}
+          {kq.lichPtCheckIn ? <span className="block">{t('checkIn.daCheckInLichPt')}</span> : null}
+        </span>
+      </div>
+    );
+  }
+  if (kq.ketQua === 'trung') {
+    return (
+      <p className="rounded-control bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg">
+        {t('checkIn.lyDo.DUPLICATE_CHECKIN')}
+        {kq.lyDo ? ` — ${kq.lyDo}` : ''}
+      </p>
+    );
+  }
+  return (
+    <div className="flex items-start gap-2 rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
+      <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <span>
+        <span className="block font-semibold">
+          {t('checkIn.tuChoi')}: {kq.maLyDo ? t(`checkIn.lyDo.${kq.maLyDo}`) : ''}
+        </span>
+        {kq.lyDo ? <span className="block">{kq.lyDo}</span> : null}
+        <span className="block text-xs">{t('checkIn.daLuuTuChoi')}</span>
+      </span>
+    </div>
+  );
+}
+
+function VuaVao({ luot }: { luot: Luot }) {
+  const t = useT();
+  return (
+    <p className="rounded-control bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg">
+      {t('checkIn.vuaVao', { gio: gio(luot.luc) })}
+    </p>
+  );
+}
+
+function DanhSachGoi({ goi }: { goi: GoiKhach[] }) {
+  const t = useT();
+  if (goi.length === 0) return null;
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold text-ink">{t('checkIn.goiCuaKhach')}</h3>
+      <ul className="space-y-1.5">
+        {goi.map((g) => (
+          <li key={`${g.loai}-${g.id}`} className="rounded-control border border-line px-3 py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-ink">{g.ten}</span>
+              {g.ma ? <span className="font-mono text-[11px] text-muted">{g.ma}</span> : null}
+              <Pill tone={toneTrangThai(g.trangThai)}>{t(`checkIn.trangThai.${g.trangThai}`)}</Pill>
+            </div>
+            <div className="text-xs text-muted">
+              {[
+                g.hetHan ? t('checkIn.hetHan', { ngay: fmtDate(g.hetHan) }) : null,
+                g.clb.length > 0 ? t('checkIn.clbDuocDung', { clb: g.clb.join(', ') }) : null,
+                ...g.quyenLoi.map((ql) =>
+                  ql.conLai === null
+                    ? t(`checkIn.quyenLoi.${ql.loai}`)
+                    : `${t(`checkIn.quyenLoi.${ql.loai}`)}: ${t('checkIn.conTren', { so: ql.conLai, tong: ql.tong ?? '—' })}`,
+                ),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function GanDay({ luot }: { luot: Luot[] }) {
+  const t = useT();
+  if (luot.length === 0) return null;
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold text-ink">{t('checkIn.lichSuKhach')}</h3>
+      <ul className="divide-y divide-line text-sm">
+        {luot.map((l) => (
+          <li key={`${l.loai}-${l.id}`} className="flex flex-wrap items-center gap-2 py-1.5">
+            <span className="w-32 shrink-0 text-xs text-muted">{fmtDateTime(l.luc)}</span>
+            <NhanLuot l={l} />
+            <span className="text-xs text-muted">{l.clb}</span>
+            {l.ghiChu ? <span className="text-xs text-muted">— {l.ghiChu}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function NhanLuot({ l }: { l: Luot }) {
+  const t = useT();
+  if (l.loai === 'tu-choi') {
+    return <Pill tone="bad">{l.maLyDo ? t(`checkIn.lyDo.${l.maLyDo}`) : t('checkIn.tuChoi')}</Pill>;
+  }
+  return (
+    <Pill tone={l.kieu === 'exception' ? 'warn' : 'ok'}>
+      {t(`checkIn.kieu.${l.kieu ?? 'package'}`)}
+      {l.truLuot > 0 ? ` · −${l.truLuot}` : ''}
+    </Pill>
+  );
+}
+
+/* ════════════════════════ CHK-07 — Cho vào ngoại lệ ════════════════════════ */
+
+function NgoaiLeForm({
+  open,
+  onOpenChange,
+  khachId,
+  locationId,
+  luotTuChoiId,
+  onXong,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  khachId: string;
+  locationId: string;
+  luotTuChoiId?: string;
+  onXong: (kq: KetQuaVaoCua) => void;
+}) {
+  const t = useT();
+  const ngoaiLe = useNgoaiLe();
+  const [lyDo, setLyDo] = useState('');
+  const [quanLy, setQuanLy] = useState('');
+  /* Mật khẩu quản lý chỉ sống trong ô nhập tới lúc gửi: xoá ngay sau mỗi lần gửi (đúng hay sai) và khi
+     đóng hộp thoại — máy quầy là máy dùng chung. Không lưu, không đưa vào URL. */
+  const [matKhau, setMatKhau] = useState('');
+  const [loi, setLoi] = useState<string | null>(null);
+
+  const doiMo = (mo: boolean) => {
+    if (!mo) {
+      setMatKhau('');
+      setQuanLy('');
+    }
+    onOpenChange(mo);
+  };
+
+  return (
+    <HopThoai open={open} onOpenChange={doiMo} title={t('checkIn.ngoaiLe.tieuDe')} description={t('checkIn.ngoaiLe.moTa')}>
+      <form
+        className="space-y-3"
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!lyDo.trim()) {
+            setLoi(t('checkIn.ngoaiLe.canLyDo'));
+            return;
+          }
+          if (!quanLy.trim() || !matKhau) {
+            setLoi(t('checkIn.ngoaiLe.canQuanLy'));
+            return;
+          }
+          const mk = matKhau;
+          setMatKhau('');
+          ngoaiLe.mutate(
+            { khachId, locationId, lyDo: lyDo.trim(), luotTuChoiId, quanLy: quanLy.trim(), matKhau: mk },
+            {
+              onSuccess: (kq) => {
+                setLyDo('');
+                setQuanLy('');
+                setLoi(null);
+                onXong(kq);
+              },
+            },
+          );
+        }}
+      >
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium text-ink">
+            {t('checkIn.ngoaiLe.lyDo')} <span className="text-bad">*</span>
+          </span>
+          <textarea
+            className="field min-h-24"
+            value={lyDo}
+            onChange={(e) => {
+              setLyDo(e.target.value);
+              setLoi(null);
+            }}
+            placeholder={t('checkIn.ngoaiLe.goiY')}
+          />
+        </label>
+        <fieldset className="space-y-2 rounded-control border border-line px-3 py-2">
+          <legend className="px-1 text-xs text-muted">{t('checkIn.ngoaiLe.duyet')}</legend>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium text-ink">{t('checkIn.ngoaiLe.taiKhoan')}</span>
+            <input
+              className="field"
+              value={quanLy}
+              autoComplete="off"
+              onChange={(e) => {
+                setQuanLy(e.target.value);
+                setLoi(null);
+              }}
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium text-ink">{t('checkIn.ngoaiLe.matKhau')}</span>
+            <input
+              className="field"
+              type="password"
+              value={matKhau}
+              autoComplete="new-password"
+              onChange={(e) => {
+                setMatKhau(e.target.value);
+                setLoi(null);
+              }}
+            />
+          </label>
+        </fieldset>
+        {loi ? <p className="text-xs text-bad">{loi}</p> : null}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => doiMo(false)}>
+            {t('action.huy')}
+          </Button>
+          <Button type="submit" variant="danger" disabled={ngoaiLe.isPending}>
+            {t('checkIn.ngoaiLe.xacNhan')}
+          </Button>
+        </div>
+      </form>
+    </HopThoai>
+  );
+}
+
+/* ════════════════════════ Lượt hôm nay tại CLB ════════════════════════ */
+
+function LuotHomNay({ locationId, onChon }: { locationId: string; onChon: (khachId: string) => void }) {
+  const t = useT();
+  const [chi, setChi] = useState<LocLuot>('tat-ca');
+  const ds = useLuotHomNay(locationId, chi);
+  const dem = useMemo(() => {
+    const d = ds.data ?? [];
+    return { vao: d.filter((l) => l.loai === 'vao').length, tuChoi: d.filter((l) => l.loai === 'tu-choi').length };
+  }, [ds.data]);
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ink">
+          {t('checkIn.luotHomNay')}
+          {chi === 'tat-ca' && ds.data ? (
+            <span className="ml-2 text-xs font-normal text-muted">
+              {t('checkIn.demLuot', { vao: dem.vao, tuChoi: dem.tuChoi })}
+            </span>
+          ) : null}
+        </h3>
+        <select
+          aria-label={t('checkIn.locLuot')}
+          className="field h-8 w-auto py-0 text-sm"
+          value={chi}
+          onChange={(e) => setChi(e.target.value as LocLuot)}
+        >
+          {LOC.map((x) => (
+            <option key={x} value={x}>
+              {t(`checkIn.loc.${x}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <QueryState
+        isLoading={ds.isLoading}
+        isError={ds.isError}
+        error={ds.error}
+        isEmpty={(ds.data ?? []).length === 0}
+        emptyText={t('checkIn.chuaCoLuot')}
+        onRetry={() => void ds.refetch()}
+      >
+        <Table>
+          <thead>
+            <tr>
+              <Th>{t('checkIn.cot.gio')}</Th>
+              <Th>{t('checkIn.cot.khach')}</Th>
+              <Th>{t('checkIn.cot.ketQua')}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {(ds.data ?? []).map((l) => (
+              <tr key={`${l.loai}-${l.id}`} className="border-b border-line align-top">
+                <Td className="whitespace-nowrap">{gio(l.luc)}</Td>
+                <Td>
+                  {l.khachId ? (
+                    <button type="button" className="text-left text-brand-ink hover:underline" onClick={() => onChon(l.khachId as string)}>
+                      {l.khachTen}
+                    </button>
+                  ) : (
+                    <span className="text-muted">{t('checkIn.khongNhanDien')}</span>
+                  )}
+                  {l.nguoiThaoTac ? <span className="block text-[11px] text-muted">{l.nguoiThaoTac}</span> : null}
+                </Td>
+                <Td>
+                  <NhanLuot l={l} />
+                  {l.ghiChu && l.kieu === 'exception' ? (
+                    <span className="block text-[11px] text-muted">{l.ghiChu}</span>
+                  ) : null}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </QueryState>
+    </Card>
+  );
+}
+
+/* ════════════════════════ Nhỏ ════════════════════════ */
+
+function gio(iso: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? '—'
+    : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function toneTrangThai(s: string): 'ok' | 'warn' | 'bad' | 'default' {
+  if (s === 'active' || s === 'con-hieu-luc') return 'ok';
+  if (s === 'frozen' || s === 'pending' || s === 'cho-thu-tien' || s === 'pending_payment') return 'warn';
+  if (s === 'expired' || s === 'exhausted' || s === 'used_up' || s === 'het-han' || s === 'da-dung-het') return 'bad';
+  return 'default';
+}
