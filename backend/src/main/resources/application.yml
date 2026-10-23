@@ -39,9 +39,11 @@ spring:
   # MẬT KHẨU CŨ ĐÃ LỘ (nằm trong git history và trong log phiên 23/09) — phải đổi
   # ở Supabase Dashboard, việc này độc lập với thay đổi ở đây.
   datasource:
-    url: jdbc:postgresql://db.qiqmbijuyrsxcxotfvmi.supabase.co:5432/postgres
-    username: postgres
-    password: uOA2mltUh3j7zAz8
+    # 21/10/2026: nhánh tdq0109 (20/10) lại ghi cứng Supabase + user postgres + mật khẩu ở đây.
+    # Trả về biến môi trường, mặc định là DB cục bộ — xem khối chú thích phía trên.
+    url: ${CRM_DB_URL:jdbc:postgresql://localhost:55433/crm_local}
+    username: ${CRM_DB_USERNAME:crm_local}
+    password: ${CRM_DB_PASSWORD:crm_local_pw}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
