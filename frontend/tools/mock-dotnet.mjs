@@ -998,8 +998,10 @@ const server = createServer(async (req, res) => {
   console.log(m, p);
 
   if (p === '/auth/login' && m === 'POST') {
-    const { email } = await body(req);
-    const user = USERS[String(email).trim().toLowerCase()];
+    /* Frontend và Spring API gửi `login` (tên đăng nhập hoặc email); bản mock cũ đọc `email`.
+       Nhận cả hai để màn đăng nhập chạy được với mock (TC-02-01). */
+    const { login, email } = await body(req);
+    const user = USERS[String(login ?? email ?? '').trim().toLowerCase()];
     if (!user) return problem(res, 401, 'Email không tồn tại trong bản mock.');
     return json(res, 200, {
       accessToken: `tok:${user.email}`,

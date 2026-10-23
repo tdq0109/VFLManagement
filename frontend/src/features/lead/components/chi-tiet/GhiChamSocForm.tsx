@@ -54,6 +54,8 @@ export function GhiChamSocForm({
   const [henLai, setHenLai] = useState('');
   const [loiNhap, setLoiNhap] = useState<string | null>(null);
   const loiMay = ghi.error instanceof ApiError ? ghi.error.fieldError('ghiChu') : undefined;
+  /* CRM-04 / BR-40: lần liên hệ trên Lead còn mở cần việc tiếp theo — backend trả NEXT_ACTION_REQUIRED. */
+  const loiHenLai = ghi.error instanceof ApiError ? ghi.error.fieldError('henLaiLuc') : undefined;
 
   const loaiCho: readonly LoaiHoatDong[] = mo ? LOAI_HD : ['note'];
   const loaiHieuLuc: LoaiHoatDong = mo ? loai : 'note';
@@ -150,6 +152,7 @@ export function GhiChamSocForm({
           className="field mt-2 resize-none text-sm"
         />
         {loiNhap || loiMay ? <p className="mt-1 text-xs text-bad">{loiNhap ?? loiMay}</p> : null}
+        {loiHenLai ? <p className="mt-1 text-xs text-bad">{loiHenLai}</p> : null}
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {mo ? (
@@ -251,7 +254,8 @@ export function GhiChamSocForm({
       </FormField>
 
       {mo ? (
-        <FormField label={t('lead.tl.henLai')} htmlFor="gcs-hl">
+        <FormField label={t('lead.tl.henLai')} htmlFor="gcs-hl" error={loiHenLai}
+          hint={t('lead.tl.henLaiBatBuoc')}>
           <div className="flex flex-wrap items-center gap-1.5">
             <input
               id="gcs-hl"
