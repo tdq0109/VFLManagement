@@ -55,6 +55,8 @@ class ChangeRequestApplyDispatcherTest {
             OffsetDateTime.of(2026, 9, 1, 10, 0, 0, 0, ZoneOffset.ofHours(7));
 
     @Mock private MembershipChangeRequestRepository changeRequestRepository;
+
+    @Mock private vn.vfl.crm.service.sales.PhiYeuCauService phiYeuCau;
     @Mock private MembershipRepository membershipRepository;
     @Mock private SqlHelperRepository sqlHelperRepository;
     @Mock private PermissionEvaluator permissionEvaluator;
@@ -93,6 +95,8 @@ class ChangeRequestApplyDispatcherTest {
         dispatcher = new ChangeRequestApplyDispatcher(List.of(handler), guard,
                 changeRequestRepository, permissionEvaluator, auditService,
                 new MembershipDtoMapper(), addendumService);
+        // Đợt F: đơn phí theo yêu cầu — mock mặc định = không có đơn phí, kiểm qua.
+        org.springframework.test.util.ReflectionTestUtils.setField(dispatcher, "phiYeuCau", phiYeuCau);
 
         TenantUserPrincipal principal = new TenantUserPrincipal(
                 77L, "manager@vfl.vn", "x", true,
@@ -205,6 +209,7 @@ class ChangeRequestApplyDispatcherTest {
         };
         var local = new ChangeRequestApplyDispatcher(List.of(capturing), guard,
                 changeRequestRepository, permissionEvaluator, auditService, new MembershipDtoMapper(), addendumService);
+        org.springframework.test.util.ReflectionTestUtils.setField(local, "phiYeuCau", phiYeuCau);
 
         local.apply(REQUEST);
 

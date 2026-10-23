@@ -46,4 +46,7 @@ public class HoiVienUpdateRequest {
     private String locationId;
 
     private String ghiChu;
+
+    /** SYS-06 / SYS-15: lý do khi đổi SĐT, email, ngày sinh đang có, hoặc họ tên đã khoá. */
+    private String lyDo;
 }

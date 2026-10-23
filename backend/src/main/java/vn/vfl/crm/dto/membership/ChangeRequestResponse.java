@@ -51,6 +51,14 @@ public class ChangeRequestResponse {
     private String locationId;
     /** cancellation: {@code khach | clb}; null với loại khác. */
     private String cancelInitiator;
+    /** Gia hạn: lý do (den-bu | cham-soc | mua-them | khac) và số ngày kéo dài. */
+    private String extensionReason;
+    private Integer extensionDays;
+    /** ORD-06: đơn phí của yêu cầu (chuyển nhượng / gia hạn có phí) — số còn phải thu. */
+    private String feeOrderId;
+    private String feeOrderNo;
+    private java.math.BigDecimal feeTotal;
+    private java.math.BigDecimal feeOutstanding;
 
     /**
      * [BE-09] What this caller may do with the request right now. Every {@code allowed:false}

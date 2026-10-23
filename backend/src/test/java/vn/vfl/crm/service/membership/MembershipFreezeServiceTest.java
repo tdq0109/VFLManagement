@@ -68,6 +68,7 @@ class MembershipFreezeServiceTest {
     @Mock private PermissionEvaluator permissionEvaluator;
     @Mock private AuditService auditService;
     @Mock private BaoLuuSql sql;
+    @Mock private vn.vfl.crm.service.sales.PhiYeuCauService phi;
 
     private MembershipFreezeService service;
     private Membership membership;
@@ -76,7 +77,9 @@ class MembershipFreezeServiceTest {
     void setUp() {
         service = new MembershipFreezeService(freezeRepository, membershipRepository,
                 membershipChangeRepository, userRepository, freezePolicyProvider,
-                permissionEvaluator, auditService, new MembershipDtoMapper(), sql);
+                permissionEvaluator, auditService, new MembershipDtoMapper(), sql, phi);
+        // Không có sản phẩm phí tạm khoá: xem như đã thu đủ.
+        org.mockito.Mockito.when(phi.daThuDuBaoLuu(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
 
         TenantUserPrincipal principal = new TenantUserPrincipal(
                 99L, "manager@vfl.vn", "x", true,

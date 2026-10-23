@@ -358,6 +358,15 @@ public class MembershipActivationService {
         }
 
         OffsetDateTime validFrom = resolveStart(policy, command, ngayHen, luc);
+        /* REN-07 / AC-069 (QĐ11): gói của đơn TÁI TỤC nối tiếp gói nguồn — gói nguồn còn hạn thì gói
+           mới bắt đầu đúng lúc gói nguồn hết (mốc loại trừ), ở Chờ kích hoạt tới ngày đó; job kích hoạt
+           gói hẹn (JOB-01) tự chuyển Đang hiệu lực. Không cộng ngày vào gói cũ, không lùi về quá khứ. */
+        Membership nguon = membership.getPreviousMembership();
+        if (nguon != null && nguon.getValidUntil() != null
+                && java.util.Set.of("active", "frozen", "pending").contains(nguon.getStatus())
+                && nguon.getValidUntil().isAfter(validFrom)) {
+            validFrom = nguon.getValidUntil();
+        }
         OffsetDateTime validUntil = computeValidUntil(membership, validFrom);
 
         /* ════════════════════════════════════════════════════════════════

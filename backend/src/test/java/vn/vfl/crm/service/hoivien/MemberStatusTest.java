@@ -10,7 +10,10 @@ import vn.vfl.crm.dto.hoivien.MemberStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * BE-03: the member profile has exactly three states.
+ * BE-03: the member profile has exactly three states that staff set by hand.
+ *
+ * <p>SRS v2.1 SYS-15 (V38) adds two more — {@code frozen} / {@code expired} — that are DERIVED
+ * from the packages by trigger and by JOB-18, never chosen on the member screen.
  *
  * <p>The pre-BE-03 service mapped {@code tam-dung}/{@code het-han}/{@code huy} onto
  * {@code frozen}/{@code expired}/{@code cancelled} and wrote them to {@code members.status},
@@ -30,8 +33,14 @@ class MemberStatusTest {
             assertThat(MemberStatus.fromFeSlug("luu-tru")).contains(MemberStatus.ARCHIVED);
         }
 
+        @Test
+        void mapsTheDerivedSlugs() {
+            assertThat(MemberStatus.fromFeSlug("tam-khoa")).contains(MemberStatus.FROZEN);
+            assertThat(MemberStatus.fromFeSlug("het-han")).contains(MemberStatus.EXPIRED);
+        }
+
         @ParameterizedTest(name = "retired package slug \"{0}\" is rejected")
-        @ValueSource(strings = {"tam-dung", "het-han", "huy"})
+        @ValueSource(strings = {"tam-dung", "huy"})
         void rejectsRetiredPackageSlugs(String slug) {
             assertThat(MemberStatus.fromFeSlug(slug)).isEmpty();
         }
@@ -59,10 +68,12 @@ class MemberStatusTest {
             assertThat(MemberStatus.fromDbValue("active")).contains(MemberStatus.ACTIVE);
             assertThat(MemberStatus.fromDbValue("blocked")).contains(MemberStatus.BLOCKED);
             assertThat(MemberStatus.fromDbValue("archived")).contains(MemberStatus.ARCHIVED);
+            assertThat(MemberStatus.fromDbValue("frozen")).contains(MemberStatus.FROZEN);
+            assertThat(MemberStatus.fromDbValue("expired")).contains(MemberStatus.EXPIRED);
         }
 
         @ParameterizedTest(name = "package state \"{0}\" is out of domain, not silently active")
-        @ValueSource(strings = {"frozen", "expired", "cancelled", "pending"})
+        @ValueSource(strings = {"cancelled", "pending"})
         void reportsPackageStatesAsOutOfDomain(String value) {
             assertThat(MemberStatus.fromDbValue(value)).isEmpty();
         }
@@ -72,7 +83,7 @@ class MemberStatusTest {
     @DisplayName("every DB value stays inside the ck_members_1 domain")
     void allDbValuesSatisfyTheCheckConstraint() {
         assertThat(java.util.Arrays.stream(MemberStatus.values()).map(MemberStatus::dbValue))
-                .containsExactlyInAnyOrder("active", "blocked", "archived");
+                .containsExactlyInAnyOrder("active", "frozen", "expired", "blocked", "archived");
     }
 
     @Test
@@ -81,5 +92,7 @@ class MemberStatusTest {
         assertThat(MemberStatus.ACTIVE.requiresReason()).isFalse();
         assertThat(MemberStatus.BLOCKED.requiresReason()).isTrue();
         assertThat(MemberStatus.ARCHIVED.requiresReason()).isTrue();
+        assertThat(MemberStatus.FROZEN.requiresReason()).isFalse();
+        assertThat(MemberStatus.EXPIRED.requiresReason()).isFalse();
     }
 }

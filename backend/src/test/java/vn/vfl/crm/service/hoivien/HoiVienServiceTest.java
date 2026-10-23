@@ -66,6 +66,7 @@ class HoiVienServiceTest {
     @Mock private MemberProvisioningService memberProvisioningService;
     @Mock private vn.vfl.crm.service.hoivien.policy.MemberCreationPolicyProvider memberCreationPolicyProvider;
     @Mock private vn.vfl.crm.repository.MembershipRepository membershipRepository;
+    @Mock private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
 
     private MemberScopeResolver scopeResolver;
     private MemberContactMasker contactMasker;
@@ -79,6 +80,14 @@ class HoiVienServiceTest {
         service = new HoiVienService(memberRepository, customerRepository, branchRepository,
                 scopeResolver, contactMasker, auditService, memberProvisioningService,
                 memberCreationPolicyProvider, membershipRepository);
+        /* Đổi họ tên đi qua HoSoKhachService (luật SYS-06 dùng chung với màn khách hàng). Ở đây
+           chỉ cần nó ghi tên mới; luật khoá tên sau hợp đồng có test riêng. */
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "hoSoKhach", hoSoKhach);
+        org.mockito.Mockito.lenient().doAnswer(inv -> {
+            Customer c = inv.getArgument(0);
+            c.setFullName(inv.getArgument(1));
+            return null;
+        }).when(hoSoKhach).doiHoTen(any(), any(), any(), any());
         // No P01 setting unless a test says otherwise: absent must read as "refuse".
         when(memberCreationPolicyProvider.forTenant(any())).thenReturn(java.util.Optional.empty());
         // Nobody holds a package unless a test says so, so `chuaCoGoi` is true by default.
@@ -316,7 +325,9 @@ class HoiVienServiceTest {
         return HoiVienUpdateRequest.builder()
                 .hoTen("Nguyen Van B").soDienThoai("0987654321")
                 .email("b@example.com").gioiTinh("nam").ngaySinh("1990-01-31")
-                .locationId(String.valueOf(MY_BRANCH)).ghiChu("ghi chu").build();
+                .locationId(String.valueOf(MY_BRANCH)).ghiChu("ghi chu")
+                // SYS-06 / SYS-15: đổi giá trị định danh đang có thì phải kèm lý do.
+                .lyDo("Khách cập nhật thông tin").build();
     }
 
     @Test
@@ -428,7 +439,9 @@ class HoiVienServiceTest {
     void retiredSlugIsRejected() {
         grantAtBranches(MemberScopeResolver.PERM_MANAGE, MY_BRANCH);
 
-        for (String retired : List.of("tam-dung", "het-han", "huy")) {
+        /* "tam-khoa" / "het-han" là trạng thái hợp lệ từ V38 nhưng chỉ suy từ gói (SYS-15): đặt tay
+           cũng bị từ chối, như slug đã bỏ. */
+        for (String retired : List.of("tam-dung", "huy", "tam-khoa", "het-han")) {
             HoiVienStatusRequest req = HoiVienStatusRequest.builder()
                     .status(retired).reason("ly do").build();
             assertThatThrownBy(() -> service.changeStatus(40L, req))
@@ -540,7 +553,7 @@ class HoiVienServiceTest {
     void outOfDomainStatusIsNotReportedActive() {
         grantAtBranches(MemberScopeResolver.PERM_VIEW, MY_BRANCH);
         Member m = member(50L, MY_BRANCH);
-        m.setStatus("frozen"); // what the pre-BE-03 code tried to write
+        m.setStatus("cancelled"); // a package state the pre-BE-03 code tried to write
         given(memberRepository.findByTenantIdAndId(TENANT, 50L)).willReturn(Optional.of(m));
         given(customerBranchRepository.findByTenantIdAndCustomerId(eq(TENANT), anyLong()))
                 .willReturn(List.of());

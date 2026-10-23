@@ -53,8 +53,11 @@ import java.util.*;
  * vì vậy gói phải ở trạng thái {@code frozen} (job hết hạn chỉ quét {@code active}) — không còn
  * "khoá suy từ cửa sổ thời gian" như trước.
  *
- * <p>Phí tạm khoá 500.000đ (ORD-06, AC-043): chưa có đơn phí dịch vụ trong hệ thống — không làm
- * trong đợt C (giả định G15).
+ * <h2>Phí tạm khoá (ORD-06, AC-043, đợt E)</h2>
+ * Duyệt xong thì lập đơn phí tạm khoá (sản phẩm Phí dịch vụ loại "tạm khoá"). Gói chỉ bắt đầu khoá
+ * khi đơn phí đã thu đủ ({@code FEE_NOT_PAID}): tới ngày mà phí chưa thu thì gói vẫn Đang hiệu lực;
+ * thu đủ sau ngày bắt đầu thì khoá ngay lúc thu (ngày mở lại giữ nguyên). Công ty chưa khai sản
+ * phẩm phí tạm khoá thì không thu phí.
  */
 @Service
 @RequiredArgsConstructor
@@ -77,6 +80,8 @@ public class MembershipFreezeService {
     private final AuditService auditService;
     private final MembershipDtoMapper mapper;
     private final BaoLuuSql sql;
+    /** ORD-06 / AC-043: đơn phí tạm khoá; chưa thu đủ thì chưa khoá. */
+    private final vn.vfl.crm.service.sales.PhiYeuCauService phi;
 
     // ═══════════════════════════════════════════════════════════════
     // Lập yêu cầu
@@ -266,8 +271,10 @@ public class MembershipFreezeService {
                         "reason", String.valueOf(command.getReason())),
                 sellingBranchId(membership));
 
-        // Bắt đầu hôm nay → khoá ngay; bắt đầu tương lai → job khoá khi tới ngày.
-        if (!freeze.getStartsAt().isAfter(bayGio)) {
+        phi.lapChoBaoLuu(tenantId, freeze, membership);
+
+        // Bắt đầu hôm nay → khoá ngay (nếu phí đã thu đủ); bắt đầu tương lai → job khoá khi tới ngày.
+        if (!freeze.getStartsAt().isAfter(bayGio) && phi.daThuDuBaoLuu(tenantId, freeze.getId())) {
             batDau(tenantId, freeze, membership, bayGio);
         }
         return toResponse(principal, freeze);
@@ -406,6 +413,10 @@ public class MembershipFreezeService {
             if (m == null || !"active".equals(m.getStatus())) {
                 continue;
             }
+            if (!phi.daThuDuBaoLuu(tenantId, f.getId())) {
+                // AC-043: phí tạm khoá chưa thu đủ → gói vẫn Đang hiệu lực (FEE_NOT_PAID).
+                continue;
+            }
             long lich = demLichKhoa(tenantId, m.getId(), f, bayGio, f.getEndsAt());
             if (lich > 0) {
                 /* AC-041: còn lịch (đặt sau khi duyệt) → chưa khoá; lượt sau thử lại khi lịch đã xử lý. */
@@ -419,6 +430,25 @@ public class MembershipFreezeService {
             log.info("Bảo lưu (tenant {}): {} gói bắt đầu khoá, {} gói mở lại", tenantId, batDau, moLai);
         }
         return new int[]{batDau, moLai};
+    }
+
+    /**
+     * Đơn phí tạm khoá vừa thu đủ: tới ngày bắt đầu rồi thì khoá ngay, trong cùng giao dịch thu tiền.
+     * Chưa tới ngày thì để job khoá đúng ngày.
+     */
+    @org.springframework.context.event.EventListener
+    @Transactional
+    public void khiDonPhiThuDu(vn.vfl.crm.service.sales.DonKhongHopDongService.DonDaThuDu ev) {
+        Long freezeId = phi.baoLuuCuaDon(ev.tenantId(), ev.orderId());
+        if (freezeId == null) return;
+        MembershipFreeze f = freezeRepository.findByTenantIdAndId(ev.tenantId(), freezeId).orElse(null);
+        if (f == null || !"approved".equals(f.getStatus())) return;
+        OffsetDateTime bayGio = OffsetDateTime.now();
+        if (f.getStartsAt().isAfter(bayGio) || !f.getEndsAt().isAfter(bayGio)) return;
+        Membership m = membershipRepository.lockByTenantIdAndId(ev.tenantId(), f.getMembership().getId()).orElse(null);
+        if (m == null || !"active".equals(m.getStatus())) return;
+        if (demLichKhoa(ev.tenantId(), m.getId(), f, bayGio, f.getEndsAt()) > 0) return;
+        batDau(ev.tenantId(), f, m, bayGio);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -585,6 +615,12 @@ public class MembershipFreezeService {
                 && permissionEvaluator.hasPermission(principal, PERM_RESUME, sellingBranchId(f.getMembership())));
         r.setDuyetDuoc("requested".equals(f.getStatus())
                 && permissionEvaluator.hasPermission(principal, PERM_APPROVE, sellingBranchId(f.getMembership())));
+        phi.donPhiCuaBaoLuu(tenantId, f.getId()).ifPresent(o -> {
+            r.setFeeOrderId(String.valueOf(o.getId()));
+            r.setFeeOrderNo(o.getOrderNo());
+            r.setFeeTotal(phi.tongPhaiThu(o.getId()));
+            r.setFeeOutstanding(phi.tongPhaiThu(o.getId()).subtract(phi.daThu(o.getId())).max(java.math.BigDecimal.ZERO));
+        });
         return r;
     }
 

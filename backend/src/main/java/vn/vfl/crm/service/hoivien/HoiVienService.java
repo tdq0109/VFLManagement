@@ -40,6 +40,12 @@ import java.util.*;
 @Slf4j
 public class HoiVienService {
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
+
     private final MemberRepository memberRepository;
     private final CustomerRepository customerRepository;
     private final BranchRepository branchRepository;
@@ -264,9 +270,20 @@ public class HoiVienService {
         Customer customer = member.getCustomer();
         Map<String, Object> before = snapshot(member, customer);
 
+        /* SYS-15 (QĐ7): hồ sơ khách là nguồn định danh — sửa từ màn hội viên cũng ghi vào hồ sơ khách
+           theo ĐÚNG luật SYS-06 của màn khách hàng (lý do khi đổi giá trị đang có; họ tên khoá sau
+           hợp đồng ký → yêu cầu chờ duyệt). Hồ sơ hội viên không giữ bản sao định danh nên hai bên
+           luôn khớp trong cùng giao dịch. */
+        String phoneMoi = vn.vfl.crm.service.customer.HoSoKhachService.chuanHoaSdt(req.getSoDienThoai());
+        Map<String, Object[]> doi = new LinkedHashMap<>();
+        doi.put("SĐT", new Object[]{customer.getPhone(), phoneMoi});
+        doi.put("email", new Object[]{customer.getEmail(), blankToNull(req.getEmail())});
+        doi.put("ngày sinh", new Object[]{customer.getDateOfBirth(), dateOfBirth});
+        vn.vfl.crm.service.customer.HoSoKhachService.kiemTraLyDo(doi, req.getLyDo(), "lyDo");
+        hoSoKhach.doiHoTen(customer, req.getHoTen(), req.getLyDo(), "lyDo");
+
         // Whitelist — nothing outside these fields is writable through this endpoint.
-        customer.setFullName(req.getHoTen().trim());
-        customer.setPhone(req.getSoDienThoai().trim());
+        customer.setPhone(phoneMoi);
         customer.setEmail(blankToNull(req.getEmail()));
         customer.setGender(blankToNull(req.getGioiTinh()));
         customer.setDateOfBirth(dateOfBirth);
@@ -276,8 +293,10 @@ public class HoiVienService {
         member.setNotes(blankToNull(req.getGhiChu()));
         memberRepository.save(member);
 
-        auditService.log("Member", member.getId(), "UPDATE_PROFILE", before,
-                snapshot(member, customer), targetBranchId);
+        Map<String, Object> sauSua = new LinkedHashMap<>(snapshot(member, customer));
+        if (req.getLyDo() != null && !req.getLyDo().isBlank()) sauSua.put("reason", req.getLyDo().trim());
+        sauSua.put("nguon", "man-hoi-vien");
+        auditService.log("Member", member.getId(), "UPDATE_PROFILE", before, sauSua, targetBranchId);
 
         return toResponse(member, principal);
     }
@@ -297,6 +316,9 @@ public class HoiVienService {
         MemberStatus target = MemberStatus.fromFeSlug(req.getStatus())
                 .orElseThrow(() -> fieldError("status",
                         "Trạng thái không hợp lệ. Giá trị hợp lệ: " + MemberStatus.acceptedFeSlugs()));
+        if (target.theoGoi()) {
+            throw fieldError("status", "Tạm khoá / Hết hạn tự theo gói của hội viên, không đặt tay (SYS-09).");
+        }
 
         // Until P06 seeds MEMBER_STATUS_CHANGE this reuses MEMBER_MANAGE; see BE-03 handoff.
         Member member = loadInScope(principal, id, MemberScopeResolver.PERM_MANAGE);
@@ -309,11 +331,14 @@ public class HoiVienService {
         VersionCheck.assertNotStale(member.getUpdatedAt(), req.getExpectedUpdatedAt());
 
         String previous = member.getStatus();
-        member.setStatus(target.dbValue());
+        /* Mở lại một hồ sơ bị khoá / lưu trữ: trạng thái quay về đúng theo gói (SYS-15), không phải
+           "đang hoạt động" vô điều kiện. Chưa có gói nào thì giữ active như trước. */
+        String dich = target == MemberStatus.ACTIVE ? trangThaiTheoGoi(member) : target.dbValue();
+        member.setStatus(dich);
         memberRepository.save(member);
 
         Map<String, Object> auditAfter = new LinkedHashMap<>();
-        auditAfter.put("status", target.dbValue());
+        auditAfter.put("status", dich);
         auditAfter.put("reason", req.getReason());
         auditService.log("Member", member.getId(), "CHANGE_STATUS",
                 Map.of("status", String.valueOf(previous)), auditAfter,
@@ -462,5 +487,17 @@ public class HoiVienService {
 
     private static FieldValidationException fieldError(String field, String message) {
         return new FieldValidationException(field, message);
+    }
+
+    /** Trạng thái hội viên tính từ gói (hàm DB của V38); chưa có gói nào thì {@code active}. */
+    private String trangThaiTheoGoi(Member member) {
+        Object v = entityManager.createNativeQuery("""
+                        select case when exists (select 1 from membership_participants pa
+                                                  where pa.tenant_id = :t and pa.customer_id = :c)
+                                    then crm_trang_thai_hoi_vien(:t, :c) else 'active' end""")
+                .setParameter("t", member.getTenant().getId())
+                .setParameter("c", member.getCustomer().getId())
+                .getSingleResult();
+        return String.valueOf(v);
     }
 }

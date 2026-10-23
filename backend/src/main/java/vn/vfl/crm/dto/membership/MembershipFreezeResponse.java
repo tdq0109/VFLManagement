@@ -40,4 +40,9 @@ public class MembershipFreezeResponse {
     private Boolean moLaiDuoc;
     /** Người xem duyệt / từ chối được yêu cầu đang chờ (PACKAGE_CHANGE_APPROVE tại CLB bán). */
     private Boolean duyetDuoc;
+    /** ORD-06: đơn phí tạm khoá (null = miễn phí). Gói chỉ khoá khi đã thu đủ. */
+    private String feeOrderId;
+    private String feeOrderNo;
+    private java.math.BigDecimal feeTotal;
+    private java.math.BigDecimal feeOutstanding;
 }

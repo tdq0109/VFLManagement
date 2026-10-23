@@ -77,6 +77,13 @@ public class ChangeRequestService {
     /** Múi giờ CLB — "hôm nay" của MEM-10 (ngày hiệu lực ≥ hôm nay) là ngày theo giờ CLB. */
     private static final java.time.ZoneId GIO_CLB = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
 
+    /** ORD-06: đơn phí của yêu cầu có phí. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.sales.PhiYeuCauService phiYeuCau;
+
+    /** RV-T27: hạn mức gia hạn miễn phí Quản lý CLB tự duyệt. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.thamso.ThamSoGoi thamSoGoi;
     private final MembershipChangeRequestRepository changeRequestRepository;
     private final MembershipRepository membershipRepository;
     private final MembershipParticipantRepository participantRepository;
@@ -168,6 +175,7 @@ public class ChangeRequestService {
                 .transferFeeReason(payload.transferFeeReason())
                 // Chỉ có ở huỷ gói (ck_mcr_cancel_initiator); các loại khác null.
                 .cancelInitiator(payload.cancelInitiator())
+                .extensionReason(payload.extensionReason())
                 .idempotencyKey(cmd.getIdempotencyKey())
                 .build();
 
@@ -189,7 +197,8 @@ public class ChangeRequestService {
                                 String proposalJson,
                                 java.math.BigDecimal transferFeeAmount,
                                 String transferFeeReason,
-                                String cancelInitiator) {}
+                                String cancelInitiator,
+                                String extensionReason) {}
 
     /**
      * Per-type validation, done here rather than left to the database.
@@ -212,12 +221,20 @@ public class ChangeRequestService {
         java.math.BigDecimal transferFee = null;
         String transferFeeReason = null;
         String cancelInitiator = null;
+        String extensionReason = null;
 
         switch (cmd.getRequestType()) {
             case "extension" -> {
                 if (cmd.getProposedValidUntil() == null) {
                     throw new FieldValidationException("proposedValidUntil",
                             "Gia hạn cần ngày hết hạn mới");
+                }
+                /* MEM-09 / AC-105: không có lý do thì không lưu được (REASON_REQUIRED). */
+                extensionReason = GiaHanLuat.lyDoVao(cmd.getExtensionReason());
+                if (extensionReason == null) {
+                    throw new ProblemException(400, "Chọn lý do gia hạn.",
+                            Map.of("extensionReason", List.of("Chọn: đền bù, chăm sóc khách / tặng, khách mua thêm ngày hoặc khác.")),
+                            "REASON_REQUIRED");
                 }
             }
             case "transfer" -> {
@@ -309,7 +326,7 @@ public class ChangeRequestService {
         try {
             return new TypedPayload(newCustomer, oldParticipant,
                     objectMapper.writeValueAsString(proposal),
-                    transferFee, transferFeeReason, cancelInitiator);
+                    transferFee, transferFeeReason, cancelInitiator, extensionReason);
         } catch (Exception e) {
             throw new FieldValidationException("proposal", "Không đọc được dữ liệu đề xuất");
         }
@@ -412,8 +429,20 @@ public class ChangeRequestService {
         /* BR-29: không tự duyệt — kể cả Quản lý CLB với huỷ gói / chuyển nhượng. Đợt C: trả 403
            mã SRS SELF_APPROVAL_NOT_ALLOWED (trước là 422 SELF_APPROVAL_FORBIDDEN) để mọi luồng
            duyệt (giảm tay, hoàn tiền, yêu cầu gói) báo cùng một mã. */
+        /* MEM-09 / RV-T27 / BR-29 (QĐ11): gia hạn MIỄN PHÍ tới hạn mức (mặc định 7 ngày) Quản lý CLB
+           được tự duyệt; vượt hạn mức thì cần Ban điều hành (PACKAGE_EXTEND_APPROVE) và không tự duyệt
+           (AC-045). */
+        boolean giaHanMienPhi = GiaHanLuat.mienPhi(request);
+        boolean trongHanMuc = GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi(), principal.getActiveTenantId()));
+        boolean banDieuHanh = permissionEvaluator.hasPermission(principal, GiaHanLuat.PERM_BAN_DIEU_HANH, branchId);
+        if ("approved".equals(target) && giaHanMienPhi && !trongHanMuc && !banDieuHanh) {
+            throw new ProblemException(403, "Gia hạn " + GiaHanLuat.soNgay(request) + " ngày vượt hạn mức Quản lý CLB tự duyệt ("
+                    + GiaHanLuat.hanMucTuDuyet(thamSoGoi(), principal.getActiveTenantId()) + " ngày) — cần Ban điều hành duyệt.",
+                    null, "EXTENSION_LIMIT_EXCEEDED");
+        }
         if (request.getRequestedBy() != null
-                && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())) {
+                && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())
+                && !trongHanMuc) {
             throw new ProblemException(403, "Người gửi yêu cầu không được tự duyệt yêu cầu của mình",
                     null, "SELF_APPROVAL_NOT_ALLOWED");
         }
@@ -438,6 +467,9 @@ public class ChangeRequestService {
         request.setDecisionReason(cmd.getReason());
         changeRequestRepository.save(request);
         addendumService.theoYeuCau(request);
+        /* ORD-06 (đợt E): yêu cầu có phí được duyệt thì lập đơn phí ngay — chuyển nhượng theo phí đã
+           nhập (P05), gia hạn có phí theo đơn giá ngày × số ngày (MEM-09). Áp dụng chờ thu đủ. */
+        if ("approved".equals(target)) lapDonPhiNeuCo(principal.getActiveTenantId(), request);
 
         // Nothing else. Approving records a decision; the package is untouched until HV10
         // applies it, and 'applied' cannot be set without a real membership_changes row.
@@ -449,6 +481,24 @@ public class ChangeRequestService {
     }
 
     @Transactional
+    private vn.vfl.crm.service.thamso.ThamSoGoi thamSoGoi() {
+        return thamSoGoi;
+    }
+
+    private void lapDonPhiNeuCo(Long tenantId, MembershipChangeRequest request) {
+        if ("extension".equals(request.getRequestType()) && GiaHanLuat.CO_PHI.equals(request.getExtensionReason())) {
+            /* MEM-09 (c) / AC-104: gia hạn có phí — đơn phí theo bảng phí gia hạn (đơn giá ngày × số
+               ngày); ngày hết hạn chỉ cộng sau khi đơn phí thu đủ. */
+            phiYeuCau.lapChoYeuCau(tenantId, request, vn.vfl.crm.service.sales.PhiYeuCauService.LOAI_GIA_HAN,
+                    GiaHanLuat.soNgay(request), null);
+        }
+        if ("transfer".equals(request.getRequestType()) && request.getTransferFeeAmount() != null
+                && request.getTransferFeeAmount().signum() > 0) {
+            phiYeuCau.lapChoYeuCau(tenantId, request, vn.vfl.crm.service.sales.PhiYeuCauService.LOAI_CHUYEN_NHUONG,
+                    1, request.getTransferFeeAmount());
+        }
+    }
+
     public ChangeRequestResponse cancel(Long requestId, ChangeRequestDecisionCommand req) {
         TenantUserPrincipal principal = requirePrincipal();
         ChangeRequestDecisionCommand cmd = req != null ? req : new ChangeRequestDecisionCommand();
@@ -491,6 +541,14 @@ public class ChangeRequestService {
         ChangeRequestResponse response = mapper.toResponse(request);
         enrichFromProposal(response, request);
         // orderId / locationId / cancelInitiator đã có từ mapper (dùng chung cho đường áp dụng).
+        response.setExtensionReason(GiaHanLuat.lyDoRa(request.getExtensionReason()));
+        if ("extension".equals(request.getRequestType())) response.setExtensionDays(GiaHanLuat.soNgay(request));
+        phiYeuCau.donPhiCuaYeuCau(principal.getActiveTenantId(), request.getId()).ifPresent(o -> {
+            response.setFeeOrderId(String.valueOf(o.getId()));
+            response.setFeeOrderNo(o.getOrderNo());
+            response.setFeeTotal(phiYeuCau.tongPhaiThu(o.getId()));
+            response.setFeeOutstanding(phiYeuCau.tongPhaiThu(o.getId()).subtract(phiYeuCau.daThu(o.getId())).max(java.math.BigDecimal.ZERO));
+        });
         response.setAllowedActions(allowedActions(principal, request));
         response.setPreview(preview(principal, request));
         return response;
@@ -521,7 +579,9 @@ public class ChangeRequestService {
         boolean pending = "requested".equals(request.getStatus());
         boolean approved = "approved".equals(request.getStatus());
         boolean isRequester = request.getRequestedBy() != null
-                && Objects.equals(request.getRequestedBy().getId(), principal.getUserId());
+                && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())
+                /* RV-T27: gia hạn miễn phí trong hạn mức — Quản lý CLB tự duyệt được. */
+                && !GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi, principal.getActiveTenantId()));
 
         boolean canApprove = permissionEvaluator.hasPermission(principal, PERM_APPROVE, branchId);
         boolean canApply = permissionEvaluator.hasPermission(principal, PERM_APPLY, branchId);

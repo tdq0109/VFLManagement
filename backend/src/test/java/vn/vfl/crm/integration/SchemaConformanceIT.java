@@ -125,8 +125,9 @@ class SchemaConformanceIT {
                     WHERE t.relname = 'members' AND c.conname = 'ck_members_1'
                     """, String.class);
             assertThat(def).contains("active").contains("blocked").contains("archived");
-            // The package states the pre-BE-03 code tried to write must NOT be accepted here.
-            assertThat(def).doesNotContain("frozen").doesNotContain("expired").doesNotContain("cancelled");
+            /* SRS v2.1 SYS-15 (V38): hồ sơ hội viên có thêm Tạm khoá / Hết hạn, suy từ gói (trigger
+               tg_memberships_dong_bo_hoi_vien). "cancelled" vẫn là trạng thái gói, không phải hồ sơ. */
+            assertThat(def).contains("frozen").contains("expired").doesNotContain("cancelled");
         }
 
         @Test
@@ -277,7 +278,7 @@ class SchemaConformanceIT {
             // V34 huỷ phiếu thu có duyệt (payment_void_requests), V35 đợt C (biên nhận, hoàn tiền có
             // duyệt, duyệt giảm tay, hợp đồng 8 trạng thái).
             assertThat(versions).containsExactly(
-                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "27.1", "28", "29", "30", "31", "32", "33", "34", "35");
+                    "0", "0.1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "27.1", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43");
         }
 
         @Test

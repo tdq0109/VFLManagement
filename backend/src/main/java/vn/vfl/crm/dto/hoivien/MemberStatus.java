@@ -17,6 +17,10 @@ import java.util.Optional;
 public enum MemberStatus {
 
     ACTIVE("active", "dang-hoat-dong"),
+    /** SYS-09 / SYS-15 (V38): tự theo gói — có gói Tạm khoá, không có gói Đang hiệu lực. */
+    FROZEN("frozen", "tam-khoa"),
+    /** SYS-09 / SYS-15 (V38): tự theo gói — Hội viên cũ, không còn gói hiệu lực. */
+    EXPIRED("expired", "het-han"),
     BLOCKED("blocked", "bi-khoa"),
     ARCHIVED("archived", "luu-tru");
 
@@ -38,7 +42,12 @@ public enum MemberStatus {
 
     /** True when the status means the profile is locked out of new activity. */
     public boolean requiresReason() {
-        return this != ACTIVE;
+        return this == BLOCKED || this == ARCHIVED;
+    }
+
+    /** Trạng thái tự tính theo gói (SYS-09: nhân viên không sửa tay). */
+    public boolean theoGoi() {
+        return this == FROZEN || this == EXPIRED;
     }
 
     /**

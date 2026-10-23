@@ -43,6 +43,10 @@ public class ChangeRequestApplyDispatcher {
      */
     public static final String PERM_APPLY = ChangeRequestService.PERM_APPLY;
 
+    /** ORD-06: kiểm đơn phí của yêu cầu đã thu đủ trước khi áp dụng. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.sales.PhiYeuCauService phiYeuCau;
+
     private final Map<String, ChangeRequestApplyHandler> handlers;
     private final vn.vfl.crm.service.sales.contract.phuluc.ContractAddendumService addendumService;
     private final RequestApplicabilityGuard applicabilityGuard;
@@ -127,6 +131,9 @@ public class ChangeRequestApplyDispatcher {
         Membership membership = locked.membership();
         // Có phụ lục thì phải KÝ trước khi áp dụng: thay đổi gói là thay đổi hợp đồng.
         addendumService.yeuCauDaKy(tenantId, requestId);
+        /* BR-53 / AC-043 / AC-104: còn đơn phí (chuyển nhượng, gia hạn có phí) chưa thu đủ thì
+           chưa áp dụng — FEE_NOT_PAID. Không có đơn phí (miễn phí) thì qua. */
+        phiYeuCau.kiemDaThuYeuCau(tenantId, requestId);
 
         ApplyResult result = handler.apply(
                 new ApplyContext(principal, request, membership, appliedAt));

@@ -124,6 +124,6 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
      * instead of rewriting them; see {@code V3__members_status_reconciliation.sql}.
      */
     @Query("SELECT m FROM Member m WHERE m.tenant.id = :tenantId "
-            + "AND m.status NOT IN ('active', 'blocked', 'archived')")
+            + "AND m.status NOT IN ('active', 'frozen', 'expired', 'blocked', 'archived')")
     List<Member> findOutOfDomainStatuses(@Param("tenantId") Long tenantId);
 }

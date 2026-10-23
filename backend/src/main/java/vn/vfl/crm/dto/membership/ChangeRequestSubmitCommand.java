@@ -96,6 +96,13 @@ public class ChangeRequestSubmitCommand {
     @Size(max = 10)
     private String cancelInitiator;
 
+    /**
+     * extension (MEM-09, RV-T39, QĐ11): lý do gia hạn, BẮT BUỘC — {@code den-bu | cham-soc |
+     * mua-them | khac}. "mua-them" là gia hạn có phí: ngày chỉ được cộng sau khi đơn phí thu đủ.
+     */
+    @Size(max = 20)
+    private String extensionReason;
+
     /** Anything else the type needs; merged into the stored {@code proposal} JSONB. */
     private Map<String, Object> proposal;
 

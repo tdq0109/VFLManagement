@@ -73,7 +73,15 @@ public class TenantContextAspect {
             "&& !within(vn.vfl.crm.service.auth.AuthService) " +
             "&& !within(vn.vfl.crm.service.auth.UserProfileService) " +
             "&& !within(vn.vfl.crm.service.membership.MembershipScheduleJob) " +
-            "&& !within(vn.vfl.crm.service.membership.MembershipScheduleService)")
+            "&& !within(vn.vfl.crm.service.membership.MembershipScheduleService) " +
+            /* Đợt E: JOB-14 và đồng bộ trạng thái phiên bản giá — cùng lý do với
+               MembershipScheduleJob; hai lớp này tự đặt crm.tenant_id theo từng tenant. */
+            "&& !within(vn.vfl.crm.service.trial.DotEScheduleJob) " +
+            "&& !within(vn.vfl.crm.service.trial.TrialPassJobService) " +
+            /* Đợt F: tái tục (JOB-04), PTB-12, JOB-18, chuông thông báo — tự đặt crm.tenant_id. */
+            "&& !within(vn.vfl.crm.service.membership.renewal.RenewalJobService) " +
+            "&& !within(vn.vfl.crm.service.thongbao.DotFJobService) " +
+            "&& !within(vn.vfl.crm.service.thongbao.ThongBaoJobService)")
     public Object setTenantContext(ProceedingJoinPoint joinPoint) throws Throwable {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 

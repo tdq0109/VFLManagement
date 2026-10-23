@@ -125,6 +125,10 @@ public class MembershipChangeRequest {
     @Column(name = "cancel_initiator", length = 10)
     private String cancelInitiator;
 
+    /** V38 (MEM-09, RV-T39): lý do gia hạn — den_bu | cham_soc | mua_them | khac; chỉ cho gia hạn. */
+    @Column(name = "extension_reason", length = 20)
+    private String extensionReason;
+
     @PrePersist
     protected void onCreate() {
         if (requestedAt == null) requestedAt = OffsetDateTime.now();

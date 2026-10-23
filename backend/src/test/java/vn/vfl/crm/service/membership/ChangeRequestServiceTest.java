@@ -65,6 +65,8 @@ class ChangeRequestServiceTest {
             OffsetDateTime.of(2026, 9, 15, 14, 30, 0, 0, ZoneOffset.ofHours(7));
 
     @Mock private MembershipChangeRequestRepository changeRequestRepository;
+
+    @Mock private vn.vfl.crm.service.sales.PhiYeuCauService phiYeuCau;
     @Mock private MembershipRepository membershipRepository;
     @Mock private MembershipParticipantRepository participantRepository;
     @Mock private CustomerRepository customerRepository;
@@ -89,6 +91,8 @@ class ChangeRequestServiceTest {
                 new MembershipDtoMapper(), new ObjectMapper(),
                 transferPolicyProvider, nguoiNhan, customerService, addendumService,
                 List.of(applyHandler));
+        // Đợt F: đơn phí theo yêu cầu (ORD-06) — mặc định chưa có đơn phí nào.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "phiYeuCau", phiYeuCau);
         /* P05 đã cấu hình, không thu phí — mặc định cho các ca chuyển nhượng; ca nào cần khác
            thì tự stub lại. */
         org.mockito.Mockito.lenient().when(transferPolicyProvider.forTenant(org.mockito.ArgumentMatchers.any()))
@@ -167,6 +171,7 @@ class ChangeRequestServiceTest {
                 .expectedVersion(PKG_VERSION)
                 .idempotencyKey("ext:1001:abc")
                 .proposedValidUntil(OffsetDateTime.of(2027, 5, 1, 0, 0, 0, 0, ZoneOffset.ofHours(7)))
+                .extensionReason("den-bu")
                 .build();
     }
 
@@ -539,6 +544,65 @@ class ChangeRequestServiceTest {
                     assertThat(((ProblemException) e).getCode()).isEqualTo("SELF_APPROVAL_NOT_ALLOWED");
                 });
         verify(changeRequestRepository, never()).save(any());
+    }
+
+    // ── MEM-09 (v2.1 · QĐ11): lý do gia hạn và hạn mức tự duyệt RV-T27 ──────────────
+
+    private MembershipChangeRequest giaHan(String lyDo, int soNgay, Long requestedBy) {
+        MembershipChangeRequest r = request("requested", requestedBy);
+        r.setExtensionReason(lyDo);
+        r.setProposedValidUntil(membership().getValidUntil().plusDays(soNgay));
+        return r;
+    }
+
+    @Test
+    @DisplayName("gia hạn thiếu lý do thì REASON_REQUIRED, không lưu")
+    void giaHanThieuLyDo() {
+        ChangeRequestSubmitCommand cmd = extensionCommand();
+        cmd.setExtensionReason(null);
+        assertThatThrownBy(() -> service.submit(cmd))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getCode()).isEqualTo("REASON_REQUIRED"));
+        verify(changeRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("gia hạn miễn phí trong hạn mức (5 ≤ 7 ngày): Quản lý CLB tự duyệt được")
+    void giaHanTrongHanMucTuDuyet() {
+        given(changeRequestRepository.findByTenantIdAndId(TENANT, REQUEST))
+                .willReturn(Optional.of(giaHan("den_bu", 5, REQUESTER)));
+        authenticate(REQUESTER);
+
+        ChangeRequestResponse r = service.approve(REQUEST, ChangeRequestDecisionCommand.builder().reason("Đền bù").build());
+        assertThat(r.getStatus()).isEqualTo("approved");
+        assertThat(r.getExtensionDays()).isEqualTo(5);
+        assertThat(r.getExtensionReason()).isEqualTo("den-bu");
+    }
+
+    @Test
+    @DisplayName("gia hạn miễn phí vượt hạn mức: thiếu quyền Ban điều hành thì EXTENSION_LIMIT_EXCEEDED")
+    void giaHanVuotHanMuc() {
+        given(changeRequestRepository.findByTenantIdAndId(TENANT, REQUEST))
+                .willReturn(Optional.of(giaHan("cham_soc", 10, REQUESTER)));
+        authenticate(APPROVER);
+        given(permissionEvaluator.hasPermission(any(), eq(GiaHanLuat.PERM_BAN_DIEU_HANH), any())).willReturn(false);
+
+        assertThatThrownBy(() -> service.approve(REQUEST, ChangeRequestDecisionCommand.builder().build()))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getCode()).isEqualTo("EXTENSION_LIMIT_EXCEEDED"));
+        verify(changeRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("gia hạn có phí (khách mua thêm ngày) không được tự duyệt")
+    void giaHanCoPhiKhongTuDuyet() {
+        given(changeRequestRepository.findByTenantIdAndId(TENANT, REQUEST))
+                .willReturn(Optional.of(giaHan("mua_them", 3, REQUESTER)));
+        authenticate(REQUESTER);
+
+        assertThatThrownBy(() -> service.approve(REQUEST, ChangeRequestDecisionCommand.builder().build()))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getCode()).isEqualTo("SELF_APPROVAL_NOT_ALLOWED"));
     }
 
     @Test

@@ -55,6 +55,8 @@ public final class MaQuyenSrs {
     public static final String PACKAGE_CHANGE_APPROVE = "PACKAGE_CHANGE_APPROVE";
     public static final String PACKAGE_CHANGE_APPLY = "PACKAGE_CHANGE_APPLY";
     public static final String CHECKIN_PERFORM = "CHECKIN_PERFORM";
+    /** CHK-07: cho vào cửa ngoại lệ (Quản lý CLB). Danh mục: V30. */
+    public static final String CHECKIN_OVERRIDE = "CHECKIN_OVERRIDE";
     public static final String BOOKING_VIEW = "BOOKING_VIEW";
     public static final String BOOKING_CREATE = "BOOKING_CREATE";
     public static final String BOOKING_CONFIRM = "BOOKING_CONFIRM";
@@ -110,7 +112,9 @@ public final class MaQuyenSrs {
             // Đợt C
             "DISCOUNT_MANUAL", "DISCOUNT_APPROVE_L1", "DISCOUNT_APPROVE_L2", "ORDER_CANCEL_DRAFT",
             "ORDER_CANCEL_CONFIRMED", "RECEIPT_PRINT", "PAYMENT_COLLECT", "PAYMENT_CONFIRM", "REFUND_REQUEST",
-            "REFUND_APPROVE", "REFUND_APPROVE_EXEC", "REFUND_PAY", "PACKAGE_RESUME");
+            "REFUND_APPROVE", "REFUND_APPROVE_EXEC", "REFUND_PAY", "PACKAGE_RESUME",
+            // Đợt D
+            "CHECKIN_OVERRIDE");
 
     /** Mã cũ → các mã SRS thay thế nó (đã đóng bắc cầu). */
     static final Map<String, Set<String>> CU_SANG_SRS = Map.ofEntries(
@@ -149,6 +153,19 @@ public final class MaQuyenSrs {
      * Tập quyền đã cộng các mã SRS tương đương. Không sửa tập đầu vào; trả tập mới, giữ thứ tự
      * (mã gốc trước, mã suy ra sau) để JWT và log đọc được.
      */
+    /**
+     * Mã SRS {@code ma} cùng mọi mã CŨ được coi là giữ nó (chiều ngược của {@link #moRong}). Dùng khi
+     * cần tìm NGƯỜI giữ một quyền bằng SQL — vd gửi thông báo "yêu cầu chờ duyệt" (SYS-05).
+     */
+    public static Set<String> maTuongDuong(String ma) {
+        Set<String> ra = new LinkedHashSet<>();
+        ra.add(ma);
+        CU_SANG_SRS.forEach((cu, srs) -> {
+            if (srs.contains(ma)) ra.add(cu);
+        });
+        return ra;
+    }
+
     public static Set<String> moRong(Collection<String> maQuyen) {
         Set<String> ra = new LinkedHashSet<>(maQuyen);
         for (String ma : maQuyen) {
