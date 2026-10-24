@@ -1142,7 +1142,7 @@
   "lead.hanhDong.lapHopDong": "Lập hợp đồng mới",
   "lead.hanhDong.lapHopDongGoiY": "Chọn sản phẩm, nhập giá bán rồi thu tiền. Hợp đồng có phiếu thu mới chốt được.",
   "lead.hanhDong.clbKyHopDong": "CLB ký hợp đồng",
-  "lead.hanhDong.chotMbsGoiY": "Sau khi chốt, hệ thống tự tạo hội viên và gói (đổ về MBS).",
+  "lead.hanhDong.chotMbsGoiY": "Sau khi chốt, hệ thống tạo hội viên và gói (đổ về MBS). Thu đủ thì hợp đồng Đã phát hành — mời khách ký ở màn Hợp đồng để kích hoạt gói.",
   "lead.hanhDong.dong": "Không thành công",
   "lead.hanhDong.chuyenGiaiDoan": "Chuyển giai đoạn",
   "lead.giaiDoan.goiY": "Chỉ chuyển tới giai đoạn phía sau. Thành công do hệ thống đặt khi khoản thu đầu tiên được xác nhận; Không thành công dùng thao tác riêng vì cần lý do.",
@@ -3501,5 +3501,6 @@
   "checkIn.maQr.chiHienMotLan": "Mã chỉ hiện lúc này. Cho khách chụp lại hoặc in ra; cấp lại thì mã này hết dùng.",
   "checkIn.maQr.hetHan": "Hết hạn: {luc}",
   "checkIn.maQr.thuHoiTieuDe": "Thu hồi mã QR?",
-  "checkIn.maQr.thuHoiMoTa": "Mã của khách sẽ không quét vào cửa được nữa. Khách vẫn vào bằng SĐT hoặc mã khách."
+  "checkIn.maQr.thuHoiMoTa": "Mã của khách sẽ không quét vào cửa được nữa. Khách vẫn vào bằng SĐT hoặc mã khách.",
+  "hopDong.xacNhan.choKy": "Đã xác nhận đủ tiền và phát hành hợp đồng. Mời khách ký (trên màn hoặc ký giấy) — ký xong gói mới kích hoạt."
 }

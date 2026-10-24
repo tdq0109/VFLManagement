@@ -168,6 +168,10 @@ export function useXacNhanDaThanhToan() {
           case 'PARTIAL':
             toast.ok(t('hopDong.xacNhan.conPhaiThu', { soTien: res.conPhaiThu }));
             break;
+          case 'AWAITING_SIGNATURE':
+            /* TC-18: thu đủ chỉ phát hành; ký ở bước riêng (ký trên màn / ký giấy), ký xong mới kích hoạt. */
+            toast.ok(t('hopDong.xacNhan.choKy'));
+            break;
         }
       },
       onError: baoLoi,
