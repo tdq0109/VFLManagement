@@ -160,6 +160,7 @@ export const keys = {
     all: ['check-in'] as const,
     hoSo: (khachId: string, locationId: string) => ['check-in', 'ho-so', locationId, khachId] as const,
     luot: (locationId: string, chi: string) => ['check-in', 'luot', locationId, chi] as const,
+    maQr: (khachId: string, locationId: string) => ['check-in', 'ma-qr', locationId, khachId] as const,
   },
   /* SYS-05 — chuông thông báo / việc nội bộ. */
   thongBao: {

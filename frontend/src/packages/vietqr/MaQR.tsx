@@ -1,4 +1,4 @@
-import { VUNG_LANG, maTranQR } from './ma-tran';
+import { VUNG_LANG, maTranQR, maTranQRVanBan } from './ma-tran';
 
 /* Vẽ mã QR VietQR ra SVG chứ không phải canvas: mã rồi sẽ phải in (phiếu thu,
    hợp đồng) mà canvas in ra là bitmap răng cưa, còn SVG sắc ở mọi khổ giấy và
@@ -18,6 +18,8 @@ interface Props {
   /** Nhãn cho trình đọc màn hình — nói rõ quét ra cái gì. */
   label: string;
   className?: string;
+  /** false = chuỗi thường (vd mã vào cửa), không kiểm định dạng VietQR. Mặc định true. */
+  vietQR?: boolean;
 }
 
 /** Gộp các ô tối liền nhau trên cùng một hàng thành MỘT thẻ `rect`.
@@ -39,8 +41,8 @@ function daiOToi(dong: readonly boolean[]): { tu: number; dai: number }[] {
   return dai;
 }
 
-export function MaQR({ chuoi, label, className }: Props) {
-  const luoi = maTranQR(chuoi);
+export function MaQR({ chuoi, label, className, vietQR = true }: Props) {
+  const luoi = vietQR ? maTranQR(chuoi) : maTranQRVanBan(chuoi);
   /* Chuỗi hỏng → không vẽ gì. Xem bẫy 1 ở `ma-tran.ts`: một mã QR sai nhìn
      không khác gì mã đúng, nên thà để trống còn hơn mời khách quét. */
   if (!luoi) return null;
