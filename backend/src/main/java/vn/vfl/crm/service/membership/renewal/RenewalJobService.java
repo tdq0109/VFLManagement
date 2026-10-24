@@ -39,6 +39,15 @@ public class RenewalJobService {
 
     public record KetQua(int leadMoi, int viecNhac) {}
 
+    /**
+     * Kết quả mở Lead tái tục cho một gói.
+     *
+     * @param leadId  Lead dùng để nhắc (vừa tạo, Lead tái tục đang mở, hoặc Lead mở cùng nhu cầu); null = không có
+     * @param taoMoi  true chỉ khi vừa INSERT Lead mới
+     * @param viecTao số việc nhắc vừa tạo trong lần mở này
+     */
+    record MoLead(Long leadId, boolean taoMoi, int viecTao) {}
+
     @Transactional
     public KetQua quet(Long tenantId) {
         em.createNativeQuery("select set_config('crm.tenant_id', :t, true)")
@@ -75,27 +84,34 @@ public class RenewalJobService {
             int conBuoi = r[8] == null ? 0 : ((Number) r[8]).intValue();
             if ("pt_package".equals(loai)) {
                 if (conBuoi > 0 && conBuoi <= 3 && !daXuLy(tenantId, membershipId, "pt3")) {
-                    Long lead = moLead(tenantId, r, "Gói PT " + r[1] + " còn " + conBuoi + " buổi");
-                    if (lead != null) {
-                        ghiMoc(tenantId, membershipId, "pt3", lead, null, "Còn " + conBuoi + " buổi");
-                        leadMoi++;
+                    MoLead mo = moLead(tenantId, r, "Gói PT " + r[1] + " còn " + conBuoi + " buổi");
+                    if (mo.leadId() != null) {
+                        ghiMoc(tenantId, membershipId, "pt3", mo.leadId(), null, "Còn " + conBuoi + " buổi");
+                        if (mo.taoMoi()) leadMoi++;
+                        viec += mo.viecTao();
                     }
                 }
                 continue;
             }
             if (conNgay == null) continue;
             if (conNgay <= 30 && !daXuLy(tenantId, membershipId, "30")) {
-                Long lead = moLead(tenantId, r, "Gói " + r[1] + " (" + r[9] + ") còn " + conNgay + " ngày");
-                if (lead != null) {
-                    ghiMoc(tenantId, membershipId, "30", lead, null, "Còn " + conNgay + " ngày");
-                    leadMoi++;
+                MoLead mo = moLead(tenantId, r, "Gói " + r[1] + " (" + r[9] + ") còn " + conNgay + " ngày");
+                if (mo.leadId() != null) {
+                    ghiMoc(tenantId, membershipId, "30", mo.leadId(), null, "Còn " + conNgay + " ngày");
+                    if (mo.taoMoi()) leadMoi++;
+                    viec += mo.viecTao();
                 }
             }
             for (String moc : new String[] {"15", "7"}) {
                 if (conNgay <= Integer.parseInt(moc) && !daXuLy(tenantId, membershipId, moc)) {
                     Long lead = leadMo(tenantId, membershipId);
-                    if (lead == null) lead = moLead(tenantId, r, "Gói " + r[1] + " còn " + conNgay + " ngày");
-                    if (lead == null) continue;
+                    if (lead == null) {
+                        MoLead mo = moLead(tenantId, r, "Gói " + r[1] + " còn " + conNgay + " ngày");
+                        if (mo.leadId() == null) continue;
+                        lead = mo.leadId();
+                        if (mo.taoMoi()) leadMoi++;
+                        viec += mo.viecTao();
+                    }
                     Long task = taoViec(tenantId, lead, ((Number) r[4]).longValue(),
                             "Gói " + r[1] + " còn " + conNgay + " ngày — gọi khách tái tục",
                             "Mốc " + moc + " ngày (REN-02). " + LY_DO + ".");
@@ -108,11 +124,14 @@ public class RenewalJobService {
         return new KetQua(leadMoi, viec);
     }
 
-    /** Lead tái tục đang mở của gói; chưa có thì tạo (REN-02) và giao (REN-03). */
-    private Long moLead(Long tenantId, Object[] r, String ghiChu) {
+    /**
+     * Lead tái tục đang mở của gói; chưa có thì tạo (REN-02) và giao (REN-03). Bộ đếm của
+     * {@link #quet} đọc {@link MoLead#taoMoi()} / {@link MoLead#viecTao()}, không suy từ leadId.
+     */
+    private MoLead moLead(Long tenantId, Object[] r, String ghiChu) {
         long membershipId = ((Number) r[0]).longValue();
         Long co = leadMo(tenantId, membershipId);
-        if (co != null) return co;
+        if (co != null) return new MoLead(co, false, 0);
         long customerId = ((Number) r[2]).longValue();
         long branchId = ((Number) r[3]).longValue();
         long nguoiGhi = ((Number) r[4]).longValue();
@@ -134,7 +153,7 @@ public class RenewalJobService {
                 .getResultList());
         if (trung != null) {
             taoViec(tenantId, trung, nguoiGhi, ghiChu + " — gọi khách tái tục", LY_DO + " (khách đang có Lead mở cùng nhu cầu).");
-            return trung;
+            return new MoLead(trung, false, 1);
         }
 
         Long sale = saleCuaGoi(tenantId, membershipId, orderItemId, branchId);
@@ -152,21 +171,21 @@ public class RenewalJobService {
                 .getSingleResult()).longValue();
         em.createNativeQuery("""
                         insert into lead_stage_history (tenant_id, lead_id, from_stage, to_stage, changed_by,
-                                                        reason, idempotency_key)
-                        values (:t, :l, null, :st, :u, :r, :k)""")
+                                                        changed_at, reason, idempotency_key, is_migration_snapshot)
+                        values (:t, :l, null, :st, :u, now(), :r, :k, false)""")
                 .setParameter("t", tenantId).setParameter("l", leadId).setParameter("st", stage)
                 .setParameter("u", nguoiGhi).setParameter("r", LY_DO)
                 .setParameter("k", "job04-lead-" + leadId).executeUpdate();
         if (sale != null) {
             em.createNativeQuery("""
                             insert into lead_owner_history (tenant_id, lead_id, employee_id, valid_from, assigned_by, reason,
-                                                            created_at)
-                            values (:t, :l, :e, now(), :u, :r, now())""")
+                                                            is_migration_snapshot, created_at)
+                            values (:t, :l, :e, now(), :u, :r, false, now())""")
                     .setParameter("t", tenantId).setParameter("l", leadId).setParameter("e", sale)
                     .setParameter("u", nguoiGhi).setParameter("r", LY_DO + " — Sale đã bán gói nguồn (REN-03)")
                     .executeUpdate();
         }
-        return leadId;
+        return new MoLead(leadId, true, 0);
     }
 
     /**

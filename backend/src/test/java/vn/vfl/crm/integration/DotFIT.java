@@ -17,6 +17,7 @@ import vn.vfl.crm.service.membership.renewal.GoiSapHetHanService;
 import vn.vfl.crm.service.membership.renewal.RenewalJobService;
 import vn.vfl.crm.service.sales.PhiYeuCauService;
 import vn.vfl.crm.service.thongbao.DotFJobService;
+import vn.vfl.crm.service.thongbao.ThongBaoGhi;
 import vn.vfl.crm.service.thongbao.ThongBaoJobService;
 import vn.vfl.crm.service.thongbao.ThongBaoService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
@@ -61,6 +62,7 @@ class DotFIT {
     @Autowired private DotFJobService dotF;
     @Autowired private ThongBaoJobService thongBaoJob;
     @Autowired private ThongBaoService thongBao;
+    @Autowired private ThongBaoGhi thongBaoGhi;
     @PersistenceContext private EntityManager em;
 
     private CustomerScopeFixtures world;
@@ -162,16 +164,51 @@ class DotFIT {
     }
 
     @Test
-    @DisplayName("JOB-04 chạy được khi leads.created_at không có mặc định (DB dựng từ Supabase — lỗi UI 23/10)")
+    @DisplayName("JOB-04 chạy được khi các cột NOT NULL của Lead / lịch sử không có mặc định (DB dựng từ Supabase — lỗi UI 23–24/10)")
     void taiTucKhongCanMacDinhThoiGian() throws Exception {
         datHetHan("now() + interval '10 day'");
         try {
             sqlAdmin("ALTER TABLE leads ALTER COLUMN created_at DROP DEFAULT, ALTER COLUMN updated_at DROP DEFAULT");
-            sqlAdmin("ALTER TABLE lead_owner_history ALTER COLUMN created_at DROP DEFAULT");
+            sqlAdmin("ALTER TABLE lead_owner_history ALTER COLUMN created_at DROP DEFAULT,"
+                    + " ALTER COLUMN is_migration_snapshot DROP DEFAULT");
+            sqlAdmin("ALTER TABLE lead_stage_history ALTER COLUMN changed_at DROP DEFAULT,"
+                    + " ALTER COLUMN is_migration_snapshot DROP DEFAULT");
             assertThat(renewal.quet(TENANT).leadMoi()).isEqualTo(1);
         } finally {
             sqlAdmin("ALTER TABLE leads ALTER COLUMN created_at SET DEFAULT now(), ALTER COLUMN updated_at SET DEFAULT now()");
-            sqlAdmin("ALTER TABLE lead_owner_history ALTER COLUMN created_at SET DEFAULT now()");
+            sqlAdmin("ALTER TABLE lead_owner_history ALTER COLUMN created_at SET DEFAULT now(),"
+                    + " ALTER COLUMN is_migration_snapshot SET DEFAULT false");
+            sqlAdmin("ALTER TABLE lead_stage_history ALTER COLUMN changed_at SET DEFAULT now(),"
+                    + " ALTER COLUMN is_migration_snapshot SET DEFAULT false");
+        }
+    }
+
+    @Test
+    @DisplayName("FAIL-02: khách có Lead mở cùng nhu cầu → không đếm Lead mới; số việc nhắc trả về bằng số dòng vừa tạo")
+    void taiTucBoDemKhopDuLieu() throws Exception {
+        datHetHan("now() + interval '10 day'");
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("INSERT INTO leads (tenant_id, customer_id, branch_id, stage, opportunity_type,"
+                    + " interested_service_id, created_at, updated_at)"
+                    + " SELECT " + TENANT + ", " + khach + ", " + branch + ", 'new', 'new_sale',"
+                    + " (SELECT min(service_type_id) FROM membership_entitlements WHERE membership_id = " + goi + "),"
+                    + " now(), now()");
+        }
+        long leadTruoc = dem("leads");
+        long viecTruoc = dem("lead_tasks");
+
+        var kq = renewal.quet(TENANT);
+
+        assertThat(kq.leadMoi()).as("Lead mở cùng nhu cầu được dùng lại, không phải Lead mới").isZero();
+        assertThat((long) kq.leadMoi()).isEqualTo(dem("leads") - leadTruoc);
+        assertThat((long) kq.viecNhac()).isEqualTo(dem("lead_tasks") - viecTruoc).isPositive();
+        assertThat(renewal.quet(TENANT)).isEqualTo(new RenewalJobService.KetQua(0, 0));
+    }
+
+    private long dem(String bang) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            return Long.parseLong(chuoi(st, "SELECT count(*) FROM " + bang + " WHERE tenant_id = " + TENANT));
         }
     }
 
@@ -273,6 +310,28 @@ class DotFIT {
     }
 
     // ═══════════════════════════════ SYS-05 ═══════════════════════════════
+
+    @Test
+    @DisplayName("FAIL-04: duyệt xong thì việc chờ duyệt đóng ngay; job chạy lại không mở lại")
+    void dongViecDuyetNgay() throws Exception {
+        thongBaoJob.sinh(TENANT);
+        String mo = "SELECT count(*) FROM notifications WHERE tenant_id = " + TENANT
+                + " AND event_code = 'duyet.yeu_cau_goi' AND entity_id = " + requestId + " AND resolved_at IS NULL";
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(Long.parseLong(chuoi(st, mo))).isPositive();
+            nguCanh(st);
+            st.executeUpdate("UPDATE membership_change_requests SET status = 'approved', decided_by = " + userId
+                    + ", decided_at = now() WHERE id = " + requestId);
+        }
+        tx(() -> assertThat(thongBaoGhi.dongViecDuyet("yeu_cau_goi", requestId)).isPositive());
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, mo)).isEqualTo("0");
+        }
+        thongBaoJob.sinh(TENANT);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, mo)).isEqualTo("0");
+        }
+    }
 
     @Test
     @DisplayName("SYS-05: Lead chưa giao sinh thông báo một lần cho người giao Lead; giao xong thì tự đóng")
