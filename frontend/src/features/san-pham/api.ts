@@ -48,6 +48,7 @@ export const sanPhamApi = {
         locationId: params.locationId,
         locationIds: nhieuGiaTri(params.locationIds),
         sort: params.sort,
+        chiBanDuoc: params.chiBanDuoc || undefined,
       },
     });
   },
