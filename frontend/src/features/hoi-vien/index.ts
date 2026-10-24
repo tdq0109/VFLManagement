@@ -2,7 +2,6 @@
    vào file con. */
 export { HoiVienScreen } from './HoiVienScreen';
 export { MembershipManagementScreen } from './MembershipManagementScreen';
-export { ProductPackageManagementScreen } from './ProductPackageManagementScreen';
 export {
   HOI_VIEN_STATUS_KHOA,
   type HoiVien,

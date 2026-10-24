@@ -504,39 +504,3 @@ export interface RenewalResult {
   nextStep: string;
 }
 
-export interface CatalogProduct {
-  id: string;
-  code: string;
-  name: string;
-  description?: string;
-  productType: string;
-  serviceTypeId?: string;
-  serviceTypeName?: string;
-  status: string;
-  createdAt: string;
-}
-
-export interface CatalogProductVersion {
-  id: string;
-  productId: string;
-  productName: string;
-  versionLabel: string;
-  price: string;
-  taxRate: string;
-  durationDays?: number;
-  maxParticipants?: number;
-  bearerPolicy?: string;
-  status: string;
-  effectiveFrom?: string;
-  createdAt: string;
-}
-
-export interface CatalogVersionInput {
-  versionLabel: string;
-  price: string;
-  taxRate?: string;
-  durationDays?: number;
-  maxParticipants?: number;
-  bearerPolicy?: string;
-  pricingPolicy?: string;
-}

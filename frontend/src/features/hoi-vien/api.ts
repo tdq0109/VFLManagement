@@ -3,9 +3,6 @@ import type { Paged } from '@/lib/api/types';
 import type {
   ChangeDecisionCommand,
   ChangeRequestSubmitCommand,
-  CatalogProduct,
-  CatalogProductVersion,
-  CatalogVersionInput,
   ConfirmedOrderOption,
   CustomerOption,
   EffectiveGrantsResponse,
@@ -324,18 +321,6 @@ interface ProductVersionWire {
   createdAt?: string | null;
 }
 
-interface CatalogProductWire {
-  id: string | number;
-  code: string;
-  name: string;
-  description?: string | null;
-  productType: string;
-  serviceTypeId?: string | number | null;
-  serviceTypeName?: string | null;
-  status: string;
-  createdAt: string;
-}
-
 function unwrap<T>(wire: ApiEnvelope<T>): T {
   if (!wire.success) throw new Error(wire.message || 'API response was not successful');
   return wire.data;
@@ -348,25 +333,6 @@ function mapSpringPage<TWire, T>(wire: SpringPageWire<TWire>, map: (item: TWire)
     pageSize: wire.size,
     total: wire.totalElements,
     totalPages: wire.totalPages,
-  };
-}
-
-function mapCatalogProduct(wire: CatalogProductWire): CatalogProduct {
-  return {
-    id: String(wire.id), code: wire.code, name: wire.name,
-    description: wire.description ?? undefined, productType: wire.productType,
-    serviceTypeId: wire.serviceTypeId == null ? undefined : String(wire.serviceTypeId),
-    serviceTypeName: wire.serviceTypeName ?? undefined, status: wire.status, createdAt: wire.createdAt,
-  };
-}
-
-function mapCatalogVersion(wire: ProductVersionWire): CatalogProductVersion {
-  return {
-    id: String(wire.id), productId: String(wire.productId), productName: wire.productName,
-    versionLabel: wire.versionLabel, price: String(wire.price ?? '0'), taxRate: String(wire.taxRate ?? '0'),
-    durationDays: wire.durationDays ?? undefined, maxParticipants: wire.maxParticipants ?? undefined,
-    bearerPolicy: wire.bearerPolicy ?? undefined, status: wire.status,
-    effectiveFrom: wire.effectiveFrom ?? undefined, createdAt: wire.createdAt ?? '',
   };
 }
 
@@ -775,29 +741,6 @@ export const hoiVienApi = {
   async renew(id: string, productVersionId: string, quantity = 1): Promise<RenewalResult> {
     const wire = unwrap(await api.post<ApiEnvelope<{ sourceMembershipId: string | number; sourceMembershipNo: string; leadId: string | number; orderId: string | number; orderStatus: string; projectedStartAt?: string | null; startRule: string; reusedExistingDraft: boolean; nextStep: string }>>(`${PACKAGE_BASE}/${id}/renewals`, { productVersionId, quantity }));
     return { sourceMembershipId: String(wire.sourceMembershipId), sourceMembershipNo: wire.sourceMembershipNo, leadId: String(wire.leadId), orderId: String(wire.orderId), orderStatus: wire.orderStatus, projectedStartAt: wire.projectedStartAt ?? undefined, startRule: wire.startRule, reusedExistingDraft: wire.reusedExistingDraft, nextStep: wire.nextStep };
-  },
-  async catalogProducts(page: number, pageSize: number): Promise<Paged<CatalogProduct>> {
-    const wire = unwrap(await api.get<ApiEnvelope<SpringPageWire<CatalogProductWire>>>('/v1/catalog/products', {
-      query: { page: page - 1, size: pageSize },
-    }));
-    return mapSpringPage(wire, mapCatalogProduct);
-  },
-  async catalogProduct(id: string): Promise<CatalogProduct> {
-    return mapCatalogProduct(unwrap(await api.get<ApiEnvelope<CatalogProductWire>>(`/v1/catalog/products/${id}`)));
-  },
-  async updateCatalogProduct(id: string, name: string, status: string): Promise<CatalogProduct> {
-    return mapCatalogProduct(unwrap(await api.patch<ApiEnvelope<CatalogProductWire>>(`/v1/catalog/products/${id}`, undefined, {
-      query: { name, status },
-    })));
-  },
-  async catalogVersions(productId: string, page: number, pageSize: number): Promise<Paged<CatalogProductVersion>> {
-    const wire = unwrap(await api.get<ApiEnvelope<SpringPageWire<ProductVersionWire>>>(`/v1/catalog/products/${productId}/versions`, {
-      query: { page: page - 1, size: pageSize },
-    }));
-    return mapSpringPage(wire, mapCatalogVersion);
-  },
-  async createCatalogVersion(productId: string, input: CatalogVersionInput): Promise<CatalogProductVersion> {
-    return mapCatalogVersion(unwrap(await api.post<ApiEnvelope<ProductVersionWire>>(`/v1/catalog/products/${productId}/versions`, input)));
   },
   async unassigned(role: 'care_sale' | 'trainer', page: number, pageSize: number): Promise<Paged<MembershipPackage>> {
     const wire = unwrap(await api.get<ApiEnvelope<SpringPageWire<MembershipWire>>>(`${PACKAGE_BASE}/unassigned`, { query: { role, page: page - 1, size: pageSize } }));

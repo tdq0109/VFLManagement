@@ -32,7 +32,6 @@
                        ChangeRequestController   /api/v1/membership-change-requests
                        FreezeController          /api/v1/membership-freezes
       /khach-hang    → CustomerController        /api/v1/customers
-      /goi-san-pham  → CatalogController         /api/v1/catalog
       /nhan-vien     → NhanVienController        /api/v1/nhan-vien
                        NhanSuController          /api/v1/nhan-su
                        EmployeeController        /api/v1/employees
@@ -54,7 +53,6 @@ const MAN_CO_API: readonly string[] = [
   '/san-pham',
   '/hoi-vien',
   '/khach-hang',
-  '/goi-san-pham',
   '/nhan-vien',
   '/tai-khoan',
   /* Tài khoản của tôi: TaiKhoanCuaToiController (mọi người đã đăng nhập). */
@@ -93,11 +91,12 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
       '/v1/membership-plans',
       '/v1/membership-change-requests',
       '/v1/membership-freezes',
+      /* Chọn phiên bản khi tái tục gói (productVersions). */
+      '/v1/catalog',
       '/v1/access',
     ],
   },
   { href: '/khach-hang', api: ['/v1/customers'] },
-  { href: '/goi-san-pham', api: ['/v1/catalog'] },
   { href: '/nhan-vien', api: ['/v1/nhan-vien', '/v1/nhan-su', '/v1/employees'] },
   { href: '/tai-khoan', api: ['/v1/accounts'] },
   { href: '/tai-khoan-cua-toi', api: ['/v1/tai-khoan-cua-toi'] },

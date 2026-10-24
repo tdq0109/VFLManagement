@@ -1,8 +1,7 @@
-import { PageHeader } from '@/components/ui';
-import { ProductPackageManagementScreen } from '@/features/hoi-vien';
-import { tTrenServer } from '@/lib/i18n/ngonNguServer';
+import { redirect } from 'next/navigation';
 
-export default async function Page() {
-  const t = await tTrenServer();
-  return <div className="space-y-4 p-6"><PageHeader title={t('catalog.title')} description={t('catalog.description')} /><ProductPackageManagementScreen /></div>;
+/* Màn "Gói sản phẩm" cũ (đợt Hội viên 09/2026) đã gộp vào màn Sản phẩm: phiên bản giá, CLB được
+   bán, phí dịch vụ đều quản lý ở /san-pham. Giữ đường dẫn để link / bookmark cũ không 404. */
+export default function Page() {
+  redirect('/san-pham');
 }

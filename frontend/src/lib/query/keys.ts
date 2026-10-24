@@ -57,12 +57,6 @@ export const keys = {
     employees: (scope: object) => ['hoi-vien', 'options', scope, 'employees'] as const,
     customers: (search: string, scope: object) =>
       ['hoi-vien', 'options', scope, 'customers', search] as const,
-    catalogProducts: (params: object, scope: object) =>
-      ['hoi-vien', 'catalog-products', scope, params] as const,
-    catalogProduct: (id: string, scope: object) =>
-      ['hoi-vien', 'catalog-product', scope, id] as const,
-    catalogVersions: (id: string, params: object, scope: object) =>
-      ['hoi-vien', 'catalog-product', scope, id, 'versions', params] as const,
   },
   nhanVien: {
     all: ['nhan-vien'] as const,

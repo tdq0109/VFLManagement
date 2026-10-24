@@ -77,11 +77,6 @@ export const NAV: readonly NavItem[] = [
     // màn đích không fetch dữ liệu nếu chưa có quyền khách hàng.
     permissionAny: ['CUSTOMER_READ', 'CUSTOMER_WRITE', 'MEMBER_MANAGE'],
   },
-  {
-    labelKey: 'nav.goiSanPham',
-    href: '/goi-san-pham',
-    permissionAny: ['PRODUCT_VIEW', 'CATALOG_VIEW', 'CATALOG_MANAGE', 'MEMBER_MANAGE'],
-  },
   { labelKey: 'nav.nhanVien', href: '/nhan-vien', minRole: 'leader' },
   /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
 
