@@ -57,6 +57,8 @@ const MAN_CO_API: readonly string[] = [
   '/tai-khoan',
   /* Tài khoản của tôi: TaiKhoanCuaToiController (mọi người đã đăng nhập). */
   '/tai-khoan-cua-toi',
+  /* Vai trò & quyền (SYS-03): QuyenVaiTroController. */
+  '/vai-tro-quyen',
   /* Màn Hợp đồng đã nối API thật từ khi HopDongController có mặt (danh sách, chi tiết, tạo,
      chuyển bước, thu tiền, xác nhận thanh toán). Thiếu dòng này thì `duLieuMau()` trả true và
      màn treo dải "Dữ liệu mẫu" trong khi mọi lời gọi đều đi tới backend thật — một lời cảnh
@@ -100,6 +102,7 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
   { href: '/nhan-vien', api: ['/v1/nhan-vien', '/v1/nhan-su', '/v1/employees'] },
   { href: '/tai-khoan', api: ['/v1/accounts'] },
   { href: '/tai-khoan-cua-toi', api: ['/v1/tai-khoan-cua-toi'] },
+  { href: '/vai-tro-quyen', api: ['/v1/vai-tro-quyen'] },
   { href: '/san-pham', api: ['/v1/san-pham', '/v1/khuyen-mai', '/v1/voucher'] },
   { href: '/dat-lich', api: ['/v1/schedules', '/v1/dat-lich'] },
   { href: '/ban-hang/quay', api: ['/v1/pos', '/v1/ban-hang-quay'] },

@@ -3502,5 +3502,19 @@
   "checkIn.maQr.hetHan": "Expires: {luc}",
   "checkIn.maQr.thuHoiTieuDe": "Revoke QR code?",
   "checkIn.maQr.thuHoiMoTa": "The code will stop working at the door. The customer can still enter by phone or customer code.",
-  "hopDong.xacNhan.choKy": "Payment confirmed and the contract issued. Have the customer sign (on screen or on paper) — the package activates after signing."
+  "hopDong.xacNhan.choKy": "Payment confirmed and the contract issued. Have the customer sign (on screen or on paper) — the package activates after signing.",
+  "nav.vaiTroQuyen": "Roles & permissions",
+  "trang.vaiTroQuyenMoTa": "Pick a role and switch permissions on or off. Saving applies to every account holding that role.",
+  "vaiTroQuyen.demQuyen": "{so} permissions",
+  "vaiTroQuyen.anhHuong": "{so} accounts hold this role — changing it changes all of them.",
+  "vaiTroQuyen.chuaLuu": "Unsaved: +{them} / −{bo}",
+  "vaiTroQuyen.huyThayDoi": "Discard changes",
+  "vaiTroQuyen.luu": "Save permissions",
+  "vaiTroQuyen.daLuu": "Saved permissions for {vaiTro}",
+  "vaiTroQuyen.tim": "Search by permission code or description",
+  "vaiTroQuyen.chiDangBat": "Only show enabled permissions",
+  "vaiTroQuyen.ghiChuHieuLuc": "Club-level checks apply immediately. Users see menu and button changes after signing in again.",
+  "vaiTroQuyen.chonHet": "Select whole group",
+  "vaiTroQuyen.boHet": "Clear whole group",
+  "vaiTroQuyen.khoaQuanTri": "The ADMIN role always keeps this permission so nobody gets locked out of this screen."
 }

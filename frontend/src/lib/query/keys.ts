@@ -93,6 +93,10 @@ export const keys = {
   taiKhoanCuaToi: {
     all: ['tai-khoan-cua-toi'] as const,
   },
+  /* Vai trò & quyền (SYS-03): một bảng duy nhất, lưu xong ghi đè bằng kết quả backend trả. */
+  vaiTroQuyen: {
+    all: ['vai-tro-quyen'] as const,
+  },
   taiKhoan: {
     all: ['tai-khoan'] as const,
     list: (params: object) => ['tai-khoan', 'list', params] as const,

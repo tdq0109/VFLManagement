@@ -3502,5 +3502,19 @@
   "checkIn.maQr.hetHan": "Hết hạn: {luc}",
   "checkIn.maQr.thuHoiTieuDe": "Thu hồi mã QR?",
   "checkIn.maQr.thuHoiMoTa": "Mã của khách sẽ không quét vào cửa được nữa. Khách vẫn vào bằng SĐT hoặc mã khách.",
-  "hopDong.xacNhan.choKy": "Đã xác nhận đủ tiền và phát hành hợp đồng. Mời khách ký (trên màn hoặc ký giấy) — ký xong gói mới kích hoạt."
+  "hopDong.xacNhan.choKy": "Đã xác nhận đủ tiền và phát hành hợp đồng. Mời khách ký (trên màn hoặc ký giấy) — ký xong gói mới kích hoạt.",
+  "nav.vaiTroQuyen": "Vai trò & quyền",
+  "trang.vaiTroQuyenMoTa": "Chọn vai trò, bật / tắt từng quyền. Lưu là áp cho mọi tài khoản giữ vai trò đó.",
+  "vaiTroQuyen.demQuyen": "{so} quyền",
+  "vaiTroQuyen.anhHuong": "Đang có {so} tài khoản giữ vai trò này — sửa quyền là đổi quyền của tất cả.",
+  "vaiTroQuyen.chuaLuu": "Chưa lưu: +{them} / −{bo}",
+  "vaiTroQuyen.huyThayDoi": "Huỷ thay đổi",
+  "vaiTroQuyen.luu": "Lưu quyền",
+  "vaiTroQuyen.daLuu": "Đã lưu quyền của {vaiTro}",
+  "vaiTroQuyen.tim": "Tìm theo mã hoặc mô tả quyền",
+  "vaiTroQuyen.chiDangBat": "Chỉ hiện quyền đang bật",
+  "vaiTroQuyen.ghiChuHieuLuc": "Phép kiểm theo CLB có hiệu lực ngay. Menu và nút của người dùng cập nhật khi họ đăng nhập lại.",
+  "vaiTroQuyen.chonHet": "Chọn hết nhóm",
+  "vaiTroQuyen.boHet": "Bỏ hết nhóm",
+  "vaiTroQuyen.khoaQuanTri": "Vai trò ADMIN luôn giữ quyền sửa quyền — tránh khoá mọi người khỏi màn này."
 }

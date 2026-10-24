@@ -90,6 +90,13 @@ export const NAV: readonly NavItem[] = [
     href: '/tai-khoan',
     permissionTenantAny: ['ACCOUNT_VIEW', 'ACCOUNT_MANAGE'],
   },
+  /* Vai trò & quyền (SYS-03): sửa vai trò nào giữ mã quyền nào. Mã riêng ROLE_PERMISSION_MANAGE (V45),
+     cấp bằng tools/srs_vai_tro_quyen.sql; gán cấp công ty mới tính. */
+  {
+    labelKey: 'nav.vaiTroQuyen',
+    href: '/vai-tro-quyen',
+    permissionTenantAny: ['ROLE_PERMISSION_MANAGE'],
+  },
   { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },
   /* Quản lý CLB (SYS-02, ClbController /api/v1/clb): danh mục CLB, giờ hoạt động, tài khoản nhận CK,
      gói khả dụng, phạm vi truy cập. Tác nhân SRS là Quản trị viên — khớp `ClbService.QUYEN`
