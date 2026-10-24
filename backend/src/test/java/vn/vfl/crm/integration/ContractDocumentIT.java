@@ -50,6 +50,7 @@ class ContractDocumentIT {
 
     @Autowired private TenantFixtures fixtures;
     @Autowired private HopDongPdfService pdfService;
+    @Autowired private vn.vfl.crm.service.sales.contract.ContractPaymentConfirmationService confirmation;
     @Autowired private ContractRepository contractRepository;
     @Autowired private ContractDocumentRepository documentRepository;
     @Autowired private PlatformTransactionManager txManager;
@@ -75,6 +76,46 @@ class ContractDocumentIT {
     void cleanup() throws Exception {
         SecurityContextHolder.clearContext();
         xoaDuLieu();
+    }
+
+    @Test
+    @DisplayName("TC-18: xác nhận đủ tiền mà khách chưa ký → Đã phát hành, có PDF phát hành, chưa ký, chưa kích hoạt")
+    void xacNhanTienChiPhatHanh() throws Exception {
+        long id = dungHopDong("HD-PDF-18", "awaiting_payment", false);
+        // Vai trò ADMIN của tenant test được xác nhận tiền (PermissionEvaluator đọc quyền của vai trò từ DB).
+        try (Connection cn = fixtures.adminConnection(); Statement st = cn.createStatement()) {
+            st.executeUpdate("INSERT INTO app_roles (tenant_id, code, name, created_at, updated_at) SELECT " + TENANT
+                    + ", 'ADMIN', 'Admin', now(), now() WHERE NOT EXISTS (SELECT 1 FROM app_roles WHERE tenant_id = "
+                    + TENANT + " AND code = 'ADMIN')");
+            st.executeUpdate("INSERT INTO app_role_permissions (tenant_id, role_id, permission_id) SELECT " + TENANT
+                    + ", r.id, p.id FROM app_roles r, permissions p WHERE r.tenant_id = " + TENANT
+                    + " AND r.code = 'ADMIN' AND p.code = 'PAYMENT_CONFIRM' ON CONFLICT DO NOTHING");
+        }
+
+        var kq = txTra(() -> confirmation.xacNhanDaThanhToan(id, "tc18-" + id));
+
+        assertThat(kq.outcome()).isEqualTo(
+                vn.vfl.crm.service.sales.contract.ContractPaymentConfirmationService.KetCuc.AWAITING_SIGNATURE);
+        assertThat(kq.workflowStatus()).isEqualTo("issued");
+        var c = contractRepository.findByTenantIdAndId(TENANT, id).orElseThrow();
+        assertThat(c.getIssuedAt()).isNotNull();
+        assertThat(c.getSignedAt()).as("không ký thay khách").isNull();
+        assertThat(c.getSignatureMode()).isNull();
+        ContractDocument phatHanh = tai(id, ContractDocument.ISSUED);
+        assertThat(c.getContentHash()).isEqualTo(phatHanh.getSha256());
+
+        // Bấm lại: không in bản phát hành thứ hai, vẫn chờ ký.
+        var lai = txTra(() -> confirmation.xacNhanDaThanhToan(id, "tc18-" + id));
+        assertThat(lai.workflowStatus()).isEqualTo("issued");
+        assertThat(documentRepository.findByTenantIdAndContractIdAndAddendumIdIsNullOrderByIdAsc(TENANT, id)).hasSize(1);
+    }
+
+    private <T> T txTra(java.util.function.Supplier<T> s) {
+        return new TransactionTemplate(txManager).execute(st -> {
+            em.createNativeQuery("SELECT set_config('crm.tenant_id', :t, true)")
+                    .setParameter("t", String.valueOf(TENANT)).getSingleResult();
+            return s.get();
+        });
     }
 
     @Test
@@ -307,7 +348,9 @@ class ContractDocumentIT {
 
     private void xoaDuLieu() throws Exception {
         try (Connection c = fixtures.adminConnection(); Statement st = c.createStatement()) {
-            for (String t : List.of("contract_documents", "audit_logs", "payment_allocations", "payments",
+            for (String t : List.of("app_role_permissions", "app_roles", "contract_documents", "audit_logs", "usage_ledger", "membership_entitlements",
+                    "membership_participants", "membership_branch_access", "memberships", "members",
+                    "receipts", "receipt_counters", "payment_allocations", "payments",
                     "contracts", "order_items", "orders", "product_versions", "products",
                     /* lead do trigger customers_auto_lead tự tạo khi seed khách (V23) */
                     "lead_stage_history", "leads", "customers", "users")) {

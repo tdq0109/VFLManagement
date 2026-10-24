@@ -90,6 +90,9 @@ public class ContractPaymentConfirmationService {
     /** ĐIỂM MÓC ĐỢT C — sự kiện "khoản thu đã xác nhận" (biên nhận PAY-08). Trường, không qua constructor. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
+    /** In bản phát hành khi thu đủ (TC-18). Trường, không qua constructor: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.sales.contract.pdf.HopDongPdfService pdfService;
 
     /**
      * Chuyện gì đã xảy ra — một giá trị, để FE rẽ nhánh theo nó thay vì suy từ ba cờ.
@@ -126,7 +129,12 @@ public class ContractPaymentConfirmationService {
          */
         AWAITING_ACTIVATION,
         /** Lệnh đã chạy trước đó; đây là kết quả cũ đọc lại, không có gì mới được ghi. */
-        REPLAY
+        REPLAY,
+        /**
+         * Đã thu đủ, hợp đồng Đã phát hành và gói đã cấp (chờ), nhưng KHÁCH CHƯA KÝ (TC-18).
+         * Bước tiếp theo là Ký — ký trên màn hoặc đánh dấu ký giấy; ký xong gói mới kích hoạt.
+         */
+        AWAITING_SIGNATURE
     }
 
     /** Kết quả cho màn hợp đồng vẽ lại ngay, không phải gọi thêm lượt nào. */
@@ -285,26 +293,23 @@ public class ContractPaymentConfirmationService {
             }
         }
 
-        /* ── 4a. Ghi bằng chứng ký TRƯỚC khi cấp gói ─────────────────────────────
+        /* ── 4a. Chưa ký → chỉ PHÁT HÀNH, dừng ở bước Ký (TC-18-02/03/06/08) ─────────
 
-           Thứ tự này không tuỳ tiện. Điều kiện kích hoạt CONTRACT_SIGNED (P02
-           `contractRequired`) đọc chính hợp đồng này; nếu ghi chữ ký sau bước kích hoạt thì
-           kích hoạt luôn thấy một hợp đồng chưa ký và luôn từ chối.
-
-           ck_contracts_signed_evidence đòi đã ký thì có signed_at + signature_mode +
-           content_hash. Luồng một nút này coi việc xác nhận thanh toán là bằng chứng chốt:
-           ghi rõ mode 'paper' và thời điểm, không bịa ra một chữ ký điện tử nào. */
+           Trước 24/10 nút này tự đánh dấu "ký giấy" rồi kích hoạt gói luôn (quyết định 24/09, luồng
+           một nút) — khách không bao giờ tới được bước ký tay trên màn, và PDF không có chữ ký của
+           khách. Nay: thu đủ thì in bản phát hành và cấp gói ở trạng thái chờ; khách ký (trên màn
+           hoặc ký giấy) ở lệnh SIGN của HopDongCommandService, và chính lệnh đó kích hoạt gói
+           (chotSauKy). Hợp đồng đã ký từ trước (ký trước khi thu đủ) thì đi tiếp như cũ. */
         if (contract.getSignedAt() == null) {
-            contract.setSignedAt(luc);
-        }
-        if (contract.getSignatureMode() == null) {
-            contract.setSignatureMode("paper");
+            return phatHanhChoKy(contract, order, principal, luc, idempotencyKey);
         }
         if (contract.getContentHash() == null) {
             contract.setContentHash(bamNoiDung(contract, tong));
         }
-        contract.setWorkflowStatus(ContractWorkflow.SIGNED);
-        contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.SIGNED));
+        if (!ContractWorkflow.AWAITING_ACTIVATION.equals(contract.getWorkflowStatus())) {
+            contract.setWorkflowStatus(ContractWorkflow.SIGNED);
+            contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.SIGNED));
+        }
         contract.setUpdatedBy(principal.getUserId());
         contractRepository.save(contract);
         contractRepository.flush();
@@ -358,6 +363,38 @@ public class ContractPaymentConfirmationService {
     // ════════════════════════════════════════════════════════════════════
     // Phát hành và ký — luồng 4 bước (ORD-02, MEM-01, 6.12)
     // ════════════════════════════════════════════════════════════════════
+
+    /**
+     * Thu đủ mà khách chưa ký: phát hành hợp đồng (in bản phát hành, ghi content hash) và cấp gói ở
+     * trạng thái chờ. KHÔNG ký thay khách, KHÔNG kích hoạt — MEM-02 đòi hợp đồng Đã ký.
+     * Idempotent: bấm lại khi đã phát hành chỉ đọc lại kết quả.
+     */
+    private KetQua phatHanhChoKy(Contract contract, Order order, TenantUserPrincipal principal,
+                                 OffsetDateTime luc, String idempotencyKey) {
+        boolean moiPhatHanh = contract.getIssuedAt() == null;
+        if (moiPhatHanh) {
+            contract.setIssuedAt(luc);
+            if (pdfService != null) pdfService.phatHanh(contract, principal.getUserId());
+        }
+        if (contract.getContentHash() == null) {
+            contract.setContentHash(bamNoiDung(contract, tongHopDong(order.getId())));
+        }
+        contract.setWorkflowStatus(ContractWorkflow.ISSUED);
+        contract.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.ISSUED));
+        contract.setUpdatedBy(principal.getUserId());
+        contractRepository.save(contract);
+        contractRepository.flush();
+
+        capGoiKhiPhatHanh(contract, idempotencyKey);
+        if (moiPhatHanh) {
+            auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_ISSUED", null,
+                    "orderId=" + order.getId() + " (chờ khách ký)");
+        }
+        KetQua k = ketQua(contract, order, false, false);
+        return new KetQua(k.contractId(), k.workflowStatus(), k.tongHopDong(), k.daThu(), k.conPhaiThu(),
+                membershipIdsCuaDon(order.getTenant().getId(), order.getId()), k.memberId(), false,
+                !moiPhatHanh, List.of(), KetCuc.AWAITING_SIGNATURE);
+    }
 
     /**
      * Cấp gói khi hợp đồng chuyển "Đã phát hành" (AC-023, MEM-01 sau QĐ10).

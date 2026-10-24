@@ -867,8 +867,9 @@ public class LeadCommandService {
 
         /* Chốt Lead phải hoàn tất CÙNG một aggregate với màn Hợp đồng. Bản cũ chỉ đổi Lead
            sang won và tạo hồ sơ Member, để contract ở draft/awaiting_payment và không cấp
-           Membership nào dù UI báo "tự tạo hội viên và gói". Orchestrator này đã xử lý đủ
-           tiền, ký, cấp/kích hoạt gói, idempotency và trạng thái completed. */
+           Membership nào dù UI báo "tự tạo hội viên và gói". Orchestrator này xử lý tiền, phát
+           hành và cấp gói (chờ); thu đủ thì hợp đồng Đã phát hành, khách ký ở màn Hợp đồng rồi gói
+           mới kích hoạt (TC-18). */
         em.flush();
         contractPaymentConfirmationService.xacNhanDaThanhToan(
                 contract.getId(), "lead-chot:" + lead.getId() + ":" + contract.getId());

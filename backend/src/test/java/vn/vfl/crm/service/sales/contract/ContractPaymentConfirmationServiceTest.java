@@ -148,6 +148,12 @@ class ContractPaymentConfirmationServiceTest {
         return p;
     }
 
+    /** Hợp đồng đã ký từ trước (ký trên màn) — nút xác nhận tiền đi tiếp tới cấp + kích hoạt. */
+    private void daKy() {
+        contract.setSignedAt(java.time.OffsetDateTime.now().minusMinutes(5));
+        contract.setSignatureMode("on_screen");
+    }
+
     private void donHang(String grossTong, List<Payment> payments) {
         given(orderItemRepository.findByOrderId(ORDER)).willReturn(List.of(item(grossTong)));
         given(paymentRepository.findByOrderId(ORDER)).willReturn(payments);
@@ -212,6 +218,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("thu đủ, gói sống ngay → ACTIVATED")
     void ketCucActivated() {
+        daKy();
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
         capGoiTraVe(511L);
         given(activationService.kichHoatSauThanhToan(any(), any())).willReturn(null);
@@ -234,6 +241,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("thu đủ nhưng gói chưa kích hoạt được → AWAITING_ACTIVATION")
     void ketCucAwaitingActivation() {
+        daKy();
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
         capGoiTraVe(512L);
         given(activationService.kichHoatSauThanhToan(any(), any()))
@@ -246,6 +254,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("gói hẹn ngày sau → SCHEDULED, không phải ACTIVATED")
     void ketCucScheduled() {
+        daKy();
         /* Khách chưa vào cửa được hôm nay, nên màn không được nói "Đang hiệu lực" trống không.
         
            Đọc TRẠNG THÁI thật của gói. Bản đầu của ca này dựng `status = "active"` kèm
@@ -319,6 +328,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("expectedVersion khớp thì chạy bình thường")
     void expectedVersionKhop() {
+        daKy();
         var luc = java.time.OffsetDateTime.parse("2026-09-24T10:00:00+07:00");
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
         contract.setUpdatedAt(luc);
@@ -329,6 +339,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("không truyền expectedVersion thì bỏ kiểm — quy ước first-writer-wins")
     void khongTruyenExpectedVersion() {
+        daKy();
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
         contract.setUpdatedAt(java.time.OffsetDateTime.now().minusDays(1));
 
@@ -338,6 +349,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("thu đủ + kích hoạt được: gói SỐNG ngay, hợp đồng mới completed")
     void thuDuThiKichHoatLuon() {
+        daKy();
         /* Quyết định nghiệp vụ 24/09: "Done hợp đồng = kích hoạt gói luôn". Trước đó gói ra
            đời ở pending và chờ người dùng sang màn Hội viên bấm nút thứ hai. */
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
@@ -355,6 +367,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("thu đủ nhưng P02 chặn: hợp đồng LƯU awaiting_activation, KHÔNG báo hoàn tất")
     void chuaKichHoatDuocThiKhongHoanTat() {
+        daKy();
         /* Chỗ gây hiểu nhầm đang phải sửa: hợp đồng báo "Đang hiệu lực" trong khi gói vẫn
            "Chờ kích hoạt". `completed` phải đồng nghĩa với "gói đã sống". */
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
@@ -375,6 +388,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("P02 chặn KHÔNG cuộn lại tiền: phiếu vẫn confirmed, gói vẫn được cấp")
     void chanKichHoatKhongCuonLaiTien() {
+        daKy();
         /* Tiền là có thật. Huỷ một khoản đã thu vì gói chưa kích hoạt được thì sai hơn nhiều
            so với việc để hợp đồng chờ. */
         var phieu = receipt("pending", "10000000.00");
@@ -386,14 +400,15 @@ class ContractPaymentConfirmationServiceTest {
 
         assertThat(phieu.getStatus()).isEqualTo("confirmed");
         verify(grantService).grantAfterPayment(any());
-        // Bằng chứng ký vẫn được ghi — nếu không, lần bấm sau sẽ lại thấy hợp đồng chưa ký.
+        // Chữ ký khách giữ nguyên — nút xác nhận tiền không ghi đè bằng "ký giấy".
         assertThat(contract.getSignedAt()).isNotNull();
-        assertThat(contract.getSignatureMode()).isEqualTo("paper");
+        assertThat(contract.getSignatureMode()).isEqualTo("on_screen");
     }
 
     @Test
     @DisplayName("thu đủ: phiếu chuyển confirmed, gói được cấp, hợp đồng đóng")
     void thuDuThiHoanTat() {
+        daKy();
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
 
         var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
@@ -544,17 +559,22 @@ class ContractPaymentConfirmationServiceTest {
     }
 
     @Test
-    @DisplayName("hoàn tất ghi bằng chứng chốt, không bịa chữ ký điện tử")
-    void ghiBangChungChot() {
+    @DisplayName("TC-18: thu đủ mà khách chưa ký → chỉ phát hành, cấp gói chờ; không ký thay, không kích hoạt")
+    void thuDuChuaKyThiChiPhatHanh() {
         donHang("10000000.00", List.of(receipt("pending", "10000000.00")));
+        capGoiTraVe(501L);
 
-        service.xacNhanDaThanhToan(CONTRACT, "k1");
+        var res = service.xacNhanDaThanhToan(CONTRACT, "k1");
 
-        // ck_contracts_signed_evidence đòi cả ba; mode là 'paper', không phải chữ ký số.
-        assertThat(contract.getSignedAt()).isNotNull();
-        assertThat(contract.getSignatureMode()).isEqualTo("paper");
+        assertThat(res.outcome()).isEqualTo(ContractPaymentConfirmationService.KetCuc.AWAITING_SIGNATURE);
+        assertThat(res.workflowStatus()).isEqualTo(ContractWorkflow.ISSUED);
+        assertThat(res.daHoanTat()).isFalse();
+        assertThat(contract.getIssuedAt()).isNotNull();
         assertThat(contract.getContentHash()).isNotBlank();
-        assertThat(contract.getSignatureRef()).isNull();
+        // Không ghi chữ ký thay khách — ký là bước riêng (trên màn hoặc ký giấy).
+        assertThat(contract.getSignedAt()).isNull();
+        assertThat(contract.getSignatureMode()).isNull();
+        verify(activationService, never()).kichHoatSauThanhToan(any(), any());
     }
 
     @Test
@@ -587,6 +607,7 @@ class ContractPaymentConfirmationServiceTest {
     @Test
     @DisplayName("bấm lại khi Chờ kích hoạt KHÔNG phải replay: gói đã sống thì hợp đồng đóng")
     void bamLaiKhiChoKichHoatThiDong() {
+        daKy();
         contract.setWorkflowStatus(ContractWorkflow.AWAITING_ACTIVATION);
         contract.setStatus("signed");
         donHang("10000000.00", List.of(receipt("confirmed", "10000000.00")));
