@@ -316,7 +316,7 @@ export const AFFECTED_BY = {
   banVeQuay: [keys.banHangQuay.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all],
   /* Yêu cầu hoàn đổi trạng thái / được chi: phiếu chi vào ca (tiền mặt kỳ vọng), công nợ
      (hoàn thu nhầm làm tăng còn phải trả) và danh sách phiếu trên hợp đồng. */
-  hoanTienThayDoi: [keys.tien.all, keys.congNo.all, keys.banHangQuay.all, keys.hopDong.all, keys.tongQuan.all],
+  hoanTienThayDoi: [keys.tien.all, keys.congNo.all, keys.banHangQuay.all, keys.hopDong.all, keys.tongQuan.all, keys.thongBao.all],
 } as const;
 
 export type DomainEvent = keyof typeof AFFECTED_BY;

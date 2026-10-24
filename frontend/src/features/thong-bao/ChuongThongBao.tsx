@@ -88,7 +88,7 @@ export function ChuongThongBao() {
 function DongThongBao({ tb, onMo }: { tb: ThongBao; onMo: () => void }) {
   const t = useT();
   const daDoc = useDaDoc();
-  const href = manXuLy(tb.suKien);
+  const href = manXuLy(tb);
 
   return (
     <li className={cn('space-y-1 py-3 text-sm', tb.daXuLy && 'opacity-60')}>

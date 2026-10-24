@@ -33,6 +33,8 @@ function useMembershipMutation<TData, TVariables>(options: {
       mutationFn: options.mutationFn,
       onSuccess: async () => {
         await qc.invalidateQueries({ queryKey: keys.hoiVien.all });
+        /* Duyệt / từ chối đóng việc chờ duyệt ngay ở backend — chuông giảm luôn. */
+        await qc.invalidateQueries({ queryKey: keys.thongBao.all });
         if (options.invalidateAddenda) {
           await qc.invalidateQueries({ queryKey: ['phu-luc'] });
         }
