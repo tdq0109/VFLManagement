@@ -56,6 +56,10 @@ import java.util.Set;
 @Service
 public class DuyetGiamTayService {
 
+    /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
     /** Tình trạng duyệt giảm tay của một báo giá. */
     public enum TinhTrang {
         /** Không có giảm tay, hoặc giảm tay trong hạn mức của người lập (đã áp ngay). */
@@ -313,6 +317,7 @@ public class DuyetGiamTayService {
         auditService.log("DiscountApprovalRequest", r.getId(), "DISCOUNT_APPROVE", "pending",
                 ghiChu == null ? Map.of("status", "approved") : Map.of("status", "approved", "ghiChu", ghiChu),
                 r.getBranchId());
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("giam_tay", r.getId());
         return motYeuCau(p, r.getId());
     }
 
@@ -329,6 +334,7 @@ public class DuyetGiamTayService {
         quyet(r, p.getUserId(), "rejected", ghiChu);
         auditService.log("DiscountApprovalRequest", r.getId(), "DISCOUNT_REJECT", "pending",
                 Map.of("status", "rejected", "ghiChu", ghiChu), r.getBranchId());
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("giam_tay", r.getId());
         return motYeuCau(p, r.getId());
     }
 

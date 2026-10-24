@@ -3,6 +3,7 @@ package vn.vfl.crm.service.thongbao;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
+import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.security.authorization.MaQuyenSrs;
 
 import java.time.OffsetDateTime;
@@ -68,6 +69,22 @@ public class ThongBaoGhi {
                            and resolved_at is null""")
                 .setParameter("t", tenantId).setParameter("e", eventCode).setParameter("et", entityType)
                 .setParameter("id", entityId).executeUpdate();
+    }
+
+    /**
+     * Người duyệt vừa quyết định (duyệt / từ chối / rút): đóng ngay mọi việc "chờ duyệt" ({@code duyet.*})
+     * của đối tượng trong giao dịch của lệnh đó — chuông giảm ngay, không chờ lượt SYS-05 (FAIL-04).
+     * Job vẫn chạy {@link #dongNgoai} như lưới sửa lệch; đối tượng không còn chờ duyệt thì job không mở lại.
+     */
+    public int dongViecDuyet(String entityType, Long entityId) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        if (tenantId == null || entityId == null) return 0;
+        return em.createNativeQuery("""
+                        update notifications set resolved_at = now()
+                         where tenant_id = :t and event_code like 'duyet.%' and entity_type = :et and entity_id = :id
+                           and resolved_at is null""")
+                .setParameter("t", tenantId).setParameter("et", entityType).setParameter("id", entityId)
+                .executeUpdate();
     }
 
     /**

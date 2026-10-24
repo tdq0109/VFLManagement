@@ -69,6 +69,10 @@ import java.util.Set;
 @Service
 public class HoanTienService {
 
+    /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
     static final Map<String, String> LY_DO_VAO = Map.of(
             "huy-goi", TuVungDotC.LY_DO_HUY_GOI, "thu-nham", TuVungDotC.LY_DO_THU_NHAM,
             "tra-thua", TuVungDotC.LY_DO_TRA_THUA);
@@ -328,6 +332,7 @@ public class HoanTienService {
         auditService.log("RefundRequest", rr.getId(), action, Map.of("trangThai", truoc),
                 ghiChu == null ? Map.of("trangThai", rr.getStatus()) : Map.of("trangThai", rr.getStatus(), "ghiChu", ghiChu),
                 rr.getBranchId());
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("hoan_tien", rr.getId());
         return chiTiet(p, rr.getId());
     }
 
@@ -354,6 +359,7 @@ public class HoanTienService {
         luu(rr);
         auditService.log("RefundRequest", rr.getId(), "REFUND_REJECT", Map.of("trangThai", truoc),
                 Map.of("trangThai", rr.getStatus(), "ghiChu", ghiChu), rr.getBranchId());
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("hoan_tien", rr.getId());
         return chiTiet(p, rr.getId());
     }
 

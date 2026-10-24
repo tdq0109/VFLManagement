@@ -47,6 +47,10 @@ import java.util.Objects;
 @Service
 public class HuyPhieuThuService {
 
+    /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
     static final String QUYEN_YEU_CAU = "PAYMENT_VOID_REQUEST";
     static final String QUYEN_DUYET = "PAYMENT_VOID_APPROVE";
     static final String QUYEN_XEM = "SHIFT_RECONCILE";
@@ -204,6 +208,7 @@ public class HuyPhieuThuService {
         }
         auditService.log("Payment", pid, "VOID", Map.of("status", String.valueOf(p[0])),
                 ghiChu == null ? Map.of("yeuCau", id) : Map.of("yeuCau", id, "ghiChu", ghiChu), branch);
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("huy_phieu", id);
         return motYeuCau(n, id);
     }
 
@@ -219,6 +224,7 @@ public class HuyPhieuThuService {
         quyet(n, id, "rejected", ghiChu);
         auditService.log("Payment", ((Number) r[1]).longValue(), "VOID_REJECT", null,
                 Map.of("yeuCau", id, "ghiChu", ghiChu), ((Number) r[2]).longValue());
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("huy_phieu", id);
         return motYeuCau(n, id);
     }
 
@@ -235,6 +241,7 @@ public class HuyPhieuThuService {
         quyet(n, id, "cancelled", null);
         auditService.log("Payment", ((Number) r[1]).longValue(), "VOID_WITHDRAW", null, Map.of("yeuCau", id),
                 ((Number) r[2]).longValue());
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("huy_phieu", id);
         return motYeuCau(n, id);
     }
 

@@ -55,6 +55,10 @@ import java.util.Set;
 @Service
 public class HoSoKhachService {
 
+    /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
     public static final String MA_TRUNG = "DUPLICATE_PHONE_WARNING";
     public static final String MA_KHOA_TEN = "NAME_LOCKED_NEEDS_APPROVAL";
     public static final String MA_LY_DO = "REASON_REQUIRED";
@@ -344,6 +348,7 @@ public class HoSoKhachService {
             audit.log("CustomerChangeRequest", r.getId(), "NAME_CHANGE_REJECTED", null, Map.of("note", ghiChu));
         }
         em.flush();
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("doi_ten", r.getId());
         return yeuCauViews(tenantId, List.of(r)).get(0);
     }
 

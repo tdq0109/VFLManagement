@@ -44,6 +44,10 @@ import java.util.*;
 @Slf4j
 public class ChangeRequestService {
 
+    /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
     /* GĐ 1 (SRS v1.0, 13/10/2026): mã SRS PACKAGE_CHANGE_REQUEST / _APPROVE / _APPLY. Vai trò giữ
        mã cũ (MEMBER_MANAGE, MEMBERSHIP_CHANGE_APPROVE, MEMBERSHIP_CHANGE_APPLY) vẫn được tính —
        xem MaQuyenSrs — nên ai đang làm được việc nào vẫn làm được việc đó. */
@@ -404,12 +408,16 @@ public class ChangeRequestService {
 
     @Transactional
     public ChangeRequestResponse approve(Long requestId, ChangeRequestDecisionCommand cmd) {
-        return decide(requestId, cmd, "approved");
+        ChangeRequestResponse kq = decide(requestId, cmd, "approved");
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("yeu_cau_goi", requestId);
+        return kq;
     }
 
     @Transactional
     public ChangeRequestResponse reject(Long requestId, ChangeRequestDecisionCommand cmd) {
-        return decide(requestId, cmd, "rejected");
+        ChangeRequestResponse kq = decide(requestId, cmd, "rejected");
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("yeu_cau_goi", requestId);
+        return kq;
     }
 
     private ChangeRequestResponse decide(Long requestId, ChangeRequestDecisionCommand req,

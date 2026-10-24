@@ -64,6 +64,10 @@ import java.util.*;
 @Slf4j
 public class MembershipFreezeService {
 
+    /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
     static final String PERM_REQUEST = MaQuyenSrs.PACKAGE_CHANGE_REQUEST;
     static final String PERM_APPROVE = MaQuyenSrs.PACKAGE_CHANGE_APPROVE;
     static final String PERM_RESUME = MaQuyenSrs.PACKAGE_RESUME;
@@ -241,6 +245,7 @@ public class MembershipFreezeService {
 
         // Repeated approval is a no-op that returns the same row.
         if ("approved".equals(freeze.getStatus())) {
+            if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("tam_khoa", freeze.getId());
             return toResponse(principal, freeze);
         }
         requireStatus(freeze, "requested", "Chỉ duyệt yêu cầu ở trạng thái requested");
@@ -277,6 +282,7 @@ public class MembershipFreezeService {
         if (!freeze.getStartsAt().isAfter(bayGio) && phi.daThuDuBaoLuu(tenantId, freeze.getId())) {
             batDau(tenantId, freeze, membership, bayGio);
         }
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("tam_khoa", freeze.getId());
         return toResponse(principal, freeze);
     }
 
@@ -287,6 +293,7 @@ public class MembershipFreezeService {
 
         MembershipFreeze freeze = loadFreeze(principal, freezeId, PERM_APPROVE);
         if ("rejected".equals(freeze.getStatus())) {
+            if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("tam_khoa", freeze.getId());
             return toResponse(principal, freeze);
         }
         requireStatus(freeze, "requested", "Chỉ từ chối yêu cầu ở trạng thái requested");
@@ -304,6 +311,8 @@ public class MembershipFreezeService {
         auditService.log("MembershipFreeze", freeze.getId(), "REJECT_FREEZE", "requested",
                 Map.of("status", "rejected", "reason", command.getReason()),
                 sellingBranchId(freeze.getMembership()));
+
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("tam_khoa", freeze.getId());
 
         return toResponse(principal, freeze);
     }
