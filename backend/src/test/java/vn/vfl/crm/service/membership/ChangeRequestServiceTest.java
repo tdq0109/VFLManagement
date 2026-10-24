@@ -715,8 +715,8 @@ class ChangeRequestServiceTest {
         assertThat(preview.getCurrentValidUntil()).isNotNull();
         assertThat(preview.getFinanceMasked()).isTrue();
         assertThat(preview.getPriceDifference()).isNull();
-        // P05 defines the formulas and is unresolved, so the impact is flagged, not invented.
-        assertThat(preview.getImpactPolicyBlocked()).isTrue();
+        // SRS v2.1: gia hạn đã có luật tiền (MEM-09 — phí qua đơn phí), không còn "chờ P05".
+        assertThat(preview.getImpactPolicyBlocked()).isFalse();
     }
 
     @Test

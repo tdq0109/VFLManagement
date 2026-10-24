@@ -44,6 +44,10 @@ import java.util.*;
 @Slf4j
 public class ChangeRequestService {
 
+    /** Đọc số đã trả / thời hạn cho bảng "Trước / sau" của nâng cấp. Unit test tự dựng service thì null. */
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
     /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
@@ -618,9 +622,13 @@ public class ChangeRequestService {
     }
 
     /**
-     * Before/after preview. Descriptive only — it reports what the request asks for next to
-     * what is true now, and computes no financial outcome, because the formulas are P05 and
-     * unresolved.
+     * Bảng "Trước / sau" theo SRS v2.1:
+     * <ul>
+     *   <li>Nâng cấp (MEM-08): gói đích, giá trị còn lại của gói cũ, giá gói mới, số phải trả.</li>
+     *   <li>Gia hạn (MEM-09): hạn cũ → hạn mới; phí (khách mua thêm ngày) hiện ở dòng đơn phí.</li>
+     *   <li>Chuyển nhượng (MEM-07): người dùng cũ → mới; báo thiếu cấu hình khi CLB chưa khai phí.</li>
+     *   <li>Huỷ gói (MEM-10): hệ thống không tự tính tiền hoàn — yêu cầu hoàn lập riêng (PAY-09).</li>
+     * </ul>
      */
     private ChangeRequestResponse.Preview preview(TenantUserPrincipal principal,
                                                   MembershipChangeRequest request) {
@@ -636,17 +644,74 @@ public class ChangeRequestService {
                 .proposedValidUntil(request.getProposedValidUntil())
                 .currentProductName(Optional.ofNullable(membership.getOrderItem())
                         .map(OrderItem::getDescriptionSnapshot).orElse(null))
-                // Phí chuyển nhượng là số nhập tay và submit đã kiểm P05. Khi policy đã cấu
-                // hình, preview không được tiếp tục báo rằng P05 còn thiếu.
-                .impactPolicyBlocked(!"transfer".equals(request.getRequestType())
-                        || transferPolicyBlocked);
+                .impactPolicyBlocked(transferPolicyBlocked);
 
+        if ("upgrade".equals(request.getRequestType())) {
+            var target = goiDich(request);
+            if (target != null) {
+                builder.proposedProductName(target.getProduct() == null ? null : target.getProduct().getName());
+                if (canReadFinance) {
+                    java.math.BigDecimal giaMoi = vn.vfl.crm.service.sales.pricing.ThueVat.tuChuaThue(
+                            Optional.ofNullable(target.getListPriceGross()).orElse(java.math.BigDecimal.ZERO),
+                            Optional.ofNullable(target.getTaxRate()).orElse(java.math.BigDecimal.ZERO)).gross();
+                    java.math.BigDecimal conLai = giaTriConLai(membership);
+                    if (conLai != null) {
+                        builder.remainingValue(conLai).newPackagePrice(giaMoi)
+                                .priceDifference(giaMoi.subtract(conLai));
+                    }
+                }
+            }
+        }
         if (!canReadFinance) {
             builder.financeMasked(Boolean.TRUE);
         }
-        // priceDifference stays null either way: masked for one caller, and not yet
-        // computable for any caller until P05 defines the formula.
         return builder.build();
+    }
+
+    private vn.vfl.crm.entity.product.ProductVersion goiDich(MembershipChangeRequest request) {
+        if (request.getProposal() == null || request.getProposal().isBlank()) return null;
+        try {
+            var node = objectMapper.readTree(request.getProposal());
+            if (!node.hasNonNull("targetProductVersionId")) return null;
+            return productVersionRepository.findById(Long.parseLong(node.get("targetProductVersionId").asText()))
+                    .orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * MEM-08: giá trị còn lại = số đã trả cho gói × số ngày còn lại ÷ tổng số ngày mua (không tính
+     * ngày tặng). Số đã trả = khoản thu Đã xác nhận phân bổ vào dòng đơn của gói. Tổng ngày mua = thời
+     * hạn của phiên bản đã bán × số lượng, tính từ ngày bắt đầu; ngày còn lại không vượt tổng ngày mua
+     * (ngày tặng / gia hạn miễn phí không mang giá trị tiền). Ngày tính theo giờ CLB.
+     */
+    private java.math.BigDecimal giaTriConLai(Membership membership) {
+        if (em == null || membership.getOrderItem() == null || membership.getValidFrom() == null) return null;
+        Object[] r = (Object[]) em.createNativeQuery("""
+                        select coalesce((select sum(pa.gross_amount) from payment_allocations pa
+                                           join payments p on p.id = pa.payment_id
+                                          where pa.tenant_id = m.tenant_id and pa.order_item_id = m.order_item_id
+                                            and p.status = 'confirmed' and p.direction = 'receipt'), 0) as da_tra,
+                               ((m.valid_from at time zone b.timezone)
+                                  + make_interval(months => coalesce(v.duration_months, 0) * coalesce(oi.quantity, 1),
+                                                  days => coalesce(v.duration_days, 0) * coalesce(oi.quantity, 1)))::date
+                                 - (m.valid_from at time zone b.timezone)::date as tong_ngay,
+                               greatest(0, (m.valid_until at time zone b.timezone)::date
+                                             - (now() at time zone b.timezone)::date) as con_ngay
+                          from memberships m
+                          join order_items oi on oi.id = m.order_item_id
+                          join orders o on o.id = oi.order_id
+                          join branches b on b.id = o.branch_id
+                          join product_versions v on v.id = oi.product_version_id
+                         where m.id = :m""")
+                .setParameter("m", membership.getId()).getSingleResult();
+        java.math.BigDecimal daTra = new java.math.BigDecimal(r[0].toString());
+        int tong = ((Number) r[1]).intValue();
+        if (tong <= 0) return null;
+        int con = Math.min(((Number) r[2]).intValue(), tong);
+        return daTra.multiply(java.math.BigDecimal.valueOf(con))
+                .divide(java.math.BigDecimal.valueOf(tong), 0, java.math.RoundingMode.HALF_UP);
     }
 
     // ═══════════════════════════════════════════════════════════════

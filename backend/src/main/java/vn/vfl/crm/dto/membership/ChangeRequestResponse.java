@@ -91,13 +91,21 @@ public class ChangeRequestResponse {
         /** Product after an upgrade. */
         private String proposedProductName;
         /**
-         * Financial impact of applying. Omitted (null) without finance-read permission, and
-         * null in every case until policy P05 defines the formulas.
+         * Nâng cấp (MEM-08): giá trị còn lại của gói cũ = số đã trả × ngày còn lại ÷ tổng ngày mua
+         * (không tính ngày tặng). Null với loại khác hoặc khi không có quyền xem tài chính.
          */
+        private java.math.BigDecimal remainingValue;
+        /** Nâng cấp: giá gói mới (đã gồm VAT — QĐ1). */
+        private java.math.BigDecimal newPackagePrice;
+        /** Nâng cấp: số khách phải trả = giá gói mới − giá trị còn lại (MEM-08). */
         private java.math.BigDecimal priceDifference;
-        /** True when {@code priceDifference} was withheld rather than being genuinely absent. */
+        /** True when the amounts were withheld rather than being genuinely absent. */
         private Boolean financeMasked;
-        /** True when the impact cannot be computed because P05 is unresolved. */
+        /**
+         * Chuyển nhượng khi CLB chưa cấu hình phí chuyển nhượng (MEM-07). Các loại khác đã có luật tiền
+         * trong SRS v2.1: gia hạn có phí đi qua đơn phí (MEM-09), huỷ gói không tự tính tiền hoàn
+         * (MEM-10, PAY-09).
+         */
         private Boolean impactPolicyBlocked;
     }
 }
