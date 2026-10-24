@@ -40,6 +40,7 @@ class CheckInQuayIT {
 
     @Autowired private TenantFixtures tenants;
     @Autowired private CheckInQuayService quay;
+    @Autowired private vn.vfl.crm.service.access.MaQrVaoCuaService maQr;
     @Autowired private org.springframework.security.crypto.password.PasswordEncoder encoder;
     @Autowired private org.springframework.data.redis.core.StringRedisTemplate redis;
 
@@ -348,6 +349,52 @@ class CheckInQuayIT {
                 .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(403));
     }
 
+    // ═══════════════════════════════ Mã QR vào cửa ═══════════════════════════════
+
+    @Test
+    @DisplayName("mã QR: chưa có gói thì chưa cấp; cấp xong quét ra đúng khách; cấp lại / thu hồi thì mã cũ hết dùng")
+    void maQrVaoCua() throws Exception {
+        long a = khach("Khách QR", "0909971801");
+        assertThat(maLoi(() -> maQr.cap(a, b1))).isEqualTo("NO_ACTIVE_PACKAGE");
+        assertThat(maQr.trangThai(a, b1).coGoi()).isFalse();
+
+        goi(a, b1, "active", "now() + interval '100 day'", null);
+        CheckInQuayViews.MaQr ma1 = maQr.cap(a, b1);
+        assertThat(ma1.ma()).startsWith("VFL-").hasSize(36);
+        assertThat(ma1.hetHanLuc()).isNotNull();
+        assertThat(so("SELECT count(*) FROM access_tokens WHERE tenant_id = " + TENANT
+                + " AND token_hash = '" + ma1.ma() + "'")).as("chỉ lưu bản băm, không lưu mã gốc").isZero();
+
+        assertThat(quay.tim(ma1.ma(), b1, true).khach()).singleElement().satisfies(k -> {
+            assertThat(k.id()).isEqualTo(String.valueOf(a));
+            assertThat(k.theo()).isEqualTo("qr");
+        });
+        CheckInQuayViews.TrangThaiMaQr tt = maQr.trangThai(a, b1);
+        assertThat(tt.coMa()).isTrue();
+        assertThat(tt.capLuc()).isNotNull();
+
+        CheckInQuayViews.MaQr ma2 = maQr.cap(a, b1);
+        assertThat(ma2.ma()).isNotEqualTo(ma1.ma());
+        assertThat(quay.tim(ma1.ma(), b1, true).maLyDo()).as("mã cũ bị thu hồi").isEqualTo("CUSTOMER_NOT_FOUND");
+        assertThat(quay.tim(ma2.ma(), b1, true).khach()).hasSize(1);
+
+        maQr.thuHoi(a, b1);
+        assertThat(quay.tim(ma2.ma(), b1, true).maLyDo()).isEqualTo("CUSTOMER_NOT_FOUND");
+        assertThat(maQr.trangThai(a, b1).coMa()).isFalse();
+        assertThat(so("SELECT count(*) FROM audit_logs WHERE tenant_id = " + TENANT
+                + " AND action IN ('ACCESS_QR_ISSUE', 'ACCESS_QR_REVOKE')")).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("mã QR: lễ tân CLB 1 không cấp được mã ở CLB 2")
+    void maQrTheoClb() throws Exception {
+        long a = khach("Khách QR 2", "0909971802");
+        goi(a, b1, "active", "now() + interval '100 day'", null);
+        assertThatThrownBy(() -> maQr.cap(a, b2))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(403));
+    }
+
     // ═══════════════════════════════ Dựng dữ liệu ═══════════════════════════════
 
     private String tuChoi(long khach) {
@@ -466,6 +513,7 @@ class CheckInQuayIT {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             for (String sql : List.of(
                     "DELETE FROM booking_events WHERE tenant_id = " + TENANT,
+                    "DELETE FROM access_tokens WHERE tenant_id = " + TENANT,
                     "UPDATE access_visits SET denied_attempt_id = NULL WHERE tenant_id = " + TENANT,
                     "DELETE FROM access_attempts WHERE tenant_id = " + TENANT,
                     "DELETE FROM usage_ledger WHERE tenant_id = " + TENANT,

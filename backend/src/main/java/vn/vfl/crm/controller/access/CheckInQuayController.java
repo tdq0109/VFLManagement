@@ -1,5 +1,6 @@
 package vn.vfl.crm.controller.access;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,9 +30,11 @@ import java.util.List;
 public class CheckInQuayController {
 
     private final CheckInQuayService service;
+    private final vn.vfl.crm.service.access.MaQrVaoCuaService maQr;
 
-    public CheckInQuayController(CheckInQuayService service) {
+    public CheckInQuayController(CheckInQuayService service, vn.vfl.crm.service.access.MaQrVaoCuaService maQr) {
         this.service = service;
+        this.maQr = maQr;
     }
 
     @GetMapping("/tim")
@@ -44,6 +47,23 @@ public class CheckInQuayController {
     @GetMapping("/khach/{khachId}")
     public CheckInQuayViews.HoSo hoSo(@PathVariable Long khachId, @RequestParam Long locationId) {
         return service.hoSo(khachId, locationId);
+    }
+
+    /** Mã QR vào cửa của khách: đang có mã không (không trả chuỗi mã). */
+    @GetMapping("/khach/{khachId}/ma-qr")
+    public CheckInQuayViews.TrangThaiMaQr trangThaiMaQr(@PathVariable Long khachId, @RequestParam Long locationId) {
+        return maQr.trangThai(khachId, locationId);
+    }
+
+    /** Cấp mã QR mới (thu hồi mã cũ); chuỗi mã chỉ trả trong response này. */
+    @PostMapping("/khach/{khachId}/ma-qr")
+    public CheckInQuayViews.MaQr capMaQr(@PathVariable Long khachId, @RequestParam Long locationId) {
+        return maQr.cap(khachId, locationId);
+    }
+
+    @DeleteMapping("/khach/{khachId}/ma-qr")
+    public void thuHoiMaQr(@PathVariable Long khachId, @RequestParam Long locationId) {
+        maQr.thuHoi(khachId, locationId);
     }
 
     @PostMapping("/vao-cua")

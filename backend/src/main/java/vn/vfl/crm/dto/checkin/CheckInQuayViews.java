@@ -29,6 +29,22 @@ public final class CheckInQuayViews {
     public record KetQuaTim(List<KhachTim> khach, String maLyDo) {
     }
 
+    /* ════════════════════════ Mã QR vào cửa ════════════════════════ */
+
+    /**
+     * Mã QR vừa cấp. {@code ma} là chuỗi gốc để vẽ QR — chỉ trả đúng lần cấp này, hệ thống chỉ giữ bản băm.
+     */
+    public record MaQr(String ma, String capLuc, String hetHanLuc) {
+    }
+
+    /**
+     * Khách đang có mã QR còn dùng được không (không bao giờ trả lại chuỗi mã).
+     *
+     * @param coGoi khách có gói đang dùng — chưa có thì chưa cấp được mã
+     */
+    public record TrangThaiMaQr(boolean coMa, String capLuc, String hetHanLuc, boolean coGoi) {
+    }
+
     /* ════════════════════════ Hồ sơ vào cửa ════════════════════════ */
 
     /** Một quyền lợi trong gói: gym (access), PT, lớp. {@code conLai} null = không giới hạn. */
