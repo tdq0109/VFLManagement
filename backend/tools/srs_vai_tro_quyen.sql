@@ -85,6 +85,7 @@ INSERT INTO _srs_cap (vai_tro, ma, phan) VALUES
   ('ADMIN',            'COMPANY_SUPPORT_GRANT',       '3'),
   ('ADMIN',            'CLUB_MANAGE',                 '3'),
   ('ADMIN',            'USER_ROLE_MANAGE',            '3'),
+  ('ADMIN',            'ROLE_PERMISSION_MANAGE',      '3'),  -- V45: màn Vai trò & quyền
   ('ADMIN',            'AUDIT_VIEW',                  '3'),
   ('ADMIN',            'SETTINGS_MANAGE',             '3'),
   ('ADMIN',            'DATA_IMPORT',                 '3'),
