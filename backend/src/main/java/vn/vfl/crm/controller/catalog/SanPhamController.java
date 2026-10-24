@@ -56,10 +56,12 @@ public class SanPhamController {
             @RequestParam(required = false) String nhomPt,
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String locationIds,
-            @RequestParam(required = false) String sort) {
+            @RequestParam(required = false) String sort,
+            /* Ô chọn gói khi lập hợp đồng: chỉ gói dùng được tại CLB locationId. */
+            @RequestParam(defaultValue = "false") boolean chiBanDuoc) {
         return queries.list(new SanPhamQueryService.ListParams(
                 page, pageSize, search, loai, trangThai, loaiHinh, nhomPt,
-                locationId, locationIds, sort));
+                locationId, locationIds, sort, chiBanDuoc));
     }
 
     /**

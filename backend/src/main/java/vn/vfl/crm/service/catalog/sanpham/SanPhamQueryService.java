@@ -41,6 +41,11 @@ import static vn.vfl.crm.service.catalog.sanpham.SanPhamFlow.*;
  * Danh mục là dữ liệu chung của tenant: không cắt theo CLB của người dùng.
  * Tham số {@code locationId} là "CLB đang xem" trên thanh trên cùng, và sản
  * phẩm không gắn CLB nào (bán mọi CLB) luôn được giữ lại.
+ *
+ * <p>{@code chiBanDuoc = true} (ô chọn gói khi lập hợp đồng): chỉ giữ sản phẩm có phiên bản khai được
+ * dùng tại đúng CLB {@code locationId}. Sản phẩm chưa khai CLB nào chỉ còn khi tenant CHƯA bật chặn
+ * sẵn sàng bán — lúc đó lưu vẫn được (vi phạm thành ghi chú); bật chặn thì lưu sẽ bị từ chối
+ * (BRANCH_ACCESS_MISSING), nên không đưa ra cho chọn.
  */
 @Service
 public class SanPhamQueryService {
@@ -50,9 +55,12 @@ public class SanPhamQueryService {
     @PersistenceContext
     private EntityManager em;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.catalog.ProductReadinessService readiness;
+
     public record ListParams(int page, int pageSize, String search, String loai, String trangThai,
                              String loaiHinh, String nhomPt, String locationId, String locationIds,
-                             String sort) {}
+                             String sort, boolean chiBanDuoc) {}
 
     /* ════════════════════════ Danh sách ════════════════════════ */
 
@@ -71,6 +79,10 @@ public class SanPhamQueryService {
         Set<String> clbChon = tach(p.locationIds());
         String loc = trimToNull(p.locationId());
         String q = khongDau(trimToNull(p.search()));
+        /* Gói chưa khai CLB nào: ô chọn hợp đồng chỉ đưa ra khi tenant chưa bật chặn. */
+        boolean nhanChuaKhaiClb = !p.chiBanDuoc() || loc == null
+                || TenantContext.getCurrentTenantId() == null
+                || !readiness.dangChan(TenantContext.getCurrentTenantId());
 
         List<SanPhamViews.SanPham> loc2 = new ArrayList<>();
         for (SanPhamViews.SanPham sp : all) {
@@ -79,6 +91,7 @@ public class SanPhamQueryService {
             if (!loaiHinh.isEmpty() && (sp.loaiHinh() == null || !loaiHinh.contains(sp.loaiHinh()))) continue;
             if (!nhomPt.isEmpty() && (sp.nhomPt() == null || !nhomPt.contains(sp.nhomPt()))) continue;
             if (!banTaiClb(sp, loc)) continue;
+            if (!nhanChuaKhaiClb && (sp.locationIds() == null || sp.locationIds().isEmpty())) continue;
             if (!clbChon.isEmpty() && clbChon.stream().noneMatch(id -> banTaiClb(sp, id))) continue;
             if (!q.isEmpty() && !khop(sp, q)) continue;
             loc2.add(sp);
@@ -364,13 +377,13 @@ public class SanPhamQueryService {
         return ra;
     }
 
-    /** Số buổi = tổng quyền lợi tính theo buổi (usage_kind = 'sessions'). */
+    /** Số buổi = tổng quyền lợi có giới hạn của PT / lớp ('sessions' là giá trị cũ trước V43). */
     private Map<Long, Integer> soBuoiCuaVersion(Long tenantId, List<Long> versionIds) {
         Map<Long, Integer> ra = new HashMap<>();
         if (versionIds.isEmpty()) return ra;
         Query qr = em.createNativeQuery(
                         "select b.product_version_id, sum(b.total_units) from plan_benefits b "
-                        + "where b.tenant_id = :t and b.usage_kind = 'sessions' "
+                        + "where b.tenant_id = :t and b.usage_kind in ('pt', 'class', 'sessions') "
                         + "and b.total_units is not null and b.product_version_id in (:ids) "
                         + "group by b.product_version_id")
                 .setParameter("t", tenantId)
