@@ -789,7 +789,7 @@
   "membership.change.effectiveAt": "Hiệu lực từ",
   "membership.change.missingVersion": "Chưa thể gửi: API chi tiết gói chưa trả updatedAt để kiểm tra dữ liệu cũ.",
   "membership.change.empty": "Chưa có yêu cầu thay đổi.",
-  "membership.change.impactPolicyBlocked": "Tác động tài chính đang chờ chính sách P05",
+  "membership.change.impactPolicyBlocked": "CLB chưa cấu hình phí chuyển nhượng (MEM-07)",
   "membership.change.cancelTitle": "Rút yêu cầu thay đổi",
   "membership.assignment.title": "Phân công gói",
   "membership.assignment.create": "Phân công / bàn giao",
@@ -817,7 +817,7 @@
   "membership.management.emptyUnassigned": "Không có gói chưa phân công.",
   "membership.management.emptyExpiring": "Không có gói sắp hết hạn trong khoảng này.",
   "membership.management.withinDays": "Trong số ngày",
-  "membership.management.financeUnavailable": "Tổng hợp tài chính chưa khả dụng: BE chưa có financial-summary và chính sách P05 chưa chốt.",
+  "membership.management.financeUnavailable": "Tổng hợp tài chính theo gói chưa khả dụng: backend chưa có báo cáo này.",
   "membership.management.requestDetail": "Chi tiết yêu cầu",
   "membership.management.type": "Loại yêu cầu",
   "membership.management.requester": "Người gửi",
@@ -827,7 +827,7 @@
   "membership.management.result": "Kết quả",
   "membership.management.notApplied": "Chưa áp dụng",
   "membership.management.impact": "Trước / sau và tác động",
-  "membership.management.priceDifference": "Chênh lệch",
+  "membership.management.priceDifference": "Khách trả thêm",
   "membership.management.financeMasked": "Số tiền đã ẩn theo quyền",
   "membership.management.approve": "Phê duyệt",
   "membership.management.reject": "Từ chối",
@@ -3514,5 +3514,9 @@
   "quay.doiSoat.khongTuDoiSoat": "Ca của bạn — người thu không tự đối soát. Nhờ Quản lý CLB hoặc Kế toán đối soát.",
   "quay.trangThaiCa.cho-doi-soat": "Chờ đối soát",
   "quay.trangThaiCa.da-doi-soat": "Đã đối soát",
-  "lead.tl.henLaiBatBuoc": "Lead còn mở: mỗi lần liên hệ cần hẹn gọi lại hoặc lịch hẹn tư vấn (trừ Sai số / Từ chối)."
+  "lead.tl.henLaiBatBuoc": "Lead còn mở: mỗi lần liên hệ cần hẹn gọi lại hoặc lịch hẹn tư vấn (trừ Sai số / Từ chối).",
+  "membership.management.remainingValue": "Giá trị còn lại của gói cũ",
+  "membership.management.newPackagePrice": "Giá gói mới (gồm VAT)",
+  "membership.management.unchanged": "(không đổi)",
+  "membership.management.cancelRefundNote": "Hệ thống không tự tính tiền hoàn. Sau khi huỷ, lập yêu cầu hoàn tiền với số tiền và lý do (PAY-09)."
 }

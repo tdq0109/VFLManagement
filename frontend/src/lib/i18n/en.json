@@ -789,7 +789,7 @@
   "membership.change.effectiveAt": "Effective at",
   "membership.change.missingVersion": "Cannot submit yet: package detail does not expose updatedAt for stale-data checks.",
   "membership.change.empty": "No change requests.",
-  "membership.change.impactPolicyBlocked": "Financial impact is pending policy P05",
+  "membership.change.impactPolicyBlocked": "The club has not configured a transfer fee (MEM-07)",
   "membership.change.cancelTitle": "Withdraw change request",
   "membership.assignment.title": "Package assignment",
   "membership.assignment.create": "Assign / hand over",
@@ -817,7 +817,7 @@
   "membership.management.emptyUnassigned": "No unassigned packages.",
   "membership.management.emptyExpiring": "No packages expire in this window.",
   "membership.management.withinDays": "Within days",
-  "membership.management.financeUnavailable": "Financial summary is unavailable: the backend has no financial-summary endpoint and policy P05 is open.",
+  "membership.management.financeUnavailable": "The per-package financial summary is not available yet: the backend has no such report.",
   "membership.management.requestDetail": "Request detail",
   "membership.management.type": "Request type",
   "membership.management.requester": "Requester",
@@ -827,7 +827,7 @@
   "membership.management.result": "Result",
   "membership.management.notApplied": "Not applied",
   "membership.management.impact": "Before / after and impact",
-  "membership.management.priceDifference": "Difference",
+  "membership.management.priceDifference": "Customer pays extra",
   "membership.management.financeMasked": "Amounts are masked by permission",
   "membership.management.approve": "Approve",
   "membership.management.reject": "Reject",
@@ -3514,5 +3514,9 @@
   "quay.doiSoat.khongTuDoiSoat": "This is your shift — cashiers cannot reconcile their own. Ask a club manager or accountant.",
   "quay.trangThaiCa.cho-doi-soat": "Awaiting reconciliation",
   "quay.trangThaiCa.da-doi-soat": "Reconciled",
-  "lead.tl.henLaiBatBuoc": "Open lead: every contact needs a callback time or a consultation booking (except Wrong number / Rejected)."
+  "lead.tl.henLaiBatBuoc": "Open lead: every contact needs a callback time or a consultation booking (except Wrong number / Rejected).",
+  "membership.management.remainingValue": "Remaining value of current package",
+  "membership.management.newPackagePrice": "New package price (incl. VAT)",
+  "membership.management.unchanged": "(unchanged)",
+  "membership.management.cancelRefundNote": "Refunds are not calculated automatically. After cancelling, create a refund request with the amount and reason (PAY-09)."
 }

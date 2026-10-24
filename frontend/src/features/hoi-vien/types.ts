@@ -318,6 +318,11 @@ export interface MembershipChangePreview {
   proposedParticipantName?: string;
   currentProductName?: string;
   proposedProductName?: string;
+  /** Nâng cấp (MEM-08): giá trị còn lại của gói cũ. */
+  remainingValue?: string;
+  /** Nâng cấp: giá gói mới, đã gồm VAT. */
+  newPackagePrice?: string;
+  /** Nâng cấp: khách trả thêm = giá gói mới − giá trị còn lại. */
   priceDifference?: string;
   financeMasked: boolean;
   impactPolicyBlocked: boolean;

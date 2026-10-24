@@ -241,6 +241,8 @@ interface ChangeRequestWire {
     proposedParticipantName?: string | null;
     currentProductName?: string | null;
     proposedProductName?: string | null;
+    remainingValue?: string | number | null;
+    newPackagePrice?: string | number | null;
     priceDifference?: string | number | null;
     financeMasked?: boolean | null;
     impactPolicyBlocked?: boolean | null;
@@ -591,6 +593,8 @@ function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
           proposedParticipantName: wire.preview.proposedParticipantName ?? undefined,
           currentProductName: wire.preview.currentProductName ?? undefined,
           proposedProductName: wire.preview.proposedProductName ?? undefined,
+          remainingValue: wire.preview.remainingValue == null ? undefined : String(wire.preview.remainingValue),
+          newPackagePrice: wire.preview.newPackagePrice == null ? undefined : String(wire.preview.newPackagePrice),
           priceDifference: wire.preview.priceDifference == null ? undefined : String(wire.preview.priceDifference),
           financeMasked: wire.preview.financeMasked ?? false,
           impactPolicyBlocked: wire.preview.impactPolicyBlocked ?? false,
