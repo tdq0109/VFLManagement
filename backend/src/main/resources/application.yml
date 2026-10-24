@@ -84,6 +84,9 @@ spring:
     # docs/handoffs/PROD-V6-V10.md.
     #
     # Test profile (src/test/resources/application-test.yml) tự bật với DB test riêng.
+    #
+    # Flyway tắt mà DB thấp hơn migration trong code thì app DỪNG khởi động (KiemTraPhienBanSchema)
+    # và in lệnh cần chạy. CRM_SCHEMA_GUARD=warn chỉ cảnh báo, off tắt kiểm.
     enabled: ${CRM_FLYWAY_ENABLED:false}
     locations: classpath:db/migration
     baseline-on-migrate: true
