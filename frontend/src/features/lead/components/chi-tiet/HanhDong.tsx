@@ -11,10 +11,7 @@ import { useLocationScope, ALL_LOCATIONS } from '@/components/shell/LocationProv
 import { useHopDongChoChot } from '../../hooks/useLead';
 import { HopDongForm } from '@/features/hop-dong/components/HopDongForm';
 import { useCreateHopDong } from '@/features/hop-dong/hooks/useHopDongMutations';
-import {
-  useKhuyenMaiDangChay,
-  useSanPhamBanDuoc as useSanPhamBanDuocHopDong,
-} from '@/features/hop-dong/hooks/useNguonChon';
+import { useKhuyenMaiDangChay } from '@/features/hop-dong/hooks/useNguonChon';
 import type { HopDong } from '@/features/hop-dong/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { keys } from '@/lib/query/keys';
@@ -472,7 +469,6 @@ function LapHopDongForm({
   /* Mốc của lần mở form: bấm Lưu hai lần là MỘT hợp đồng, mở form mới là hợp đồng khác
      (xem HopDongScreen.moPhienSoan). */
   const [phien] = useState(khoaChongLap);
-  const sanPhamChon = useSanPhamBanDuocHopDong(clb || undefined, true);
   const khuyenMaiChon = useKhuyenMaiDangChay(true);
   const tao = useCreateHopDong();
 
@@ -488,7 +484,6 @@ function LapHopDongForm({
           hoTen: lead.khachHang.hoTen,
           soDienThoai: lead.khachHang.soDienThoai ?? null,
         }}
-        sanPham={sanPhamChon.data?.items ?? []}
         khuyenMai={khuyenMaiChon.data ?? []}
         locations={options}
         locationMacDinh={clb || undefined}
