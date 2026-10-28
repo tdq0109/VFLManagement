@@ -54,10 +54,20 @@ $start = ($lines | Select-String -Pattern '^\s{2}datasource:' | Select-Object -F
 if (-not $start) { throw "Không thấy khối datasource trong $cfg" }
 $block = $lines[($start)..([Math]::Min($start + 12, $lines.Count - 1))]
 
+# application.yml ghi dạng ${BIEN:mặc_định}: lấy biến môi trường BIEN nếu có, không thì lấy mặc_định
+# (cùng luật với Spring). Giá trị ghi trần vẫn dùng nguyên.
+function Resolve-Placeholder([string]$v) {
+    if ($v -match '^\$\{([A-Za-z0-9_]+)(?::(.*))?\}$') {
+        $tuEnv = [Environment]::GetEnvironmentVariable($Matches[1])
+        if ($tuEnv) { return $tuEnv }
+        return $Matches[2]
+    }
+    return $v
+}
 function Get-Val([string]$key) {
     $m = $block | Select-String -Pattern "^\s*$key`:\s*(.+)$" | Select-Object -First 1
     if (-not $m) { return $null }
-    return $m.Matches[0].Groups[1].Value.Trim()
+    return (Resolve-Placeholder $m.Matches[0].Groups[1].Value.Trim())
 }
 
 $url  = Get-Val 'url'
