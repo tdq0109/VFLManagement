@@ -1,0 +1,170 @@
+'use client';
+
+import { useId, useState } from 'react';
+import { Button, FormField, MoneyInput } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
+import {
+  PHUONG_THUC_KHOA,
+  PHUONG_THUC_ORDER,
+  type PhuongThuc,
+} from '@/features/ban-hang-quay/types';
+import { KhoiChuyenKhoan } from '@/packages/vietqr';
+import { money } from '@/lib/format';
+import type { TaiKhoanNhanTien } from '@/lib/api/types';
+import { BienNhanNut } from '@/features/tien';
+import { useCongNoHopDong } from '@/features/tien/hooks/useTien';
+import { conPhaiThu } from '../hop-dong';
+import { lyDoThanhChu } from '../lyDo';
+import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
+
+/* Ghi phiếu thu cho hợp đồng. Mặc định điền đúng phần còn phải thu vì thu một
+   lần đủ là trường hợp thường gặp nhất. Thu từng phần vẫn gõ được.
+
+   Đợt C (c_tien):
+   - "Còn phải thu" lấy từ API công nợ (PAY-12, v_cong_no_don) — còn phải trả trừ phần đang chờ
+     xác minh, đúng con số backend dùng để cắt phiếu — thay cho tự cộng ở FE. Khi API chưa trả
+     (đang tải / không có quyền xem) mới lùi về cách tính cũ.
+   - Thu thừa (PAY-19, QĐ13) không còn bị chặn: phiếu ghi đúng số còn phải thu; tiền mặt dư là
+     tiền thối lại ngay, chuyển khoản / thẻ dư thành yêu cầu hoàn "trả thừa" chờ duyệt. Form nói
+     trước điều đó cho người thu.
+   - Sau khi thu, phiếu đã xác nhận mới nhất có nút "In biên nhận" (PAY-08). */
+
+interface Props {
+  hopDong: HopDong;
+  /** Tài khoản của CLB BÁN hợp đồng này — KHÔNG phải CLB đang chọn trên thanh
+      trên. Người có cờ toàn hệ thống mở hợp đồng của CLB khác là hai thứ đó
+      khác nhau, và tiền sẽ về nhầm CLB. Chỗ tra nằm ở `HopDongScreen`. */
+  taiKhoanNhanTien?: TaiKhoanNhanTien;
+  fieldErrors?: Record<string, string>;
+  submitting?: boolean;
+  onSubmit: (input: ThanhToanInput) => void;
+}
+
+export function ThuTienForm({
+  hopDong,
+  taiKhoanNhanTien,
+  fieldErrors = {},
+  submitting,
+  onSubmit,
+}: Props) {
+  /* Xem ghi chú cùng loại ở `HopDongDetail`. */
+  const t = useT();
+  const uid = useId();
+  const congNo = useCongNoHopDong(hopDong.id).data;
+  const con = congNo && congNo.tinhTrang !== 'khong-tinh' ? congNo.conThuDuoc : conPhaiThu(hopDong);
+  /* null = chưa gõ: theo số còn phải thu (kể cả khi API công nợ về sau lần vẽ đầu). */
+  const [soTienNhap, setSoTien] = useState<number | null>(null);
+  const soTien = soTienNhap ?? con;
+  const [phuongThuc, setPhuongThuc] = useState<PhuongThuc>('tien-mat');
+  const [ghiChu, setGhiChu] = useState('');
+
+  const lyDo = viSaoKhongThu(hopDong.trangThai, soTien, con);
+  const ghiNhan = Math.min(soTien, con);
+  const du = Math.max(0, soTien - con);
+  const phieuMoiNhat = [...hopDong.thanhToan].reverse().find((p) => p.daXacMinh && !p.daHuy);
+
+  return (
+    <div className="space-y-3 rounded-control border border-line p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-bold text-ink">{t('hopDong.ghiPhieuThu')}</h3>
+        <span className="text-sm text-muted">
+          {t('hopDong.conPhaiThu')}{' '}
+          <span className="font-bold tabular-nums text-bad">{money(con)}</span>
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        <FormField
+          label={t('chung.soTien')}
+          htmlFor={`${uid}-tien`}
+          error={fieldErrors.soTien}
+          required
+        >
+          <MoneyInput
+            id={`${uid}-tien`}
+            value={soTien}
+            onValueChange={setSoTien}
+            placeholder="0"
+          />
+        </FormField>
+
+        <FormField
+          label={t('hopDong.phuongThuc')}
+          htmlFor={`${uid}-pt`}
+          error={fieldErrors.phuongThuc}
+          required
+        >
+          <select
+            id={`${uid}-pt`}
+            className="field"
+            value={phuongThuc}
+            onChange={(e) => setPhuongThuc(e.target.value as PhuongThuc)}
+          >
+            {PHUONG_THUC_ORDER.map((p) => (
+              <option key={p} value={p}>
+                {t(PHUONG_THUC_KHOA[p])}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      </div>
+
+      <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`} error={fieldErrors.ghiChu}>
+        <input
+          id={`${uid}-gc`}
+          className="field"
+          value={ghiChu}
+          onChange={(e) => setGhiChu(e.target.value)}
+          placeholder={t('hopDong.soPhieuMaGd')}
+        />
+      </FormField>
+
+      {/* Chỉ hiện khi đang thu bằng chuyển khoản. Mã QR mang ĐÚNG số tiền đang
+          gõ ở trên, nên sửa số là mã đổi theo — khách quét ra đúng số phải trả,
+          không phải tự gõ. Số tiền không hợp lệ thì `KhoiChuyenKhoan` tự nói lý
+          do thay vì vẽ một mã sai. */}
+      {phuongThuc === 'chuyen-khoan' ? (
+        <KhoiChuyenKhoan
+          taiKhoan={taiKhoanNhanTien}
+          soTien={soTien > 0 ? soTien : undefined}
+          noiDung={hopDong.maHopDong}
+        />
+      ) : null}
+
+      {/* `lyDo` là LÝ DO (khoá + tham số) do `viSaoKhongThu()` trả về. */}
+      {lyDo ? <p className="text-xs text-warn">{lyDoThanhChu(t, lyDo)}</p> : null}
+
+      {!lyDo && du > 0 ? (
+        <p className="rounded-control bg-pill-warn-bg px-2 py-1.5 text-xs text-pill-warn-fg">
+          {t(phuongThuc === 'tien-mat' ? 'dcTien.thuThua.thoiLai' : 'dcTien.thuThua.lapHoan', {
+            ghiNhan: money(ghiNhan),
+            du: money(du),
+          })}
+        </p>
+      ) : null}
+
+      <Button
+        className="w-full"
+        disabled={lyDo !== null || submitting}
+        onClick={() => onSubmit({ soTien, phuongThuc, ghiChu: ghiChu.trim() || undefined })}
+      >
+        {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(ghiNhan) })}
+      </Button>
+
+      {phieuMoiNhat ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span>{t('dcTien.bienNhan.phieuVuaThu', { soTien: money(phieuMoiNhat.soTien) })}</span>
+          <BienNhanNut phieuThuId={phieuMoiNhat.id} nhanDai />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Vì sao chưa ghi phiếu được. Thu vượt KHÔNG còn là lý do chặn (PAY-19) — phần dư được tách. */
+function viSaoKhongThu(trangThai: HopDong['trangThai'], soTien: number, con: number): LyDoChan | null {
+  if (trangThai !== 'cho-thu-tien') return { khoa: 'hopDong.chanThu.saiBuoc' };
+  if (!Number.isFinite(soTien) || soTien <= 0) return { khoa: 'hopDong.chanThu.soTienPhaiLonHon0' };
+  if (con <= 0) return { khoa: 'hopDong.chanThu.daThuDu' };
+  return null;
+}

@@ -1,0 +1,34 @@
+import { api } from '@/lib/api';
+import type { HopThu } from './types';
+
+/* Nơi duy nhất biết đường dẫn của hộp thông báo.
+     ThongBaoController  @RequestMapping("/api/v1/thong-bao") */
+
+const BASE = '/v1/thong-bao';
+
+export const thongBaoApi = {
+  hopThu(caDaXuLy: boolean): Promise<HopThu> {
+    return api.get<HopThu>(BASE, { query: { caDaXuLy, gioiHan: 50 } });
+  },
+
+  daDoc(id: string): Promise<void> {
+    return api.post<void>(`${BASE}/${id}/da-doc`, {});
+  },
+
+  docHet(): Promise<{ soDong: number }> {
+    return api.post<{ soDong: number }>(`${BASE}/doc-het`, {});
+  },
+};
+
+/** Màn xử lý việc theo mã sự kiện; null = chỉ để biết. */
+export function manXuLy(suKien: string): string | null {
+  if (suKien === 'goi.sap_het_han') return '/tai-tuc';
+  if (suKien.startsWith('lead.')) return '/lead/cua-toi/lam-viec';
+  if (suKien.startsWith('lich_pt.')) return '/lich-pt';
+  if (suKien === 'hoi_vien.lech' || suKien === 'duyet.yeu_cau_goi' || suKien === 'duyet.tam_khoa') return '/hoi-vien';
+  if (suKien.startsWith('duyet.giam_tay')) return '/ban-hang/duyet-giam';
+  if (suKien.startsWith('duyet.hoan_tien')) return '/ban-hang/hoan-tien';
+  if (suKien === 'duyet.huy_phieu') return '/ban-hang/giam-sat-ca';
+  if (suKien === 'duyet.doi_ten') return '/khach-hang';
+  return null;
+}

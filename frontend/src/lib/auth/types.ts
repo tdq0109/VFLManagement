@@ -1,0 +1,75 @@
+import type { Location } from '@/lib/api/types';
+
+/* H? so ngu?i dùng — d?ng b? v?i Spring Boot TokenResponse.UserInfo.
+   Backend tr? c? tenants/roles/permissions. FE map sang format cu. */
+
+export type { Location };
+
+export interface UserProfile {
+  id: number;
+  login: string;
+  fullName?: string;
+  email?: string;
+  /** id NHÂN VIÊN gắn với tài khoản (khác `id` là id tài khoản). Lead gắn theo id nhân viên. */
+  employeeId?: string;
+  /** Mã vai trò (xem ROLE_RANK): ctv | staff | coach | sale | reception | cashier | marketing | leader |
+      pt_manager | accountant | chief_accountant | manager | director | ceo | admin */
+  role: string;
+  /** Các CLB ngu?i này du?c phép thao tác. */
+  locations: Location[];
+  /** C? "toàn h? th?ng" d? ch? Giám d?c / CEO. */
+  allLocations: boolean;
+  /** Tenant hi?n t?i */
+  activeTenantId?: number;
+  activeTenantCode?: string;
+  tenants?: TenantSummary[];
+  roles?: string[];
+  permissions?: string[];
+  branchPermissions?: Record<string, string[]>;
+  /** Tên doanh nghiệp (tenant) đang đăng nhập. */
+  tenantName?: string;
+  /** Doanh nghiệp dùng thử — hiện nhãn "Dùng thử" trên thanh trên. */
+  tenantTrial?: boolean;
+  /** Hạn dùng thử, ISO-8601. */
+  trialEndsAt?: string | null;
+  /** Quản trị nền tảng — thấy màn Quản trị doanh nghiệp. */
+  platformAdmin?: boolean;
+}
+
+export interface TenantSummary {
+  id: number;
+  code: string;
+  name: string;
+}
+
+/** Thân ph?n h?i c?a `POST {BACKEND}/auth/login` và `/auth/refresh`. */
+export interface DotnetAuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType?: string;
+  /** H?n access token, tính b?ng giây. */
+  expiresIn: number;
+  /** H?n refresh token, tính b?ng giây. Thi?u thì dùng m?c d?nh 30 ngày. */
+  refreshExpiresIn?: number;
+  user: BackendUserInfo;
+}
+
+/** Raw user info from Spring Boot backend */
+export interface BackendUserInfo {
+  id: number;
+  login: string;
+  activeTenantId?: number;
+  activeTenantCode?: string;
+  tenants?: TenantSummary[];
+  roles?: string[];
+  permissions?: string[];
+  branchPermissions?: Record<string, string[]>;
+  locations?: { id: string; name: string; shortName?: string }[];
+  fullName?: string;
+  email?: string;
+  employeeId?: string | null;
+  tenantName?: string;
+  tenantTrial?: boolean;
+  trialEndsAt?: string | null;
+  platformAdmin?: boolean;
+}

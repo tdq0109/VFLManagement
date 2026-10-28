@@ -1,0 +1,221 @@
+import { useState } from 'react';
+import { Archive, Ban, RotateCcw } from 'lucide-react';
+import { Button, ConfirmDialog, FormField, Pill } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
+import { fmtDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import {
+  GIOI_TINH_KHOA,
+  HOI_VIEN_STATUS_KHOA,
+  type HoiVien,
+  type HoiVienPermissionState,
+  type HoiVienProfileStatus,
+} from '../types';
+import { MembershipPackagePanel } from './MembershipPackagePanel';
+import { TrangThaiPill } from './TrangThaiPill';
+
+/* Thuần trình bày. Đổi trạng thái và Sửa chỉ phát sự kiện lên trên. */
+interface Props {
+  hoiVien: HoiVien;
+  canEdit?: boolean;
+  canChangeStatus?: boolean;
+  changingStatus?: boolean;
+  queryScope: object;
+  permissions: HoiVienPermissionState;
+  onDoiTrangThai: (status: HoiVienProfileStatus, reason?: string) => void;
+  onEdit: () => void;
+  /**
+   * Tab mở sẵn. Dùng khi tới từ deep-link của hợp đồng: người bấm vào mã gói muốn xem GÓI, mở
+   * ra tab hồ sơ rồi bắt họ bấm thêm một lần là một bước vô ích (F-03).
+   */
+  tabMacDinh?: 'profile' | 'packages';
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[7rem_1fr] gap-2 py-1.5 text-sm">
+      <span className="text-muted">{label}</span>
+      <span className="text-ink">{children}</span>
+    </div>
+  );
+}
+
+interface StatusAction {
+  status: HoiVienProfileStatus;
+  labelKey: string;
+  icon: React.ReactNode;
+  danger?: boolean;
+}
+
+function statusActions(current: HoiVien['trangThai']): StatusAction[] {
+  /* Tạm khoá / Hết hạn theo gói vẫn khoá / lưu trữ hồ sơ được như Đang hoạt động; mở lại thì
+     backend tự tính lại trạng thái theo gói (SYS-15). */
+  if (current === 'dang-hoat-dong' || current === 'tam-khoa' || current === 'het-han') {
+    return [
+      {
+        status: 'bi-khoa',
+        labelKey: 'hoiVien.khoaHoiVien',
+        icon: <Ban className="h-4 w-4" />,
+        danger: true,
+      },
+      {
+        status: 'luu-tru',
+        labelKey: 'hoiVien.luuTruHoiVien',
+        icon: <Archive className="h-4 w-4" />,
+      },
+    ];
+  }
+  if (current === 'bi-khoa' || current === 'luu-tru') {
+    return [
+      {
+        status: 'dang-hoat-dong',
+        labelKey: 'hoiVien.moLaiHoiVien',
+        icon: <RotateCcw className="h-4 w-4" />,
+      },
+    ];
+  }
+  return [];
+}
+
+export function HoiVienDetail({
+  hoiVien,
+  canEdit = false,
+  canChangeStatus = false,
+  changingStatus,
+  queryScope,
+  permissions,
+  onDoiTrangThai,
+  onEdit,
+  tabMacDinh,
+}: Props) {
+  const t = useT();
+  const [pendingStatus, setPendingStatus] = useState<StatusAction | null>(null);
+  const [tab, setTab] = useState<'profile' | 'packages'>(tabMacDinh ?? 'profile');
+  const [reason, setReason] = useState('');
+  const reasonRequired = pendingStatus?.status === 'bi-khoa' || pendingStatus?.status === 'luu-tru';
+  const reasonReady = !reasonRequired || reason.trim().length > 0;
+
+  function closeConfirm() {
+    if (changingStatus) return;
+    setPendingStatus(null);
+    setReason('');
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <TrangThaiPill status={hoiVien.trangThai} />
+          <span className="text-sm text-muted">{hoiVien.maHoiVien}</span>
+        </div>
+        {canEdit ? (
+          <Button size="sm" variant="ghost" onClick={onEdit}>
+            {t('action.sua')}
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="flex gap-1 overflow-x-auto border-b border-line">
+        {(['profile', 'packages'] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setTab(item)}
+            className={cn(
+              '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm',
+              tab === item
+                ? 'border-brand font-semibold text-brand-ink'
+                : 'border-transparent text-muted hover:text-ink',
+            )}
+          >
+            {t(item === 'profile' ? 'membership.tab.profile' : 'membership.tab.packages')}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'profile' ? (
+        <>
+          <div className="divide-y divide-line">
+            <Row label={t('chung.hoTen')}>{hoiVien.hoTen}</Row>
+            <Row label={t('chung.dienThoai')}>{hoiVien.soDienThoai}</Row>
+            <Row label={t('chung.email')}>{hoiVien.email ?? '—'}</Row>
+            {hoiVien.contactMasked ? (
+              <Row label={t('hoiVien.duLieuLienHe')}>{t('hoiVien.lienHeDaAn')}</Row>
+            ) : null}
+            <Row label={t('chung.gioiTinh')}>
+              {hoiVien.gioiTinh ? t(GIOI_TINH_KHOA[hoiVien.gioiTinh]) : '—'}
+            </Row>
+            <Row label={t('chung.ngaySinh')}>{hoiVien.ngaySinh ? fmtDate(hoiVien.ngaySinh) : '—'}</Row>
+            <Row label={t('chung.cauLacBo')}>{hoiVien.locationName ?? hoiVien.locationId}</Row>
+            <Row label={t('hoiVien.thamGia')}>{fmtDate(hoiVien.ngayThamGia)}</Row>
+            <Row label={t('hoiVien.goiSanPham')}><Pill tone={hoiVien.chuaCoGoi ? 'warn' : 'ok'}>{t(hoiVien.chuaCoGoi ? 'hoiVien.chuaCoGoi' : 'hoiVien.daCoGoi')}</Pill></Row>
+            <Row label={t('chung.ghiChu')}>{hoiVien.ghiChu ?? '—'}</Row>
+          </div>
+
+          {canChangeStatus ? (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-ink">{t('chung.doiTrangThai')}</p>
+              <div className="flex flex-wrap gap-2">
+                {statusActions(hoiVien.trangThai).map((action) => (
+                  <Button
+                    key={action.status}
+                    size="sm"
+                    variant={action.danger ? 'danger' : 'ghost'}
+                    disabled={changingStatus}
+                    onClick={() => setPendingStatus(action)}
+                  >
+                    {action.icon}
+                    {t(action.labelKey)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <MembershipPackagePanel
+          memberId={hoiVien.id}
+          memberLocationId={hoiVien.locationId}
+          queryScope={queryScope}
+          permissions={permissions}
+        />
+      )}
+
+      <ConfirmDialog
+        open={pendingStatus !== null}
+        onOpenChange={(open) => {
+          if (!open) closeConfirm();
+        }}
+        title={t('hoiVien.xacNhanDoiTrangThai')}
+        description={
+          pendingStatus
+            ? t('hoiVien.xacNhanDoiTrangThaiMoTa', {
+                trangThai: t(HOI_VIEN_STATUS_KHOA[pendingStatus.status]),
+              })
+            : undefined
+        }
+        confirmLabel={t('chung.xacNhan')}
+        danger={pendingStatus?.danger}
+        pending={changingStatus}
+        onConfirm={() => {
+          if (!pendingStatus || !reasonReady) return;
+          onDoiTrangThai(pendingStatus.status, reason.trim() || undefined);
+          closeConfirm();
+        }}
+      >
+        <FormField
+          label={t('hoiVien.lyDoDoiTrangThai')}
+          htmlFor="hoi-vien-ly-do-doi-trang-thai"
+          required={reasonRequired}
+        >
+          <textarea
+            id="hoi-vien-ly-do-doi-trang-thai"
+            className="field min-h-20"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </FormField>
+      </ConfirmDialog>
+    </div>
+  );
+}

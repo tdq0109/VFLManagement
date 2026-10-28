@@ -1,0 +1,634 @@
+'use client';
+
+import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Button, FormField } from '@/components/ui';
+import { useSession } from '@/components/auth/SessionProvider';
+import type { KhachHang } from '@/features/khach-hang/types';
+import type { KhuyenMai, SanPham } from '@/features/san-pham';
+import { leadApi } from '@/features/lead/api';
+import { ApiError } from '@/lib/api';
+import { keys } from '@/lib/query/keys';
+import type { Location } from '@/lib/api/types';
+import { coQuyenTaiClb } from '@/lib/auth/capabilities';
+import { useT } from '@/components/shell/NgonNguProvider';
+import type { DongHopDong, HopDong, HopDongInput, KhachMoiInput, KhuyenMaiApDung } from '../types';
+import { inputPreview, usePreviewGia } from '../hooks/usePreviewGia';
+import { LOAI_HOP_DONG, type LoaiHopDong } from '../giaHopDong';
+import { BangGiaBackend, BangPhanBoDong } from './BangGiaBackend';
+import { DongSanPham } from './DongSanPham';
+import { NguonGiamPanel, nguonCua, type ChonNguonGiam } from './NguonGiamPanel';
+
+/* Form lập / sửa báo giá. Chỉ dùng khi hợp đồng còn ở bước bao-gia, sau đó nó
+   là chứng từ và chỉ đi theo máy trạng thái. Mọi danh sách do màn truyền vào. */
+
+interface Props {
+  defaultValue?: HopDong;
+  hoiVienSearch: string;
+  onHoiVienSearchChange: (value: string) => void;
+  /**
+   * KHÁCH HÀNG để chọn, không phải hồ sơ hội viên.
+   *
+   * Hồ sơ hội viên là kết quả của hợp đồng; đòi nó trước khi lập hợp đồng khiến khách mới
+   * không mua được gì (F-02).
+   */
+  khachHangOptions: KhachHang[];
+  sanPham: SanPham[];
+  khuyenMai: KhuyenMai[];
+  locations: Location[];
+  fieldErrors?: Record<string, string>;
+  /**
+   * Lỗi của chính lệnh lưu.
+   *
+   * `fieldErrors` chỉ hiện được ở những ô mà form có dựng. Backend từ chối theo khoá như
+   * `items[0].productVersionId` (ví dụ: phiên bản giá hết hiệu lực) — không ô nào mang tên đó,
+   * nên lỗi rơi vào khoảng không và người dùng chỉ thấy nút bấm không phản hồi (kiểm thử
+   * 24/09). Nhận cả lỗi thô để hiện những gì không gắn được vào ô.
+   */
+  loiLuu?: unknown;
+  submitting?: boolean;
+  /** Bỏ trống thì dùng "Lưu báo giá". */
+  submitLabel?: string;
+  /**
+   * Khách đã biết trước — lập hợp đồng từ màn Lead. Có thì form không cho tìm / đổi khách và
+   * không cho chọn "khách mới": hợp đồng thuộc đúng khách của lead.
+   */
+  khachCoDinh?: { id: string; hoTen: string; soDienThoai?: string | null };
+  /** CLB chọn sẵn khi tạo (vd CLB của lead); bỏ trống = CLB đầu tiên trong danh sách. */
+  locationMacDinh?: string;
+  onSubmit: (input: HopDongInput) => void;
+  onCancel: () => void;
+}
+
+function apDung(km: KhuyenMai): KhuyenMaiApDung {
+  return { id: km.id, ma: km.ma, ten: km.ten, loaiGiam: km.loaiGiam, giaTri: km.giaTri };
+}
+
+export function HopDongForm({
+  defaultValue,
+  hoiVienSearch,
+  onHoiVienSearchChange,
+  khachHangOptions,
+  sanPham,
+  khuyenMai,
+  locations,
+  fieldErrors = {},
+  loiLuu,
+  submitting = false,
+  submitLabel,
+  khachCoDinh,
+  locationMacDinh,
+  onSubmit,
+  onCancel,
+}: Props) {
+  const t = useT();
+  const user = useSession();
+  const uid = useId();
+
+  /* Những ô mà form THẬT SỰ dựng. Lỗi theo khoá khác các tên này không có chỗ hiện, nên gom
+     xuống khối cảnh báo chung thay vì để rơi mất. */
+  const O_CO_TREN_FORM = [
+    'hoiVienId', 'locationId', 'ngayBatDau', 'ngayKetThuc', 'ghiChu',
+    'newCustomer.fullName', 'newCustomer.phone', 'newCustomer.email', 'newCustomer.dateOfBirth',
+    'newCustomer.sourceId', 'hoTen', 'soDienThoai', 'nguonId',
+  ];
+
+  /* Bóc một lỗi backend thành các dòng đọc được.
+  
+     Dùng chung cho cả lỗi LƯU lẫn lỗi PREVIEW. Bản trước chỉ xử lý lỗi lưu, còn khối preview
+     vẫn lấy mỗi `error.message` — nên "Phiên bản giá đã hết hiệu lực" (nằm trong
+     `fieldErrors['lines[0]']`) không bao giờ hiện, người dùng chỉ thấy một câu chung chung. */
+  function docLoi(loi: unknown): string[] {
+    const ra: string[] = [];
+    if (loi instanceof ApiError) {
+      for (const [khoa, thongDiep] of Object.entries(loi.fieldErrors)) {
+        if (!O_CO_TREN_FORM.includes(khoa)) ra.push(thongDiep);
+      }
+      /* Câu tổng chỉ thêm khi KHÔNG có lỗi theo trường: "Validation failed" đứng cạnh
+         "Phiên bản giá đã hết hiệu lực" chỉ làm loãng câu có ích. */
+      if (ra.length === 0) {
+        const chinh = loi.khoaThongDiep ? t(loi.khoaThongDiep, { ma: loi.status }) : loi.message;
+        if (chinh) ra.push(chinh);
+      }
+    } else if (loi instanceof Error) {
+      ra.push(loi.message);
+    }
+    return Array.from(new Set(ra));
+  }
+
+  const loiChung = docLoi(loiLuu);
+  const [khachHangId, setKhachHangId] = useState(defaultValue?.customerId ?? khachCoDinh?.id ?? '');
+  /* Khách mới chỉ có ở lúc TẠO: sửa báo giá thì khách đã gắn vào đơn, không đổi ở đây. */
+  const choKhachMoi = !defaultValue && !khachCoDinh;
+  const [cheDoKhach, setCheDoKhach] = useState<'co-san' | 'moi'>('co-san');
+  const laKhachMoi = choKhachMoi && cheDoKhach === 'moi';
+  const [khachMoi, setKhachMoi] = useState<KhachMoiInput>({
+    hoTen: '',
+    soDienThoai: '',
+    email: '',
+    gioiTinh: '',
+    ngaySinh: '',
+    diaChi: '',
+    nguonId: '',
+  });
+  function datKhachMoi<K extends keyof KhachMoiInput>(k: K, v: KhachMoiInput[K]) {
+    setKhachMoi((prev) => ({ ...prev, [k]: v }));
+  }
+  const [loaiHopDong, setLoaiHopDong] = useState<LoaiHopDong>(
+    defaultValue?.loaiHopDong ?? 'new',
+  );
+  const [locationId, setLocationId] = useState(
+    defaultValue?.locationId
+      ?? (locationMacDinh && locations.some((l) => l.id === locationMacDinh) ? locationMacDinh : undefined)
+      ?? locations[0]?.id
+      ?? '',
+  );
+  const [dong, setDong] = useState<DongHopDong[]>(defaultValue?.dong ?? []);
+  const [gia, setGia] = useState<ChonNguonGiam>(() => {
+    /* Đợt C: hợp đồng có thể mang CẢ KM lẫn giảm tay — backend trả promotionId từ dòng program và
+       manualAmount/manualReason từ dòng manual, kể cả khi discountSource = 'program'. */
+    const promotionId = defaultValue?.promotionId ?? defaultValue?.khuyenMai?.id;
+    const coGiamTay = !!defaultValue?.manualAmount && Number(defaultValue.manualAmount) > 0;
+    const dau = {
+      apKhuyenMai: !!promotionId,
+      khuyenMaiId: promotionId,
+      apGiamTay: coGiamTay,
+      soTienGiam: coGiamTay ? defaultValue?.manualAmount : undefined,
+      lyDoGiam: coGiamTay ? defaultValue?.manualReason : undefined,
+    };
+    return { ...dau, nguon: nguonCua(dau) };
+  });
+  const [ngayBatDau, setNgayBatDau] = useState(defaultValue?.ngayBatDau ?? '');
+  const [ngayKetThuc, setNgayKetThuc] = useState(defaultValue?.ngayKetThuc ?? '');
+  const [ghiChu, setGhiChu] = useState(defaultValue?.ghiChu ?? '');
+
+  /* Nguồn khách cho lead của khách mới. Chỉ tải khi đang nhập khách mới. */
+  const danhMuc = useQuery({
+    queryKey: keys.lead.danhMuc(locationId || undefined),
+    queryFn: () => leadApi.danhMuc(locationId || undefined),
+    staleTime: 10 * 60_000,
+    enabled: laKhachMoi,
+  });
+  const dsNguon = danhMuc.data?.nguon ?? [];
+  const dsNguonChiTiet = (danhMuc.data?.nguonChiTiet ?? []).filter(
+    (c) => c.nguonId === khachMoi.nguonId,
+  );
+
+  /* Khách mới chưa có id. Một id giả CHỈ để hiển thị người mua ở phần gói Family; nó không
+     rời form — api.ts gửi newCustomer thay cho customerId. */
+  const ID_KHACH_MOI = '__khach-moi__';
+  const khachChoDong = laKhachMoi ? ID_KHACH_MOI : khachHangId;
+
+  const kmChon = khuyenMai.find((k) => k.id === gia.khuyenMaiId);
+  const km = kmChon
+    ? apDung(kmChon)
+    : defaultValue?.khuyenMai?.id === gia.khuyenMaiId
+      ? defaultValue?.khuyenMai
+      : undefined;
+
+  const previewInput = useMemo(() => {
+    const lines = dong.flatMap((d) => {
+      const phienBanId = d.phienBanId ?? sanPham.find((sp) => sp.id === d.sanPhamId)?.phienBanId;
+      return phienBanId
+        ? [{ productVersionId: phienBanId, quantity: d.soLuong, unitPriceGross: String(d.donGia) }]
+        : [];
+    });
+    if (lines.length !== dong.length) return null;
+    return inputPreview({
+      branchId: locationId,
+      /* Loại hợp đồng phải đi CẢ vào preview: nó lọc phạm vi chương trình (D10), nên preview
+         không biết loại sẽ tính ra một tổng khác với lệnh lưu và digest lệch. */
+      contractType: loaiHopDong,
+      lines,
+      discountSource: gia.nguon,
+      promotionId: gia.apKhuyenMai ? gia.khuyenMaiId : undefined,
+      manualAmount: gia.apGiamTay ? gia.soTienGiam : undefined,
+      manualReason: gia.apGiamTay ? gia.lyDoGiam : undefined,
+      /* Sửa báo giá: backend cộng voucher đã tiêu cho đơn vào trần, và vân tay preview phải khớp
+         lệnh lưu (lệnh lưu cũng tính voucher). */
+      hopDongId: defaultValue?.id,
+    });
+  }, [dong, gia, locationId, loaiHopDong, sanPham, defaultValue?.id]);
+  const preview = usePreviewGia(previewInput);
+  /* Khai sau `preview` — nó đọc `preview.error`. */
+  const loiPreview = preview.isError ? docLoi(preview.error) : [];
+
+  /* Khách đã chọn có thể không nằm trong kết quả tìm hiện tại (sửa hợp đồng cũ) — giữ lại một
+     dòng để select không nhảy về rỗng. */
+  const dsKhach: { id: string; hoTen: string; soDienThoai: string | null }[] =
+    defaultValue?.customerId
+    && !khachHangOptions.some((k) => k.id === defaultValue.customerId)
+      ? [
+          {
+            id: defaultValue.customerId,
+            hoTen: defaultValue.hoiVienTen,
+            soDienThoai: defaultValue.hoiVienSdt ?? null,
+          },
+          ...khachHangOptions,
+        ]
+      : khachCoDinh && !khachHangOptions.some((k) => k.id === khachCoDinh.id)
+        ? [{ id: khachCoDinh.id, hoTen: khachCoDinh.hoTen, soDienThoai: khachCoDinh.soDienThoai ?? null },
+           ...khachHangOptions]
+        : khachHangOptions;
+  const dsKhachChoDong = laKhachMoi
+    ? [
+        {
+          id: ID_KHACH_MOI,
+          hoTen: khachMoi.hoTen || t('hopDong.khachMoi.ten'),
+          soDienThoai: khachMoi.soDienThoai || null,
+        },
+      ]
+    : dsKhach;
+
+  const ngaySai = ngayBatDau !== '' && ngayKetThuc !== '' && ngayBatDau > ngayKetThuc;
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    onSubmit({
+      /* Đơn hàng gắn vào KHÁCH HÀNG. Form chọn thẳng khách, không đi qua hồ sơ hội viên —
+         hồ sơ ấy là kết quả của hợp đồng, không phải điều kiện của nó. */
+      customerId: laKhachMoi ? '' : khachHangId,
+      khachMoi: laKhachMoi
+        ? {
+            hoTen: khachMoi.hoTen.trim(),
+            soDienThoai: khachMoi.soDienThoai.trim(),
+            email: khachMoi.email?.trim() || undefined,
+            gioiTinh: khachMoi.gioiTinh || undefined,
+            ngaySinh: khachMoi.ngaySinh || undefined,
+            diaChi: khachMoi.diaChi?.trim() || undefined,
+            nguonId: khachMoi.nguonId,
+            nguonChiTietId: khachMoi.nguonChiTietId || undefined,
+          }
+        : undefined,
+      hoiVienId: defaultValue?.hoiVienId,
+      locationId,
+      loaiHopDong,
+      dong,
+      khuyenMai: gia.apKhuyenMai ? km : undefined,
+      discountSource: gia.nguon,
+      promotionId: gia.apKhuyenMai ? gia.khuyenMaiId : undefined,
+      manualAmount: gia.apGiamTay ? gia.soTienGiam : undefined,
+      manualReason: gia.apGiamTay ? gia.lyDoGiam?.trim() : undefined,
+      quoteDigest: preview.data?.quoteDigest,
+      ngayBatDau: ngayBatDau || undefined,
+      ngayKetThuc: ngayKetThuc || undefined,
+      ghiChu: ghiChu.trim() || undefined,
+    });
+  }
+
+  const thieuKhach = laKhachMoi
+    ? khachMoi.hoTen.trim() === '' || khachMoi.soDienThoai.trim() === '' || khachMoi.nguonId === ''
+    : khachHangId === '';
+  const chanLuu =
+    thieuKhach ||
+    locationId === '' ||
+    dong.length === 0 ||
+    ngaySai ||
+    previewInput === null ||
+    preview.isFetching ||
+    preview.isError ||
+    !preview.data;
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      {choKhachMoi ? (
+        <div role="radiogroup" aria-label={t('hopDong.khachMoi.chonLoaiKhach')} className="flex gap-2">
+          {(['co-san', 'moi'] as const).map((c) => (
+            <Button
+              key={c}
+              type="button"
+              size="sm"
+              variant={cheDoKhach === c ? 'primary' : 'ghost'}
+              role="radio"
+              aria-checked={cheDoKhach === c}
+              onClick={() => setCheDoKhach(c)}
+            >
+              {t(c === 'moi' ? 'hopDong.khachMoi.chon' : 'hopDong.khachMoi.coSan')}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+
+      {laKhachMoi ? (
+        <fieldset className="space-y-3 rounded-control border border-line p-3">
+          <legend className="px-1 text-sm font-semibold text-ink">{t('hopDong.khachMoi.tieuDe')}</legend>
+          <p className="text-xs text-muted">{t('hopDong.khachMoi.moTa')}</p>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            <FormField
+              label={t('chung.hoTen')}
+              htmlFor={`${uid}-km-ten`}
+              error={fieldErrors['newCustomer.fullName'] ?? fieldErrors.hoTen}
+              required
+            >
+              <input
+                id={`${uid}-km-ten`}
+                className="field"
+                value={khachMoi.hoTen}
+                onChange={(e) => datKhachMoi('hoTen', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label={t('chung.dienThoai')}
+              htmlFor={`${uid}-km-sdt`}
+              error={fieldErrors['newCustomer.phone'] ?? fieldErrors.soDienThoai}
+              required
+            >
+              <input
+                id={`${uid}-km-sdt`}
+                className="field"
+                inputMode="tel"
+                value={khachMoi.soDienThoai}
+                onChange={(e) => datKhachMoi('soDienThoai', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label={t('chung.email')}
+              htmlFor={`${uid}-km-email`}
+              error={fieldErrors['newCustomer.email']}
+            >
+              <input
+                id={`${uid}-km-email`}
+                className="field"
+                type="email"
+                value={khachMoi.email ?? ''}
+                onChange={(e) => datKhachMoi('email', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label={t('chung.ngaySinh')}
+              htmlFor={`${uid}-km-ns`}
+              error={fieldErrors['newCustomer.dateOfBirth']}
+            >
+              <input
+                id={`${uid}-km-ns`}
+                className="field"
+                type="date"
+                value={khachMoi.ngaySinh ?? ''}
+                onChange={(e) => datKhachMoi('ngaySinh', e.target.value)}
+              />
+            </FormField>
+            <FormField label={t('chung.gioiTinh')} htmlFor={`${uid}-km-gt`}>
+              <select
+                id={`${uid}-km-gt`}
+                className="field"
+                value={khachMoi.gioiTinh ?? ''}
+                onChange={(e) => datKhachMoi('gioiTinh', e.target.value)}
+              >
+                <option value="">—</option>
+                <option value="nam">{t('gioiTinh.nam')}</option>
+                <option value="nu">{t('gioiTinh.nu')}</option>
+                <option value="khac">{t('gioiTinh.khac')}</option>
+              </select>
+            </FormField>
+            <FormField label={t('chung.diaChi')} htmlFor={`${uid}-km-dc`}>
+              <input
+                id={`${uid}-km-dc`}
+                className="field"
+                value={khachMoi.diaChi ?? ''}
+                onChange={(e) => datKhachMoi('diaChi', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label={t('hopDong.khachMoi.nguonKhach')}
+              htmlFor={`${uid}-km-nguon`}
+              error={
+                fieldErrors['newCustomer.sourceId'] ??
+                fieldErrors.nguonId ??
+                (danhMuc.isError ? t('hopDong.khachMoi.loiNguon') : undefined)
+              }
+              required
+            >
+              <select
+                id={`${uid}-km-nguon`}
+                className="field"
+                value={khachMoi.nguonId}
+                onChange={(e) =>
+                  setKhachMoi((prev) => ({ ...prev, nguonId: e.target.value, nguonChiTietId: undefined }))
+                }
+              >
+                <option value="">{t('hopDong.khachMoi.chonNguon')}</option>
+                {dsNguon.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.ten}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            {dsNguonChiTiet.length > 0 ? (
+              <FormField label={t('hopDong.khachMoi.nguonChiTiet')} htmlFor={`${uid}-km-nct`}>
+                <select
+                  id={`${uid}-km-nct`}
+                  className="field"
+                  value={khachMoi.nguonChiTietId ?? ''}
+                  onChange={(e) => datKhachMoi('nguonChiTietId', e.target.value || undefined)}
+                >
+                  <option value="">—</option>
+                  {dsNguonChiTiet.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.ten}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            ) : null}
+          </div>
+        </fieldset>
+      ) : khachCoDinh ? (
+        <FormField label={t('chung.khachHang')} htmlFor={`${uid}-kh`}>
+          <p id={`${uid}-kh`} className="field bg-surface text-ink">
+            {khachCoDinh.hoTen}
+            {khachCoDinh.soDienThoai ? ` · ${khachCoDinh.soDienThoai}` : ''}
+          </p>
+        </FormField>
+      ) : (
+        <>
+          <FormField label={t('hopDong.timKhachHang')} htmlFor={`${uid}-tim`}>
+            <input
+              id={`${uid}-tim`}
+              type="search"
+              className="field"
+              placeholder={t('hopDong.tenHoacSdt')}
+              value={hoiVienSearch}
+              onChange={(e) => onHoiVienSearchChange(e.target.value)}
+            />
+          </FormField>
+
+          <FormField
+            label={t('chung.khachHang')}
+            htmlFor={`${uid}-kh`}
+            error={fieldErrors.customerId ?? fieldErrors.hoiVienId}
+            required
+          >
+            <select
+              id={`${uid}-kh`}
+              className="field"
+              value={khachHangId}
+              onChange={(e) => setKhachHangId(e.target.value)}
+            >
+              <option value="">{t('hopDong.chonKhachHang')}</option>
+              {dsKhach.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.hoTen}
+                  {k.soDienThoai ? ` · ${k.soDienThoai}` : ''}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        </>
+      )}
+
+      {/* Loại hợp đồng.
+
+          Trước đây form không có bộ chọn nào và backend ghi cứng `new`, nên cột
+          `contracts.contract_type` cùng phạm vi chương trình theo loại hợp đồng (D10) đều thành
+          trang trí — bảy hợp đồng của lượt kiểm thử 25/09 đều là `new` (TYPE-05). */}
+      <FormField
+        label={t('hopDong.loaiHopDong')}
+        htmlFor={`${uid}-loai`}
+        error={fieldErrors.contractType}
+        required
+      >
+        <select
+          id={`${uid}-loai`}
+          className="field"
+          value={loaiHopDong}
+          onChange={(e) => setLoaiHopDong(e.target.value as LoaiHopDong)}
+        >
+          {LOAI_HOP_DONG.map((l) => (
+            <option key={l} value={l}>
+              {t(`hopDong.loai.${l}`)}
+            </option>
+          ))}
+        </select>
+      </FormField>
+
+      <FormField
+        label={t('chung.cauLacBo')}
+        htmlFor={`${uid}-clb`}
+        error={fieldErrors.locationId}
+        required
+      >
+        <select
+          id={`${uid}-clb`}
+          className="field"
+          value={locationId}
+          onChange={(e) => setLocationId(e.target.value)}
+        >
+          {locations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </FormField>
+
+      <div className="space-y-1">
+        <span className="text-sm font-medium text-ink">
+          {t('hopDong.dongSanPham')} <span className="text-bad">*</span>
+        </span>
+        <DongSanPham
+          dong={dong}
+          sanPham={sanPham}
+          khachHangId={khachChoDong}
+          khachHangOptions={dsKhachChoDong}
+          onChange={setDong}
+        />
+      </div>
+
+      <NguonGiamPanel
+        gia={gia}
+        onChange={setGia}
+        khuyenMai={khuyenMai}
+        preview={preview.data}
+        duocGiamTay={
+          coQuyenTaiClb(user, 'DISCOUNT_MANUAL', locationId)
+          || coQuyenTaiClb(user, 'CONTRACT_DISCOUNT_MANUAL', locationId)
+        }
+        duocApChuongTrinh={coQuyenTaiClb(user, 'PROMOTION_APPLY', locationId)}
+        fieldErrors={fieldErrors}
+        disabled={submitting}
+      />
+
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        <FormField
+          label={t('hopDong.ngayBatDauHieuLuc')}
+          htmlFor={`${uid}-bd`}
+          error={fieldErrors.ngayBatDau}
+          hint={t('hopDong.batBuocTruocKichHoat')}
+        >
+          <input
+            id={`${uid}-bd`}
+            type="date"
+            className="field"
+            value={ngayBatDau}
+            onChange={(e) => setNgayBatDau(e.target.value)}
+          />
+        </FormField>
+        <FormField
+          label={t('hopDong.ngayKetThuc')}
+          htmlFor={`${uid}-kt`}
+          error={ngaySai ? t('hopDong.ngaySai') : fieldErrors.ngayKetThuc}
+        >
+          <input
+            id={`${uid}-kt`}
+            type="date"
+            className="field"
+            value={ngayKetThuc}
+            onChange={(e) => setNgayKetThuc(e.target.value)}
+          />
+        </FormField>
+      </div>
+
+      <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`} error={fieldErrors.ghiChu}>
+        <textarea
+          id={`${uid}-gc`}
+          className="field min-h-16"
+          value={ghiChu}
+          onChange={(e) => setGhiChu(e.target.value)}
+        />
+      </FormField>
+
+      {preview.isError ? (
+        <div
+          role="alert"
+          className="space-y-1 rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg"
+        >
+          {(loiPreview.length > 0 ? loiPreview : [t('hopDong.gia.loi')]).map((dong) => (
+            <p key={dong}>{dong}</p>
+          ))}
+        </div>
+      ) : null}
+
+      <BangGiaBackend
+        preview={preview.data}
+        dangTinh={preview.isFetching}
+      />
+      <BangPhanBoDong preview={preview.data} />
+
+      {/* Lỗi lưu mà không ô nào nhận. Không có khối này thì một lời từ chối rõ ràng của
+          backend (phiên bản giá hết hiệu lực, vượt trần, digest lệch…) biến mất hoàn toàn và
+          người dùng chỉ thấy nút bấm không phản hồi. */}
+      {loiChung.length > 0 ? (
+        <div
+          role="alert"
+          className="space-y-1 rounded-control border border-bad/40 bg-pill-bad-bg px-3 py-2"
+        >
+          {loiChung.map((dong) => (
+            <p key={dong} className="text-sm text-pill-bad-fg">
+              {dong}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel}>
+          {t('action.huy')}
+        </Button>
+        <Button type="submit" disabled={chanLuu || submitting}>
+          {submitting ? t('state.dangLuu') : (submitLabel ?? t('hopDong.luuBaoGia'))}
+        </Button>
+      </div>
+    </form>
+  );
+}

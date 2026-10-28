@@ -1,0 +1,214 @@
+/* Dữ liệu cụm Lịch PT — khớp từng field với VLF_CRM_Backend/.../dto/lichpt/LichPtViews.java
+   (LichPtController, /api/v1/lich-pt). */
+
+export interface Clb {
+  id: string;
+  ten: string;
+}
+
+export interface Hlv {
+  id: string;
+  hoTen: string;
+  locationIds: string[];
+}
+
+export interface Quyen {
+  datLich: boolean;
+  override: boolean;
+  /** employees.id của người đang xem — HLV dùng để lọc "lịch của tôi". */
+  toiLaHlvId?: string;
+  /** Sửa luật thời gian Lịch PT (Quản lý trở lên; luật chung: Quản trị / Giám đốc). */
+  cauHinh: boolean;
+}
+
+/** Luật thời gian buổi PT đang áp dụng (pt_booking_policies). */
+export interface CauHinhPt {
+  /** undefined = luật chung của đơn vị. */
+  locationId?: string;
+  /** CLB có luật riêng (không dùng luật chung). */
+  rieng: boolean;
+  /** Đặt xong ở "Chờ xác nhận", PT / lễ tân bấm Xác nhận. */
+  canXacNhan: boolean;
+  moCheckInTruocPhut: number;
+  /** Sau giờ bắt đầu: trong ân hạn còn check-in; quá thì ghi Vắng. */
+  anHanPhut: number;
+  /** Hạn đổi lịch trước giờ tập; undefined = theo hạn huỷ của từng gói. */
+  hanDoiLichPhut?: number;
+}
+
+export interface DatCauHinhInput {
+  locationId?: string;
+  canXacNhan: boolean;
+  moCheckInTruocPhut: number;
+  anHanPhut: number;
+  /** null = theo hạn huỷ của gói. */
+  hanDoiLichPhut: number | null;
+}
+
+/** Khung giờ trống (PTB-01): HLV rảnh trọn khung trong ca làm và giờ CLB. */
+export interface KhungTrong {
+  hlvId: string;
+  hlvTen: string;
+  ngay: string;
+  batDau: string;
+  ketThuc: string;
+}
+
+export interface KetQuaKhungTrong {
+  locationId: string;
+  thoiLuongPhut: number;
+  khung: KhungTrong[];
+  /** Ngày HLV chưa có ca ở CLB — không tính khung trống. */
+  chuaXepCa: { hlvId: string; ngay: string }[];
+  /** 'NO_AVAILABLE_SLOT' khi không có khung nào. */
+  ma?: string;
+}
+
+export interface KhungTrongParams {
+  locationId: string;
+  hlvId?: string;
+  tuNgay: string;
+  denNgay: string;
+  thoiLuong: number;
+}
+
+export interface DanhMucPt {
+  clb: Clb[];
+  hlv: Hlv[];
+  quyen: Quyen;
+  cauHinh: CauHinhPt;
+}
+
+export type TrangThaiBuoi = 'pending' | 'confirmed' | 'checked_in' | 'completed' | 'no_show' | 'cancelled';
+export type ThaoTacBuoi = 'xac-nhan' | 'doi-lich' | 'huy' | 'check-in' | 'hoan-thanh' | 'vang' | 'override';
+
+export interface BuoiPt {
+  id: string;
+  sessionId: string;
+  hlvId?: string;
+  hlvTen?: string;
+  khachId: string;
+  khachTen: string;
+  soDienThoai?: string;
+  maKhach?: string;
+  membershipId?: string;
+  maGoi?: string;
+  entitlementId?: string;
+  tenDichVu?: string;
+  locationId: string;
+  locationTen: string;
+  batDau: string;
+  ketThuc: string;
+  trangThai: TrangThaiBuoi;
+  /** Buổi tập thử PT của lead — chỉ hiển thị, thao tác ở màn Khách tiềm năng. */
+  laTapThu: boolean;
+  ghiChu?: string;
+  daTruBuoi: boolean;
+  /** Số buổi khả dụng của gói; undefined = không giới hạn / buổi thử. */
+  conLai?: number;
+  checkInLuc?: string;
+  xongLuc?: string;
+  thaoTac: ThaoTacBuoi[];
+  /** Check-in muộn nhất (giờ bắt đầu + ân hạn); quá mốc này chỉ còn ghi Vắng. */
+  hanCheckIn?: string;
+  /** Sau mốc này không đổi lịch được nữa (trừ Quản lý). */
+  hanDoiLich?: string;
+}
+
+export interface Khoang {
+  hlvId: string;
+  loai: 'ca' | 'tu-van' | 'nghi' | 'lop' | 'chan';
+  batDau: string;
+  ketThuc: string;
+  locationId?: string;
+  ghiChu?: string;
+}
+
+export interface LichPt {
+  buoi: BuoiPt[];
+  ca: Khoang[];
+  ban: Khoang[];
+}
+
+export interface LichParams {
+  tuNgay: string;
+  denNgay: string;
+  locationId?: string;
+  hlvId?: string;
+}
+
+export interface GoiPt {
+  entitlementId: string;
+  membershipId: string;
+  maGoi: string;
+  trangThaiGoi: string;
+  khachId: string;
+  khachTen: string;
+  soDienThoai?: string;
+  maKhach?: string;
+  participantId: string;
+  tenDichVu: string;
+  khongGioiHan: boolean;
+  tong?: number;
+  daDung: number;
+  dangGiu: number;
+  conLai?: number;
+  khaDung?: number;
+  moiBuoiTru: number;
+  hieuLucTu?: string;
+  hetHan?: string;
+  hlvPhuTrachId?: string;
+  hlvPhuTrachTen?: string;
+  locationId: string;
+  locationTen: string;
+  buoiSapToi: number;
+  datDuoc: boolean;
+}
+
+export interface GoiParams {
+  locationId?: string;
+  search?: string;
+  hlvId?: string;
+  tatCa?: boolean;
+}
+
+export interface DongSoCai {
+  id: string;
+  loai: 'grant' | 'bonus' | 'consume' | 'reversal' | 'adjustment';
+  soBuoi: number;
+  luc: string;
+  lyDo?: string;
+  nguoiThucHien?: string;
+  bookingId?: string;
+}
+
+export interface LichSuGoi {
+  goi: GoiPt;
+  soCai: DongSoCai[];
+  buoi: BuoiPt[];
+}
+
+export interface DatLichInput {
+  entitlementId: string;
+  participantId?: string;
+  hlvId: string;
+  /** ISO hoặc giờ địa phương 'YYYY-MM-DDTHH:mm' (backend hiểu theo giờ CLB). */
+  batDau: string;
+  thoiLuongPhut: number;
+  locationId?: string;
+  ghiChu?: string;
+}
+
+export interface DoiLichInput {
+  batDau: string;
+  thoiLuongPhut?: number;
+  hlvId?: string;
+  lyDo: string;
+}
+
+export interface OverrideInput {
+  trangThai: Exclude<TrangThaiBuoi, 'pending'>;
+  /** giu: không đụng sổ; tru: trừ một buổi; hoan: hoàn buổi đã trừ. */
+  buoi: 'giu' | 'tru' | 'hoan';
+  lyDo: string;
+}
