@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Triển khai một phiên bản lên VPS, kiểm sức khoẻ, tự quay lui nếu hỏng.
+#
+#   ./deploy.sh <tag>        triển khai ảnh có tag này (GitHub Actions gọi với commit SHA)
+#   ./deploy.sh rollback     quay về phiên bản chạy trước đó
+#   ./deploy.sh status       xem phiên bản đang chạy và trạng thái container
+#
+# Chạy trong thư mục chứa docker-compose.yml và .env (mặc định /opt/vfl-erp).
+# Script KHÔNG đụng tới database: migration production chạy tay bằng
+# tools/prod_migrate.ps1 TRƯỚC khi deploy bản code cần schema mới.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+ENV_FILE=.env
+PREV_FILE=.previous_tag
+KEEP_OLD_IMAGES=3
+
+log() { printf '[deploy %s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
+die() { log "LỖI: $*"; exit 1; }
+
+[ -f "$ENV_FILE" ] || die "Không thấy $PWD/$ENV_FILE — chép .env.example thành .env và điền."
+command -v docker >/dev/null || die "Chưa cài Docker."
+docker compose version >/dev/null 2>&1 || die "Chưa có Docker Compose v2 (lệnh 'docker compose')."
+
+# Đọc một biến từ .env mà không source cả file (giá trị có thể chứa ký tự đặc biệt).
+env_get() {
+  local line
+  line=$(grep -E "^[[:space:]]*$1=" "$ENV_FILE" | tail -n1 || true)
+  line=${line#*=}
+  line=${line%\"}; line=${line#\"}
+  printf '%s' "$line"
+}
+
+# Ghi IMAGE_TAG vào .env để `docker compose logs/ps` chạy tay vẫn đúng phiên bản.
+set_tag() {
+  if grep -qE '^[[:space:]]*IMAGE_TAG=' "$ENV_FILE"; then
+    sed -i -E "s|^[[:space:]]*IMAGE_TAG=.*|IMAGE_TAG=$1|" "$ENV_FILE"
+  else
+    printf '\nIMAGE_TAG=%s\n' "$1" >> "$ENV_FILE"
+  fi
+}
+
+FRONTEND_PORT=$(env_get FRONTEND_PORT); FRONTEND_PORT=${FRONTEND_PORT:-3000}
+HEALTH_TIMEOUT=$(env_get HEALTH_TIMEOUT); HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-240}
+CURRENT_TAG=$(env_get IMAGE_TAG)
+
+# Cả hệ thống sống khi web trả /api/suc-khoe với "backend":"ok"
+# (web lên + gọi được backend + backend đã khởi động xong).
+healthy() {
+  curl -fsS --max-time 5 "http://127.0.0.1:${FRONTEND_PORT}/api/suc-khoe" 2>/dev/null \
+    | grep -q '"backend":"ok"'
+}
+
+wait_healthy() {
+  local waited=0
+  while [ "$waited" -lt "$HEALTH_TIMEOUT" ]; do
+    if healthy; then return 0; fi
+    sleep 5; waited=$((waited + 5))
+  done
+  return 1
+}
+
+up_with_tag() {
+  set_tag "$1"
+  docker compose up -d --remove-orphans
+}
+
+prune_images() {
+  local keep_a=$1 keep_b=$2 repo
+  for var in BACKEND_IMAGE FRONTEND_IMAGE; do
+    repo=$(env_get "$var")
+    [ -n "$repo" ] || continue
+    # docker image ls sắp xếp mới → cũ; giữ tag đang chạy, tag trước đó và KEEP_OLD_IMAGES bản gần nhất.
+    docker image ls "$repo" --format '{{.Tag}}' \
+      | grep -vx -e "$keep_a" -e "$keep_b" -e '<none>' \
+      | tail -n +"$((KEEP_OLD_IMAGES + 1))" \
+      | while read -r t; do docker image rm "$repo:$t" >/dev/null 2>&1 || true; done
+  done
+  docker image prune -f >/dev/null 2>&1 || true
+}
+
+cmd=${1:-}
+case "$cmd" in
+  ""|-h|--help)
+    sed -n '2,10p' "$0"; exit 0 ;;
+  status)
+    log "Đang chạy: ${CURRENT_TAG:-<chưa có>}   Trước đó: $(cat "$PREV_FILE" 2>/dev/null || echo '<không có>')"
+    docker compose ps
+    if healthy; then log "Sức khoẻ: OK"; else log "Sức khoẻ: KHÔNG ổn"; fi
+    exit 0 ;;
+  rollback)
+    TARGET=$(cat "$PREV_FILE" 2>/dev/null || true)
+    [ -n "$TARGET" ] || die "Không có phiên bản trước để quay lui."
+    log "Quay lui: $CURRENT_TAG → $TARGET" ;;
+  *)
+    TARGET=$cmd ;;
+esac
+
+log "Triển khai $TARGET (đang chạy: ${CURRENT_TAG:-<chưa có>})"
+
+set_tag "$TARGET"
+log "Kéo ảnh…"
+if ! docker compose pull backend frontend; then
+  [ -n "$CURRENT_TAG" ] && set_tag "$CURRENT_TAG"
+  die "Không kéo được ảnh $TARGET (đã đăng nhập ghcr.io chưa?)."
+fi
+
+log "Khởi động…"
+up_with_tag "$TARGET"
+
+log "Chờ hệ thống sẵn sàng (tối đa ${HEALTH_TIMEOUT}s)…"
+if wait_healthy; then
+  if [ -n "$CURRENT_TAG" ] && [ "$CURRENT_TAG" != "$TARGET" ]; then
+    echo "$CURRENT_TAG" > "$PREV_FILE"
+  fi
+  prune_images "$TARGET" "$CURRENT_TAG"
+  log "Xong. Đang chạy $TARGET."
+  exit 0
+fi
+
+log "Phiên bản $TARGET KHÔNG lên được. Log gần nhất:"
+docker compose logs --tail=80 backend frontend || true
+
+if [ -n "$CURRENT_TAG" ] && [ "$CURRENT_TAG" != "$TARGET" ]; then
+  log "Tự quay lui về $CURRENT_TAG…"
+  up_with_tag "$CURRENT_TAG"
+  if wait_healthy; then
+    log "Đã quay lui về $CURRENT_TAG — hệ thống chạy bình thường."
+  else
+    log "Quay lui xong nhưng hệ thống VẪN chưa ổn — kiểm tra DB / .env ngay."
+  fi
+else
+  log "Không có phiên bản cũ để quay lui."
+fi
+exit 1

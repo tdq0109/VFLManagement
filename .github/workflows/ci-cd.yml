@@ -1,0 +1,317 @@
+# CI/CD cho monorepo VFL ERP (backend/ + frontend/).
+#
+#   Push / PR vào develop hoặc main → kiểm phần nào đổi: test backend, test frontend.
+#   Push / merge vào main → như trên, rồi build 2 ảnh Docker đẩy lên GHCR,
+#                           rồi SSH vào VPS chạy deploy/deploy.sh (tự quay lui nếu hỏng).
+#   Chạy tay (Actions → CI/CD → Run workflow) → chạy hết, tuỳ chọn deploy.
+#
+# Cần cấu hình (Settings → Secrets and variables → Actions) — xem docs/TRIEN_KHAI.md:
+#   secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_KNOWN_HOSTS (khuyên dùng), VPS_PORT (tuỳ chọn)
+#   variables: VPS_DIR (mặc định /opt/vfl-erp), IT_BAT_BUOC ('true' = integration test phải đạt mới deploy)
+#
+# Workflow KHÔNG chạy migration database. Đổi schema → chạy tools/prod_migrate.ps1 trước khi merge.
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy lên VPS sau khi build (chỉ áp dụng trên nhánh main)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "21"
+  NODE_VERSION: "22"
+
+jobs:
+  # ───────────────────────── Phần nào thay đổi ─────────────────────────
+  changes:
+    name: Phát hiện thay đổi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' }}
+      frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true' }}
+      deploy: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.deploy == 'true' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+            frontend:
+              - 'frontend/**'
+            deploy:
+              - 'deploy/**'
+              - '.github/workflows/**'
+
+  # ───────────────────────── Backend: build + unit test ─────────────────────────
+  backend-test:
+    name: Backend — build & unit test
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: mvnw thực thi được
+        run: sed -i 's/\r$//' mvnw && chmod +x mvnw
+      # Test cần DB bị bỏ qua (gắn @RequiresTestDatabase) — không bao giờ nối vào Supabase.
+      - name: Build & unit test
+        run: ./mvnw -B -ntp verify
+      - name: Lưu báo cáo test khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-unit-reports
+          path: backend/target/surefire-reports/
+          retention-days: 7
+
+  # ───────────────────────── Backend: integration test với Postgres thật ─────────────────────────
+  backend-it:
+    name: Backend — integration test (Postgres + Redis)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        # 17-alpine như DB test cục bộ (bản Debian bỏ tên múi giờ Asia/Saigon).
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: crm_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      # Flyway chạy V0 → mới nhất trên DB trắng. Phải là superuser: V0.1 tạo role crm_app
+      # và bật FORCE RLS, nên role thường không thấy dòng tenant mà V23 cần sửa.
+      CRM_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/crm_test
+      CRM_TEST_DB_USERNAME: postgres
+      CRM_TEST_DB_PASSWORD: postgres
+      CRM_TEST_ADMIN_URL: jdbc:postgresql://127.0.0.1:5432/crm_test
+      CRM_TEST_ADMIN_USERNAME: postgres
+      CRM_TEST_ADMIN_PASSWORD: postgres
+      CRM_TEST_REDIS_HOST: 127.0.0.1
+      CRM_TEST_REDIS_PORT: "6379"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: mvnw thực thi được
+        run: sed -i 's/\r$//' mvnw && chmod +x mvnw
+      - name: Integration test
+        run: ./mvnw -B -ntp verify -Dcrm.test.db=true
+      - name: Lưu báo cáo test khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-it-reports
+          path: backend/target/surefire-reports/
+          retention-days: 7
+
+  # ───────────────────────── Frontend: typecheck + lint + build ─────────────────────────
+  frontend-test:
+    name: Frontend — tsc, eslint, build
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Kiểm kiểu (tsc)
+        run: npx tsc --noEmit
+      - name: ESLint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  # ───────────────────────── Build & đẩy ảnh Docker ─────────────────────────
+  images:
+    name: Ảnh Docker — ${{ matrix.name }}
+    needs: [changes, backend-test, frontend-test]
+    if: >-
+      always() && !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.backend-test.result != 'failure' &&
+      needs.frontend-test.result != 'failure' &&
+      (needs.changes.outputs.backend == 'true' ||
+       needs.changes.outputs.frontend == 'true' ||
+       needs.changes.outputs.deploy == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        name: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tên ảnh (ghcr bắt buộc chữ thường)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.name }}
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ github.sha }}
+            ${{ steps.img.outputs.name }}:main
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  # ───────────────────────── Deploy lên VPS ─────────────────────────
+  deploy:
+    name: Deploy VPS
+    needs: [changes, images, backend-it]
+    if: >-
+      always() && !cancelled() &&
+      needs.images.result == 'success' &&
+      (github.event_name == 'push' || inputs.deploy) &&
+      (vars.IT_BAT_BUOC != 'true' || needs.backend-it.result != 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Environment "production": đặt secrets ở đây và (tuỳ chọn) bắt người duyệt trước khi deploy.
+    environment:
+      name: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      VPS_DIR: ${{ vars.VPS_DIR || '/opt/vfl-erp' }}
+      VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+      TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: deploy
+
+      - name: Chuẩn bị SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Thiếu secret VPS_HOST / VPS_SSH_KEY / VPS_USER — xem docs/TRIEN_KHAI.md mục 'Cấu hình GitHub'."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Chưa đặt VPS_KNOWN_HOSTS — tạm tin khoá máy chủ lấy bằng ssh-keyscan."
+            ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            Port $VPS_PORT
+            User ${TARGET%@*}
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+            ServerAliveInterval 30
+          EOF
+
+      # Biến $VPS_DIR, $GITHUB_SHA… cố ý mở rộng ở runner trước khi gửi sang VPS.
+      - name: Chép file deploy lên VPS
+        run: |
+          # shellcheck disable=SC2029
+          ssh vps "mkdir -p '$VPS_DIR'"
+          scp deploy/docker-compose.yml deploy/docker-compose.caddy-network.yml \
+              deploy/deploy.sh deploy/.env.example "vps:$VPS_DIR/"
+          # shellcheck disable=SC2029
+          ssh vps "chmod +x '$VPS_DIR/deploy.sh' && test -f '$VPS_DIR/.env' \
+            || { echo 'Chưa có $VPS_DIR/.env trên VPS — xem docs/TRIEN_KHAI.md mục Chuẩn bị VPS'; exit 1; }"
+
+      - name: Đăng nhập GHCR trên VPS (token chỉ sống trong lượt chạy này)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          # shellcheck disable=SC2029
+          printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+
+      - name: Deploy ${{ github.sha }}
+        run: |
+          # shellcheck disable=SC2029
+          ssh vps "cd '$VPS_DIR' && ./deploy.sh '$GITHUB_SHA'"
+
+      - name: Đăng xuất GHCR trên VPS
+        if: always()
+        run: ssh vps "docker logout ghcr.io" || true
+
+      - name: Tóm tắt
+        if: success()
+        run: |
+          {
+            echo "### Đã deploy \`${GITHUB_SHA::7}\` lên VPS"
+            echo "- Ảnh: \`ghcr.io/${GITHUB_REPOSITORY,,}-{backend,frontend}:${GITHUB_SHA}\`"
+            echo "- Quay lui: \`ssh <vps> 'cd $VPS_DIR && ./deploy.sh rollback'\`"
+          } >> "$GITHUB_STEP_SUMMARY"

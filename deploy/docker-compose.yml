@@ -1,0 +1,76 @@
+# VFL ERP — chạy trên VPS bằng Docker Compose.
+#
+# Caddy (đã có sẵn trên VPS) làm HTTPS và reverse proxy vào frontend.
+# Chỉ frontend mở cổng, và chỉ ở 127.0.0.1; backend và Redis không ra ngoài.
+# Trình duyệt không bao giờ gọi thẳng backend: Next.js proxy /api/* sang
+# http://backend:8080/api trong mạng nội bộ của compose.
+#
+# Biến lấy từ deploy/.env trên VPS (chép từ .env.example, KHÔNG commit).
+# IMAGE_TAG do deploy.sh ghi vào .env mỗi lần deploy.
+
+name: vfl-erp
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  redis:
+    image: redis:7-alpine
+    # Refresh token nằm ở đây: bật AOF để khởi động lại VPS không đăng xuất mọi người.
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+
+  backend:
+    image: ${BACKEND_IMAGE:?Thiếu BACKEND_IMAGE trong .env}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      # Supabase qua Session Pooler (cổng 5432) — xem chú thích trong application.yml.
+      CRM_DB_URL: ${CRM_DB_URL:?Thiếu CRM_DB_URL}
+      CRM_DB_USERNAME: ${CRM_DB_USERNAME:?Thiếu CRM_DB_USERNAME}
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?Thiếu CRM_DB_PASSWORD}
+      # Production KHÔNG migrate khi khởi động app — dùng tools/prod_migrate.ps1.
+      CRM_FLYWAY_ENABLED: "false"
+      CRM_REDIS_HOST: redis
+      CRM_REDIS_PORT: "6379"
+      # Ghi đè app.jwt.secret / app.pii.key trong application.yml (giá trị trong repo là công khai).
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Thiếu APP_JWT_SECRET}
+      APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
+      JAVA_OPTS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=75 -Djava.awt.headless=true}
+      # application.yml đặt DEBUG cho dev — production hạ xuống.
+      LOGGING_LEVEL_VN_VFL_CRM: ${BACKEND_LOG_LEVEL:-INFO}
+      LOGGING_LEVEL_ORG_HIBERNATE_SQL: WARN
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: INFO
+      TZ: Asia/Ho_Chi_Minh
+    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    logging: *logging
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Thiếu FRONTEND_IMAGE trong .env}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      # Gốc /api (không phải /api/v1): FE tự thêm /v1 vào từng đường dẫn.
+      DOTNET_API_URL: http://backend:8080/api
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    mem_limit: ${FRONTEND_MEM_LIMIT:-512m}
+    logging: *logging
+
+volumes:
+  redis-data:

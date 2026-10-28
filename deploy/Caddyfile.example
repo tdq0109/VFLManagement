@@ -1,0 +1,16 @@
+# Thêm khối này vào Caddyfile đang có trên VPS, đổi tên miền, rồi:
+#   sudo caddy reload --config /etc/caddy/Caddyfile     (Caddy cài thẳng)
+#   docker exec <caddy> caddy reload --config /etc/caddy/Caddyfile   (Caddy trong Docker)
+#
+# Caddy tự xin chứng chỉ HTTPS. Cookie đăng nhập đặt cờ Secure ở production,
+# nên hệ thống BẮT BUỘC chạy qua HTTPS.
+
+erp.example.com {
+	encode zstd gzip
+
+	# Caddy cài thẳng trên VPS:
+	reverse_proxy 127.0.0.1:3000
+
+	# Caddy chạy trong Docker (cùng mạng với frontend) — dùng dòng này thay dòng trên:
+	# reverse_proxy vfl-erp-frontend:3000
+}

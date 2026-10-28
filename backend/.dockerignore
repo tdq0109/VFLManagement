@@ -1,0 +1,15 @@
+target/
+.idea/
+.vscode/
+*.iml
+*.log
+backend-log.txt
+Claude outputs/
+tools/
+docs/
+db/
+*.md
+*.dbml
+CRM_Phase_1*.sql
+.git
+.github

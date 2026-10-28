@@ -1,0 +1,22 @@
+# CHỈ dùng khi Caddy trên VPS chạy TRONG Docker (không phải cài thẳng lên máy).
+#
+# Khi đó Caddy không thấy 127.0.0.1 của máy chủ, nên frontend phải tham gia
+# chung mạng Docker với Caddy. Bật bằng cách thêm vào deploy/.env:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.caddy-network.yml
+#   CADDY_NETWORK=<tên mạng của Caddy>   # xem: docker network ls
+#
+# Rồi trong Caddyfile:  reverse_proxy vfl-erp-frontend:3000
+
+services:
+  frontend:
+    networks:
+      default:
+      caddy:
+        aliases:
+          - vfl-erp-frontend
+
+networks:
+  caddy:
+    external: true
+    name: ${CADDY_NETWORK:-caddy}

@@ -1,0 +1,15 @@
+node_modules
+.next
+.env*.local
+.env
+cookies.txt
+*.tsbuildinfo
+next-env.d.ts
+.vscode
+.claude
+Dockerfile
+.dockerignore
+README.md
+SO_DO_CAU_TRUC_FRONTEND_CRM_VFL.md
+docs
+.git
