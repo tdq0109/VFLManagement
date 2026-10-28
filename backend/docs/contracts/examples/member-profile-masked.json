@@ -1,0 +1,18 @@
+{
+  "_description": "Member profile detail for a caller WITHOUT contact-read permission — BE masks phone/email before they leave the service.",
+  "_fixture": "member-profile-masked",
+
+  "id": "20",
+  "maHoiVien": "HV-0020",
+  "hoTen": "Nguyễn Văn A",
+  "soDienThoai": "0912***678",
+  "email": "n***@example.com",
+  "gioiTinh": "nam",
+  "ngaySinh": "1995-03-14",
+  "locationId": "7",
+  "locationName": "VFL Quận 7",
+  "trangThai": "dang-hoat-dong",
+  "ngayThamGia": "2026-09-18",
+  "updatedAt": "2026-09-18T10:00:00+07:00",
+  "contactMasked": true
+}

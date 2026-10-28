@@ -1,0 +1,2155 @@
+openapi: 3.1.0
+info:
+  title: VFL CRM Membership API
+  description: |
+    API contract for the membership module of VFL CRM.
+
+    ## Route Naming Convention
+    - `/api/v1/memberships` — Member **profile** (hồ sơ hội viên)
+    - `/api/v1/membership-plans` — Membership **package** (gói đã cấp)
+    - `/api/v1/membership-change-requests` — Change requests
+    - `/api/v1/access` — Access control (check-in/out, tokens)
+
+    ## Status Legend
+    - `[CURRENT]` — Endpoint exists in source code today
+    - `[PLANNED]` — Endpoint specified for future tickets
+    - `[BREAKING]` — Change to existing endpoint behavior
+
+    ## Envelope Convention
+    - Profile endpoints return flat JSON (no wrapper)
+    - Package/request/access endpoints return `ApiResponse<T>` wrapper
+
+    ## ID Convention
+    - All IDs in new/modified DTOs are string decimal (BigInt safety)
+    - Auth IDs (userId, tenantId) remain numeric in this phase
+  version: 1.0.0-be00
+  contact:
+    name: VFL CRM Team
+
+servers:
+  - url: /api/v1
+    description: Backend API base path
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: member-profile
+    description: "Member profile CRUD — route: /memberships"
+  - name: membership-package
+    description: "Membership package lifecycle — route: /membership-plans"
+  - name: membership-freeze
+    description: "Freeze requests for packages"
+  - name: membership-change
+    description: "Change requests (extension/transfer/upgrade/cancellation/free_activation)"
+  - name: membership-usage
+    description: "Usage ledger and adjustments"
+  - name: membership-staff
+    description: "Staff assignments for packages"
+  - name: access
+    description: "Access control: tokens, check-in/out, visits"
+
+paths:
+  # ══════════════════════════════════════════════════════════════════
+  # MEMBER PROFILE — /memberships
+  # ══════════════════════════════════════════════════════════════════
+
+  /memberships:
+    get:
+      operationId: listMemberProfiles
+      tags: [member-profile]
+      summary: "[CURRENT] List member profiles"
+      description: |
+        Paginated list of member profiles. Scope-filtered by branch/assigned/tenant
+        based on caller permissions (MEMBER_READ).
+        Returns flat JSON — no ApiResponse wrapper.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: search
+          in: query
+          schema: { type: string }
+          description: "Search by name, phone, member code"
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/FeMemberStatus' }
+          description: "Filter by FE status slug"
+        - name: locationId
+          in: query
+          schema: { type: string }
+          description: "Filter by branch (location) ID"
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoiVienPageResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+    post:
+      operationId: createMemberProfile
+      tags: [member-profile]
+      summary: "[BLOCKED by P01] Create member profile directly"
+      description: |
+        **Currently refused with 422 `POLICY_NOT_CONFIGURED` (BE-03).**
+
+        Policy P01 (may a member be created by hand, outside a grant?) is still open and
+        its registered default is "deny; member created only via grant". Until P01 is
+        approved this endpoint creates nothing.
+
+        The pre-BE-03 implementation also minted a brand-new customer on every call, so the
+        same person became several customers. Members are now provisioned only by the grant
+        path, which reuses the selected customer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoiVienCreateRequest'
+      responses:
+        '201':
+          description: "Created — not reachable while P01 is open"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoiVienResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422':
+          description: "POLICY_NOT_CONFIGURED — manual creation is closed pending P01"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  /memberships/{id}:
+    get:
+      operationId: getMemberProfile
+      tags: [member-profile]
+      summary: "[CURRENT] Get member profile by ID"
+      description: "Returns flat JSON. Contact fields masked without MEMBER_CONTACT_READ."
+      parameters:
+        - $ref: '#/components/parameters/memberIdPath'
+      responses:
+        '200':
+          description: Member profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoiVienResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    put:
+      operationId: updateMemberProfile
+      tags: [member-profile]
+      summary: "[CURRENT] Update member profile"
+      description: |
+        Whitelisted fields only; status is not editable here. Returns flat JSON.
+        [BE-03] Body schema is now HoiVienUpdateRequest — same field names as
+        HoiVienCreateRequest, so an existing caller sending the create shape still works.
+      parameters:
+        - $ref: '#/components/parameters/memberIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoiVienUpdateRequest'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoiVienResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /memberships/{id}/status:
+    patch:
+      operationId: changeMemberStatus
+      tags: [member-profile]
+      summary: "[CURRENT] Change member profile status"
+      description: |
+        Changes member profile status: dang-hoat-dong / bi-khoa / luu-tru
+        (active / blocked / archived).
+
+        [BREAKING, now enforced by BE-03] The package slugs tam-dung / het-han / huy are
+        rejected with a 400 `status` field error. They used to be mapped to
+        frozen/expired/cancelled and written to members.status, which violates ck_members_1.
+
+        A reason is required for bi-khoa and luu-tru and is recorded in the audit entry.
+        Changing member status does NOT change any membership package: the package history
+        is preserved so a reactivated member still has it.
+      parameters:
+        - $ref: '#/components/parameters/memberIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoiVienStatusRequest'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoiVienResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "STALE_VERSION — expectedUpdatedAt no longer matches the record"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '422': { $ref: '#/components/responses/PolicyViolation' }
+
+  /memberships/{memberId}/plans:
+    get:
+      operationId: listMemberPackages
+      tags: [membership-package]
+      summary: "[PLANNED] List packages for a member"
+      description: |
+        Lists membership packages where the member's customer is a participant.
+        Filtered by branch access of each package according to caller scope.
+        Returns ApiResponse<PageResponse<MembershipSummaryResponse>>.
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/MembershipStatus' }
+      responses:
+        '200':
+          description: Paginated packages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageMembershipSummary'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ══════════════════════════════════════════════════════════════════
+  # MEMBERSHIP PACKAGE — /membership-plans
+  # ══════════════════════════════════════════════════════════════════
+
+  /membership-plans:
+    get:
+      operationId: listMembershipPackages
+      tags: [membership-package]
+      summary: "[CURRENT] List all membership packages"
+      description: |
+        Paginated list. Scope-filtered. Returns ApiResponse wrapper.
+        Page numbering: 0-based (Spring convention).
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Paginated packages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageMembershipResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /membership-plans/grant:
+    post:
+      operationId: grantMembershipPackage
+      tags: [membership-package]
+      summary: "[BE-05] Grant membership package(s) from a confirmed order item"
+      description: |
+        Creates, in ONE transaction and per instance: the membership with its policy
+        snapshots, the participant, the branch-access snapshot, the entitlements snapshotted
+        from plan_benefits, and the opening usage_ledger entries.
+
+        Preconditions: the order item is in the caller's tenant, its order is `confirmed`,
+        and the product type is grantable (`retail` is not).
+
+        Idempotent on the natural key (tenant_id, order_item_id, instance_no): a retry
+        returns the earlier result with `idempotentReplay: true`. The same order item
+        re-granted with a DIFFERENT participant set or instance count is 409
+        IDEMPOTENCY_CONFLICT, never a silent success.
+
+        [CONTRACT CHANGE, BE-05] The 200 payload is now ApiResponseGrantResponse (a LIST of
+        memberships) rather than ApiResponseMembershipResponse. An order item with
+        quantity = N grants N instances, which the single-object schema could not express.
+        No FE caller exists for this endpoint today. See docs/handoffs/BE-05.md.
+
+        Permission: MEMBERSHIP_GRANT per the catalog; that code is unseeded, so BE-05
+        enforces the seeded MEMBER_MANAGE at the selling branch and the ADMIN bypass is gone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRequest'
+      responses:
+        '200':
+          description: "Granted, or replayed when the order item was already granted"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseGrantResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: "Order item or participant customer not in this tenant"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '409':
+          description: |
+            ORDER_NOT_CONFIRMED / ORDER_ITEM_QUANTITY_INVALID (state), or
+            IDEMPOTENCY_CONFLICT (same order item, different payload)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '422':
+          description: |
+            PRODUCT_NOT_GRANTABLE, or POLICY_NOT_CONFIGURED for a bearer ticket or a
+            multi-person plan while P03 is open
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  /membership-plans/{id}:
+    get:
+      operationId: getMembershipPackage
+      tags: [membership-package]
+      summary: "[CURRENT] Get membership package detail"
+      description: |
+        Returns package detail with allowedActions.
+        Financial fields omitted without MEMBER_FINANCE_READ.
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: Package detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseMembershipDetailResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /membership-plans/{id}/activate:
+    post:
+      operationId: activateMembershipPackage
+      tags: [membership-package]
+      summary: "[CURRENT] Activate a pending package"
+      description: |
+        Checks eligibility (payment ratio, contract, approval if free).
+        Idempotent — re-activation of active package returns same result.
+        [PLANNED] Will require Idempotency-Key header and expectedVersion.
+        Policy P02 must be resolved for activation conditions.
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivateRequest'
+      responses:
+        '200':
+          description: Activated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseMembershipResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/PolicyViolation' }
+
+  /membership-plans/{id}/retry-activation:
+    post:
+      operationId: retryMembershipActivation
+      tags: [membership-package]
+      summary: "[CURRENT] Retry activation of a package that got stuck"
+      description: |
+        Runs the activation attempt again after somebody fixed the cause — declared
+        plan_benefits, configured P02, collected the rest of the money. It does NOT skip any
+        condition; it runs the same evaluator `activate` does.
+
+        Returns 200 even when the package is still blocked. "Still not activatable" is a
+        valid answer to "try again", not an error, and the caller needs the updated
+        `activationBlockCode` / `activationBlockDetail` / `lastActivationAttemptAt` from the
+        response to show why. A package that is already active is returned unchanged; the
+        duration is never added twice.
+
+        Permission MEMBERSHIP_ACTIVATION_RETRY at the selling branch — deliberately separate
+        from MEMBER_MANAGE, and granted to no role by migration (see V11).
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: >-
+            The package after the attempt. Check `status` and `activationBlockCode` to see
+            whether it actually activated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseMembershipResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /membership-plans/{id}/eligibility:
+    get:
+      operationId: getMembershipEligibility
+      tags: [membership-package]
+      summary: "[PLANNED] Check eligibility for activation/usage"
+      description: |
+        Read-only check of conditions. Returns reasons for each condition.
+        No side effects.
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: Eligibility result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseEligibilityResponse'
+
+  /membership-plans/{id}/participants:
+    get:
+      operationId: listParticipants
+      tags: [membership-package]
+      summary: "[PLANNED] List participants of a package"
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: Participants
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseListParticipant'
+
+  /membership-plans/{id}/entitlements:
+    get:
+      operationId: listEntitlements
+      tags: [membership-package]
+      summary: "[PLANNED] List entitlements of a package"
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: Entitlements with balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseListEntitlement'
+
+  /membership-plans/{id}/usage:
+    get:
+      operationId: listUsageLedger
+      tags: [membership-usage]
+      summary: "[PLANNED] Usage ledger for a package"
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Usage ledger entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageUsageLedgerEntry'
+
+  /membership-plans/{id}/usage-adjustments:
+    post:
+      operationId: adjustUsage
+      tags: [membership-usage]
+      summary: "[PLANNED] Manual usage adjustment"
+      description: "Requires MEMBERSHIP_USAGE_ADJUST, reason, and idempotency key."
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsageAdjustmentRequest'
+      responses:
+        '200':
+          description: Adjustment recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseUsageLedgerEntry'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /membership-plans/{id}/staff:
+    get:
+      operationId: listStaffAssignments
+      tags: [membership-staff]
+      summary: "[PLANNED] List staff assignments"
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: Staff assignments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseListStaffAssignment'
+
+  /membership-plans/{id}/staff-assignments:
+    post:
+      operationId: createStaffAssignment
+      tags: [membership-staff]
+      summary: "[PLANNED] Assign staff to package"
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffAssignmentRequest'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseStaffAssignment'
+
+  # ══════════════════════════════════════════════════════════════════
+  # FREEZES — /membership-plans/{id}/freezes
+  # ══════════════════════════════════════════════════════════════════
+
+  /membership-plans/{id}/freezes:
+    get:
+      operationId: listFreezes
+      tags: [membership-freeze]
+      summary: "[PLANNED] List freeze requests for a package"
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: Freeze list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseListFreezeResponse'
+
+    post:
+      operationId: requestFreeze
+      tags: [membership-freeze]
+      summary: "[CURRENT] Submit freeze request"
+      description: |
+        Submitting a freeze does NOT extend validity or lock the package.
+        [BREAKING] Current implementation adds validity extension on submit — must be fixed in HV08.
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeRequest'
+      responses:
+        '200':
+          description: Freeze request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseFreezeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/PolicyViolation' }
+
+  /membership-freezes/{freezeId}/approve:
+    post:
+      operationId: approveFreeze
+      tags: [membership-freeze]
+      summary: "[PLANNED] Approve a freeze request"
+      parameters:
+        - name: freezeId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeDecisionRequest'
+      responses:
+        '200':
+          description: Freeze approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseFreezeResponse'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /membership-freezes/{freezeId}/reject:
+    post:
+      operationId: rejectFreeze
+      tags: [membership-freeze]
+      summary: "[PLANNED] Reject a freeze request"
+      parameters:
+        - name: freezeId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeDecisionRequest'
+      responses:
+        '200':
+          description: Freeze rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseFreezeResponse'
+
+  /membership-freezes/{freezeId}/cancel:
+    post:
+      operationId: cancelFreeze
+      tags: [membership-freeze]
+      summary: "[PLANNED] Cancel a freeze request (by requester or authorized user)"
+      parameters:
+        - name: freezeId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeDecisionRequest'
+      responses:
+        '200':
+          description: Freeze cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseFreezeResponse'
+
+  # ══════════════════════════════════════════════════════════════════
+  # CHANGE REQUESTS — /membership-change-requests
+  # ══════════════════════════════════════════════════════════════════
+
+  /membership-change-requests:
+    get:
+      operationId: listChangeRequests
+      tags: [membership-change]
+      summary: "[CURRENT] List change requests"
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ChangeRequestStatus' }
+        - name: page
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Paginated change requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageChangeRequestResponse'
+
+    post:
+      operationId: submitChangeRequest
+      tags: [membership-change]
+      summary: "[CURRENT] Submit a change request"
+      description: |
+        Typed command — requestType determines required fields.
+        [BREAKING] Current: sends free-form proposal JSON + server-generated idempotency key.
+        [PLANNED] Target: typed fields per request type + client-provided idempotency key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRequestSubmitCommand'
+      responses:
+        '201':
+          description: Request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseChangeRequestResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /membership-change-requests/{id}:
+    get:
+      operationId: getChangeRequest
+      tags: [membership-change]
+      summary: "[PLANNED] Get change request detail"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Change request detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseChangeRequestDetailResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /membership-change-requests/{id}/approve:
+    post:
+      operationId: approveChangeRequest
+      tags: [membership-change]
+      summary: "[CURRENT] Approve a change request"
+      description: |
+        [BREAKING] Current: reason via query param. Target: reason in request body.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRequestDecisionCommand'
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseChangeRequestResponse'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /membership-change-requests/{id}/reject:
+    post:
+      operationId: rejectChangeRequest
+      tags: [membership-change]
+      summary: "[CURRENT] Reject a change request"
+      description: |
+        [BREAKING] Current: reason via query param. Target: reason in request body.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRequestDecisionCommand'
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseChangeRequestResponse'
+
+  /membership-change-requests/{id}/cancel:
+    post:
+      operationId: cancelChangeRequest
+      tags: [membership-change]
+      summary: "[PLANNED] Cancel/withdraw a change request"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRequestDecisionCommand'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseChangeRequestResponse'
+
+  /membership-plans/{id}/renewals:
+    post:
+      operationId: initiateRenewal
+      tags: [membership-package]
+      summary: "[BE-10D] Start a renewal of this package"
+      description: |
+        Opens (or reuses) a renewal opportunity and creates a DRAFT order.
+
+        It confirms no money, grants nothing, and does NOT extend the source package —
+        adding days to the old package and granting a new one for the same request would
+        bill once and deliver twice. The new cycle is granted through
+        POST /membership-plans/grant once the order is confirmed.
+
+        Submitting twice returns the existing draft (`reusedExistingDraft: true`) rather
+        than raising a second order.
+
+        Refused with 422 POLICY_NOT_CONFIGURED until the tenant configures the renewal
+        rules (start date, overlap) in tenants.settings -> membership.renewal.
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RenewalRequest' }
+      responses:
+        '200':
+          description: "Renewal opportunity and draft order"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseRenewalResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "SOURCE_NOT_RENEWABLE"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '422':
+          description: "POLICY_NOT_CONFIGURED / RENEWAL_WOULD_OVERLAP / RENEWAL_TOO_EARLY"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  /membership-change-requests/{id}/apply:
+    post:
+      operationId: applyChangeRequest
+      tags: [membership-change]
+      summary: "[PLANNED] Apply an approved change request"
+      description: "Rechecks version and conditions at apply time. Separate from approve."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRequestApplyCommand'
+      description: |
+        [BE-10A] Applies an approved request. Needs MEMBERSHIP_CHANGE_APPLY, which is separate
+        from requesting and from approving.
+
+        One transaction: the request and the package are row-locked, the request must be
+        `approved`, its `effective_at` must have passed, and the package must be unchanged
+        since the request was raised (its `expected_membership_updated_at` still matches) —
+        otherwise 409 STALE_VERSION.
+
+        Idempotent: an already-applied request returns its result unchanged, and a concurrent
+        apply is a replay rather than a second application.
+
+        Implemented types: extension, free_activation (BE-10A), transfer (BE-10B).
+        upgrade and cancellation return 422 APPLY_NOT_IMPLEMENTED — they are blocked on P05
+        (see docs/handoffs/BE-10C.md); the endpoint never reports a fake `applied`.
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseChangeRequestResponse'
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/PolicyViolation' }
+
+  /membership-plans/{id}/renewals:
+    post:
+      operationId: initiateRenewal
+      tags: [membership-package]
+      summary: "[PLANNED] Initiate renewal (creates new order/cycle)"
+      description: "Creates a new package via order, not an extension of existing."
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '201':
+          description: Renewal initiated
+
+  # ══════════════════════════════════════════════════════════════════
+  # ACCESS — /access
+  # ══════════════════════════════════════════════════════════════════
+
+  /access/tokens:
+    post:
+      operationId: issueAccessToken
+      tags: [access]
+      summary: "[CURRENT] Issue access token (QR/card/RFID)"
+      responses:
+        '200':
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseAccessTokenResponse'
+
+  /access/tokens/{id}:
+    delete:
+      operationId: revokeAccessToken
+      tags: [access]
+      summary: "[CURRENT] Revoke access token"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Token revoked
+
+  /access/check-in:
+    post:
+      operationId: checkIn
+      tags: [access]
+      summary: "[CURRENT] Process check-in"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckInRequest'
+      responses:
+        '200':
+          description: Check-in result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseCheckInResponse'
+
+  /access/check-out/{visitId}:
+    post:
+      operationId: checkOut
+      tags: [access]
+      summary: "[CURRENT] Process check-out"
+      parameters:
+        - name: visitId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Checked out
+
+  /access/active-visits:
+    get:
+      operationId: listActiveVisits
+      tags: [access]
+      summary: "[CURRENT] List active (unclosed) visits at a branch"
+      parameters:
+        - name: branchId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Active visits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseListAccessVisit' }
+        '400':
+          description: branchId missing or not numeric (ProblemDetails)
+
+  # ══════════════════════════════════════════════════════════════════
+  # READ-ONLY AGGREGATES — /memberships/{memberId}/*
+  # ══════════════════════════════════════════════════════════════════
+
+  /memberships/{memberId}/access-history:
+    get:
+      operationId: memberAccessHistory
+      tags: [access]
+      summary: "[PLANNED] Access history for a member"
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Access history
+
+  /memberships/{memberId}/financial-summary:
+    get:
+      operationId: memberFinancialSummary
+      tags: [member-profile]
+      summary: "[PLANNED] Financial summary for a member"
+      description: "Requires MEMBER_FINANCE_READ"
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Financial summary
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /memberships/{memberId}/timeline:
+    get:
+      operationId: memberTimeline
+      tags: [member-profile]
+      summary: "[PLANNED] Timeline of events for a member"
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Timeline
+
+  /memberships/export:
+    get:
+      operationId: exportMembers
+      tags: [member-profile]
+      summary: "[PLANNED] Export members"
+      description: "Requires MEMBER_EXPORT; respects same scope and field mask as list."
+      responses:
+        '200':
+          description: CSV/Excel export
+
+  # ══════════════════════════════════════════════════════════════════
+  # ADDED BY BE-13 — endpoints that were built in BE-08/BE-11/BE-12 but
+  # never reached this file. The OpenAPI conformance test found them
+  # mapped and undocumented. Added as-is; no route or shape was changed.
+  # ══════════════════════════════════════════════════════════════════
+
+  /membership-plans/unassigned:
+    get:
+      operationId: listUnassignedPackages
+      tags: [membership-staff]
+      summary: "[CURRENT] Packages with no active staff assignment for a role (BE-12)"
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema: { type: string, default: care_sale }
+          description: Assignment role to test for absence.
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Page of packages awaiting assignment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageMembershipResponse'
+
+  /membership-plans/expiring-soon:
+    get:
+      operationId: listExpiringSoonPackages
+      tags: [membership-staff]
+      summary: "[CURRENT] Packages expiring within N days (BE-12)"
+      parameters:
+        - name: withinDays
+          in: query
+          required: false
+          schema: { type: integer, default: 30, minimum: 1 }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Page of packages nearing expiry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageMembershipResponse'
+
+  /membership-plans/{id}/branch-access:
+    get:
+      operationId: listBranchAccess
+      tags: [membership-package]
+      summary: "[CURRENT] Branch codes this package may be used at"
+      parameters:
+        - $ref: '#/components/parameters/membershipIdPath'
+      responses:
+        '200':
+          description: Branch codes; an empty array means no branch restriction was recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { type: string }
+
+  /membership-freezes/{freezeId}:
+    get:
+      operationId: getFreeze
+      tags: [membership-freeze]
+      summary: "[CURRENT] Read one freeze request (BE-08)"
+      parameters:
+        - name: freezeId
+          in: path
+          required: true
+          schema: { type: string }
+          description: Freeze request id, decimal string.
+      responses:
+        '200':
+          description: Freeze request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseFreezeResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /access/visits:
+    get:
+      operationId: listVisitHistory
+      tags: [access]
+      summary: "[CURRENT] Visit history for one member, newest first (BE-11)"
+      parameters:
+        - name: memberId
+          in: query
+          required: true
+          schema: { type: string }
+          description: Member profile id, decimal string.
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Page of visits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageAccessVisit'
+
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    page:
+      name: page
+      in: query
+      schema: { type: integer, default: 1 }
+      description: "Page number (1-based for profile, 0-based for package APIs)"
+    pageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, default: 20 }
+    memberIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: "Member profile ID (string decimal)"
+    membershipIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: "Membership package ID (string decimal)"
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Unauthorized:
+      description: Not authenticated
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Forbidden:
+      description: Insufficient permission or scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    NotFound:
+      description: Entity not found or outside scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Conflict:
+      description: State conflict, stale version, or idempotency conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    PolicyViolation:
+      description: Business rule prevents action
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  schemas:
+    # ── Error ──
+
+    ProblemDetails:
+      type: object
+      properties:
+        status: { type: integer }
+        title: { type: string }
+        detail: { type: string }
+        code: { type: string, description: "Machine-readable error code" }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+          description: "Field-level validation errors"
+        traceId: { type: string }
+
+    # ── Enums ──
+
+    FeMemberStatus:
+      type: string
+      enum: [dang-hoat-dong, bi-khoa, luu-tru]
+      description: "FE member status slugs (maps to DB: active/blocked/archived)"
+
+    MembershipStatus:
+      type: string
+      enum: [pending, scheduled, active, frozen, expired, cancelled, exhausted]
+      description: >-
+        `scheduled` means the package is fully decided but its validity starts in the future —
+        the member cannot check in yet. A job moves it to `active` when the date arrives.
+        Callers that ask "is this package live" must compare against `active` alone.
+
+    ChangeRequestType:
+      type: string
+      enum: [extension, transfer, upgrade, cancellation, free_activation]
+
+    ChangeRequestStatus:
+      type: string
+      enum: [requested, approved, rejected, cancelled, applied]
+
+    FreezeStatus:
+      type: string
+      enum: [requested, approved, rejected, cancelled]
+
+    UsageEntryType:
+      type: string
+      enum: [grant, bonus, consume, reversal, adjustment]
+
+    StaffAssignmentRole:
+      type: string
+      enum: [care_sale, trainer]
+
+    UsageKind:
+      type: string
+      enum: [access, class, pt]
+
+    # ── Profile DTOs (flat, no wrapper) ──
+
+    HoiVienResponse:
+      type: object
+      description: "Member profile response — flat JSON, FE fields"
+      properties:
+        id: { type: string }
+        maHoiVien: { type: string }
+        hoTen: { type: string }
+        soDienThoai: { type: string, description: "Masked without MEMBER_CONTACT_READ" }
+        email: { type: string, description: "Masked without MEMBER_CONTACT_READ" }
+        gioiTinh: { type: string }
+        ngaySinh: { type: string, format: date }
+        locationId: { type: string }
+        locationName: { type: string }
+        trangThai:
+          allOf: [ { $ref: '#/components/schemas/FeMemberStatus' } ]
+          description: |
+            [BE-03] Absent only for a row whose stored status is outside
+            active/blocked/archived — such a row is a reconciliation item and is deliberately
+            NOT reported as active. See V3__members_status_reconciliation.sql.
+        ngayThamGia: { type: string, format: date }
+        ghiChu: { type: string }
+        updatedAt:
+          type: string
+          format: date-time
+          description: "[BE-03, additive] Record version; echo back as expectedUpdatedAt on the status command"
+        contactMasked:
+          type: boolean
+          description: "[BE-03, additive] Present and true when soDienThoai/email are masked for this caller"
+
+    HoiVienPageResponse:
+      type: object
+      description: "Paginated member profiles — flat, matches FE Paged<T>"
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/HoiVienResponse' }
+        page: { type: integer, description: "1-based" }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    HoiVienCreateRequest:
+      type: object
+      required: [hoTen, soDienThoai, locationId]
+      properties:
+        hoTen: { type: string }
+        soDienThoai: { type: string }
+        email: { type: string }
+        gioiTinh: { type: string }
+        ngaySinh: { type: string, format: date }
+        locationId: { type: string }
+        ghiChu: { type: string }
+
+    HoiVienStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/FeMemberStatus' }
+        reason:
+          type: string
+          maxLength: 500
+          description: "[BE-03] REQUIRED when status is bi-khoa or luu-tru; recorded in the audit entry"
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: "[BE-03] Optional. The updatedAt last read; a mismatch is 409 STALE_VERSION"
+
+    # [BE-03] Edit payload. Separate from HoiVienCreateRequest: status is not editable here,
+    # it has its own command with a reason and an audit entry.
+    HoiVienUpdateRequest:
+      type: object
+      required: [hoTen, soDienThoai, locationId]
+      properties:
+        hoTen: { type: string, maxLength: 150 }
+        soDienThoai: { type: string, maxLength: 30 }
+        email: { type: string, maxLength: 254 }
+        gioiTinh: { type: string, enum: [nam, nu, khac] }
+        ngaySinh:
+          type: string
+          format: date
+          description: "YYYY-MM-DD. An unparseable value is a ngaySinh field error, never a silent null"
+        locationId: { type: string }
+        ghiChu: { type: string }
+
+    # ── Package DTOs (ApiResponse wrapper) ──
+
+    ApiResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: {}
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    PageResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items: {}
+        page: { type: integer, description: "0-based" }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        last: { type: boolean }
+
+    MembershipResponse:
+      type: object
+      description: "[CURRENT] Membership package response"
+      properties:
+        id: { type: string, description: "[BREAKING] Currently Long, target string" }
+        membershipNo: { type: string }
+        orderItemId: { type: string }
+        productName: { type: string }
+        status: { $ref: '#/components/schemas/MembershipStatus' }
+        activatedAt: { type: string, format: date-time }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        maxParticipants: { type: integer }
+        activationPaymentRatio: { type: string, description: "Decimal string" }
+        instanceNo: { type: integer }
+        notes: { type: string }
+        createdAt: { type: string, format: date-time }
+        activationBlockCode:
+          type: string
+          nullable: true
+          description: >-
+            [CURRENT] Why the most recent activation attempt failed — a stable ConditionCode
+            (BENEFITS_READY, PAYMENT_RATIO, CONTRACT_SIGNED, POLICY_NOT_CONFIGURED, …), or
+            null when nothing is blocking. Branch on this, never on activationBlockDetail.
+        activationBlockDetail:
+          type: string
+          nullable: true
+          description: >-
+            [CURRENT] Human-readable reason behind activationBlockCode, in Vietnamese. Present
+            exactly when activationBlockCode is (enforced by ck_memberships_activation_block).
+        lastActivationAttemptAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            [CURRENT] When activation was last attempted; null if nobody has tried. Needed to
+            tell "nobody tried yet" apart from "tried and still blocked" — both leave the
+            package at status pending.
+        scheduledActivationAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            [CURRENT] When a `scheduled` package starts. Present exactly when status is
+            `scheduled` (enforced by ck_memberships_scheduled_at).
+        updatedAt:
+          type: string
+          format: date-time
+          description: >-
+            [CURRENT] Version sentinel. Send it back as `expectedVersion` on any command that
+            changes this package. Without it the change-request commands cannot be submitted at
+            all, since they require expectedVersion — see F-05 of the 25/09 UI test.
+
+    MembershipDetailResponse:
+      type: object
+      description: "[PLANNED] Extended package detail with allowedActions"
+      allOf:
+        - $ref: '#/components/schemas/MembershipResponse'
+        - type: object
+          properties:
+            updatedAt: { type: string, format: date-time }
+            allowedActions:
+              $ref: '#/components/schemas/AllowedActions'
+
+    MembershipSummaryResponse:
+      type: object
+      description: "[PLANNED] Compact package summary for member profile view"
+      properties:
+        id: { type: string }
+        membershipNo: { type: string }
+        productName: { type: string }
+        status: { $ref: '#/components/schemas/MembershipStatus' }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+
+    AllowedActions:
+      type: object
+      properties:
+        activate: { $ref: '#/components/schemas/ActionAvailability' }
+        freeze: { $ref: '#/components/schemas/ActionAvailability' }
+        requestExtension: { $ref: '#/components/schemas/ActionAvailability' }
+        requestTransfer: { $ref: '#/components/schemas/ActionAvailability' }
+        requestUpgrade: { $ref: '#/components/schemas/ActionAvailability' }
+        requestCancellation: { $ref: '#/components/schemas/ActionAvailability' }
+        requestFreeActivation: { $ref: '#/components/schemas/ActionAvailability' }
+        adjustUsage: { $ref: '#/components/schemas/ActionAvailability' }
+
+    ActionAvailability:
+      type: object
+      required: [allowed]
+      properties:
+        allowed: { type: boolean }
+        reason: { type: string, description: "Required when allowed=false" }
+
+    # ── Grant ──
+
+    GrantRequest:
+      type: object
+      description: |
+        [BE-05] Grant command. The member profile is an OUTPUT of the grant, never an input:
+        participants are chosen from existing customers and no customer is created here.
+      required: [orderItemId]
+      properties:
+        orderItemId: { type: string }
+        idempotencyKey:
+          type: string
+          maxLength: 150
+          description: |
+            [BE-05] Client-generated and stable across retries of the same intent.
+            The durable idempotency record is the natural key
+            (tenant_id, order_item_id, instance_no); see docs/handoffs/BE-05.md.
+        participants:
+          type: array
+          description: |
+            [BE-05] Who will USE the package. Empty means the order's customer (the payer).
+            Supply either one entry (same person for every instance) or exactly `quantity`
+            entries (one per instance).
+          items:
+            type: object
+            properties:
+              customerId:
+                type: string
+                description: "An existing customer. Required unless isBearer is true."
+              isBearer:
+                type: boolean
+                default: false
+                description: "[BLOCKED by P03] Anonymous ticket; refused with POLICY_NOT_CONFIGURED."
+              relationshipLabel: { type: string, maxLength: 50 }
+
+    # [BE-05] A grant can produce more than one package: quantity = N means N instances,
+    # instance_no 1..N. The single-object response BE-00 declared could show only one.
+    GrantResponse:
+      type: object
+      properties:
+        memberships:
+          type: array
+          items: { $ref: '#/components/schemas/MembershipResponse' }
+        instanceCount:
+          type: integer
+          description: "Instances the order item calls for; equals memberships.length"
+        idempotentReplay:
+          type: boolean
+          description: "True when the call created nothing and replayed an earlier grant"
+
+    ApiResponseGrantResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/GrantResponse' }
+
+    # [BE-10D] Renewal is a SALE, not a change request: ck_membership_change_requests_1 has no
+    # 'renewal' type. It opens an opportunity and a draft order; it confirms no money and
+    # grants nothing, and it never extends the source package.
+    RenewalRequest:
+      type: object
+      required: [productVersionId]
+      properties:
+        productVersionId:
+          type: string
+          description: "Plan for the next cycle; may differ from the source package's plan"
+        quantity: { type: integer, minimum: 1, default: 1 }
+
+    RenewalResponse:
+      type: object
+      properties:
+        sourceMembershipId: { type: string }
+        sourceMembershipNo: { type: string }
+        leadId:
+          type: string
+          description: "The renewal opportunity (leads.opportunity_type = 'renewal')"
+        orderId: { type: string }
+        orderStatus:
+          type: string
+          description: "'draft' — confirming it and taking payment is the sales/finance flow"
+        projectedStartAt:
+          type: string
+          format: date-time
+          description: "When the new cycle would start; null under startRule ON_ACTIVATION"
+        startRule: { type: string, enum: [AFTER_SOURCE_ENDS, ON_ACTIVATION] }
+        reusedExistingDraft:
+          type: boolean
+          description: "True when an existing draft was returned instead of a second one created"
+        nextStep: { type: string }
+
+    ApiResponseRenewalResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/RenewalResponse' }
+
+    ActivateRequest:
+      type: object
+      description: "[BE-06] Activation command. All fields optional; the body may be omitted."
+      properties:
+        expectedVersion:
+          type: string
+          format: date-time
+          description: "The membership updatedAt last read. Mismatch is 409 STALE_VERSION."
+        idempotencyKey:
+          type: string
+          maxLength: 150
+          description: "Client-generated, stable across retries."
+        requestedStartAt:
+          type: string
+          format: date-time
+          description: |
+            [BE-06] Honoured only when policy P02 sets startDateRule = REQUESTED_DATE;
+            otherwise supplying it is a 400 requestedStartAt field error rather than being
+            silently ignored.
+
+    # ── Freeze ──
+
+    FreezeRequest:
+      type: object
+      description: |
+        [BE-08] Submitting records a REQUEST. It does not freeze the package, does not extend
+        validity and closes no right — those happen on approval, and only if policy P04 allows.
+      required: [freezeFrom, freezeTo, reason]
+      properties:
+        freezeFrom: { type: string, format: date-time }
+        freezeTo: { type: string, format: date-time }
+        reason: { type: string }
+        idempotencyKey: { type: string, description: "[PLANNED]" }
+
+    FreezeResponse:
+      type: object
+      properties:
+        id: { type: string }
+        membershipId: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/FreezeStatus' }
+        reason: { type: string }
+        requestedByName: { type: string }
+        approvedByName: { type: string }
+        approvedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    FreezeDecisionRequest:
+      type: object
+      description: "[BE-08] Approve / reject / cancel a freeze. Body optional on approve."
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: "REQUIRED when rejecting."
+        expectedVersion:
+          type: string
+          format: date-time
+          description: "The freeze updatedAt last read; mismatch is 409 STALE_VERSION."
+        idempotencyKey:
+          type: string
+          maxLength: 150
+          description: "Stable across retries; used to key the compensating membership change." 
+
+    # ── Change Request ──
+
+    ChangeRequestSubmitCommand:
+      type: object
+      description: |
+        Typed change request. Required fields depend on requestType:
+        - extension: proposedValidUntil required
+        - transfer: newCustomerId + oldParticipantId required
+        - upgrade: targetProductVersionId required
+        - cancellation: reason required (always required, but emphasized)
+        - free_activation: reason required
+      required: [requestType, membershipId, reason, expectedVersion, idempotencyKey]
+      properties:
+        requestType: { $ref: '#/components/schemas/ChangeRequestType' }
+        membershipId: { type: string }
+        reason: { type: string }
+        expectedVersion: { type: string, format: date-time }
+        idempotencyKey: { type: string }
+        # extension fields
+        proposedValidUntil: { type: string, format: date-time }
+        # transfer fields
+        newCustomerId: { type: string }
+        oldParticipantId: { type: string }
+        # upgrade fields
+        targetProductVersionId: { type: string }
+        # general
+        effectiveAt: { type: string, format: date-time }
+        proposal:
+          type: object
+          description: "Additional typed data per request type"
+
+    ChangeRequestResponse:
+      type: object
+      description: "Change request response (replaces direct entity serialization)"
+      properties:
+        id: { type: string }
+        membershipId: { type: string }
+        requestType: { $ref: '#/components/schemas/ChangeRequestType' }
+        status: { $ref: '#/components/schemas/ChangeRequestStatus' }
+        reason: { type: string }
+        requestedByName: { type: string }
+        requestedAt: { type: string, format: date-time }
+        effectiveAt: { type: string, format: date-time }
+        proposedValidUntil: { type: string, format: date-time }
+        newCustomerId: { type: string }
+        oldParticipantId: { type: string }
+        targetProductVersionId: { type: string }
+        decidedByName: { type: string }
+        decidedAt: { type: string, format: date-time }
+        decisionReason: { type: string }
+        appliedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        idempotencyKey: { type: string }
+
+    ChangeRequestDetailResponse:
+      type: object
+      description: "[PLANNED] Extended detail with before/after comparison"
+      allOf:
+        - $ref: '#/components/schemas/ChangeRequestResponse'
+        - type: object
+          properties:
+            currentMembership:
+              $ref: '#/components/schemas/MembershipSummaryResponse'
+
+    ChangeRequestDecisionCommand:
+      type: object
+      description: |
+        [BE-09] Approve / reject / cancel. BE-00 registered the move of `reason` from a query
+        parameter into the body as a breaking change; this is it — a decision reason in a URL
+        ends up in access logs and browser history.
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+          description: "REQUIRED when rejecting (ck_..._4 makes the column NOT NULL)."
+        expectedVersion:
+          type: string
+          format: date-time
+          description: "The request updatedAt last read; mismatch is 409 STALE_VERSION." 
+
+    ChangeRequestApplyCommand:
+      type: object
+      properties:
+        expectedVersion: { type: string, format: date-time }
+        idempotencyKey: { type: string }
+
+    # ── Participant ──
+
+    ParticipantResponse:
+      type: object
+      description: |
+        [BE-07] Read-only. There is deliberately NO participant create/update/delete endpoint:
+        moving a package to another person is a transfer and goes through the change-request
+        workflow (HV10). customerName is masked without contact-read permission.
+      properties:
+        id: { type: string }
+        customerId: { type: string }
+        customerName: { type: string }
+        isBearer: { type: boolean }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        relationshipLabel: { type: string }
+
+    # ── Entitlement ──
+
+    EntitlementResponse:
+      type: object
+      properties:
+        id: { type: string }
+        serviceTypeName: { type: string }
+        usageKind: { $ref: '#/components/schemas/UsageKind' }
+        isUnlimited: { type: boolean }
+        participantId:
+          type: string
+          description: "[BE-07] Set for a per_person benefit; null for a shared one"
+        initialUnits:
+          type: integer
+          description: "Snapshot taken at grant. Null without usage-read permission."
+        usedUnits:
+          type: integer
+          description: "[BE-07] Units consumed (negative ledger deltas). Null when withheld."
+        balanceUnits:
+          type: integer
+          description: "[BE-07] Sum of every ledger delta. Null when withheld or unlimited."
+        reservedUnits:
+          type: integer
+          description: |
+            [BE-07] Units held by bookings in pending/confirmed/checked_in
+            (ck_bookings_3 forces 0 in every other status).
+        availableUnits:
+          type: integer
+          description: "[BE-07] balanceUnits - reservedUnits: what can still be spent now." 
+        unitsPerUse: { type: integer }
+        dailyLimit: { type: integer }
+        allowedWeekdays: { type: string }
+        allowedStartTime: { type: string }
+        allowedEndTime: { type: string }
+
+    # ── Usage ──
+
+    UsageLedgerEntry:
+      type: object
+      properties:
+        id: { type: string }
+        entitlementId: { type: string }
+        entryType: { $ref: '#/components/schemas/UsageEntryType' }
+        deltaUnits: { type: integer }
+        occurredAt: { type: string, format: date-time }
+        reason: { type: string }
+        createdByName: { type: string }
+        idempotencyKey: { type: string }
+
+    UsageAdjustmentRequest:
+      type: object
+      description: |
+        [BE-07] Appends ONE ledger row. It never edits or deletes an existing row: a mistake
+        is corrected by a further entry that says so. Needs MEMBERSHIP_USAGE_ADJUST — reading
+        a balance is not permission to change it.
+      required: [entitlementId, deltaUnits, reason, idempotencyKey]
+      properties:
+        entitlementId:
+          type: string
+          description: "Must belong to THIS package, or 404."
+        deltaUnits:
+          type: integer
+          description: |
+            Non-zero (ck_usage_ledger_1). A negative delta may not drive
+            availableUnits below zero — units held by open bookings are spoken for.
+        reason: { type: string, maxLength: 500 }
+        source:
+          type: string
+          maxLength: 150
+          description: "[BE-07] Where the correction comes from (stock-take, ticket, decision)."
+        idempotencyKey:
+          type: string
+          maxLength: 150
+          description: "Unique per tenant in the ledger. A retry returns the row already written."
+        expectedVersion:
+          type: string
+          format: date-time
+          description: "[BE-07] The entitlement updatedAt last read; mismatch is 409."
+        reversesEntryId:
+          type: string
+          description: |
+            [BE-07] Reverse a specific earlier entry instead of posting a free-standing
+            adjustment. The delta must exactly undo the original, the target must belong to the
+            same entitlement, and an entry cannot be reversed twice.
+
+    # ── Staff ──
+
+    StaffAssignmentResponse:
+      type: object
+      properties:
+        id: { type: string }
+        employeeId: { type: string }
+        employeeName: { type: string }
+        assignmentRole: { $ref: '#/components/schemas/StaffAssignmentRole' }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+
+    StaffAssignmentRequest:
+      type: object
+      required: [employeeId, assignmentRole, validFrom]
+      properties:
+        employeeId: { type: string }
+        assignmentRole: { $ref: '#/components/schemas/StaffAssignmentRole' }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        reason: { type: string }
+
+    # ── Access ──
+
+    AccessTokenResponse:
+      type: object
+      properties:
+        id: { type: string }
+        participantId: { type: string }
+        tokenType: { type: string, enum: [qr, rfid, barcode] }
+        issuedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+
+    CheckInRequest:
+      type: object
+      required: [branchId, tokenValue]
+      properties:
+        branchId: { type: string }
+        tokenValue:
+          type: string
+          description: |
+            Credential material: hashed for lookup, never logged, never echoed back and
+            never written to the attempt record.
+        idempotencyKey:
+          type: string
+          maxLength: 150
+          description: |
+            [BE-11] Client-generated and stable for ONE scan, so a retried or double-fired
+            scan resolves to the same visit. Suggested: checkin:{deviceCode}:{scanId}.
+            Omitted, the server derives a stable key from participant+branch+minute — it
+            never mints a fresh UUID per call.
+        deviceCode: { type: string, maxLength: 50 }
+        membershipId:
+          type: string
+          description: "[BE-11] Which package pays, when policy requires an explicit choice"
+
+    CheckInResponse:
+      type: object
+      description: |
+        [BE-11] A refusal is a BUSINESS OUTCOME, not an HTTP error: 200 with allowed=false
+        and a reasonCode the reception screen branches on.
+      properties:
+        visitId: { type: string }
+        allowed: { type: boolean }
+        reasonCode:
+          type: string
+          description: |
+            [BE-11] Stable code. INVALID_TOKEN | TOKEN_REVOKED | TOKEN_EXPIRED |
+            MEMBERSHIP_NOT_ACTIVE | NOT_YET_VALID | EXPIRED | FROZEN | WRONG_BRANCH |
+            PARTICIPANT_INVALID | MEMBER_BLOCKED | EXHAUSTED | DEBT | ALREADY_INSIDE |
+            MULTIPLE_PACKAGES | NO_ENTITLEMENT | POLICY_NOT_CONFIGURED
+        reason: { type: string, description: "Human-readable, for the receptionist" }
+        membershipId: { type: string, description: "[BE-11] The package that paid" }
+        replay:
+          type: boolean
+          description: "[BE-11] True when this scan resolved to an existing visit"
+        unitsDeducted:
+          type: integer
+          description: "[BE-11] Units taken; null when policy does not deduct on entry"
+        candidateMembershipIds:
+          type: array
+          items: { type: string }
+          description: "[BE-11] With MULTIPLE_PACKAGES: the packages that could pay"
+        participantId: { type: string, description: "[BE-02] Added; string id" }
+        customerName:
+          type: string
+          description: "[PLANNED] Null until HV11 resolves the participant under the masking rules"
+        membershipNo: { type: string }
+        checkedInAt: { type: string, format: date-time }
+
+    # [BE-02] Added: /access/active-visits had no response schema in BE-00.
+    # Replaces direct AccessVisit entity serialization. No existing caller.
+    AccessVisitResponse:
+      type: object
+      properties:
+        id: { type: string }
+        participantId: { type: string }
+        branchId: { type: string }
+        entitlementId: { type: string, nullable: true }
+        checkedInAt: { type: string, format: date-time }
+        checkedOutAt: { type: string, format: date-time, nullable: true }
+
+    # ── Eligibility ──
+
+    EligibilityResponse:
+      type: object
+      description: |
+        [BE-06] Read-only. Asking never activates, never writes a ledger row and never
+        extends validity. Branch on `code`, never on the Vietnamese `detail` text — the
+        detail is masked and carries amounts only for a caller with finance-read permission.
+      properties:
+        eligible: { type: boolean }
+        conditions:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                description: |
+                  PACKAGE_STATUS | PAYMENT_RATIO | CONTRACT_SIGNED | FREE_APPROVAL |
+                  START_DATE | DURATION_DEFINED | MEMBER_ACTIVE | NO_DEBT_BLOCK |
+                  PACKAGE_ACTIVE | WITHIN_VALIDITY | PARTICIPANT_VALID | BRANCH_ALLOWED |
+                  NOT_FROZEN | QUOTA_AVAILABLE
+              met: { type: boolean }
+              detail: { type: string }
+              policyBlocked:
+                type: boolean
+                description: |
+                  [BE-06, additive] True when the condition could not be evaluated because the
+                  deciding policy is not configured — distinct from "evaluated and not met".
+        allowedActions:
+          $ref: '#/components/schemas/AllowedActions'
+
+    # ── Composed response types ──
+
+    ApiResponseMembershipResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/MembershipResponse' }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    ApiResponseMembershipDetailResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/MembershipDetailResponse' }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    ApiResponsePageMembershipResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            content:
+              type: array
+              items: { $ref: '#/components/schemas/MembershipResponse' }
+            page: { type: integer }
+            size: { type: integer }
+            totalElements: { type: integer }
+            totalPages: { type: integer }
+            last: { type: boolean }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    ApiResponsePageMembershipSummary:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            content:
+              type: array
+              items: { $ref: '#/components/schemas/MembershipSummaryResponse' }
+            page: { type: integer }
+            size: { type: integer }
+            totalElements: { type: integer }
+            totalPages: { type: integer }
+            last: { type: boolean }
+
+    ApiResponseFreezeResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/FreezeResponse' }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    ApiResponseListFreezeResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/FreezeResponse' }
+
+    ApiResponseChangeRequestResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/ChangeRequestResponse' }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    ApiResponseChangeRequestDetailResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/ChangeRequestDetailResponse' }
+
+    ApiResponsePageChangeRequestResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            content:
+              type: array
+              items: { $ref: '#/components/schemas/ChangeRequestResponse' }
+            page: { type: integer }
+            size: { type: integer }
+            totalElements: { type: integer }
+            totalPages: { type: integer }
+            last: { type: boolean }
+
+    ApiResponseEligibilityResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/EligibilityResponse' }
+
+    ApiResponseListParticipant:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ParticipantResponse' }
+
+    ApiResponseListEntitlement:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/EntitlementResponse' }
+
+    ApiResponsePageUsageLedgerEntry:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            content:
+              type: array
+              items: { $ref: '#/components/schemas/UsageLedgerEntry' }
+            page: { type: integer }
+            size: { type: integer }
+            totalElements: { type: integer }
+            totalPages: { type: integer }
+            last: { type: boolean }
+
+    ApiResponseUsageLedgerEntry:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/UsageLedgerEntry' }
+
+    ApiResponseListStaffAssignment:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/StaffAssignmentResponse' }
+
+    ApiResponseStaffAssignment:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/StaffAssignmentResponse' }
+
+    ApiResponseAccessTokenResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/AccessTokenResponse' }
+
+    ApiResponseCheckInResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { $ref: '#/components/schemas/CheckInResponse' }
+
+    ApiResponsePageAccessVisit:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/PageResponse'
+            - type: object
+              properties:
+                content:
+                  type: array
+                  items: { $ref: '#/components/schemas/AccessVisitResponse' }
+
+    ApiResponseListAccessVisit:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AccessVisitResponse' }

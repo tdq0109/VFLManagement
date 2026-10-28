@@ -1,0 +1,10 @@
+{
+  "_description": "422 — input is well-formed and the caller is authorized, but a business policy forbids the action. FE should show the message, not a field error.",
+  "_fixture": "error-policy-violation",
+
+  "status": 422,
+  "title": "Unprocessable Entity",
+  "detail": "Freeze count limit reached: 2",
+  "code": "FREEZE_COUNT_LIMIT_REACHED",
+  "traceId": "req-2026-09-18-j1k2l3"
+}

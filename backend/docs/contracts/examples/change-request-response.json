@@ -1,0 +1,27 @@
+{
+  "_description": "Change request response — approved extension (not yet applied)",
+  "_fixture": "change-request-response",
+
+  "success": true,
+  "data": {
+    "id": "300",
+    "membershipId": "1001",
+    "requestType": "extension",
+    "status": "approved",
+    "reason": "Khách hàng yêu cầu gia hạn thêm 3 tháng",
+    "requestedByName": "Nguyễn Thị Hồng (Sale)",
+    "requestedAt": "2026-09-15T14:30:00+07:00",
+    "effectiveAt": "2027-02-01T00:00:00+07:00",
+    "proposedValidUntil": "2027-05-01T00:00:00+07:00",
+    "newCustomerId": null,
+    "oldParticipantId": null,
+    "targetProductVersionId": null,
+    "decidedByName": "Trần Văn Minh (QL CLB)",
+    "decidedAt": "2026-09-16T10:00:00+07:00",
+    "decisionReason": "Phê duyệt theo policy gia hạn",
+    "appliedAt": null,
+    "updatedAt": "2026-09-16T10:00:00+07:00",
+    "idempotencyKey": "ext:1001:b2c3d4e5-f6a7-8901-bcde-f12345678901"
+  },
+  "timestamp": "2026-09-17T10:00:00+07:00"
+}

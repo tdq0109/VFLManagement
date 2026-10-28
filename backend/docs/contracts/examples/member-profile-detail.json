@@ -1,0 +1,17 @@
+{
+  "_description": "Member profile response — flat JSON, matches FE Paged<HoiVien>",
+  "_fixture": "member-profile-detail",
+
+  "id": "42",
+  "maHoiVien": "HV-0042",
+  "hoTen": "Nguyễn Văn An",
+  "soDienThoai": "0912345678",
+  "email": "an.nguyen@example.com",
+  "gioiTinh": "nam",
+  "ngaySinh": "1990-05-15",
+  "locationId": "3",
+  "locationName": "VFL Quận 7",
+  "trangThai": "dang-hoat-dong",
+  "ngayThamGia": "2026-01-10",
+  "ghiChu": "Khách giới thiệu bởi HV-0018"
+}

@@ -1,0 +1,8 @@
+# Đặt múi giờ JVM trước khi DataSource được dựng.
+#
+# Máy Windows vùng "SE Asia Standard Time" cho ra Asia/Saigon, tên mà PostgreSQL 16+ không
+# nhận, nên ứng dụng chết lúc mở kết nối đầu tiên. Xem javadoc MuiGioMacDinh.
+#
+# Đăng ký ở đây chứ không gọi trong main(): main() không chạy trong @SpringBootTest.
+org.springframework.boot.EnvironmentPostProcessor=\
+  vn.vfl.crm.config.MuiGioMacDinh

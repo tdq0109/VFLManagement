@@ -1,0 +1,52 @@
+{
+  "_description": "Membership package detail response — wrapped in ApiResponse",
+  "_fixture": "membership-package-detail",
+
+  "success": true,
+  "data": {
+    "id": "1001",
+    "membershipNo": "MEM-001001",
+    "orderItemId": "500",
+    "productName": "Gói Gym 12 Tháng - VFL Quận 7",
+    "status": "active",
+    "activatedAt": "2026-02-01T09:00:00+07:00",
+    "validFrom": "2026-02-01T00:00:00+07:00",
+    "validUntil": "2027-02-01T00:00:00+07:00",
+    "maxParticipants": 1,
+    "activationPaymentRatio": "0.500000",
+    "instanceNo": 1,
+    "notes": null,
+    "createdAt": "2026-01-28T14:30:00+07:00",
+    "updatedAt": "2026-02-01T09:00:00+07:00",
+    "allowedActions": {
+      "activate": {
+        "allowed": false,
+        "reason": "ALREADY_ACTIVE"
+      },
+      "freeze": {
+        "allowed": true
+      },
+      "requestExtension": {
+        "allowed": true
+      },
+      "requestTransfer": {
+        "allowed": true
+      },
+      "requestUpgrade": {
+        "allowed": true
+      },
+      "requestCancellation": {
+        "allowed": true
+      },
+      "requestFreeActivation": {
+        "allowed": false,
+        "reason": "ALREADY_ACTIVE"
+      },
+      "adjustUsage": {
+        "allowed": false,
+        "reason": "NO_PERMISSION"
+      }
+    }
+  },
+  "timestamp": "2026-09-17T10:00:00+07:00"
+}

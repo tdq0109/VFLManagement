@@ -1,0 +1,10 @@
+{
+  "_description": "404 — the id does not exist, OR exists in another tenant/outside the caller's scope. The two are deliberately indistinguishable so existence is not disclosed.",
+  "_fixture": "error-not-found",
+
+  "status": 404,
+  "title": "Not Found",
+  "detail": "Membership 1001 not found",
+  "code": "MEMBERSHIP_NOT_FOUND",
+  "traceId": "req-2026-09-18-d4e5f6"
+}

@@ -1,0 +1,83 @@
+# Test profile (BE-13).
+#
+# The default application.yml points at the PRODUCTION Supabase database, and until BE-13 the
+# test suite connected to it on every `mvn test` run. Nothing here may touch production.
+#
+# Connection details come from the environment so no credential is committed:
+#   CRM_TEST_DB_URL       default jdbc:postgresql://127.0.0.1:5432/crm_test
+#   CRM_TEST_DB_USERNAME  default crm_test
+#   CRM_TEST_DB_PASSWORD  no default — must be supplied
+#
+# Tests that need a database are gated on the `crm.test.db=true` system property, so a
+# developer without one gets skips rather than failures or an accidental production
+# connection. See docs/handoffs/BE-13.md for the local setup.
+spring:
+  datasource:
+    url: ${CRM_TEST_DB_URL:jdbc:postgresql://127.0.0.1:5432/crm_test}
+    username: ${CRM_TEST_DB_USERNAME:crm_test}
+    password: ${CRM_TEST_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      # Small pool on purpose: pool reuse after rollback is one of the things BE-13 checks,
+      # and it is only observable when connections are actually recycled.
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Never 'create' — the schema under test must come from the migration runner, not from
+      # Hibernate guessing it. Validate proves the entities match the migrated schema.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          time_zone: UTC
+    show-sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    out-of-order: false
+    table: flyway_schema_history
+
+  data:
+    redis:
+      # Isolated test Redis. Auth refresh needs it; nothing production.
+      host: ${CRM_TEST_REDIS_HOST:127.0.0.1}
+      port: ${CRM_TEST_REDIS_PORT:6379}
+      password:
+      timeout: 2000ms
+
+# Admin connection used ONLY to seed fixtures.
+#
+# SECTION B sets FORCE ROW LEVEL SECURITY, so even the schema owner is subject to the tenant
+# policies, and `tenants` has INSERT revoked from crm_app entirely — tenants are provisioned
+# out-of-band by design. Fixtures therefore need a superuser connection, the way a DBA would
+# create a tenant. Local credentials only; never production.
+crm:
+  test:
+    admin:
+      url: ${CRM_TEST_ADMIN_URL:jdbc:postgresql://127.0.0.1:5432/crm_test}
+      username: ${CRM_TEST_ADMIN_USERNAME:postgres}
+      password: ${CRM_TEST_ADMIN_PASSWORD:}
+    app-role:
+      username: ${CRM_TEST_APP_USERNAME:crm_app}
+      password: ${CRM_TEST_APP_PASSWORD:crm_app_it_pw}
+
+app:
+  jwt:
+    # Test-only signing key. Not a real secret and not used anywhere outside the test profile.
+    secret: dGVzdC1vbmx5LXNpZ25pbmcta2V5LWZvci1jcm0taW50ZWdyYXRpb24tdGVzdHM=
+    access-token-expiry-minutes: 15
+    refresh-token-expiry-days: 7
+  cors:
+    allowed-origins: http://localhost:3000
+
+logging:
+  level:
+    vn.vfl.crm: INFO
+    org.hibernate.SQL: WARN

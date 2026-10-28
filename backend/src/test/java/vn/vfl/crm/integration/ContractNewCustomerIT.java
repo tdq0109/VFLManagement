@@ -1,0 +1,300 @@
+package vn.vfl.crm.integration;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import vn.vfl.crm.dto.sales.CreateOrderRequest;
+import vn.vfl.crm.dto.sales.OrderItemRequest;
+import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.service.customer.CustomerService;
+import vn.vfl.crm.service.sales.contract.HopDongCommandService;
+import vn.vfl.crm.support.CustomerScopeFixtures;
+import vn.vfl.crm.support.RequiresTestDatabase;
+import vn.vfl.crm.support.TenantFixtures;
+
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * FN03 / FL02 — lập hợp đồng cho KHÁCH MỚI: một lần lưu tạo khách + lead + đơn + hợp đồng.
+ *
+ * <p>Chạy với vai trò STAFF của {@link CustomerScopeFixtures} (CUSTOMER_CREATE +
+ * CUSTOMER_READ_ASSIGNED tại CLB 1), đúng kiểu tài khoản sale. Ngoài việc bốn bản ghi có mặt, hai
+ * điều được kiểm là lý do của thiết kế: người lập THẤY khách vừa tạo ở màn Khách hàng (phạm vi
+ * theo phân công), và SĐT trùng làm lùi TẤT CẢ — không để lại khách hay lead mồ côi.
+ */
+@RequiresTestDatabase
+@DisplayName("Hợp đồng cho khách mới: khách + lead + đơn + hợp đồng trong một transaction")
+class ContractNewCustomerIT {
+
+    private static final long TENANT = 907L;
+
+    @Autowired private TenantFixtures tenants;
+    @Autowired private HopDongCommandService commandService;
+    @Autowired private CustomerService customerService;
+
+    private CustomerScopeFixtures world;
+    private long sourceId;
+    private long versionId;
+    private long familyVersionId;
+
+    @BeforeEach
+    void prepare() throws Exception {
+        world = new CustomerScopeFixtures(tenants);
+        tenants.enableAppRoleLogin();
+        don();
+        world.seedWorld(TENANT, "t907");
+        /* Sale lập hợp đồng cho khách mới cần thêm quyền Lead và bán hàng tại CLB — module Lead
+           xét CLB theo GRANT trong DB, không theo authority trên token. */
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            for (String code : List.of("LEAD_CREATE", "LEAD_VIEW", "SALES_WRITE")) {
+                st.executeUpdate("INSERT INTO permissions (code, description, created_at, updated_at)"
+                        + " VALUES ('" + code + "', '" + code + "', now(), now()) ON CONFLICT (code) DO NOTHING");
+                st.executeUpdate("INSERT INTO app_role_permissions (tenant_id, role_id, permission_id)"
+                        + " SELECT " + TENANT + ", " + world.roleId(TENANT, CustomerScopeFixtures.ROLE_STAFF)
+                        + ", id FROM permissions WHERE code = '" + code + "'"
+                        + " ON CONFLICT (tenant_id, role_id, permission_id) DO NOTHING");
+            }
+        }
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            sourceId = mot(st, "INSERT INTO lead_sources (tenant_id, code, name) VALUES ("
+                    + TENANT + ", 'WALKIN', 'Khách vãng lai') RETURNING id");
+            long sp = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category)"
+                    + " VALUES (" + TENANT + ", 'SP-NC', 'Gói khách mới 1 tháng', 'membership', 'MBS') RETURNING id");
+            versionId = mot(st, "INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
+                    + " list_price_gross, tax_rate, duration_months, duration_days) VALUES (" + TENANT + ", "
+                    + sp + ", 1, now() - interval '1 day', 1000000, 0, 1, 0) RETURNING id");
+            long spf = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category)"
+                    + " VALUES (" + TENANT + ", 'SP-FAM', 'Gói Family 3 người', 'membership', 'MBS') RETURNING id");
+            familyVersionId = mot(st, "INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
+                    + " list_price_gross, tax_rate, duration_months, duration_days, max_participants) VALUES ("
+                    + TENANT + ", " + spf + ", 1, now() - interval '1 day', 3000000, 0, 1, 0, 3) RETURNING id");
+            st.executeUpdate("INSERT INTO plan_branch_access (tenant_id, product_version_id, branch_id)"
+                    + " VALUES (" + TENANT + ", " + versionId + ", " + world.branch1(TENANT) + ")"
+                    + " ON CONFLICT DO NOTHING");
+        } catch (java.sql.SQLException e) {
+            // plan_branch_access có thể có cột bắt buộc khác ở schema này; bán không cần nó thì bỏ qua.
+            if (!e.getMessage().contains("plan_branch_access")) throw e;
+        }
+        TenantUserPrincipal p = world.principalWithAuthorities(TENANT, CustomerScopeFixtures.ROLE_STAFF,
+                Set.of("LEAD_CREATE", "SALES_WRITE", "CUSTOMER_CREATE", "CUSTOMER_READ_ASSIGNED"),
+                world.branch1(TENANT));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
+    }
+
+    @AfterEach
+    void cleanup() throws Exception {
+        SecurityContextHolder.clearContext();
+        don();
+    }
+
+    @Test
+    @DisplayName("tạo khách + lead new_sale + đơn gắn lead + hợp đồng draft; người lập thấy khách")
+    void taoDuBon() throws Exception {
+        var hd = commandService.tao(yeuCau("Nguyễn Khách Mới", "0912345678"), null);
+
+        assertThat(hd.trangThai()).isEqualTo("bao-gia");
+        long customerId = Long.parseLong(hd.customerId());
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT full_name FROM customers WHERE id = " + customerId))
+                    .isEqualTo("Nguyễn Khách Mới");
+            assertThat(chuoi(st, "SELECT email || '|' || address FROM customers WHERE id = " + customerId))
+                    .as("trường hồ sơ ngoài họ tên/SĐT").isEqualTo("moi@example.test|12 Lê Lợi");
+            assertThat(chuoi(st, "SELECT opportunity_type || '|' || branch_id || '|' || source_id FROM leads"
+                    + " WHERE customer_id = " + customerId))
+                    .isEqualTo("new_sale|" + world.branch1(TENANT) + "|" + sourceId);
+            assertThat(chuoi(st, "SELECT count(*) FROM orders o JOIN leads l ON l.id = o.lead_id"
+                    + " WHERE o.customer_id = " + customerId)).as("đơn gắn lead").isEqualTo("1");
+            assertThat(chuoi(st, "SELECT count(*) FROM customer_care_assignments a JOIN customer_branches cb"
+                    + " ON cb.id = a.customer_branch_id WHERE cb.customer_id = " + customerId
+                    + " AND a.employee_id = " + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF)))
+                    .as("người lập được gán phụ trách").isEqualTo("1");
+        }
+
+        var ds = customerService.search("0912345678", PageRequest.of(0, 10)).getContent();
+        assertThat(ds).as("sale thấy khách mình vừa lập ở màn Khách hàng")
+                .extracting(x -> x.getId()).containsExactly(customerId);
+    }
+
+    @Test
+    @DisplayName("SĐT đã thuộc khách khác: 409 và KHÔNG còn khách/lead/đơn nào mới")
+    void trungSdtThiLuiHet() throws Exception {
+        commandService.tao(yeuCau("Khách Một", "0912000111"), null);
+        int khach, lead, don;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            khach = Integer.parseInt(chuoi(st, "SELECT count(*) FROM customers WHERE tenant_id = " + TENANT));
+            lead = Integer.parseInt(chuoi(st, "SELECT count(*) FROM leads WHERE tenant_id = " + TENANT));
+            don = Integer.parseInt(chuoi(st, "SELECT count(*) FROM orders WHERE tenant_id = " + TENANT));
+        }
+
+        assertThatThrownBy(() -> commandService.tao(yeuCau("Khách Hai", "0912000111"), null))
+                .hasMessageContaining("Số điện thoại đã thuộc khách khác");
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT count(*) FROM customers WHERE tenant_id = " + TENANT)).isEqualTo(String.valueOf(khach));
+            assertThat(chuoi(st, "SELECT count(*) FROM leads WHERE tenant_id = " + TENANT)).isEqualTo(String.valueOf(lead));
+            assertThat(chuoi(st, "SELECT count(*) FROM orders WHERE tenant_id = " + TENANT)).isEqualTo(String.valueOf(don));
+        }
+    }
+
+    @Test
+    @DisplayName("gửi cả customerId lẫn newCustomer bị từ chối")
+    void khongGuiCaHai() {
+        var req = yeuCau("Ai Đó", "0912000222");
+        req.setCustomerId(world.customerAtB1(TENANT));
+        assertThatThrownBy(() -> commandService.tao(req, null)).hasMessageContaining("không gửi cả hai");
+    }
+
+    @Test
+    @DisplayName("Family: khách mới + người đi kèm CHƯA có hồ sơ → tạo hồ sơ cho cả hai, đủ chỗ ngồi")
+    void familyNguoiMoi() throws Exception {
+        var req = yeuCau("Bố Mới", "0914000001");
+        var item = req.getItems().get(0);
+        item.setProductVersionId(familyVersionId);
+        var con = new vn.vfl.crm.dto.sales.OrderItemParticipantRequest();
+        con.setRelationshipLabel("Con");
+        con.setNewCustomer(new vn.vfl.crm.dto.sales.OrderItemParticipantRequest.NguoiMoi(
+                "Bé Tập Lần Đầu", null, java.time.LocalDate.of(2015, 3, 1), "nu"));
+        item.setParticipants(new java.util.ArrayList<>(List.of(con)));
+
+        var hd = commandService.tao(req, null);
+        long buyer = Long.parseLong(hd.customerId());
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT string_agg(cu.full_name || ':' || coalesce(p.relationship_label, '-'),"
+                    + " ',' ORDER BY p.seat_no) FROM order_item_participants p JOIN customers cu ON cu.id = p.customer_id"
+                    + " JOIN order_items oi ON oi.id = p.order_item_id JOIN orders o ON o.id = oi.order_id"
+                    + " WHERE o.customer_id = " + buyer))
+                    .isEqualTo("Bố Mới:-,Bé Tập Lần Đầu:Con");
+            assertThat(chuoi(st, "SELECT count(*) FROM customer_branches cb JOIN customers cu ON cu.id = cb.customer_id"
+                    + " WHERE cu.full_name = 'Bé Tập Lần Đầu' AND cb.branch_id = " + world.branch1(TENANT)))
+                    .as("người mới gắn vào CLB bán").isEqualTo("1");
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("lập từ Lead: đơn gắn đúng lead; lead chưa có CLB nhận CLB bán")
+    void lapTuLeadGanLeadVaClb() throws Exception {
+        var dau = commandService.tao(yeuCau("Khách Lead", "0911111111"), null);
+        long customerId = Long.parseLong(dau.customerId());
+        long leadId;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            leadId = mot(st, "SELECT id FROM leads WHERE customer_id = " + customerId);
+            /* tdq0109: lead mới có thể chưa gắn CLB (kho chung) — V23 bỏ NOT NULL. */
+            st.executeUpdate("UPDATE leads SET branch_id = NULL WHERE id = " + leadId);
+        }
+
+        var hd = commandService.tao(yeuCauChoKhach(customerId, leadId), null);
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT lead_id FROM orders WHERE id = (SELECT order_id FROM contracts WHERE id = "
+                    + hd.id() + ")")).isEqualTo(String.valueOf(leadId));
+            assertThat(chuoi(st, "SELECT branch_id FROM leads WHERE id = " + leadId))
+                    .as("lead nhận CLB bán — lead Won bắt buộc có CLB")
+                    .isEqualTo(String.valueOf(world.branch1(TENANT)));
+        }
+    }
+
+    @Test
+    @DisplayName("lập từ Lead: leadId của KHÁCH KHÁC bị từ chối, không gắn bừa")
+    void leadCuaKhachKhacBiTuChoi() throws Exception {
+        var a = commandService.tao(yeuCau("Khách A", "0922222222"), null);
+        var b = commandService.tao(yeuCau("Khách B", "0933333333"), null);
+        long leadA;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            leadA = mot(st, "SELECT id FROM leads WHERE customer_id = " + a.customerId());
+        }
+        long khachB = Long.parseLong(b.customerId());
+
+        assertThatThrownBy(() -> commandService.tao(yeuCauChoKhach(khachB, leadA), null))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class)
+                .hasMessageContaining("Lead không thuộc khách");
+    }
+
+    private CreateOrderRequest yeuCauChoKhach(long customerId, long leadId) {
+        CreateOrderRequest req = yeuCau(null, null);
+        req.setNewCustomer(null);
+        req.setCustomerId(customerId);
+        req.setLeadId(leadId);
+        return req;
+    }
+
+    private CreateOrderRequest yeuCau(String ten, String sdt) {
+        CreateOrderRequest req = new CreateOrderRequest();
+        req.setBranchId(world.branch1(TENANT));
+        req.setChannel("contract");
+        req.setContractType("new");
+        OrderItemRequest item = new OrderItemRequest();
+        item.setProductVersionId(versionId);
+        item.setQuantity(1);
+        item.setSaleType("new");
+        req.setItems(List.of(item));
+        req.setDiscountSource("none");
+        CreateOrderRequest.KhachMoi moi = new CreateOrderRequest.KhachMoi();
+        moi.setFullName(ten);
+        moi.setPhone(sdt);
+        moi.setEmail("moi@example.test");
+        moi.setAddress("12 Lê Lợi");
+        moi.setSourceId(String.valueOf(sourceId));
+        req.setNewCustomer(moi);
+        return req;
+    }
+
+    private void don() throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            /* Thứ tự theo khoá ngoại: lead_sources bị cả leads lẫn customers trỏ tới, nên gỡ hai
+               chỗ đó trước rồi mới xoá được nguồn — removeWorld không biết bảng nguồn. */
+            for (String sql : List.of(
+                    "DELETE FROM contract_documents WHERE tenant_id = " + TENANT,
+                    "DELETE FROM contract_discounts WHERE tenant_id = " + TENANT,
+                    "DELETE FROM operation_requests WHERE tenant_id = " + TENANT,
+                    "DELETE FROM contracts WHERE tenant_id = " + TENANT,
+                    "DELETE FROM order_item_participants WHERE tenant_id = " + TENANT,
+                    "DELETE FROM order_items WHERE tenant_id = " + TENANT,
+                    "DELETE FROM orders WHERE tenant_id = " + TENANT,
+                    "DELETE FROM lead_activities WHERE tenant_id = " + TENANT,
+                    "DELETE FROM lead_owner_history WHERE tenant_id = " + TENANT,
+                    "DELETE FROM lead_stage_history WHERE tenant_id = " + TENANT,
+                    "DELETE FROM club_visits WHERE tenant_id = " + TENANT,
+                    "DELETE FROM leads WHERE tenant_id = " + TENANT,
+                    "UPDATE customers SET source_id = NULL, source_detail_id = NULL WHERE tenant_id = " + TENANT,
+                    "DELETE FROM lead_sources WHERE tenant_id = " + TENANT)) {
+                try {
+                    st.executeUpdate(sql);
+                } catch (java.sql.SQLException ignored) {
+                    // Bảng không có ở schema này.
+                }
+            }
+        }
+        world.removeWorld(TENANT);
+    }
+
+    private static long mot(Statement st, String sql) throws java.sql.SQLException {
+        try (ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
+
+    private static String chuoi(Statement st, String sql) throws java.sql.SQLException {
+        try (ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getString(1);
+        }
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "_description": "Change request submission — typed free_activation request",
+  "_fixture": "change-request-free-activation",
+
+  "requestType": "free_activation",
+  "membershipId": "1002",
+  "reason": "Duyệt kích hoạt miễn phí cho gói khuyến mãi",
+  "expectedVersion": "2026-09-17T09:30:00+07:00",
+  "idempotencyKey": "free:1002:f6a7b8c9-d0e1-2345-fabc-456789012345",
+  "effectiveAt": "2026-09-18T00:00:00+07:00"
+}

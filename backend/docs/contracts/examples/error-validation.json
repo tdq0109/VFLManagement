@@ -1,0 +1,14 @@
+{
+  "_description": "Validation error — field-level errors in ProblemDetails format",
+  "_fixture": "error-validation",
+
+  "status": 400,
+  "title": "Bad Request",
+  "detail": "Validation failed",
+  "code": "VALIDATION_ERROR",
+  "errors": {
+    "hoTen": ["Họ tên không được để trống"],
+    "locationId": ["Chi nhánh không tồn tại hoặc không được phép"]
+  },
+  "traceId": "req-2026-09-17-abc123"
+}

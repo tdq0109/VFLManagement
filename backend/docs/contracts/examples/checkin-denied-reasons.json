@@ -1,0 +1,36 @@
+{
+  "_description": "Reason codes for the reception screen (BE-11). Branch on reasonCode, never on the Vietnamese text. A refusal is HTTP 200 with allowed=false — the gate operator needs to be told why.",
+  "_fixture": "checkin-denied-reasons",
+
+  "_example": {
+    "success": true,
+    "data": {
+      "allowed": false,
+      "reasonCode": "WRONG_BRANCH",
+      "reason": "Không đủ điều kiện vào: BRANCH_ALLOWED",
+      "participantId": "2001"
+    },
+    "timestamp": "2026-09-18T08:20:00+07:00"
+  },
+
+  "_reasonCodes": {
+    "INVALID_TOKEN": "Mã không khớp thẻ/QR nào",
+    "TOKEN_REVOKED": "Thẻ đã bị thu hồi (ví dụ sau chuyển nhượng)",
+    "TOKEN_EXPIRED": "Thẻ hết hạn",
+    "MEMBERSHIP_NOT_ACTIVE": "Gói chưa kích hoạt hoặc đã dừng",
+    "NOT_YET_VALID": "Chưa tới ngày hiệu lực",
+    "EXPIRED": "Gói đã hết hạn (đúng mốc validUntil là hết hạn)",
+    "FROZEN": "Đang trong thời gian bảo lưu đã duyệt",
+    "WRONG_BRANCH": "Gói không dùng được tại CLB này",
+    "PARTICIPANT_INVALID": "Người này không còn là người dùng của gói",
+    "MEMBER_BLOCKED": "Hồ sơ hội viên bị khóa hoặc lưu trữ",
+    "EXHAUSTED": "Hết lượt sử dụng",
+    "DEBT": "Còn công nợ chặn vào (khi chính sách bật)",
+    "ALREADY_INSIDE": "Đang có lượt vào chưa check-out",
+    "MULTIPLE_PACKAGES": "Có nhiều gói dùng được, cần chọn gói (xem candidateMembershipIds)",
+    "NO_ENTITLEMENT": "Không có quyền lợi ra vào khả dụng",
+    "POLICY_NOT_CONFIGURED": "Chưa cấu hình chính sách ra vào P08"
+  },
+
+  "_note": "MULTIPLE_PACKAGES trả kèm candidateMembershipIds; lễ tân chọn rồi quét lại với membershipId. Giữ nguyên idempotencyKey khi quét lại cùng một lần quét."
+}

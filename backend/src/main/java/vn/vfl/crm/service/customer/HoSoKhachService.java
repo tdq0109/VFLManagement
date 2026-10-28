@@ -1,0 +1,715 @@
+package vn.vfl.crm.service.customer;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.customer.HoSoKhachViews;
+import vn.vfl.crm.entity.customer.Customer;
+import vn.vfl.crm.entity.customer.CustomerChangeRequest;
+import vn.vfl.crm.entity.customer.CustomerConsent;
+import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.exception.ResourceNotFoundException;
+import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
+import vn.vfl.crm.security.authorization.PermissionEvaluator;
+import vn.vfl.crm.service.AuditService;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.Period;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Luật hồ sơ khách hàng theo SRS v1.0 — dùng chung cho màn Khách hàng, màn Lead và lập đơn.
+ *
+ * <ul>
+ *   <li><b>SYS-01</b> Trùng SĐT chỉ cảnh báo: người tạo chọn "đúng người này" (dùng hồ sơ cũ) hoặc
+ *       "người khác" kèm lý do. Gửi tạo mà chưa xác nhận → 409 {@value #MA_TRUNG}.</li>
+ *   <li><b>SYS-06</b> Họ tên khoá sau khi khách có hợp đồng đã ký (là người trả tiền hoặc người
+ *       dùng): đổi tên tạo yêu cầu, Quản lý CLB duyệt. SĐT, ngày sinh, email, địa chỉ đang có giá
+ *       trị mà bị đổi thì bắt buộc lý do ({@value #MA_LY_DO}); điền ô đang trống thì không cần.</li>
+ *   <li><b>SYS-07</b> Đồng ý dữ liệu / tiếp thị: mỗi lần đổi một dòng, không sửa.</li>
+ *   <li><b>SYS-08</b> Dưới 18 tuổi gắn người giám hộ; không lập hợp đồng với người trả tiền dưới
+ *       18 tuổi ({@value #MA_GIAM_HO}).</li>
+ *   <li><b>SYS-10</b> Khách ngoài phạm vi chỉ hiện họ tên và SĐT che một phần.</li>
+ *   <li><b>SYS-11</b> Ngừng dùng hồ sơ trùng (dùng {@code archived_at}); còn gói đang hiệu lực /
+ *       tạm khoá / chờ kích hoạt thì không ngừng được ({@value #MA_CON_GOI}).</li>
+ * </ul>
+ *
+ * Quyết định 13/10/2026 số 6: SĐT KHÔNG bắt buộc (lead chỉ có PSID vẫn tạo được) — khác SRS.
+ */
+@Service
+public class HoSoKhachService {
+
+    /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
+    public static final String MA_TRUNG = "DUPLICATE_PHONE_WARNING";
+    public static final String MA_KHOA_TEN = "NAME_LOCKED_NEEDS_APPROVAL";
+    public static final String MA_LY_DO = "REASON_REQUIRED";
+    public static final String MA_GIAM_HO = "GUARDIAN_REQUIRED";
+    public static final String MA_CON_GOI = "CUSTOMER_HAS_ACTIVE_PACKAGE";
+    public static final String MA_NGUNG_DUNG = "CUSTOMER_DEACTIVATED";
+
+    public static final int TUOI_TRUONG_THANH = 18;
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter ISO_UTC =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
+
+    /** Vai trò điều hành toàn đơn vị được duyệt / ngừng dùng ở mọi CLB (như các lệnh Lead). */
+    private static final Set<String> VAI_TRO_DIEU_HANH = Set.of("ADMIN", "DIRECTOR", "CEO");
+    /** Quản lý CLB tại chính CLB của khách — dự phòng cho DB chưa chạy script quyền SRS. */
+    private static final String VAI_TRO_QUAN_LY = "MANAGER";
+
+    @PersistenceContext
+    private EntityManager em;
+
+    private final CustomerScopeResolver scope;
+    private final PermissionEvaluator permissions;
+    private final AuditService audit;
+
+    public HoSoKhachService(CustomerScopeResolver scope, PermissionEvaluator permissions, AuditService audit) {
+        this.scope = scope;
+        this.permissions = permissions;
+        this.audit = audit;
+    }
+
+    /* ════════════════════════ SYS-01 — trùng SĐT ════════════════════════ */
+
+    /** SĐT dạng lưu: bỏ khoảng trắng, chấm, gạch, ngoặc. Rỗng → null. */
+    public static String chuanHoaSdt(String sdt) {
+        if (sdt == null) return null;
+        String s = sdt.replaceAll("[\\s.\\-()]", "");
+        return s.isEmpty() ? null : s;
+    }
+
+    /** Hồ sơ đang dùng có cùng SĐT trong công ty, bỏ qua {@code boQuaId}. */
+    public List<Customer> trungSdt(Long tenantId, String sdt, Long boQuaId) {
+        String s = chuanHoaSdt(sdt);
+        if (s == null) return List.of();
+        var q = em.createQuery("select c from Customer c where c.tenant.id = :t and c.phone = :p "
+                        + "and c.archivedAt is null" + (boQuaId != null ? " and c.id <> :b" : "")
+                        + " order by c.id", Customer.class)
+                .setParameter("t", tenantId)
+                .setParameter("p", s);
+        if (boQuaId != null) q.setParameter("b", boQuaId);
+        return q.setMaxResults(20).getResultList();
+    }
+
+    /**
+     * Chặn tạo hồ sơ mới trùng SĐT khi người tạo chưa chọn "người khác".
+     *
+     * @return true nếu có trùng và người tạo đã xác nhận là người khác (để ghi nhật ký)
+     */
+    public boolean yeuCauXacNhanTrung(Long tenantId, String sdt, Long boQuaId, boolean nguoiKhac, String lyDo,
+                                      String truongSdt, String truongLyDo) {
+        List<Customer> trung = trungSdt(tenantId, sdt, boQuaId);
+        if (trung.isEmpty()) return false;
+        if (!nguoiKhac) {
+            Customer dau = trung.get(0);
+            throw new ProblemException(409, "Số điện thoại đã có hồ sơ khác.",
+                    Map.of(truongSdt, List.of("Số này đang thuộc " + trung.size() + " hồ sơ (vd. "
+                            + dau.getCustomerCode() + " · " + dau.getFullName()
+                            + "). Chọn đúng người này, hoặc xác nhận là người khác và ghi lý do.")),
+                    MA_TRUNG);
+        }
+        if (trimToNull(lyDo) == null) {
+            throw new ProblemException(400, "Cần lý do khi tạo hồ sơ trùng SĐT.",
+                    Map.of(truongLyDo, List.of("Ghi lý do đây là người khác (vd. con dùng SĐT của mẹ).")), MA_LY_DO);
+        }
+        return true;
+    }
+
+    /**
+     * Dò trùng cho màn tạo khách: khách trong phạm vi hiện đủ, ngoài phạm vi chỉ họ tên + SĐT che
+     * (SYS-10). Không cần quyền tra cứu riêng: người đang tạo hồ sơ vốn được biết số này đã có người dùng.
+     */
+    @Transactional(readOnly = true)
+    public List<HoSoKhachViews.KhachTimThay> xemTrung(String sdt, Long boQuaId) {
+        TenantUserPrincipal p = principal();
+        CustomerReach reach = scope.reachForRead(p);
+        List<HoSoKhachViews.KhachTimThay> out = new ArrayList<>();
+        for (Customer c : trungSdt(p.getActiveTenantId(), sdt, boQuaId)) {
+            out.add(khachTimThay(c, trongTamVoi(p, reach, c.getId())));
+        }
+        return out;
+    }
+
+    /* ════════════════════════ SYS-10 — tra cứu toàn công ty ════════════════════════ */
+
+    /**
+     * Tìm theo tên / SĐT / mã trong toàn công ty (không bao giờ ra ngoài tenant). Cần quyền tra
+     * cứu ({@code CUSTOMER_SEARCH}, hoặc mã cũ {@code CUSTOMER_LOOKUP}) ở đâu đó; không có thì chỉ
+     * tìm trong phạm vi đọc của mình.
+     */
+    @Transactional(readOnly = true)
+    public List<HoSoKhachViews.KhachTimThay> traCuu(String q) {
+        TenantUserPrincipal p = principal();
+        String tu = trimToNull(q);
+        if (tu == null || tu.length() < 2) return List.of();
+        CustomerReach reach = scope.reachForRead(p);
+        boolean toanCongTy = scope.canLookupAcrossBranches(p) || p.getPermissions().contains(MaQuyenSrs.CUSTOMER_SEARCH);
+        String sdt = chuanHoaSdt(tu);
+        boolean theoSo = sdt != null && sdt.matches("\\d{4,}");
+        var tv = em.createQuery("select c from Customer c where c.tenant.id = :t and ("
+                        + "lower(c.fullName) like :ten or c.customerCode = :ma"
+                        + (theoSo ? " or c.phone like :sdt" : "")
+                        + ") order by c.archivedAt nulls first, c.id desc", Customer.class)
+                .setParameter("t", p.getActiveTenantId())
+                .setParameter("ten", "%" + tu.toLowerCase() + "%")
+                .setParameter("ma", tu.toUpperCase());
+        if (theoSo) tv.setParameter("sdt", "%" + sdt + "%");
+        List<Customer> tim = tv.setMaxResults(60).getResultList();
+        List<HoSoKhachViews.KhachTimThay> out = new ArrayList<>();
+        for (Customer c : tim) {
+            boolean thay = trongTamVoi(p, reach, c.getId());
+            if (!thay && !toanCongTy) continue;
+            out.add(khachTimThay(c, thay));
+            if (out.size() >= 20) break;
+        }
+        return out;
+    }
+
+    /** SĐT che một phần: giữ 3 số đầu và 2 số cuối. */
+    public static String cheSdt(String sdt) {
+        if (sdt == null) return null;
+        int n = sdt.length();
+        if (n <= 5) return "*".repeat(n);
+        return sdt.substring(0, 3) + "*".repeat(n - 5) + sdt.substring(n - 2);
+    }
+
+    /** Khách có hồ sơ / lead / đơn tại một trong các CLB này không. {@code null} = mọi CLB. */
+    public boolean thuocCacClb(Long tenantId, Long khachId, Collection<Long> clb) {
+        if (clb == null) return true;
+        if (clb.isEmpty()) return false;
+        Object r = em.createNativeQuery("select (exists (select 1 from customer_branches cb where cb.tenant_id = :t "
+                        + "  and cb.customer_id = :c and cb.archived_at is null and cb.branch_id in (:b))"
+                        + " or exists (select 1 from leads l where l.tenant_id = :t and l.customer_id = :c and l.branch_id in (:b))"
+                        + " or exists (select 1 from orders o where o.tenant_id = :t and o.customer_id = :c and o.branch_id in (:b)))")
+                .setParameter("t", tenantId)
+                .setParameter("c", khachId)
+                .setParameter("b", clb)
+                .getSingleResult();
+        return Boolean.TRUE.equals(r);
+    }
+
+    /* ════════════════════════ SYS-06 — sửa định danh ════════════════════════ */
+
+    /** Khách đã có hợp đồng ký (người trả tiền hoặc người dùng gói). */
+    public boolean khoaTen(Long tenantId, Long khachId) {
+        Object r = em.createNativeQuery("select exists (select 1 from contracts ct join orders o on o.id = ct.order_id "
+                        + "where ct.tenant_id = :t and (ct.signed_at is not null or ct.status in ('signed', 'terminated')) "
+                        + "and (o.customer_id = :c or exists (select 1 from order_items oi "
+                        + "  join order_item_participants p on p.order_item_id = oi.id "
+                        + "  where oi.order_id = o.id and p.customer_id = :c)))")
+                .setParameter("t", tenantId)
+                .setParameter("c", khachId)
+                .getSingleResult();
+        return Boolean.TRUE.equals(r);
+    }
+
+    /**
+     * SĐT, ngày sinh, email, địa chỉ: đổi một giá trị ĐANG CÓ thì bắt buộc lý do. Điền ô trống
+     * không cần lý do (sửa hồ sơ mới tạo không bị làm khó).
+     *
+     * @param doi tên trường → {cũ, mới}
+     */
+    public static void kiemTraLyDo(Map<String, Object[]> doi, String lyDo, String truongLyDo) {
+        List<String> can = new ArrayList<>();
+        doi.forEach((truong, cuMoi) -> {
+            Object cu = cuMoi[0];
+            Object moi = cuMoi[1];
+            if (cu != null && !(cu instanceof String s && s.isBlank()) && !Objects.equals(cu, moi)) can.add(truong);
+        });
+        if (!can.isEmpty() && trimToNull(lyDo) == null) {
+            throw new ProblemException(400, "Cần lý do khi sửa thông tin định danh.",
+                    Map.of(truongLyDo, List.of("Ghi lý do sửa " + String.join(", ", can) + ".")), MA_LY_DO);
+        }
+    }
+
+    /** Kết quả xử lý đổi họ tên. */
+    public enum DoiTen { KHONG_DOI, DA_GHI, CHO_DUYET }
+
+    /**
+     * Đổi họ tên theo SYS-06. Chưa có hợp đồng ký → ghi thẳng. Đã có → cần lý do; người có quyền
+     * duyệt thì ghi thẳng (có nhật ký), người khác thì tạo yêu cầu chờ duyệt và họ tên giữ nguyên.
+     */
+    public DoiTen doiHoTen(Customer khach, String tenMoi, String lyDo, String truongLyDo) {
+        String moi = trimToNull(tenMoi);
+        if (moi == null || moi.equals(khach.getFullName())) return DoiTen.KHONG_DOI;
+        Long tenantId = khach.getTenant().getId();
+        if (!khoaTen(tenantId, khach.getId())) {
+            khach.setFullName(moi);
+            return DoiTen.DA_GHI;
+        }
+        if (trimToNull(lyDo) == null) {
+            throw new ProblemException(400, "Họ tên đã khoá vì khách có hợp đồng đã ký — cần lý do.",
+                    Map.of(truongLyDo, List.of("Ghi lý do đổi họ tên.")), MA_LY_DO);
+        }
+        TenantUserPrincipal p = principal();
+        String cu = khach.getFullName();
+        if (duyetDuoc(p, MaQuyenSrs.CUSTOMER_NAME_EDIT_APPROVE, tenantId, khach.getId())) {
+            khach.setFullName(moi);
+            audit.log("Customer", khach.getId(), "NAME_CHANGE_DIRECT",
+                    Map.of("fullName", cu), Map.of("fullName", moi, "reason", lyDo.trim()));
+            return DoiTen.DA_GHI;
+        }
+        // Một yêu cầu chờ mỗi khách: yêu cầu mới thay yêu cầu cũ.
+        for (CustomerChangeRequest cuReq : yeuCauCho(tenantId, khach.getId())) {
+            cuReq.setStatus("cancelled");
+            cuReq.setDecidedAt(OffsetDateTime.now());
+            cuReq.setDecisionNote("Thay bằng yêu cầu mới");
+        }
+        em.flush();
+        CustomerChangeRequest req = CustomerChangeRequest.builder()
+                .tenantId(tenantId)
+                .customerId(khach.getId())
+                .fieldName(CustomerChangeRequest.HO_TEN)
+                .oldValue(cu)
+                .newValue(moi)
+                .reason(lyDo.trim())
+                .status("pending")
+                .requestedBy(p.getUserId())
+                .build();
+        em.persist(req);
+        audit.log("CustomerChangeRequest", null, "NAME_CHANGE_REQUESTED",
+                Map.of("customerId", khach.getId(), "fullName", cu), Map.of("fullName", moi, "reason", lyDo.trim()));
+        return DoiTen.CHO_DUYET;
+    }
+
+    private List<CustomerChangeRequest> yeuCauCho(Long tenantId, Long khachId) {
+        return em.createQuery("select r from CustomerChangeRequest r where r.tenantId = :t and r.customerId = :c "
+                        + "and r.fieldName = :f and r.status = 'pending'", CustomerChangeRequest.class)
+                .setParameter("t", tenantId)
+                .setParameter("c", khachId)
+                .setParameter("f", CustomerChangeRequest.HO_TEN)
+                .getResultList();
+    }
+
+    /** Yêu cầu đổi tên đang chờ mà người xem duyệt được. */
+    @Transactional(readOnly = true)
+    public List<HoSoKhachViews.YeuCauDoiTen> yeuCauChoDuyet() {
+        TenantUserPrincipal p = principal();
+        Long tenantId = p.getActiveTenantId();
+        List<CustomerChangeRequest> all = em.createQuery("select r from CustomerChangeRequest r where r.tenantId = :t "
+                        + "and r.status = 'pending' order by r.requestedAt", CustomerChangeRequest.class)
+                .setParameter("t", tenantId)
+                .setMaxResults(200)
+                .getResultList();
+        List<CustomerChangeRequest> cuaToi = all.stream()
+                .filter(r -> duyetDuoc(p, MaQuyenSrs.CUSTOMER_NAME_EDIT_APPROVE, tenantId, r.getCustomerId()))
+                .toList();
+        return yeuCauViews(tenantId, cuaToi);
+    }
+
+    @Transactional
+    public HoSoKhachViews.YeuCauDoiTen duyetDoiTen(Long yeuCauId, HoSoKhachViews.DuyetDoiTen in) {
+        TenantUserPrincipal p = principal();
+        Long tenantId = p.getActiveTenantId();
+        CustomerChangeRequest r = em.find(CustomerChangeRequest.class, yeuCauId, LockModeType.PESSIMISTIC_WRITE);
+        if (r == null || !r.getTenantId().equals(tenantId)) throw new ResourceNotFoundException("CustomerChangeRequest", yeuCauId);
+        if (!duyetDuoc(p, MaQuyenSrs.CUSTOMER_NAME_EDIT_APPROVE, tenantId, r.getCustomerId())) {
+            throw new ProblemException(403, "Bạn không có quyền duyệt đổi họ tên ở CLB của khách này.");
+        }
+        if (!"pending".equals(r.getStatus())) {
+            throw new ProblemException(409, "Yêu cầu đã được xử lý.");
+        }
+        boolean dongY = Boolean.TRUE.equals(in.dongY());
+        String ghiChu = trimToNull(in.ghiChu());
+        if (!dongY && ghiChu == null) {
+            throw new ProblemException(400, "Cần lý do từ chối.", Map.of("ghiChu", List.of("Ghi lý do từ chối.")), MA_LY_DO);
+        }
+        r.setStatus(dongY ? "approved" : "rejected");
+        r.setDecidedBy(p.getUserId());
+        r.setDecidedAt(OffsetDateTime.now());
+        r.setDecisionNote(ghiChu);
+        if (dongY) {
+            Customer khach = khach(tenantId, r.getCustomerId());
+            String cu = khach.getFullName();
+            khach.setFullName(r.getNewValue());
+            audit.log("Customer", khach.getId(), "NAME_CHANGE_APPROVED",
+                    Map.of("fullName", cu), Map.of("fullName", r.getNewValue(), "requestId", r.getId()));
+        } else {
+            audit.log("CustomerChangeRequest", r.getId(), "NAME_CHANGE_REJECTED", null, Map.of("note", ghiChu));
+        }
+        em.flush();
+        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("doi_ten", r.getId());
+        return yeuCauViews(tenantId, List.of(r)).get(0);
+    }
+
+    /* ════════════════════════ SYS-07 — đồng ý ════════════════════════ */
+
+    /** Ghi một lần đồng ý / rút lại. Đồng ý tiếp thị giữ {@code customers.marketing_consent_at} khớp. */
+    public void ghiDongY(Customer khach, String loai, boolean dongY, String mucDich, String ghiChu, String nguon) {
+        if (!CustomerConsent.DU_LIEU.equals(loai) && !CustomerConsent.TIEP_THI.equals(loai)) {
+            throw new ProblemException(400, "Loại đồng ý không hợp lệ.", Map.of("loai", List.of("Chọn loại đồng ý.")), null);
+        }
+        CustomerConsent hienTai = dongYMoiNhat(khach.getTenant().getId(), khach.getId(), loai);
+        if (hienTai != null && hienTai.getGranted() == dongY) return; // không đổi gì
+        TenantUserPrincipal p = TenantContext.getCurrentPrincipal();
+        OffsetDateTime luc = OffsetDateTime.now();
+        em.persist(CustomerConsent.builder()
+                .tenantId(khach.getTenant().getId())
+                .customerId(khach.getId())
+                .consentType(loai)
+                .granted(dongY)
+                .purpose(trimToNull(mucDich))
+                .note(trimToNull(ghiChu))
+                .source(nguon)
+                .recordedBy(p == null ? null : p.getUserId())
+                .recordedAt(luc)
+                .build());
+        if (CustomerConsent.TIEP_THI.equals(loai)) khach.setMarketingConsentAt(dongY ? luc : null);
+        audit.log("Customer", khach.getId(), dongY ? "CONSENT_GRANTED" : "CONSENT_WITHDRAWN",
+                null, Map.of("type", loai, "source", nguon == null ? "" : nguon));
+    }
+
+    private CustomerConsent dongYMoiNhat(Long tenantId, Long khachId, String loai) {
+        return em.createQuery("select c from CustomerConsent c where c.tenantId = :t and c.customerId = :k "
+                        + "and c.consentType = :l order by c.recordedAt desc, c.id desc", CustomerConsent.class)
+                .setParameter("t", tenantId)
+                .setParameter("k", khachId)
+                .setParameter("l", loai)
+                .setMaxResults(1)
+                .getResultStream().findFirst().orElse(null);
+    }
+
+    @Transactional
+    public HoSoKhachViews.HoSoSrs ghiDongY(Long khachId, HoSoKhachViews.GhiDongY in) {
+        Customer khach = khachGhiDuoc(khachId);
+        if (in.dongY() == null) {
+            throw new ProblemException(400, "Chọn đồng ý hay không.", Map.of("dongY", List.of("Chọn đồng ý hay không.")), null);
+        }
+        ghiDongY(khach, in.loai(), in.dongY(), in.mucDich(), in.ghiChu(), "khach-hang");
+        em.flush();
+        return hoSoSrs(khach);
+    }
+
+    /* ════════════════════════ SYS-08 — giám hộ ════════════════════════ */
+
+    /** Tuổi tròn tại hôm nay (giờ Việt Nam); null khi chưa có ngày sinh. */
+    public static Integer tuoi(LocalDate ngaySinh) {
+        if (ngaySinh == null) return null;
+        return Period.between(ngaySinh, LocalDate.now(VN)).getYears();
+    }
+
+    public static boolean duoi18(Customer c) {
+        Integer t = tuoi(c.getDateOfBirth());
+        return t != null && t < TUOI_TRUONG_THANH;
+    }
+
+    @Transactional
+    public HoSoKhachViews.HoSoSrs ganGiamHo(Long khachId, HoSoKhachViews.GanGiamHo in) {
+        Customer khach = khachGhiDuoc(khachId);
+        Long tenantId = khach.getTenant().getId();
+        Long giamHoId = parseId(in.nguoiGiamHoId());
+        Long cu = khach.getGuardianCustomerId();
+        if (giamHoId == null) {
+            khach.setGuardianCustomerId(null);
+            khach.setGuardianRelation(null);
+        } else {
+            if (giamHoId.equals(khachId)) {
+                throw loiTruong("nguoiGiamHoId", "Người giám hộ phải là người khác.");
+            }
+            Customer gh = em.find(Customer.class, giamHoId);
+            if (gh == null || !gh.getTenant().getId().equals(tenantId)) {
+                throw loiTruong("nguoiGiamHoId", "Không tìm thấy hồ sơ người giám hộ.");
+            }
+            if (gh.getArchivedAt() != null) throw loiTruong("nguoiGiamHoId", "Hồ sơ người giám hộ đã ngừng dùng.");
+            if (duoi18(gh)) throw loiTruong("nguoiGiamHoId", "Người giám hộ phải đủ 18 tuổi.");
+            String quanHe = trimToNull(in.quanHe());
+            if (quanHe != null && quanHe.length() > 30) throw loiTruong("quanHe", "Quan hệ tối đa 30 ký tự.");
+            khach.setGuardianCustomerId(giamHoId);
+            khach.setGuardianRelation(quanHe);
+        }
+        audit.log("Customer", khachId, "GUARDIAN_SET",
+                cu == null ? null : Map.of("guardianCustomerId", cu),
+                giamHoId == null ? null : Map.of("guardianCustomerId", giamHoId));
+        em.flush();
+        return hoSoSrs(khach);
+    }
+
+    /**
+     * Người trả tiền của HỢP ĐỒNG: không ngừng dùng, đủ 18 tuổi (khi biết ngày sinh). AC-007.
+     * Người dùng gói dưới 18 tuổi phải có người giám hộ.
+     */
+    public void kiemTraNguoiTraTien(Long tenantId, Long khachId, String truong) {
+        Customer c = em.find(Customer.class, khachId);
+        if (c == null || !c.getTenant().getId().equals(tenantId)) {
+            throw new ProblemException(400, "Không tìm thấy khách.", Map.of(truong, List.of("Không tìm thấy khách.")), null);
+        }
+        if (c.getArchivedAt() != null) {
+            throw new ProblemException(409, "Hồ sơ khách đã ngừng dùng.",
+                    Map.of(truong, List.of("Hồ sơ " + c.getCustomerCode() + " đã ngừng dùng, chọn hồ sơ đang dùng.")), MA_NGUNG_DUNG);
+        }
+        if (duoi18(c)) {
+            throw new ProblemException(422, "Người dưới 18 tuổi không ký hợp đồng.",
+                    Map.of(truong, List.of(c.getFullName() + " chưa đủ 18 tuổi: người giám hộ là người trả tiền và ký hợp đồng.")),
+                    MA_GIAM_HO);
+        }
+    }
+
+    public void kiemTraNguoiDung(Customer c, String truong) {
+        if (duoi18(c) && c.getGuardianCustomerId() == null) {
+            throw new ProblemException(422, "Người dưới 18 tuổi cần người giám hộ.",
+                    Map.of(truong, List.of(c.getFullName() + " chưa đủ 18 tuổi: gắn người giám hộ ở hồ sơ khách trước.")),
+                    MA_GIAM_HO);
+        }
+    }
+
+    /* ════════════════════════ SYS-11 — ngừng dùng ════════════════════════ */
+
+    public boolean conGoi(Long tenantId, Long khachId) {
+        Object r = em.createNativeQuery("select exists (select 1 from memberships m "
+                        + "join order_items oi on oi.id = m.order_item_id join orders o on o.id = oi.order_id "
+                        + "where m.tenant_id = :t and m.status in ('pending', 'scheduled', 'active', 'frozen') "
+                        + "and (o.customer_id = :c or exists (select 1 from membership_participants mp "
+                        + "  where mp.membership_id = m.id and mp.customer_id = :c)))")
+                .setParameter("t", tenantId)
+                .setParameter("c", khachId)
+                .getSingleResult();
+        return Boolean.TRUE.equals(r);
+    }
+
+    @Transactional
+    public HoSoKhachViews.HoSoSrs ngungDung(Long khachId, HoSoKhachViews.LenhNgungDung in) {
+        TenantUserPrincipal p = principal();
+        Long tenantId = p.getActiveTenantId();
+        Customer khach = khachGhiDuoc(khachId);
+        em.lock(khach, LockModeType.PESSIMISTIC_WRITE);
+        if (!duyetDuoc(p, MaQuyenSrs.CUSTOMER_DEACTIVATE, tenantId, khachId)) {
+            throw new ProblemException(403, "Bạn không có quyền ngừng dùng hồ sơ ở CLB của khách này.");
+        }
+        if (khach.getArchivedAt() != null) throw new ProblemException(409, "Hồ sơ đã ngừng dùng.");
+        String lyDo = trimToNull(in.lyDo());
+        Long giuLaiId = parseId(in.giuLaiId());
+        ProblemException.Errors errors = new ProblemException.Errors();
+        if (lyDo == null) errors.add("lyDo", "Ghi lý do ngừng dùng.");
+        if (giuLaiId == null) errors.add("giuLaiId", "Chọn hồ sơ được giữ lại.");
+        else if (giuLaiId.equals(khachId)) errors.add("giuLaiId", "Hồ sơ giữ lại phải là hồ sơ khác.");
+        errors.throwIfAny("Thông tin chưa hợp lệ.");
+        Customer giuLai = em.find(Customer.class, giuLaiId);
+        if (giuLai == null || !giuLai.getTenant().getId().equals(tenantId) || giuLai.getArchivedAt() != null) {
+            throw loiTruong("giuLaiId", "Hồ sơ giữ lại không tồn tại hoặc đã ngừng dùng.");
+        }
+        if (conGoi(tenantId, khachId)) {
+            throw new ProblemException(409, "Hồ sơ còn gói đang hiệu lực, tạm khoá hoặc chờ kích hoạt.", null, MA_CON_GOI);
+        }
+        khach.setArchivedAt(OffsetDateTime.now());
+        khach.setArchivedReason(lyDo);
+        khach.setArchivedBy(p.getUserId());
+        khach.setKeptCustomerId(giuLaiId);
+        audit.log("Customer", khachId, "DEACTIVATE", null,
+                Map.of("keptCustomerId", giuLaiId, "reason", lyDo));
+        em.flush();
+        return hoSoSrs(khach);
+    }
+
+    /* ════════════════════════ Đọc phần SRS của hồ sơ ════════════════════════ */
+
+    @Transactional(readOnly = true)
+    public HoSoKhachViews.HoSoSrs hoSoSrs(Long khachId) {
+        TenantUserPrincipal p = principal();
+        CustomerReach reach = scope.requireReadReach(p);
+        Customer khach = khach(p.getActiveTenantId(), khachId);
+        scope.requireCustomerInReach(p, khachId, reach, CustomerScopeResolver.PERM_READ);
+        return hoSoSrs(khach);
+    }
+
+    private HoSoKhachViews.HoSoSrs hoSoSrs(Customer khach) {
+        TenantUserPrincipal p = principal();
+        Long tenantId = khach.getTenant().getId();
+        Long id = khach.getId();
+
+        List<CustomerConsent> dongY = em.createQuery("select c from CustomerConsent c where c.tenantId = :t "
+                        + "and c.customerId = :k order by c.recordedAt desc, c.id desc", CustomerConsent.class)
+                .setParameter("t", tenantId).setParameter("k", id).setMaxResults(50).getResultList();
+        Set<Long> userIds = new LinkedHashSet<>();
+        dongY.forEach(c -> { if (c.getRecordedBy() != null) userIds.add(c.getRecordedBy()); });
+        if (khach.getArchivedBy() != null) userIds.add(khach.getArchivedBy());
+        Map<Long, String> ten = tenNguoiDung(userIds);
+
+        HoSoKhachViews.TrangThaiDongY duLieu = null;
+        HoSoKhachViews.TrangThaiDongY tiepThi = null;
+        List<HoSoKhachViews.DongDongY> lichSu = new ArrayList<>();
+        for (CustomerConsent c : dongY) {
+            HoSoKhachViews.TrangThaiDongY tt = new HoSoKhachViews.TrangThaiDongY(
+                    c.getGranted(), iso(c.getRecordedAt()), ten.get(c.getRecordedBy()));
+            if (duLieu == null && CustomerConsent.DU_LIEU.equals(c.getConsentType())) duLieu = tt;
+            if (tiepThi == null && CustomerConsent.TIEP_THI.equals(c.getConsentType())) tiepThi = tt;
+            lichSu.add(new HoSoKhachViews.DongDongY(String.valueOf(c.getId()), c.getConsentType(), c.getGranted(),
+                    c.getPurpose(), c.getSource(), c.getNote(), ten.get(c.getRecordedBy()), iso(c.getRecordedAt())));
+        }
+        if (tiepThi == null && khach.getMarketingConsentAt() != null) {
+            tiepThi = new HoSoKhachViews.TrangThaiDongY(true, iso(khach.getMarketingConsentAt()), null);
+        }
+
+        HoSoKhachViews.GiamHo giamHo = null;
+        if (khach.getGuardianCustomerId() != null) {
+            Customer gh = em.find(Customer.class, khach.getGuardianCustomerId());
+            if (gh != null) {
+                giamHo = new HoSoKhachViews.GiamHo(String.valueOf(gh.getId()), gh.getCustomerCode(), gh.getFullName(),
+                        gh.getPhone(), khach.getGuardianRelation());
+            }
+        }
+        List<HoSoKhachViews.KhachRutGon> duocGiamHo = em.createQuery("select c from Customer c where c.tenant.id = :t "
+                        + "and c.guardianCustomerId = :g order by c.id", Customer.class)
+                .setParameter("t", tenantId).setParameter("g", id).setMaxResults(20).getResultList()
+                .stream().map(HoSoKhachService::rutGon).toList();
+
+        HoSoKhachViews.NgungDung ngung = null;
+        if (khach.getArchivedAt() != null) {
+            Customer giu = khach.getKeptCustomerId() == null ? null : em.find(Customer.class, khach.getKeptCustomerId());
+            ngung = new HoSoKhachViews.NgungDung(iso(khach.getArchivedAt()), khach.getArchivedReason(),
+                    ten.get(khach.getArchivedBy()), giu == null ? null : rutGon(giu));
+        }
+
+        List<CustomerChangeRequest> cho = yeuCauCho(tenantId, id);
+        Integer t = tuoi(khach.getDateOfBirth());
+        return new HoSoKhachViews.HoSoSrs(
+                khoaTen(tenantId, id),
+                cho.isEmpty() ? null : yeuCauViews(tenantId, cho).get(0),
+                duyetDuoc(p, MaQuyenSrs.CUSTOMER_NAME_EDIT_APPROVE, tenantId, id),
+                khach.getArchivedAt() == null && duyetDuoc(p, MaQuyenSrs.CUSTOMER_DEACTIVATE, tenantId, id),
+                duLieu, tiepThi, lichSu,
+                t, t != null && t < TUOI_TRUONG_THANH, giamHo, duocGiamHo, ngung);
+    }
+
+    /* ════════════════════════ Nội bộ ════════════════════════ */
+
+    /**
+     * Người này duyệt được ({@code ma}) cho khách này không: vai trò điều hành toàn đơn vị; hoặc
+     * mã quyền tại một CLB của khách; hoặc vai trò Quản lý tại CLB đó (DB chưa chạy script SRS).
+     */
+    public boolean duyetDuoc(TenantUserPrincipal p, String ma, Long tenantId, Long khachId) {
+        if (p == null) return false;
+        if (p.getRoles() != null && p.getRoles().stream().anyMatch(VAI_TRO_DIEU_HANH::contains)) return true;
+        Set<Long> clb = scope.relatedBranchIds(tenantId, khachId);
+        Map<Long, Set<String>> theoClb = p.getBranchRoles();
+        for (Long b : clb) {
+            if (permissions.hasPermission(p, ma, b)) return true;
+            if (theoClb != null && theoClb.getOrDefault(b, Set.of()).contains(VAI_TRO_QUAN_LY)) return true;
+        }
+        return false;
+    }
+
+    private Customer khachGhiDuoc(Long khachId) {
+        TenantUserPrincipal p = principal();
+        CustomerReach reach = scope.requireWriteReach(p);
+        Customer khach = khach(p.getActiveTenantId(), khachId);
+        scope.requireCustomerInReach(p, khachId, reach, CustomerScopeResolver.PERM_WRITE);
+        return khach;
+    }
+
+    private Customer khach(Long tenantId, Long id) {
+        Customer c = em.find(Customer.class, id);
+        if (c == null || !c.getTenant().getId().equals(tenantId)) throw new ResourceNotFoundException("Customer", id);
+        return c;
+    }
+
+    private boolean trongTamVoi(TenantUserPrincipal p, CustomerReach reach, Long khachId) {
+        if (reach.isNone()) return false;
+        try {
+            scope.requireCustomerInReach(p, khachId, reach, CustomerScopeResolver.PERM_READ);
+            return true;
+        } catch (ResourceNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static HoSoKhachViews.KhachTimThay khachTimThay(Customer c, boolean thay) {
+        return new HoSoKhachViews.KhachTimThay(
+                thay ? String.valueOf(c.getId()) : null,
+                thay ? c.getCustomerCode() : null,
+                c.getFullName(),
+                thay ? c.getPhone() : cheSdt(c.getPhone()),
+                !thay,
+                c.getArchivedAt() != null);
+    }
+
+    private static HoSoKhachViews.KhachRutGon rutGon(Customer c) {
+        return new HoSoKhachViews.KhachRutGon(String.valueOf(c.getId()), c.getCustomerCode(), c.getFullName());
+    }
+
+    private List<HoSoKhachViews.YeuCauDoiTen> yeuCauViews(Long tenantId, List<CustomerChangeRequest> ds) {
+        if (ds.isEmpty()) return List.of();
+        Set<Long> userIds = new LinkedHashSet<>();
+        Set<Long> khachIds = new LinkedHashSet<>();
+        for (CustomerChangeRequest r : ds) {
+            userIds.add(r.getRequestedBy());
+            if (r.getDecidedBy() != null) userIds.add(r.getDecidedBy());
+            khachIds.add(r.getCustomerId());
+        }
+        Map<Long, String> ten = tenNguoiDung(userIds);
+        Map<Long, String> ma = new HashMap<>();
+        for (Customer c : em.createQuery("select c from Customer c where c.tenant.id = :t and c.id in :ids", Customer.class)
+                .setParameter("t", tenantId).setParameter("ids", khachIds).getResultList()) {
+            ma.put(c.getId(), c.getCustomerCode());
+        }
+        List<HoSoKhachViews.YeuCauDoiTen> out = new ArrayList<>();
+        for (CustomerChangeRequest r : ds) {
+            out.add(new HoSoKhachViews.YeuCauDoiTen(String.valueOf(r.getId()), String.valueOf(r.getCustomerId()),
+                    ma.get(r.getCustomerId()), r.getOldValue(), r.getNewValue(), r.getReason(), r.getStatus(),
+                    ten.get(r.getRequestedBy()), iso(r.getRequestedAt()), ten.get(r.getDecidedBy()),
+                    iso(r.getDecidedAt()), r.getDecisionNote()));
+        }
+        return out;
+    }
+
+    private Map<Long, String> tenNguoiDung(Collection<Long> userIds) {
+        Map<Long, String> out = new LinkedHashMap<>();
+        if (userIds.isEmpty()) return out;
+        for (Object row : em.createNativeQuery("select u.id, coalesce(e.full_name, u.login) from users u "
+                        + "left join employees e on e.id = u.employee_id where u.id in (:ids)")
+                .setParameter("ids", userIds).getResultList()) {
+            Object[] r = (Object[]) row;
+            out.put(((Number) r[0]).longValue(), (String) r[1]);
+        }
+        return out;
+    }
+
+    private static ProblemException loiTruong(String truong, String thongDiep) {
+        return ProblemException.field(400, thongDiep, truong, thongDiep);
+    }
+
+    private static TenantUserPrincipal principal() {
+        TenantUserPrincipal p = TenantContext.getCurrentPrincipal();
+        if (p == null) throw new IllegalStateException("No authenticated principal in context");
+        return p;
+    }
+
+    static String iso(OffsetDateTime t) {
+        return t == null ? null : ISO_UTC.format(t);
+    }
+
+    static String trimToNull(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
+    }
+
+    static Long parseId(String s) {
+        String v = trimToNull(s);
+        if (v == null) return null;
+        try {
+            return Long.parseLong(v);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+}

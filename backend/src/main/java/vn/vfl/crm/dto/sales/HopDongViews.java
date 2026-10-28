@@ -1,0 +1,229 @@
+package vn.vfl.crm.dto.sales;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.util.List;
+
+/**
+ * Hợp đồng dây của màn Hợp đồng (`CRM-VFL/src/features/hop-dong/types.ts`).
+ *
+ * <h2>Vì sao DTO mang tên tiếng Việt</h2>
+ *
+ * Cùng quy ước với {@code SanPhamViews} và {@code LeadViews}: các màn này có DTO khớp đúng
+ * hình dạng frontend, nên không cần tầng map ở giữa. Tầng map là chỗ hai contract lặng lẽ
+ * trôi khỏi nhau — và màn Hợp đồng vừa trả giá cho điều đó: form gửi
+ * {@code hoiVienId/locationId/dong[]} trong khi backend chờ {@code customerId/branchId/items[]},
+ * nên chưa lần nào tạo được hợp đồng thật.
+ *
+ * <h2>Hai lớp trạng thái, một trường hiển thị</h2>
+ *
+ * Nguồn sự thật ở DB là {@code contracts.workflow_status} (8 trạng thái từ V35) cộng với tình
+ * trạng phiếu thu. Frontend dùng 8 trạng thái, trong đó {@code cho-xac-minh} là trạng thái
+ * <strong>suy ra</strong> — "đã ghi phiếu thu, chưa ai xác minh" — chứ không phải một cột
+ * trong bảng. FL07 nói đúng điều đó: <em>"Pending verification tính từ tình trạng phiếu và
+ * hiển thị trong bước thanh toán"</em>.
+ *
+ * <p>{@code trangThai} dưới đây là giá trị đã suy xong. Không thêm cột DB cho nó: một trạng
+ * thái vừa được lưu vừa được suy ra là hai nguồn sự thật cho cùng một câu hỏi.
+ */
+public final class HopDongViews {
+
+    private HopDongViews() {
+    }
+
+    /** Tiền VND gửi dưới dạng số nguyên, khớp kiểu {@code Vnd = number} của frontend. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DongHopDong(
+            String sanPhamId,
+            /** Phiên bản giá đã bán. Hợp đồng cũ có thể trống. */
+            String phienBanId,
+            String ten,
+            /** QĐ1: chưa VAT (dòng cũ trước V39: đã gồm VAT — xem {@code giaGomThue}). */
+            long giaNiemYet,
+            long giaSan,
+            /** Đơn giá thực bán sau mọi khoản giảm phân bổ về dòng, cùng cơ sở thuế với giaNiemYet. */
+            long donGia,
+            int soLuong,
+            int soNguoiToiDa,
+            List<NguoiThamGia> nguoiThamGia,
+            /** Thuế suất của dòng (0..1). */
+            double thueSuat,
+            /** VAT cộng thêm của dòng; dòng cũ (giaGomThue) = 0 vì thuế đã nằm trong giá. */
+            long thue,
+            /** Số khách trả của dòng (gross = sau giảm + VAT). */
+            long thanhTien,
+            /** Dòng lập trước V39: giá đã gồm VAT. */
+            boolean giaGomThue) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NguoiThamGia(
+            String customerId,
+            String hoTen,
+            String soDienThoai,
+            String relationshipLabel) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record KhuyenMaiApDung(
+            String id,
+            String ma,
+            String ten,
+            /** {@code phan-tram} | {@code so-tien} — từ vựng của frontend. */
+            String loaiGiam,
+            double giaTri) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ThanhToanHopDong(
+            String id,
+            long soTien,
+            /** {@code tien-mat} | {@code chuyen-khoan} | {@code the}. */
+            String phuongThuc,
+            String luc,
+            String nguoiThuId,
+            String nguoiThuTen,
+            String ghiChu,
+            /** Huỷ phiếu thu là ghi cờ, không xoá dòng — sổ tiền là append-only. */
+            boolean daHuy,
+            String lyDoHuy,
+            /**
+             * Phiếu này đã được XÁC MINH là tiền về chưa.
+             *
+             * <p>Thiếu trường này (bản trước 24/09) thì frontend không có cách nào phân biệt
+             * phiếu {@code pending} với phiếu {@code confirmed}, nên nó cộng tất cả vào "đã
+             * thu". Hậu quả đo được: thu 4 triệu đã xác minh rồi ghi thêm 6 triệu chờ xác
+             * minh, màn báo "đã thu đủ", ẩn nút xác nhận và hiện nút phát hành — trong khi
+             * backend chỉ thấy 4 triệu và từ chối phát hành. Luồng kẹt cứng, không nút nào đi
+             * tiếp được.
+             *
+             * <p>Ghi phiếu KHÔNG phải nhận tiền. Hai con số đó phải tách bạch ở mọi nơi hiển
+             * thị, nên trường này là bắt buộc chứ không phải tiện ích.
+             */
+            boolean daXacMinh) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ChuKyHopDong(String anh, String luc, String nguoiKyTen) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record MocHopDong(
+            String trangThai,
+            String luc,
+            String nguoiId,
+            String nguoiTen,
+            String ghiChu) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record HopDong(
+            String id,
+            String maHopDong,
+            /**
+             * {@code new} | {@code renew} | {@code upgrade} | {@code extension}.
+             *
+             * <p>Trả về để màn sửa hợp đồng giữ đúng loại thay vì lùi về {@code new}, và để
+             * preview lọc phạm vi chương trình theo cùng giá trị mà lệnh lưu dùng (D10).
+             */
+            String loaiHopDong,
+            /** ID hồ sơ hội viên; null khi khách chưa là hội viên. */
+            String hoiVienId,
+            /** ID khách hàng — thứ đơn hàng thực sự gắn vào. KHÔNG thay cho hoiVienId. */
+            String customerId,
+            String hoiVienTen,
+            String hoiVienSdt,
+            String locationId,
+            String locationName,
+            String nguoiLapId,
+            String nguoiLapTen,
+            List<DongHopDong> dong,
+            KhuyenMaiApDung khuyenMai,
+            /** {@code none} | {@code program} | {@code manual}. */
+            String discountSource,
+            String promotionId,
+            String manualAmount,
+            String manualReason,
+            String quoteDigest,
+            List<ThanhToanHopDong> thanhToan,
+            /** Trạng thái đã suy xong cho frontend — xem javadoc lớp. */
+            String trangThai,
+            String ngayLap,
+            String ngayBatDau,
+            String ngayKetThuc,
+            String ngayPhatHanh,
+            String ngayKy,
+            ChuKyHopDong chuKy,
+            String nguoiXacMinhId,
+            String nguoiXacMinhTen,
+            String ghiChu,
+            List<MocHopDong> lichSu,
+            /**
+             * Hành động backend cho phép ở trạng thái hiện tại.
+             *
+             * <p>Frontend hiện nút theo danh sách này. Nó là gợi ý hiển thị, không phải sự cho
+             * phép: mỗi lệnh vẫn kiểm quyền và kiểm trạng thái lại khi ghi.
+             */
+            List<String> allowedActions,
+            /** Gói hội viên sinh từ hợp đồng này; rỗng khi chưa cấp. */
+            List<GoiDaCap> goiDaCap,
+            /** Bản PDF đã lưu (phát hành, đã ký); rỗng khi chưa phát hành. */
+            List<TaiLieuHopDong> taiLieu,
+            /**
+             * ORD-01: tình trạng duyệt giảm tay của báo giá — {@code khong-can} | {@code cho-duyet} |
+             * {@code da-duyet} | {@code tu-choi}. FE chặn nút Chốt bán khi {@code cho-duyet} /
+             * {@code tu-choi}; backend chặn lại bằng {@code PENDING_DISCOUNT_APPROVAL}.
+             */
+            String duyetGiamTay,
+            /**
+             * 6.12: hợp đồng "Chờ kích hoạt" hiện ngày bắt đầu dự kiến = ngày bắt đầu sớm nhất của
+             * các gói chưa sống (ngày hẹn trên gói, hoặc ngày hẹn trên dòng đơn khi gói còn vướng).
+             * Null ở mọi trạng thái khác.
+             */
+            String ngayBatDauDuKien,
+            /**
+             * Từng nguồn giảm của đơn (đợt C: KM và giảm tay CỘNG DỒN — tối đa hai dòng
+             * {@code contract_discounts}). Rỗng khi không có giảm hoặc người xem không có quyền tiền.
+             */
+            List<NguonGiam> nguonGiam,
+            /** Tổng các nguồn giảm cấp hợp đồng (VND); null khi không có quyền tiền. */
+            Long tongGiamNguon,
+            /** CRM-12: ngày hợp đồng chấm dứt (mọi gói đã huỷ). */
+            String ngayChamDut,
+            String lyDoChamDut) {
+    }
+
+    /**
+     * Một nguồn giảm cấp hợp đồng. {@code nguon}: {@code program} | {@code manual}.
+     * {@code soTien} = phần giảm của chính nguồn đó ({@code source_discount}); {@code ma}/{@code ten}
+     * là snapshot chương trình, {@code lyDo} là lý do giảm tay.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NguonGiam(String nguon, long soTien, String ma, String ten, String lyDo) {
+    }
+
+    /**
+     * Một bản PDF đã lưu. {@code loai}: {@code phat-hanh} | {@code da-ky} — cũng là giá trị
+     * {@code ?loai=} của {@code GET /contracts/{id}/document}.
+     */
+    public record TaiLieuHopDong(String loai, String tenTep, int kichThuoc, String sha256, String luc,
+                                 /* In bù: in sau thời điểm phát hành/ký của nó (V18 `reprinted`). */
+                                 boolean inBu) {
+    }
+
+    /**
+     * Gói hội viên do hợp đồng này sinh ra.
+     *
+     * <p>§16.1 của thiết kế: màn hợp đồng phải link được sang gói. Thiếu nó, khi kích hoạt bị
+     * chặn người dùng đọc được "Chờ kích hoạt" mà không có đường đi tới chỗ sửa.
+     *
+     * <p>{@code trangThai} là trạng thái của GÓI (pending/active/…), không phải của hợp đồng —
+     * hai thứ khác nhau, và việc gộp chúng chính là nhầm lẫn mà thiết kế muốn xoá.
+     */
+    public record GoiDaCap(String id, String maGoi, String trangThai) {
+    }
+
+    /** Trang danh sách. Cùng khuôn {@code Paged<T>} mà frontend dùng ở các màn khác. */
+    public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {
+    }
+}

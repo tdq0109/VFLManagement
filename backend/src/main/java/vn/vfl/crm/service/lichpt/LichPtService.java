@@ -1,0 +1,1764 @@
+package vn.vfl.crm.service.lichpt;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
+import vn.vfl.crm.security.authorization.PermissionEvaluator;
+import vn.vfl.crm.service.AuditService;
+import vn.vfl.crm.service.crm.lead.LeadFlow;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Cụm Lịch PT (SRS PTB-01..09, PTP-01/04): lịch HLV, đặt / đổi / huỷ buổi, check-in, hoàn thành,
+ * no-show, override có lý do, và gói PT còn bao nhiêu buổi.
+ *
+ * <h2>Dữ liệu</h2>
+ * Một buổi PT = một {@code sessions} (session_kind = 'pt', capacity 1) + một {@code session_staff}
+ * (HLV, staff_role = 'instructor') + một {@code bookings} gắn {@code membership_entitlements}
+ * (usage_kind = 'pt') và {@code membership_participants}. Luật thời gian (cần xác nhận, mở check-in,
+ * ân hạn, hạn đổi lịch) đọc từ {@code pt_booking_policies} (V29): dòng của CLB đè dòng chung,
+ * chưa có dòng nào thì dùng {@link LuatPt#MAC_DINH}.
+ *
+ * <h2>Vòng đời một buổi (SRS 03_Status Flow)</h2>
+ * Đặt → {@code pending} (hoặc {@code confirmed} ngay nếu luật không cần xác nhận) → Xác nhận →
+ * {@code confirmed} → Check-in (từ "mở check-in" trước giờ tập tới hết ân hạn) → {@code checked_in}
+ * → Hoàn thành → {@code completed}. Đã xác nhận mà quá ân hạn chưa tới → Vắng ({@code no_show}).
+ * Hoàn thành CHỈ từ {@code checked_in} (PTB-07); sửa sai đi qua Override.
+ *
+ * <h2>Trừ buổi</h2>
+ * Số buổi KHÔNG lưu ở đâu cả: luôn bằng tổng {@code usage_ledger} (BR-09, BR-13 — không sửa tay
+ * số buổi). Đặt lịch giữ chỗ bằng {@code bookings.reserved_units}; hoàn thành, vắng (nếu gói có
+ * {@code deduct_no_show_snapshot}) và huỷ muộn (nếu có {@code deduct_late_cancel_snapshot}, quá
+ * {@code cancel_cutoff_minutes_snapshot}) ghi một dòng {@code consume}. Override "hoàn buổi" ghi
+ * một dòng {@code reversal} rồi tăng {@code consumption_cycle} để lượt sau trừ lại được
+ * ({@code uq_usage_booking_cycle}).
+ *
+ * <h2>Chống trùng</h2>
+ * Kiểm trước trong SQL để báo rõ ai trùng; trigger {@code schedule_overlap_guard} (V28) vẫn là
+ * chốt cuối — lỗi {@code SLOT_CONFLICT} của nó đổi thành 409. Ca làm ({@code employee_shifts}):
+ * nếu HLV có ca trong ngày đó thì giờ đặt phải nằm trong ca; chưa xếp ca thì không chặn. Lịch chặn
+ * ({@code employee_busy_blocks}, khai ở Xếp ca / Lịch làm của tôi) là giờ bận: không đặt vào được.
+ *
+ * <h2>Quyền</h2>
+ * <ul>
+ *   <li>Xem: {@code MEMBER_VIEW} tại CLB.</li>
+ *   <li>Đặt / đổi / huỷ / check-in: {@code ACCESS_CHECKIN} hoặc {@code MEMBER_MANAGE} tại CLB (lễ tân, quản lý).</li>
+ *   <li>Xác nhận / hoàn thành / vắng: như trên, hoặc chính HLV của buổi.</li>
+ *   <li>Đổi lịch quá hạn đổi lịch: chỉ Quản lý trở lên (ghi rõ trong lý do).</li>
+ *   <li>Sửa luật thời gian: CLB — Quản lý trở lên tại CLB; luật chung — ADMIN / DIRECTOR.</li>
+ *   <li>Override: vai trò ADMIN / DIRECTOR / MANAGER — có lý do, ghi booking_events (override) và audit_logs.</li>
+ * </ul>
+ * Không dùng {@code @PreAuthorize}: quyền phụ thuộc CLB của từng buổi.
+ *
+ * <p>SQL viết native, mốc thời gian lấy ra dạng epoch ms; không bind null (chuỗi rỗng / 0 thay null).
+ */
+@Service
+public class LichPtService {
+
+    /* Mã quyền theo SRS v1.0 (GĐ 1). Vai trò giữ mã cũ (MEMBER_VIEW, ACCESS_CHECKIN, MEMBER_MANAGE)
+       vẫn được tính là giữ các mã này — xem MaQuyenSrs — nên không ai mất việc đang làm được. */
+    static final String QUYEN_XEM = MaQuyenSrs.BOOKING_VIEW;
+    static final String QUYEN_DAT = MaQuyenSrs.BOOKING_CREATE;
+    static final String QUYEN_XAC_NHAN = MaQuyenSrs.BOOKING_CONFIRM;
+    static final String QUYEN_DOI = MaQuyenSrs.BOOKING_RESCHEDULE;
+    static final String QUYEN_HUY = MaQuyenSrs.BOOKING_CANCEL;
+    static final String QUYEN_CHECKIN = MaQuyenSrs.CHECKIN_PERFORM;
+    static final String QUYEN_OVERRIDE = MaQuyenSrs.PT_SESSION_OVERRIDE;
+    static final String QUYEN_LUAT_CHUNG = MaQuyenSrs.SETTINGS_MANAGE;
+    /** Trong thời gian chuyển: DB chưa chạy tools/srs_vai_tro_quyen.sql vẫn mở override theo tên vai trò như cũ. */
+    static final Set<String> VAI_TRO_OVERRIDE = Set.of("ADMIN", "DIRECTOR", "MANAGER");
+    static final Set<String> VAI_TRO_LUAT_CHUNG = Set.of("ADMIN", "DIRECTOR");
+
+    static final Set<String> GIU_CHO = Set.of("pending", "confirmed", "checked_in");
+    static final Set<String> TRANG_THAI_OVERRIDE = Set.of("confirmed", "checked_in", "completed", "no_show", "cancelled");
+
+    private static final int LICH_TOI_DA_NGAY = 42;
+    private static final int THOI_LUONG_MAC_DINH = 60;
+    /** Hoàn thành sớm nhất trước giờ bắt đầu (HLV bấm xong ngay khi buổi vừa bắt đầu sớm). */
+    private static final int XONG_SOM_PHUT = 15;
+
+    /**
+     * Luật thời gian của buổi PT tại một CLB (bảng {@code pt_booking_policies}).
+     *
+     * @param canXacNhan  đặt xong ở {@code pending}, cần bấm Xác nhận (PTB-02/03)
+     * @param moCheckIn   mở check-in trước giờ tập, phút (PTB-06)
+     * @param anHan       ân hạn sau giờ bắt đầu, phút: trong ân hạn còn check-in; quá thì ghi Vắng (PTB-06/08)
+     * @param hanDoiLich  hạn đổi lịch trước giờ tập, phút; null = theo hạn huỷ của gói (PTB-04)
+     * @param rieng       là dòng riêng của CLB (không phải luật chung / mặc định)
+     * @param datTruocNgay RV-T10: đặt lịch xa nhất bao nhiêu ngày tới (PTB-02), mặc định 14
+     * @param buoiMoiNgay  RV-T36: tối đa bao nhiêu buổi / ngày / khách (PTB-02), mặc định 5
+     */
+    record LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng,
+                  int datTruocNgay, int buoiMoiNgay) {
+        static final int DAT_TRUOC_MAC_DINH = 14;
+        static final int BUOI_MOI_NGAY_MAC_DINH = 5;
+
+        /* QĐ12 (họp 15/10): mở check-in 30 phút trước giờ tập, ân hạn 15 phút — theo SRS PTB-06. */
+        static final LuatPt MAC_DINH = new LuatPt(true, 30, 15, null, false);
+
+        LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng) {
+            this(canXacNhan, moCheckIn, anHan, hanDoiLich, rieng, DAT_TRUOC_MAC_DINH, BUOI_MOI_NGAY_MAC_DINH);
+        }
+
+        /** Mốc không đổi lịch được nữa (ms) — theo luật, hoặc theo hạn huỷ của gói. */
+        long hanDoi(long batDau, int cutoffGoiPhut) {
+            return batDau - (long) (hanDoiLich != null ? hanDoiLich : cutoffGoiPhut) * 60_000L;
+        }
+
+        long moCheckInLuc(long batDau) {
+            return batDau - moCheckIn * 60_000L;
+        }
+
+        long hetAnHanLuc(long batDau) {
+            return batDau + anHan * 60_000L;
+        }
+    }
+
+    @PersistenceContext
+    private EntityManager em;
+
+    private final PermissionEvaluator permissionEvaluator;
+    private final AuditService auditService;
+
+    /* PTP-08: đồng bộ trạng thái Hết buổi ngay sau khi trừ / hoàn buổi (AC-066). Field injection để
+       không đổi constructor đang dùng. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LichPtTuDong tuDong;
+
+    public LichPtService(PermissionEvaluator permissionEvaluator, AuditService auditService) {
+        this.permissionEvaluator = permissionEvaluator;
+        this.auditService = auditService;
+    }
+
+    /* ════════════════════════ Người đang thao tác ════════════════════════ */
+
+    /** tenant, user, nhân viên gắn với user; CLB xem được / đặt được tính theo grant thật. */
+    final class Nguoi {
+        final TenantUserPrincipal principal;
+        final long tenantId;
+        final long userId;
+        final Long employeeId;
+        final Map<Long, String> clbXem = new LinkedHashMap<>();
+        private final Map<String, Boolean> quyenCache = new LinkedHashMap<>();
+
+        Nguoi() {
+            principal = TenantContext.getCurrentPrincipal();
+            if (principal == null) throw new ProblemException(401, "Phiên đăng nhập không hợp lệ.");
+            tenantId = principal.getActiveTenantId();
+            userId = principal.getUserId();
+            Object emp = em.createNativeQuery("select employee_id from users where tenant_id = :t and id = :u")
+                    .setParameter("t", tenantId).setParameter("u", userId)
+                    .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            employeeId = emp == null ? null : ((Number) emp).longValue();
+            for (Object row : em.createNativeQuery(
+                            "select id, name from branches where tenant_id = :t and is_active order by id")
+                    .setParameter("t", tenantId).getResultList()) {
+                Object[] r = (Object[]) row;
+                long b = ((Number) r[0]).longValue();
+                if (permissionEvaluator.hasPermission(principal, QUYEN_XEM, b)) clbXem.put(b, (String) r[1]);
+            }
+        }
+
+        /** Có mã quyền {@code ma} tại CLB {@code branchId} (đã cache trong một request). */
+        boolean co(long branchId, String ma) {
+            return quyenCache.computeIfAbsent(branchId + ":" + ma,
+                    k -> permissionEvaluator.hasPermission(principal, ma, branchId));
+        }
+
+        /** Đặt lịch / điều phối buổi ở CLB (lễ tân, quản lý). */
+        boolean datDuoc(long branchId) {
+            return co(branchId, QUYEN_DAT);
+        }
+
+        boolean overrideDuoc(long branchId) {
+            return clbXem.containsKey(branchId)
+                    && (co(branchId, QUYEN_OVERRIDE) || VAI_TRO_OVERRIDE.stream().anyMatch(TenantContext::hasRole));
+        }
+
+        boolean suaLuatChung() {
+            return TenantContext.hasPermission(QUYEN_LUAT_CHUNG)
+                    || VAI_TRO_LUAT_CHUNG.stream().anyMatch(TenantContext::hasRole);
+        }
+
+        /** Luật theo CLB: dòng của CLB, không có thì dòng chung (key 0), không có nữa thì mặc định. */
+        private Map<Long, LuatPt> luatDoc;
+
+        LuatPt luat(long branchId) {
+            if (luatDoc == null) luatDoc = docLuat(tenantId);
+            LuatPt r = luatDoc.get(branchId);
+            return r != null ? r : luatChung();
+        }
+
+        LuatPt luatChung() {
+            if (luatDoc == null) luatDoc = docLuat(tenantId);
+            return luatDoc.getOrDefault(0L, LuatPt.MAC_DINH);
+        }
+
+        /** CLB lọc: trống = mọi CLB xem được; CLB không xem được = 404 (không lộ là có). */
+        List<Long> clbLoc(String locationId) {
+            String s = LeadFlow.trimToNull(locationId);
+            if (s == null) {
+                if (clbXem.isEmpty()) throw new ProblemException(403, "Bạn chưa có quyền xem lịch PT ở CLB nào.");
+                return List.copyOf(clbXem.keySet());
+            }
+            Long id = LeadFlow.parseIdOrNull(s);
+            if (id == null || !clbXem.containsKey(id)) throw ProblemException.notFound("Không tìm thấy CLB.");
+            return List.of(id);
+        }
+    }
+
+    /* ════════════════════════ Đọc ════════════════════════ */
+
+    @Transactional(readOnly = true)
+    public LichPtViews.DanhMuc danhMuc(String locationId) {
+        Nguoi n = new Nguoi();
+        List<Long> clb = n.clbLoc(locationId);
+        List<LichPtViews.Clb> dsClb = new ArrayList<>();
+        clb.forEach(b -> dsClb.add(new LichPtViews.Clb(String.valueOf(b), n.clbXem.get(b))));
+        boolean dat = clb.stream().anyMatch(n::datDuoc);
+        boolean ovr = clb.stream().anyMatch(n::overrideDuoc);
+        boolean motClb = LeadFlow.trimToNull(locationId) != null;
+        long b = motClb ? clb.getFirst() : 0L;
+        boolean suaLuat = motClb ? n.overrideDuoc(b) : n.suaLuatChung();
+        return new LichPtViews.DanhMuc(dsClb, hlv(n.tenantId, clb),
+                new LichPtViews.Quyen(dat, ovr, n.employeeId == null ? null : String.valueOf(n.employeeId), suaLuat),
+                cauHinhView(motClb ? String.valueOf(b) : null, motClb ? n.luat(b) : n.luatChung()));
+    }
+
+    private static LichPtViews.CauHinh cauHinhView(String locationId, LuatPt l) {
+        return new LichPtViews.CauHinh(locationId, locationId != null && l.rieng(), l.canXacNhan(),
+                l.moCheckIn(), l.anHan(), l.hanDoiLich());
+    }
+
+    /**
+     * Khung check-in buổi PT tại một CLB, cho màn vào cửa (CHK-10, PTB-06): cùng luật mà
+     * {@link #checkIn(String)} dùng, nên quầy không cho vào theo một khung khác màn Lịch PT.
+     *
+     * @param moTruocPhut mở check-in trước giờ bắt đầu, phút
+     * @param anHanPhut   ân hạn sau giờ bắt đầu, phút — trong ân hạn lịch còn chuyển "Khách đã vào"
+     */
+    public record KhungCheckIn(int moTruocPhut, int anHanPhut) {}
+
+    public KhungCheckIn khungCheckIn(long tenantId, long branchId) {
+        Map<Long, LuatPt> luat = docLuat(tenantId);
+        LuatPt l = luat.getOrDefault(branchId, luat.getOrDefault(0L, LuatPt.MAC_DINH));
+        return new KhungCheckIn(l.moCheckIn(), l.anHan());
+    }
+
+    /** Mọi dòng luật của tenant: key = branch_id, 0 = luật chung. */
+    private Map<Long, LuatPt> docLuat(long tenantId) {
+        Map<Long, LuatPt> out = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select coalesce(branch_id, 0) as clb, require_confirmation, checkin_open_minutes, grace_minutes,
+                               coalesce(reschedule_cutoff_minutes, -1) as han_doi, max_advance_days, max_daily_sessions
+                          from pt_booking_policies
+                         where tenant_id = :t
+                        """)
+                .setParameter("t", tenantId).getResultList()) {
+            Object[] r = (Object[]) row;
+            long b = lng(r[0]);
+            int han = ((Number) r[4]).intValue();
+            out.put(b, new LuatPt(Boolean.TRUE.equals(r[1]), ((Number) r[2]).intValue(), ((Number) r[3]).intValue(),
+                    han < 0 ? null : han, b != 0, ((Number) r[5]).intValue(), ((Number) r[6]).intValue()));
+        }
+        return out;
+    }
+
+    private List<LichPtViews.Hlv> hlv(long tenantId, List<Long> clb) {
+        Map<Long, String> ten = new LinkedHashMap<>();
+        Map<Long, Set<String>> noi = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery(SQL_HLV)
+                .setParameter("t", tenantId).setParameter("clb", clb).getResultList()) {
+            Object[] r = (Object[]) row;
+            long id = ((Number) r[0]).longValue();
+            ten.put(id, (String) r[1]);
+            noi.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(String.valueOf(((Number) r[2]).longValue()));
+        }
+        List<LichPtViews.Hlv> out = new ArrayList<>();
+        ten.forEach((id, t) -> out.add(new LichPtViews.Hlv(String.valueOf(id), t, List.copyOf(noi.get(id)))));
+        out.sort(Comparator.comparing(LichPtViews.Hlv::hoTen, Comparator.nullsLast(String::compareTo)));
+        return out;
+    }
+
+    /** HLV: vị trí PT / Giáo viên còn hiệu lực, hoặc vai trò COACH tại CLB (hay cả đơn vị → CLB nhà). */
+    private static final String SQL_HLV = """
+            select e.id, e.full_name, x.branch_id
+              from employees e
+              join (
+                    select ejr.employee_id, ejr.branch_id
+                      from employee_job_roles ejr
+                      join job_roles jr on jr.id = ejr.job_role_id
+                     where ejr.tenant_id = :t and jr.code in ('PT', 'GIAO_VIEN')
+                       and ejr.valid_from <= current_date
+                       and (ejr.valid_to is null or ejr.valid_to >= current_date)
+                    union
+                    select u.employee_id, ubr.branch_id
+                      from user_branch_roles ubr
+                      join users u on u.id = ubr.user_id
+                      join app_roles r on r.id = ubr.role_id
+                     where ubr.tenant_id = :t and r.code = 'COACH' and u.is_active and u.employee_id is not null
+                    union
+                    select u.employee_id, e2.home_branch_id
+                      from tenant_user_roles tur
+                      join users u on u.id = tur.user_id
+                      join app_roles r on r.id = tur.role_id
+                      join employees e2 on e2.id = u.employee_id
+                     where tur.tenant_id = :t and r.code = 'COACH' and u.is_active
+                   ) x on x.employee_id = e.id
+             where e.tenant_id = :t
+               and e.employment_status in ('active', 'on_leave')
+               and x.branch_id in (:clb)
+             order by e.full_name, e.id
+            """;
+
+    /* ════════════════════════ Khung trống (PTB-01) ════════════════════════ */
+
+    private static final int KHUNG_TOI_DA_NGAY = 14;
+    private static final int KHUNG_TOI_DA = 1000;
+    private static final long BUOC_MS = 30 * 60_000L;
+
+    /**
+     * Khung giờ trống của HLV ở một CLB (SRS PTB-01 / STF-03 "các khung giờ trống"): lấy ca làm của
+     * HLV ở CLB (Xếp ca / Lịch làm của tôi), cắt theo giờ hoạt động CLB, trừ mọi việc bận (buổi tập
+     * khác, hẹn tư vấn, nghỉ phép đã duyệt, lịch chặn) và giờ đã qua; trả các khung dài
+     * {@code thoiLuong} phút, bắt đầu theo bước 30 phút. Ngày HLV chưa có ca ở CLB không tính khung
+     * (liệt kê ở {@code chuaXepCa}). Không có khung nào → {@code ma = NO_AVAILABLE_SLOT}.
+     */
+    @Transactional(readOnly = true)
+    public LichPtViews.KetQuaKhungTrong khungTrong(String locationId, String hlvId, String tuNgay, String denNgay,
+                                                   Integer thoiLuong) {
+        Nguoi n = new Nguoi();
+        Long b = LeadFlow.parseIdOrNull(LeadFlow.trimToNull(locationId));
+        if (b == null) throw ProblemException.field(400, "Chọn một CLB.", "locationId", "Chọn một CLB để tìm khung trống.");
+        if (!n.clbXem.containsKey(b)) throw new ProblemException(404, "Không tìm thấy CLB.", null, "INVALID_CLUB");
+        ZoneId z = zoneCua(n.tenantId, b);
+        LocalDate homNay = LocalDate.now(z);
+        LocalDate tu = ngay(tuNgay, "tuNgay", homNay);
+        LocalDate den = ngay(denNgay, "denNgay", tu.plusDays(6));
+        if (tu.isAfter(den)) throw ProblemException.field(400, "Khoảng ngày không hợp lệ.", "denNgay", "Ngày kết thúc phải từ ngày bắt đầu trở đi.");
+        if (ChronoUnit.DAYS.between(tu, den) >= KHUNG_TOI_DA_NGAY) {
+            throw ProblemException.field(400, "Khoảng ngày quá dài.", "denNgay", "Tìm tối đa " + KHUNG_TOI_DA_NGAY + " ngày một lần.");
+        }
+        int tl = thoiLuong == null ? 60 : thoiLuong;
+        if (tl < 15 || tl > 240) throw ProblemException.field(400, "Thời lượng không hợp lệ.", "thoiLuong", "Từ 15 đến 240 phút.");
+        long tlMs = tl * 60_000L;
+
+        long loc = idLoc(hlvId);
+        List<LichPtViews.Hlv> ds = new ArrayList<>();
+        for (LichPtViews.Hlv h : hlv(n.tenantId, List.of(b))) {
+            if (loc == 0 || Long.parseLong(h.id()) == loc) ds.add(h);
+        }
+        if (loc != 0 && ds.isEmpty()) throw ProblemException.notFound("Không tìm thấy HLV ở CLB này.");
+        if (ds.isEmpty()) return new LichPtViews.KetQuaKhungTrong(String.valueOf(b), tl, List.of(), List.of(), "NO_AVAILABLE_SLOT");
+        List<Long> ids = ds.stream().map(h -> Long.valueOf(h.id())).toList();
+        OffsetDateTime tuLuc = tu.atStartOfDay(z).toOffsetDateTime();
+        OffsetDateTime denLuc = den.plusDays(1).atStartOfDay(z).toOffsetDateTime();
+
+        Map<Long, List<long[]>> ca = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select es.employee_id,
+                               cast(floor(extract(epoch from es.starts_at) * 1000) as bigint),
+                               cast(floor(extract(epoch from es.ends_at) * 1000) as bigint)
+                          from employee_shifts es
+                         where es.tenant_id = :t and es.branch_id = :b and es.status <> 'cancelled'
+                           and es.starts_at < :den and es.ends_at > :tu and es.employee_id in (:ids)
+                         order by es.starts_at
+                        """)
+                .setParameter("t", n.tenantId).setParameter("b", b).setParameter("tu", tuLuc).setParameter("den", denLuc)
+                .setParameter("ids", ids).getResultList()) {
+            Object[] r = (Object[]) row;
+            ca.computeIfAbsent(lng(r[0]), k -> new ArrayList<>()).add(new long[]{lng(r[1]), lng(r[2])});
+        }
+        Map<Long, List<long[]>> ban = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select ss.employee_id, cast(floor(extract(epoch from s.starts_at) * 1000) as bigint),
+                               cast(floor(extract(epoch from s.ends_at) * 1000) as bigint)
+                          from session_staff ss join sessions s on s.id = ss.session_id
+                         where ss.tenant_id = :t and s.status <> 'cancelled' and s.starts_at < :den and s.ends_at > :tu
+                           and ss.employee_id in (:ids)
+                        union all
+                        select a.employee_id, cast(floor(extract(epoch from a.starts_at) * 1000) as bigint),
+                               cast(floor(extract(epoch from a.ends_at) * 1000) as bigint)
+                          from consultation_appointments a
+                         where a.tenant_id = :t and a.status in ('scheduled', 'arrived') and a.starts_at < :den and a.ends_at > :tu
+                           and a.employee_id in (:ids)
+                        union all
+                        select l.employee_id, cast(floor(extract(epoch from l.starts_at) * 1000) as bigint),
+                               cast(floor(extract(epoch from l.ends_at) * 1000) as bigint)
+                          from leave_requests l
+                         where l.tenant_id = :t and l.status = 'approved' and l.starts_at < :den and l.ends_at > :tu
+                           and l.employee_id in (:ids)
+                        union all
+                        select k.employee_id, cast(floor(extract(epoch from k.starts_at) * 1000) as bigint),
+                               cast(floor(extract(epoch from k.ends_at) * 1000) as bigint)
+                          from employee_busy_blocks k
+                         where k.tenant_id = :t and k.status = 'active' and k.starts_at < :den and k.ends_at > :tu
+                           and k.employee_id in (:ids)
+                        """)
+                .setParameter("t", n.tenantId).setParameter("tu", tuLuc).setParameter("den", denLuc)
+                .setParameter("ids", ids).getResultList()) {
+            Object[] r = (Object[]) row;
+            ban.computeIfAbsent(lng(r[0]), k -> new ArrayList<>()).add(new long[]{lng(r[1]), lng(r[2])});
+        }
+        Map<Integer, Object[]> gioCua = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select day_of_week, is_closed, cast(opens_at as varchar), cast(closes_at as varchar), closes_next_day
+                          from branch_operating_hours where tenant_id = :t and branch_id = :b
+                        """)
+                .setParameter("t", n.tenantId).setParameter("b", b).getResultList()) {
+            Object[] r = (Object[]) row;
+            gioCua.put(((Number) r[0]).intValue(), r);
+        }
+
+        long bayGio = System.currentTimeMillis();
+        List<LichPtViews.KhungTrong> khung = new ArrayList<>();
+        List<LichPtViews.NgayChuaCa> chuaCa = new ArrayList<>();
+        for (LichPtViews.Hlv h : ds) {
+            long e = Long.parseLong(h.id());
+            List<long[]> banH = new ArrayList<>(ban.getOrDefault(e, List.of()));
+            banH.sort(Comparator.comparingLong(x -> x[0]));
+            for (LocalDate d = tu; !d.isAfter(den); d = d.plusDays(1)) {
+                long dau = d.atStartOfDay(z).toInstant().toEpochMilli();
+                long cuoi = d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli();
+                List<long[]> caNgay = new ArrayList<>();
+                for (long[] c : ca.getOrDefault(e, List.of())) if (c[0] >= dau && c[0] < cuoi) caNgay.add(c);
+                if (caNgay.isEmpty()) {
+                    chuaCa.add(new LichPtViews.NgayChuaCa(h.id(), d.toString()));
+                    continue;
+                }
+                long[] mo = khungGioCua(gioCua.get(d.getDayOfWeek().getValue()), d, z);
+                for (long[] c : caNgay) {
+                    long a = c[0], bEnd = c[1];
+                    if (mo != null) {
+                        a = Math.max(a, mo[0]);
+                        bEnd = Math.min(bEnd, mo[1]);
+                    }
+                    a = Math.max(a, bayGio);
+                    for (long[] tr : tru(a, bEnd, banH)) {
+                        /* Bắt đầu theo lưới 30 phút tính từ nửa đêm giờ CLB. */
+                        long s = dau + ((tr[0] - dau + BUOC_MS - 1) / BUOC_MS) * BUOC_MS;
+                        for (; s + tlMs <= tr[1] && khung.size() < KHUNG_TOI_DA; s += BUOC_MS) {
+                            khung.add(new LichPtViews.KhungTrong(h.id(), h.hoTen(), d.toString(), isoMs(s), isoMs(s + tlMs)));
+                        }
+                    }
+                }
+            }
+        }
+        return new LichPtViews.KetQuaKhungTrong(String.valueOf(b), tl, khung, chuaCa, khung.isEmpty() ? "NO_AVAILABLE_SLOT" : null);
+    }
+
+    /** Giờ mở cửa của ngày (ms) theo branch_operating_hours; null = chưa khai (không cắt); [0,0] = CLB nghỉ. */
+    private static long[] khungGioCua(Object[] r, LocalDate d, ZoneId z) {
+        if (r == null) return null;
+        if (Boolean.TRUE.equals(r[1]) || r[2] == null || r[3] == null) return new long[]{0L, 0L};
+        long mo = d.atTime(LocalTime.parse((String) r[2])).atZone(z).toInstant().toEpochMilli();
+        long dong = (Boolean.TRUE.equals(r[4]) ? d.plusDays(1) : d).atTime(LocalTime.parse((String) r[3])).atZone(z).toInstant().toEpochMilli();
+        return new long[]{mo, dong};
+    }
+
+    /** [a, b) trừ các khoảng bận (đã sắp theo đầu). */
+    static List<long[]> tru(long a, long b, List<long[]> ban) {
+        List<long[]> out = new ArrayList<>();
+        long cur = a;
+        for (long[] x : ban) {
+            if (x[1] <= cur) continue;
+            if (x[0] >= b) break;
+            if (x[0] > cur) out.add(new long[]{cur, Math.min(x[0], b)});
+            cur = Math.max(cur, x[1]);
+            if (cur >= b) break;
+        }
+        if (cur < b) out.add(new long[]{cur, b});
+        return out;
+    }
+
+    /** Lịch trong [tuNgay, denNgay] (hai đầu tính cả, giờ CLB): buổi PT, ca làm, việc bận khác. */
+    @Transactional(readOnly = true)
+    public LichPtViews.Lich lich(String tuNgay, String denNgay, String locationId, String hlvId) {
+        Nguoi n = new Nguoi();
+        List<Long> clb = n.clbLoc(locationId);
+        ZoneId zone = zoneCua(n.tenantId, clb.size() == 1 ? clb.getFirst() : 0L);
+        LocalDate homNay = LocalDate.now(zone);
+        LocalDate tu = ngay(tuNgay, "tuNgay", homNay);
+        LocalDate den = ngay(denNgay, "denNgay", tu.plusDays(6));
+        if (tu.isAfter(den)) {
+            throw ProblemException.field(400, "Khoảng ngày không hợp lệ.", "denNgay", "Ngày kết thúc phải từ ngày bắt đầu trở đi.");
+        }
+        if (ChronoUnit.DAYS.between(tu, den) >= LICH_TOI_DA_NGAY) {
+            throw ProblemException.field(400, "Khoảng ngày quá dài.", "denNgay", "Xem tối đa " + LICH_TOI_DA_NGAY + " ngày một lần.");
+        }
+        OffsetDateTime tuLuc = tu.atStartOfDay(zone).toOffsetDateTime();
+        OffsetDateTime denLuc = den.plusDays(1).atStartOfDay(zone).toOffsetDateTime();
+        long hlv = idLoc(hlvId);
+
+        List<LichPtViews.BuoiPt> buoi = buoi(n, " and s.starts_at >= :tu and s.starts_at < :den and s.branch_id in (:clb)"
+                        + " and (:hlv = 0 or hlv.id = :hlv)",
+                Map.of("tu", tuLuc, "den", denLuc, "clb", clb, "hlv", hlv));
+
+        Set<Long> hlvClb = new LinkedHashSet<>();
+        hlv(n.tenantId, clb).forEach(h -> hlvClb.add(Long.valueOf(h.id())));
+
+        List<LichPtViews.Khoang> ca = new ArrayList<>();
+        for (Object row : em.createNativeQuery(SQL_CA)
+                .setParameter("t", n.tenantId).setParameter("tu", tuLuc).setParameter("den", denLuc)
+                .setParameter("clb", clb).setParameter("hlv", hlv).getResultList()) {
+            Object[] r = (Object[]) row;
+            ca.add(new LichPtViews.Khoang(String.valueOf(lng(r[0])), "ca", isoMs(r[1]), isoMs(r[2]),
+                    String.valueOf(lng(r[3])), null));
+        }
+        List<LichPtViews.Khoang> ban = new ArrayList<>();
+        for (Object row : em.createNativeQuery(SQL_BAN)
+                .setParameter("t", n.tenantId).setParameter("tu", tuLuc).setParameter("den", denLuc)
+                .setParameter("hlv", hlv).getResultList()) {
+            Object[] r = (Object[]) row;
+            Long e = lng(r[0]);
+            if (!hlvClb.contains(e)) continue;
+            ban.add(new LichPtViews.Khoang(String.valueOf(e), (String) r[1], isoMs(r[2]), isoMs(r[3]),
+                    r[4] == null ? null : String.valueOf(lng(r[4])), (String) r[5]));
+        }
+        return new LichPtViews.Lich(buoi, ca, ban);
+    }
+
+    private static final String SQL_CA = """
+            select es.employee_id,
+                   cast(floor(extract(epoch from es.starts_at) * 1000) as bigint) as bat_dau,
+                   cast(floor(extract(epoch from es.ends_at) * 1000) as bigint) as ket_thuc,
+                   es.branch_id
+              from employee_shifts es
+             where es.tenant_id = :t and es.status <> 'cancelled'
+               and es.starts_at < :den and es.ends_at > :tu
+               and es.branch_id in (:clb)
+               and (:hlv = 0 or es.employee_id = :hlv)
+             order by es.starts_at
+            """;
+
+    /** Việc bận khác của nhân viên: hẹn tư vấn, nghỉ phép đã duyệt, buổi không phải PT (lớp…), lịch chặn. */
+    private static final String SQL_BAN = """
+            select a.employee_id, 'tu-van' as loai,
+                   cast(floor(extract(epoch from a.starts_at) * 1000) as bigint) as bat_dau,
+                   cast(floor(extract(epoch from a.ends_at) * 1000) as bigint) as ket_thuc,
+                   a.branch_id, cast(null as varchar) as ghi_chu
+              from consultation_appointments a
+             where a.tenant_id = :t and a.status in ('scheduled', 'arrived')
+               and a.starts_at < :den and a.ends_at > :tu
+               and (:hlv = 0 or a.employee_id = :hlv)
+            union all
+            select l.employee_id, 'nghi',
+                   cast(floor(extract(epoch from l.starts_at) * 1000) as bigint),
+                   cast(floor(extract(epoch from l.ends_at) * 1000) as bigint),
+                   cast(null as bigint), l.leave_type
+              from leave_requests l
+             where l.tenant_id = :t and l.status = 'approved'
+               and l.starts_at < :den and l.ends_at > :tu
+               and (:hlv = 0 or l.employee_id = :hlv)
+            union all
+            select ss.employee_id, 'lop',
+                   cast(floor(extract(epoch from s.starts_at) * 1000) as bigint),
+                   cast(floor(extract(epoch from s.ends_at) * 1000) as bigint),
+                   s.branch_id, s.name
+              from sessions s
+              join session_staff ss on ss.session_id = s.id
+             where s.tenant_id = :t and s.session_kind <> 'pt' and s.status <> 'cancelled'
+               and s.starts_at < :den and s.ends_at > :tu
+               and (:hlv = 0 or ss.employee_id = :hlv)
+            union all
+            select k.employee_id, 'chan',
+                   cast(floor(extract(epoch from k.starts_at) * 1000) as bigint),
+                   cast(floor(extract(epoch from k.ends_at) * 1000) as bigint),
+                   k.branch_id, case when k.is_private then cast(null as varchar) else cast(k.reason as varchar) end
+              from employee_busy_blocks k
+             where k.tenant_id = :t and k.status = 'active'
+               and k.starts_at < :den and k.ends_at > :tu
+               and (:hlv = 0 or k.employee_id = :hlv)
+            """;
+
+    /** Buổi PT theo điều kiện thêm ({@code where} bắt đầu bằng " and ..."). */
+    private List<LichPtViews.BuoiPt> buoi(Nguoi n, String where, Map<String, Object> params) {
+        Query q = em.createNativeQuery(SQL_BUOI + where + " order by s.starts_at, b.id");
+        q.setParameter("t", n.tenantId);
+        params.forEach(q::setParameter);
+        long bayGio = System.currentTimeMillis();
+        List<LichPtViews.BuoiPt> out = new ArrayList<>();
+        for (Object row : q.getResultList()) {
+            Object[] r = (Object[]) row;
+            long branch = lng(r[12]);
+            if (!n.clbXem.containsKey(branch)) continue;
+            boolean dat = n.datDuoc(branch);
+            boolean laTapThu = Boolean.TRUE.equals(r[17]);
+            boolean khongGioiHan = Boolean.TRUE.equals(r[20]);
+            Long hlv = lng(r[2]);
+            Integer conLai = r[9] == null || khongGioiHan ? null : (int) (lng(r[21]) - lng(r[22]));
+            String trangThai = (String) r[16];
+            long batDau = lng(r[14]);
+            long ketThuc = lng(r[15]);
+            boolean laHlv = n.employeeId != null && n.employeeId.equals(hlv);
+            LuatPt luat = n.luat(branch);
+            int cutoffGoi = r[25] == null ? 0 : ((Number) r[25]).intValue();
+            boolean cho = "pending".equals(trangThai) || "confirmed".equals(trangThai);
+            out.add(new LichPtViews.BuoiPt(
+                    String.valueOf(lng(r[0])), String.valueOf(lng(r[1])),
+                    hlv == null ? null : String.valueOf(hlv), (String) r[3],
+                    String.valueOf(lng(r[4])), (String) r[5], dat ? (String) r[6] : null, (String) r[7],
+                    r[8] == null ? null : String.valueOf(lng(r[8])), (String) r[10],
+                    r[9] == null ? null : String.valueOf(lng(r[9])), (String) r[11],
+                    String.valueOf(branch), (String) r[13],
+                    isoMs(batDau), isoMs(ketThuc),
+                    trangThai, laTapThu, (String) r[18],
+                    Boolean.TRUE.equals(r[19]), conLai,
+                    isoMs(r[23]), isoMs(r[24]),
+                    laTapThu ? List.of() : thaoTac(trangThai, batDau, ketThuc, bayGio, dat, laHlv,
+                            n.overrideDuoc(branch), luat, luat.hanDoi(batDau, cutoffGoi)),
+                    !laTapThu && cho ? isoMs(luat.hetAnHanLuc(batDau)) : null,
+                    !laTapThu && cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null));
+        }
+        return out;
+    }
+
+    /** Nút được phép — cùng luật với các lệnh ghi bên dưới. {@code hanDoi}: mốc hết hạn đổi lịch (ms). */
+    static List<String> thaoTac(String tt, long batDau, long ketThuc, long bayGio,
+                                boolean dat, boolean laHlv, boolean override, LuatPt luat, long hanDoi) {
+        List<String> out = new ArrayList<>();
+        boolean choXacNhan = "pending".equals(tt);
+        boolean daXacNhan = "confirmed".equals(tt);
+        boolean cho = choXacNhan || daXacNhan;
+        if ((dat || laHlv) && choXacNhan && bayGio < ketThuc) out.add("xac-nhan");
+        if (dat && cho && batDau > bayGio && (bayGio < hanDoi || override)) out.add("doi-lich");
+        if (dat && (choXacNhan || (daXacNhan && batDau > bayGio))) out.add("huy");
+        if (dat && daXacNhan && bayGio >= luat.moCheckInLuc(batDau) && bayGio <= luat.hetAnHanLuc(batDau)) {
+            out.add("check-in");
+        }
+        if ((dat || laHlv) && "checked_in".equals(tt) && bayGio >= batDau - XONG_SOM_PHUT * 60_000L) {
+            out.add("hoan-thanh");
+        }
+        if ((dat || laHlv) && daXacNhan && bayGio > luat.hetAnHanLuc(batDau)) out.add("vang");
+        if (override) out.add("override");
+        return out;
+    }
+
+    private static final String SQL_BUOI = """
+            select b.id, s.id as session_id, hlv.id as hlv_id, hlv.full_name as hlv_ten,
+                   c.id as khach_id, c.full_name as khach_ten, c.phone, c.customer_code,
+                   m.id as membership_id, e.id as entitlement_id, m.membership_no, st.name as dich_vu,
+                   s.branch_id, br.name as branch_name,
+                   cast(floor(extract(epoch from s.starts_at) * 1000) as bigint) as bat_dau,
+                   cast(floor(extract(epoch from s.ends_at) * 1000) as bigint) as ket_thuc,
+                   b.status, b.is_trial, coalesce(b.cancel_reason, b.notes) as ghi_chu,
+                   exists (select 1 from usage_ledger u
+                            where u.booking_id = b.id and u.entry_type = 'consume'
+                              and u.booking_cycle = b.consumption_cycle
+                              and not exists (select 1 from usage_ledger r where r.reverses_entry_id = u.id)) as da_tru,
+                   coalesce(e.is_unlimited, false) as khong_gioi_han,
+                   (select coalesce(sum(u.delta_units), 0) from usage_ledger u where u.entitlement_id = e.id) as so_du,
+                   (select coalesce(sum(b2.reserved_units), 0) from bookings b2
+                     where b2.entitlement_id = e.id and b2.status in ('pending', 'confirmed', 'checked_in')) as dang_giu,
+                   cast(floor(extract(epoch from b.checked_in_at) * 1000) as bigint) as check_in_luc,
+                   cast(floor(extract(epoch from b.completed_at) * 1000) as bigint) as xong_luc,
+                   coalesce(m.cancel_cutoff_minutes_snapshot, 0) as cancel_cutoff
+              from bookings b
+              join sessions s on s.id = b.session_id
+              join customers c on c.id = b.customer_id
+              join branches br on br.id = s.branch_id
+              left join membership_entitlements e on e.id = b.entitlement_id
+              left join memberships m on m.id = e.membership_id
+              left join service_types st on st.id = s.service_type_id
+              left join lateral (
+                    select e2.id, e2.full_name
+                      from session_staff ss
+                      join employees e2 on e2.id = ss.employee_id
+                     where ss.session_id = s.id
+                     order by ss.id
+                     limit 1) hlv on true
+             where b.tenant_id = :t and s.session_kind = 'pt'
+            """;
+
+    /** Gói PT: quyền lợi usage_kind = 'pt' của các gói còn dùng (hoặc mọi gói khi tatCa). */
+    @Transactional(readOnly = true)
+    public List<LichPtViews.GoiPt> goiPt(String locationId, String search, String hlvId, boolean tatCa) {
+        Nguoi n = new Nguoi();
+        List<Long> clb = n.clbLoc(locationId);
+        String q = LeadFlow.trimToNull(search);
+        return goi(n, " and (:hlv = 0 or tr.employee_id = :hlv)"
+                        + " and (:tatCa = 1 or m.status in ('active', 'frozen', 'scheduled'))"
+                        + " and (:q = '' or lower(c.full_name) like :qa or c.phone like :qa"
+                        + "      or lower(c.customer_code) like :qa or lower(m.membership_no) like :qa)"
+                        + " and (o.branch_id in (:clb) or exists (select 1 from membership_branch_access mba"
+                        + "      where mba.membership_id = m.id and mba.branch_id in (:clb)))",
+                Map.of("hlv", idLoc(hlvId), "tatCa", tatCa ? 1 : 0, "q", q == null ? "" : q,
+                        "qa", "%" + (q == null ? "" : q.toLowerCase()) + "%", "clb", clb));
+    }
+
+    private List<LichPtViews.GoiPt> goi(Nguoi n, String where, Map<String, Object> params) {
+        Query query = em.createNativeQuery(SQL_GOI + where + " order by m.valid_until nulls last, c.full_name, e.id limit 500");
+        query.setParameter("t", n.tenantId);
+        params.forEach(query::setParameter);
+        long bayGio = System.currentTimeMillis();
+        List<LichPtViews.GoiPt> out = new ArrayList<>();
+        for (Object row : query.getResultList()) {
+            Object[] r = (Object[]) row;
+            long branch = lng(r[20]);
+            boolean khongGioiHan = Boolean.TRUE.equals(r[10]);
+            int soDu = lng(r[13]).intValue();
+            int daDung = lng(r[14]).intValue();
+            int dangGiu = lng(r[15]).intValue();
+            int moiBuoi = lng(r[12]).intValue();
+            Long hetHan = lng(r[17]);
+            Integer khaDung = khongGioiHan ? null : soDu - dangGiu;
+            boolean datDuoc = "active".equals(r[3]) && (hetHan == null || hetHan > bayGio)
+                    && (khongGioiHan || khaDung >= moiBuoi);
+            boolean xemSo = n.datDuoc(branch);
+            out.add(new LichPtViews.GoiPt(
+                    String.valueOf(lng(r[0])), String.valueOf(lng(r[1])), (String) r[2], (String) r[3],
+                    String.valueOf(lng(r[4])), (String) r[5], xemSo ? (String) r[6] : null, (String) r[7],
+                    String.valueOf(lng(r[8])), (String) r[9],
+                    khongGioiHan, r[11] == null ? null : ((Number) r[11]).intValue(),
+                    daDung, dangGiu, khongGioiHan ? null : soDu, khaDung, moiBuoi,
+                    isoMs(r[16]), isoMs(hetHan),
+                    r[18] == null ? null : String.valueOf(lng(r[18])), (String) r[19],
+                    String.valueOf(branch), (String) r[21],
+                    lng(r[22]).intValue(), datDuoc));
+        }
+        return out;
+    }
+
+    /** Mỗi dòng = (quyền lợi PT, người sử dụng). Quyền lợi chia chung (participant_id null) ra một dòng mỗi người. */
+    private static final String SQL_GOI = """
+            select e.id as entitlement_id, m.id as membership_id, m.membership_no, m.status,
+                   c.id as khach_id, c.full_name, c.phone, c.customer_code,
+                   p.id as participant_id, st.name as dich_vu,
+                   e.is_unlimited, e.initial_units_snapshot, e.units_per_use,
+                   coalesce(led.so_du, 0) as so_du, coalesce(led.da_dung, 0) as da_dung,
+                   coalesce(giu.n, 0) as dang_giu,
+                   cast(floor(extract(epoch from m.valid_from) * 1000) as bigint) as hieu_luc_tu,
+                   cast(floor(extract(epoch from m.valid_until) * 1000) as bigint) as het_han,
+                   tr.employee_id as hlv_id, tr.full_name as hlv_ten,
+                   o.branch_id, br.name as branch_name,
+                   coalesce(sap.n, 0) as buoi_sap_toi
+              from membership_entitlements e
+              join memberships m on m.id = e.membership_id
+              join order_items oi on oi.id = m.order_item_id
+              join orders o on o.id = oi.order_id
+              join branches br on br.id = o.branch_id
+              join membership_participants p on p.membership_id = m.id
+                   and (e.participant_id is null or p.id = e.participant_id)
+                   and (p.valid_until is null or p.valid_until > now())
+              join customers c on c.id = coalesce(p.customer_id, o.customer_id)
+              join service_types st on st.id = e.service_type_id
+              left join lateral (
+                    select sum(u.delta_units) as so_du,
+                           coalesce(-sum(u.delta_units) filter (where u.entry_type = 'consume'), 0)
+                         - coalesce(sum(u.delta_units) filter (where u.entry_type = 'reversal' and r.entry_type = 'consume'), 0) as da_dung
+                      from usage_ledger u
+                      left join usage_ledger r on r.id = u.reverses_entry_id
+                     where u.entitlement_id = e.id) led on true
+              left join lateral (
+                    select sum(b.reserved_units) as n from bookings b
+                     where b.entitlement_id = e.id and b.status in ('pending', 'confirmed', 'checked_in')) giu on true
+              left join lateral (
+                    select count(*) as n from bookings b join sessions s on s.id = b.session_id
+                     where b.entitlement_id = e.id and b.customer_id = c.id
+                       and b.status in ('pending', 'confirmed') and s.starts_at > now()) sap on true
+              left join lateral (
+                    select msa.employee_id, emp.full_name
+                      from membership_staff_assignments msa
+                      join employees emp on emp.id = msa.employee_id
+                     where msa.membership_id = m.id and msa.assignment_role = 'trainer'
+                       and msa.valid_from <= now() and (msa.valid_until is null or msa.valid_until > now())
+                     order by msa.valid_from desc, msa.id desc
+                     limit 1) tr on true
+             where e.tenant_id = :t and e.usage_kind = 'pt'
+            """;
+
+    /** Một quyền lợi PT: thông tin gói, sổ trừ buổi (mới nhất trước), các buổi đã đặt. */
+    @Transactional(readOnly = true)
+    public LichPtViews.LichSuGoi lichSuGoi(String entitlementId, String participantId) {
+        Nguoi n = new Nguoi();
+        long ent = LeadFlow.parseId(entitlementId, "gói PT");
+        List<Long> clb = n.clbLoc(null);
+        List<LichPtViews.GoiPt> goi = goi(n, " and e.id = :ent and (:p = 0 or p.id = :p)"
+                        + " and (o.branch_id in (:clb) or exists (select 1 from membership_branch_access mba"
+                        + "      where mba.membership_id = m.id and mba.branch_id in (:clb)))",
+                Map.of("ent", ent, "p", idLoc(participantId), "clb", clb));
+        if (goi.isEmpty()) throw ProblemException.notFound("Không tìm thấy gói PT.");
+
+        List<LichPtViews.DongSoCai> so = new ArrayList<>();
+        for (Object row : em.createNativeQuery(SQL_SO_CAI)
+                .setParameter("t", n.tenantId).setParameter("ent", ent).getResultList()) {
+            Object[] r = (Object[]) row;
+            so.add(new LichPtViews.DongSoCai(String.valueOf(lng(r[0])), (String) r[1], ((Number) r[2]).intValue(),
+                    isoMs(r[3]), (String) r[4], (String) r[5], r[6] == null ? null : String.valueOf(lng(r[6]))));
+        }
+        List<LichPtViews.BuoiPt> buoi = buoi(n, " and b.entitlement_id = :ent", Map.of("ent", ent));
+        return new LichPtViews.LichSuGoi(goi.getFirst(), so, buoi);
+    }
+
+    private static final String SQL_SO_CAI = """
+            select u.id, u.entry_type, u.delta_units,
+                   cast(floor(extract(epoch from u.occurred_at) * 1000) as bigint) as luc,
+                   u.reason, coalesce(emp.full_name, us.login) as nguoi, u.booking_id
+              from usage_ledger u
+              join users us on us.id = u.created_by
+              left join employees emp on emp.id = us.employee_id
+             where u.tenant_id = :t and u.entitlement_id = :ent
+             order by u.occurred_at desc, u.id desc
+             limit 300
+            """;
+
+    /* ════════════════════════ Ghi ════════════════════════ */
+
+    /** Đặt một buổi PT cho hội viên (PTB-02). Giữ chỗ {@code units_per_use} buổi tới khi xong / huỷ. */
+    @Transactional
+    public LichPtViews.BuoiPt datLich(LichPtViews.DatLich in) {
+        Nguoi n = new Nguoi();
+        if (in == null) throw ProblemException.badRequest("Thiếu thông tin đặt lịch.");
+        long ent = LeadFlow.parseId(in.entitlementId(), "gói PT");
+
+        Object[] g = motDong(em.createNativeQuery(SQL_KHOA_GOI)
+                .setParameter("t", n.tenantId).setParameter("ent", ent), "Không tìm thấy gói PT.");
+        long membershipId = lng(g[1]);
+        String trangThaiGoi = (String) g[2];
+        Long hieuLucTu = lng(g[3]);
+        Long hetHan = lng(g[4]);
+        boolean khongGioiHan = Boolean.TRUE.equals(g[5]);
+        int moiBuoi = ((Number) g[6]).intValue();
+        long serviceType = lng(g[7]);
+        Long participantCoDinh = lng(g[8]);
+        long clbBan = lng(g[9]);
+        if (!"pt".equals(g[10])) throw ProblemException.badRequest("Quyền lợi này không phải buổi PT.");
+
+        long branch = in.locationId() == null || in.locationId().isBlank() ? clbBan
+                : LeadFlow.parseId(in.locationId(), "CLB");
+        if (!n.clbXem.containsKey(branch)) throw ProblemException.notFound("Không tìm thấy CLB.");
+        if (!n.datDuoc(branch)) throw new ProblemException(403, "Bạn không có quyền đặt lịch PT ở CLB này.");
+        if (branch != clbBan) {
+            Number ok = (Number) em.createNativeQuery("select count(*) from membership_branch_access "
+                            + "where tenant_id = :t and membership_id = :m and branch_id = :b")
+                    .setParameter("t", n.tenantId).setParameter("m", membershipId).setParameter("b", branch)
+                    .getSingleResult();
+            if (ok.longValue() == 0) {
+                throw ProblemException.field(400, "Gói không dùng được ở CLB này.", "locationId", "Gói không dùng được ở CLB này.");
+            }
+        }
+
+        ProblemException.Errors errors = new ProblemException.Errors();
+        ZoneId zone = zoneCua(n.tenantId, branch);
+        OffsetDateTime batDau = LeadFlow.parseTime(in.batDau(), "batDau", zone);
+        int thoiLuong = in.thoiLuongPhut() == null ? THOI_LUONG_MAC_DINH : in.thoiLuongPhut();
+        if (batDau == null) errors.add("batDau", "Chọn giờ tập.");
+        else if (batDau.isBefore(LeadFlow.now().minusMinutes(5))) errors.add("batDau", "Giờ tập đã qua.");
+        if (thoiLuong < 15 || thoiLuong > 240) errors.add("thoiLuongPhut", "Thời lượng từ 15 đến 240 phút.");
+        Long hlv = LeadFlow.parseIdOrNull(in.hlvId());
+        if (hlv == null) errors.add("hlvId", "Chọn HLV.");
+        errors.throwIfAny("Lịch PT chưa hợp lệ.");
+        OffsetDateTime ketThuc = batDau.plusMinutes(thoiLuong);
+
+        if ("frozen".equals(trangThaiGoi)) throw ProblemException.conflict("Gói đang bảo lưu, không đặt lịch được.");
+        if (!"active".equals(trangThaiGoi)) throw ProblemException.conflict("Gói chưa kích hoạt hoặc đã kết thúc.");
+        long bd = batDau.toInstant().toEpochMilli();
+        if ((hieuLucTu != null && bd < hieuLucTu) || (hetHan != null && bd >= hetHan)) {
+            throw ProblemException.field(400, "Ngoài thời hạn gói.", "batDau", "Giờ tập nằm ngoài thời hạn của gói.");
+        }
+
+        Object[] p = motDong(em.createNativeQuery(SQL_NGUOI_DUNG)
+                .setParameter("t", n.tenantId).setParameter("m", membershipId)
+                .setParameter("p", participantCoDinh != null ? participantCoDinh : idLoc(in.participantId())),
+                "Gói chưa có người sử dụng.");
+        if (participantCoDinh == null && LeadFlow.trimToNull(in.participantId()) == null && ((Number) p[2]).longValue() > 1) {
+            throw ProblemException.field(400, "Chọn người tập.", "participantId", "Gói có nhiều người dùng — chọn người tập.");
+        }
+        long participant = lng(p[0]);
+        long khach = lng(p[1]);
+
+        kiemHlv(n.tenantId, hlv, branch);
+        if (!khongGioiHan) {
+            int kha = khaDung(n.tenantId, ent);
+            if (kha < moiBuoi) throw ProblemException.conflict("Gói không còn buổi để đặt (khả dụng " + kha + ").");
+        }
+        kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
+        kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
+        kiemLuatDat(n, branch, khach, ent, batDau, zone, 0L);
+
+        /* PTB-02/03: luật CLB cần xác nhận thì buổi mới ở "Chờ xác nhận" (vẫn giữ chỗ và giữ buổi). */
+        boolean canXacNhan = n.luat(branch).canXacNhan();
+        String trangThai = canXacNhan ? "pending" : "confirmed";
+        long session = taoBuoi(n, branch, serviceType, hlv, batDau, ketThuc, (String) p[3]);
+        long booking = soMoi("bookings");
+        chay(em.createNativeQuery("""
+                        insert into bookings (id, tenant_id, session_id, customer_id, participant_id, entitlement_id,
+                                              is_trial, status, reserved_units, consumption_cycle, booked_at,
+                                              confirmed_by, created_by, notes)
+                        values (:id, :t, :s, :c, :p, :e, false, :tt, :r, 1, now(), nullif(:xn, 0), :u,
+                                nullif(cast(:ghi as text), ''))
+                        """)
+                .setParameter("id", booking).setParameter("t", n.tenantId).setParameter("s", session)
+                .setParameter("c", khach).setParameter("p", participant).setParameter("e", ent)
+                .setParameter("tt", trangThai).setParameter("xn", canXacNhan ? 0L : n.userId)
+                .setParameter("r", khongGioiHan ? 0 : moiBuoi).setParameter("u", n.userId)
+                .setParameter("ghi", chuoi(in.ghiChu())));
+        suKien(n, booking, "", trangThai, canXacNhan ? "Đặt lịch PT — chờ xác nhận" : "Đặt lịch PT",
+                "status", 0, 0, null, null);
+        return motBuoi(n, booking);
+    }
+
+    /** Xác nhận lịch PT (PTB-03): {@code pending → confirmed}. Lễ tân, quản lý hoặc HLV của buổi. */
+    @Transactional
+    public LichPtViews.BuoiPt xacNhan(String bookingId) {
+        Nguoi n = new Nguoi();
+        Buoi b = khoaBuoi(n, bookingId);
+        if (!n.co(b.branch, QUYEN_XAC_NHAN) && !b.laHlv(n)) {
+            throw new ProblemException(403, "Chỉ lễ tân, quản lý hoặc HLV của buổi được xác nhận lịch.");
+        }
+        if (!"pending".equals(b.trangThai)) throw ProblemException.conflict("Buổi không ở trạng thái chờ xác nhận.");
+        if (System.currentTimeMillis() >= b.ketThuc) {
+            throw ProblemException.conflict("Buổi đã qua giờ kết thúc — huỷ lịch hoặc nhờ Quản lý override.");
+        }
+        chay(em.createNativeQuery("update bookings set status = 'confirmed', confirmed_by = :u, updated_at = now() "
+                        + "where tenant_id = :t and id = :b")
+                .setParameter("u", n.userId).setParameter("t", n.tenantId).setParameter("b", b.id));
+        suKien(n, b.id, "pending", "confirmed", "Xác nhận lịch PT", "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
+        return motBuoi(n, b.id);
+    }
+
+    /** Đổi giờ / đổi HLV (PTB-04): buổi cũ huỷ, buổi mới tạo, booking chuyển sang — booking_events 'reschedule'. */
+    @Transactional
+    public LichPtViews.BuoiPt doiLich(String bookingId, LichPtViews.DoiLich in) {
+        Nguoi n = new Nguoi();
+        Buoi b = khoaBuoi(n, bookingId);
+        if (!n.co(b.branch, QUYEN_DOI)) throw new ProblemException(403, "Bạn không có quyền đổi lịch ở CLB này.");
+        if (!b.cho()) throw ProblemException.conflict("Chỉ đổi được buổi đang chờ.");
+        if (b.batDau <= System.currentTimeMillis()) throw ProblemException.conflict("Buổi đã bắt đầu — dùng Override nếu cần.");
+        if (in == null) throw ProblemException.badRequest("Thiếu thông tin đổi lịch.");
+        String lyDo = LeadFlow.trimToNull(in.lyDo());
+
+        ZoneId zone = zoneCua(n.tenantId, b.branch);
+        /* PTB-04: quá hạn đổi lịch thì chỉ Quản lý trở lên đổi được, và lý do ghi rõ việc đó. */
+        LuatPt luat = n.luat(b.branch);
+        long hanDoi = luat.hanDoi(b.batDau, b.cancelCutoffPhut);
+        boolean quaHan = System.currentTimeMillis() >= hanDoi;
+        if (quaHan && !n.overrideDuoc(b.branch)) {
+            throw ProblemException.conflict("Đã quá hạn đổi lịch (trước " + gio(hanDoi, zone)
+                    + "). Huỷ lịch (có thể bị trừ buổi theo gói) hoặc nhờ Quản lý đổi.");
+        }
+        OffsetDateTime batDau = LeadFlow.parseTime(in.batDau(), "batDau", zone);
+        ProblemException.Errors errors = new ProblemException.Errors();
+        int thoiLuong = in.thoiLuongPhut() == null ? (int) ((b.ketThuc - b.batDau) / 60_000L) : in.thoiLuongPhut();
+        if (batDau == null) errors.add("batDau", "Chọn giờ mới.");
+        else if (batDau.isBefore(LeadFlow.now().minusMinutes(5))) errors.add("batDau", "Giờ mới đã qua.");
+        if (thoiLuong < 15 || thoiLuong > 240) errors.add("thoiLuongPhut", "Thời lượng từ 15 đến 240 phút.");
+        if (lyDo == null) errors.add("lyDo", "Nhập lý do đổi lịch.");
+        errors.throwIfAny("Đổi lịch chưa hợp lệ.");
+        long hlv = LeadFlow.trimToNull(in.hlvId()) == null ? b.hlv : LeadFlow.parseId(in.hlvId(), "HLV");
+        OffsetDateTime ketThuc = batDau.plusMinutes(thoiLuong);
+        if (hlv == b.hlv && batDau.toInstant().toEpochMilli() == b.batDau && thoiLuong * 60_000L == b.ketThuc - b.batDau) {
+            throw ProblemException.field(400, "Lịch mới trùng lịch cũ.", "batDau", "Chọn giờ hoặc HLV khác.");
+        }
+        long bdMs = batDau.toInstant().toEpochMilli();
+        if ((b.hieuLucTu != null && bdMs < b.hieuLucTu) || (b.hetHan != null && bdMs >= b.hetHan)) {
+            throw ProblemException.field(400, "Ngoài thời hạn gói.", "batDau", "Giờ tập nằm ngoài thời hạn của gói.");
+        }
+
+        kiemHlv(n.tenantId, hlv, b.branch);
+        kiemGioMoCua(n.tenantId, b.branch, batDau, ketThuc, zone);
+        kiemTrung(n.tenantId, hlv, b.khach, b.branch, batDau, ketThuc, b.session, zone);
+        kiemLuatDat(n, b.branch, b.khach, b.entitlement, batDau, zone, b.id);
+        if (quaHan) lyDo = lyDo + " (quá hạn đổi lịch — Quản lý đổi)";
+
+        // Huỷ buổi cũ TRƯỚC: trigger chống trùng sẽ thấy buổi cũ của chính HLV này nếu giờ mới chồng giờ cũ.
+        chay(em.createNativeQuery("update sessions set status = 'cancelled', cancellation_reason = :ly, updated_at = now() "
+                        + "where tenant_id = :t and id = :s")
+                .setParameter("ly", "Đổi lịch: " + lyDo).setParameter("t", n.tenantId).setParameter("s", b.session));
+        long moi = taoBuoi(n, b.branch, b.serviceType, hlv, batDau, ketThuc, b.khachTen);
+        chay(em.createNativeQuery("update bookings set session_id = :s, updated_at = now() where tenant_id = :t and id = :b")
+                .setParameter("s", moi).setParameter("t", n.tenantId).setParameter("b", b.id));
+        suKien(n, b.id, b.trangThai, b.trangThai, lyDo, "reschedule", b.session, moi, null, null);
+        dongBoHetBuoi(n, b);
+        return motBuoi(n, b.id);
+    }
+
+    /** Huỷ buổi (PTB-05). Huỷ muộn (quá cancel_cutoff của gói) và gói có deduct_late_cancel → trừ buổi. */
+    @Transactional
+    public LichPtViews.BuoiPt huy(String bookingId, LichPtViews.GhiChu in) {
+        Nguoi n = new Nguoi();
+        Buoi b = khoaBuoi(n, bookingId);
+        if (!n.co(b.branch, QUYEN_HUY)) throw new ProblemException(403, "Bạn không có quyền huỷ lịch ở CLB này.");
+        if (!b.cho()) throw ProblemException.conflict("Chỉ huỷ được buổi đang chờ.");
+        /* Buổi chưa xác nhận thì huỷ lúc nào cũng được và không tính huỷ muộn: lịch chưa chốt với khách. */
+        boolean chuaXacNhan = "pending".equals(b.trangThai);
+        if (!chuaXacNhan && b.batDau <= System.currentTimeMillis()) {
+            throw ProblemException.conflict("Buổi đã bắt đầu — ghi Vắng hoặc dùng Override.");
+        }
+        String lyDo = in == null ? null : LeadFlow.trimToNull(in.ghiChu());
+        if (lyDo == null) throw ProblemException.field(400, "Nhập lý do huỷ.", "ghiChu", "Nhập lý do huỷ.");
+
+        boolean muon = !chuaXacNhan && System.currentTimeMillis() > b.batDau - b.cancelCutoffPhut * 60_000L;
+        boolean tru = muon && b.truHuyMuon && !b.khongGioiHan;
+        if (tru) tru(n, b, "Huỷ muộn: " + lyDo);
+        chay(em.createNativeQuery("""
+                        update bookings set status = 'cancelled', reserved_units = 0, cancelled_at = now(),
+                               cancel_reason = :ly, updated_at = now()
+                         where tenant_id = :t and id = :b
+                        """)
+                .setParameter("ly", lyDo).setParameter("t", n.tenantId).setParameter("b", b.id));
+        chay(em.createNativeQuery("update sessions set status = 'cancelled', cancellation_reason = :ly, updated_at = now() "
+                        + "where tenant_id = :t and id = :s")
+                .setParameter("ly", lyDo).setParameter("t", n.tenantId).setParameter("s", b.session));
+        suKien(n, b.id, b.trangThai, "cancelled", (muon ? "Huỷ muộn" + (tru ? " (đã trừ buổi)" : "") + ": " : "") + lyDo,
+                "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
+        return motBuoi(n, b.id);
+    }
+
+    /** Check-in buổi PT (PTB-06). */
+    @Transactional
+    public LichPtViews.BuoiPt checkIn(String bookingId) {
+        Nguoi n = new Nguoi();
+        Buoi b = khoaBuoi(n, bookingId);
+        // Lễ tân check-in (CHECKIN_PERFORM); người điều phối buổi vẫn check-in được như trước.
+        if (!n.co(b.branch, QUYEN_CHECKIN) && !n.datDuoc(b.branch)) {
+            throw new ProblemException(403, "Bạn không có quyền check-in ở CLB này.");
+        }
+        if ("pending".equals(b.trangThai)) {
+            throw ProblemException.conflict("Buổi chưa được xác nhận — bấm Xác nhận trước khi check-in.");
+        }
+        if (!"confirmed".equals(b.trangThai)) throw ProblemException.conflict("Buổi không ở trạng thái đã xác nhận.");
+        LuatPt luat = n.luat(b.branch);
+        ZoneId zone = zoneCua(n.tenantId, b.branch);
+        long bayGio = System.currentTimeMillis();
+        if (bayGio < luat.moCheckInLuc(b.batDau)) {
+            throw ProblemException.conflict("Chưa tới giờ check-in (mở từ " + gio(luat.moCheckInLuc(b.batDau), zone)
+                    + ", trước giờ tập " + luat.moCheckIn() + " phút).");
+        }
+        if (bayGio > luat.hetAnHanLuc(b.batDau)) {
+            throw ProblemException.conflict("Đã quá " + luat.anHan() + " phút ân hạn (check-in muộn nhất "
+                    + gio(luat.hetAnHanLuc(b.batDau), zone) + ") — ghi Vắng, hoặc nhờ Quản lý override.");
+        }
+        chay(em.createNativeQuery("update bookings set status = 'checked_in', checked_in_at = now(), updated_at = now() "
+                        + "where tenant_id = :t and id = :b")
+                .setParameter("t", n.tenantId).setParameter("b", b.id));
+        chay(em.createNativeQuery("""
+                        update sessions set status = 'in_progress', actual_started_at = coalesce(actual_started_at, now()),
+                               reception_employee_id = coalesce(reception_employee_id, nullif(:nv, 0)), updated_at = now()
+                         where tenant_id = :t and id = :s
+                        """)
+                .setParameter("nv", n.employeeId == null ? 0L : n.employeeId)
+                .setParameter("t", n.tenantId).setParameter("s", b.session));
+        suKien(n, b.id, b.trangThai, "checked_in", "Check-in", "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
+        return motBuoi(n, b.id);
+    }
+
+    /**
+     * PTB-06 từ màn check-in tại quầy: khách vào cửa trong khung check-in của buổi PT đã xác nhận →
+     * lịch chuyển "Khách đã vào cửa" (xác nhận thứ nhất trong ba).
+     *
+     * <p>Bên gọi ({@code CheckInQuayService}) đã kiểm CHECKIN_PERFORM tại CLB của buổi và đã đối
+     * chiếu khung theo {@link #khungCheckIn(long, long)}. Ở đây chỉ chuyển trạng thái, có điều kiện
+     * {@code status = 'confirmed'}: hai lễ tân bấm cùng lúc thì một người chuyển, người kia không làm gì.
+     * Buổi tập thử của lead (is_trial) không đi qua đây — màn Khách tiềm năng ghi nhận buổi đó.
+     *
+     * @return true khi đã chuyển
+     */
+    @Transactional
+    public boolean ghiNhanVaoCuaTaiQuay(long tenantId, long userId, long bookingId) {
+        Object emp = em.createNativeQuery("select employee_id from users where tenant_id = :t and id = :u")
+                .setParameter("t", tenantId).setParameter("u", userId)
+                .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        int doi = em.createNativeQuery("""
+                        update bookings set status = 'checked_in', checked_in_at = now(), updated_at = now()
+                         where tenant_id = :t and id = :b and status = 'confirmed' and not is_trial
+                        """)
+                .setParameter("t", tenantId).setParameter("b", bookingId).executeUpdate();
+        if (doi == 0) return false;
+        em.createNativeQuery("""
+                        update sessions set status = 'in_progress', actual_started_at = coalesce(actual_started_at, now()),
+                               reception_employee_id = coalesce(reception_employee_id, nullif(:nv, 0)), updated_at = now()
+                         where tenant_id = :t and id = (select session_id from bookings where tenant_id = :t and id = :b)
+                        """)
+                .setParameter("nv", emp == null ? 0L : ((Number) emp).longValue())
+                .setParameter("t", tenantId).setParameter("b", bookingId).executeUpdate();
+        em.createNativeQuery("""
+                        insert into booking_events (tenant_id, booking_id, from_status, to_status, actor_user_id, reason, event_type)
+                        values (:t, :b, 'confirmed', 'checked_in', :u, 'Vào cửa tại quầy', 'status')
+                        """)
+                .setParameter("t", tenantId).setParameter("b", bookingId).setParameter("u", userId).executeUpdate();
+        return true;
+    }
+
+    /** Hoàn thành buổi (PTB-07): trừ buổi qua usage_ledger, nhả phần giữ chỗ. */
+    @Transactional
+    public LichPtViews.BuoiPt hoanThanh(String bookingId, LichPtViews.GhiChu in) {
+        Nguoi n = new Nguoi();
+        Buoi b = khoaBuoi(n, bookingId);
+        if (!n.datDuoc(b.branch) && !b.laHlv(n)) throw new ProblemException(403, "Chỉ lễ tân, quản lý hoặc HLV của buổi được ghi hoàn thành.");
+        /* PTB-07: chỉ từ checked_in. Quên check-in / sửa sai → Quản lý override (có lý do + audit). */
+        if (!"checked_in".equals(b.trangThai)) {
+            throw ProblemException.conflict(b.cho()
+                    ? "Khách chưa check-in — check-in trước rồi mới ghi Hoàn thành (sửa sai thì nhờ Quản lý override)."
+                    : "Buổi không ở trạng thái đã check-in.");
+        }
+        if (System.currentTimeMillis() < b.batDau - XONG_SOM_PHUT * 60_000L) throw ProblemException.conflict("Buổi chưa bắt đầu.");
+        String ghi = in == null ? null : LeadFlow.trimToNull(in.ghiChu());
+
+        if (!b.khongGioiHan && !b.daTru) tru(n, b, "Hoàn thành buổi PT");
+        chay(em.createNativeQuery("""
+                        update bookings set status = 'completed', reserved_units = 0, completed_at = now(),
+                               checked_in_at = coalesce(checked_in_at, now()),
+                               notes = coalesce(nullif(cast(:ghi as text), ''), notes), updated_at = now()
+                         where tenant_id = :t and id = :b
+                        """)
+                .setParameter("ghi", chuoi(ghi)).setParameter("t", n.tenantId).setParameter("b", b.id));
+        ketThucBuoi(n, b, "completed", "");
+        suKien(n, b.id, b.trangThai, "completed", ghi == null ? "Hoàn thành" : ghi, "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
+        return motBuoi(n, b.id);
+    }
+
+    /** Vắng (PTB-08): gói có deduct_no_show_snapshot thì trừ buổi. */
+    @Transactional
+    public LichPtViews.BuoiPt vang(String bookingId, LichPtViews.GhiChu in) {
+        Nguoi n = new Nguoi();
+        Buoi b = khoaBuoi(n, bookingId);
+        if (!n.datDuoc(b.branch) && !b.laHlv(n)) throw new ProblemException(403, "Chỉ lễ tân, quản lý hoặc HLV của buổi được ghi vắng.");
+        if ("pending".equals(b.trangThai)) {
+            throw ProblemException.conflict("Buổi chưa được xác nhận — huỷ lịch thay vì ghi vắng.");
+        }
+        if (!"confirmed".equals(b.trangThai)) {
+            throw ProblemException.conflict("Chỉ ghi vắng cho buổi đã xác nhận mà khách chưa check-in (đã check-in thì ghi Hoàn thành).");
+        }
+        LuatPt luat = n.luat(b.branch);
+        if (System.currentTimeMillis() <= luat.hetAnHanLuc(b.batDau)) {
+            throw ProblemException.conflict("Chưa hết " + luat.anHan() + " phút ân hạn — ghi vắng được sau "
+                    + gio(luat.hetAnHanLuc(b.batDau), zoneCua(n.tenantId, b.branch)) + ".");
+        }
+        String ghi = in == null ? null : LeadFlow.trimToNull(in.ghiChu());
+
+        boolean tru = b.truVang && !b.khongGioiHan && !b.daTru;
+        if (tru) tru(n, b, "Vắng mặt" + (ghi == null ? "" : ": " + ghi));
+        chay(em.createNativeQuery("""
+                        update bookings set status = 'no_show', reserved_units = 0,
+                               notes = coalesce(nullif(cast(:ghi as text), ''), notes), updated_at = now()
+                         where tenant_id = :t and id = :b
+                        """)
+                .setParameter("ghi", chuoi(ghi)).setParameter("t", n.tenantId).setParameter("b", b.id));
+        ketThucBuoi(n, b, "completed", "no_show");
+        suKien(n, b.id, b.trangThai, "no_show", "Vắng" + (tru ? " (đã trừ buổi)" : " (không trừ buổi)")
+                + (ghi == null ? "" : ": " + ghi), "status", 0, 0, null, null);
+        dongBoHetBuoi(n, b);
+        return motBuoi(n, b.id);
+    }
+
+    /**
+     * Override đặc biệt (PTB-09): đặt thẳng trạng thái, tuỳ chọn trừ / hoàn buổi. Bắt buộc lý do;
+     * ghi booking_events (event_type 'override', before/after) và audit_logs.
+     */
+    @Transactional
+    public LichPtViews.BuoiPt override(String bookingId, LichPtViews.Override in) {
+        Nguoi n = new Nguoi();
+        Buoi b = khoaBuoi(n, bookingId);
+        if (!n.overrideDuoc(b.branch)) throw new ProblemException(403, "Chỉ Quản lý / Giám đốc được override.");
+        if (in == null) throw ProblemException.badRequest("Thiếu thông tin override.");
+        String tt = LeadFlow.trimToNull(in.trangThai());
+        String buoi = LeadFlow.trimToNull(in.buoi()) == null ? "giu" : in.buoi().trim();
+        String lyDo = LeadFlow.trimToNull(in.lyDo());
+        ProblemException.Errors errors = new ProblemException.Errors();
+        if (tt == null || !TRANG_THAI_OVERRIDE.contains(tt)) errors.add("trangThai", "Chọn trạng thái.");
+        if (!Set.of("giu", "tru", "hoan").contains(buoi)) errors.add("buoi", "Chọn cách xử lý buổi.");
+        if (lyDo == null || lyDo.length() < 5) errors.add("lyDo", "Nhập lý do (ít nhất 5 ký tự).");
+        errors.throwIfAny("Override chưa hợp lệ.");
+        if (tt.equals(b.trangThai) && "giu".equals(buoi)) {
+            throw ProblemException.field(400, "Không có gì thay đổi.", "trangThai", "Chọn trạng thái khác hoặc trừ / hoàn buổi.");
+        }
+        if (!"giu".equals(buoi) && b.khongGioiHan) throw ProblemException.conflict("Gói không giới hạn — không có buổi để trừ / hoàn.");
+        if ("tru".equals(buoi) && b.daTru) throw ProblemException.conflict("Lượt này đã trừ buổi rồi.");
+        if ("hoan".equals(buoi) && !b.daTru) throw ProblemException.conflict("Lượt này chưa trừ buổi nên không có gì để hoàn.");
+
+        String truoc = "{\"trangThai\":\"" + b.trangThai + "\",\"daTruBuoi\":" + b.daTru + ",\"luot\":" + b.luot + "}";
+        int luot = b.luot;
+        if ("tru".equals(buoi)) tru(n, b, "Override: " + lyDo);
+        if ("hoan".equals(buoi)) {
+            hoan(n, b, "Override: " + lyDo);
+            luot = b.luot + 1;
+        }
+
+        int giu = GIU_CHO.contains(tt) && !b.khongGioiHan ? b.moiBuoi : 0;
+        if (giu > 0 && !GIU_CHO.contains(b.trangThai)) {
+            int kha = khaDung(n.tenantId, b.entitlement);
+            if (kha < giu) throw ProblemException.conflict("Gói không còn buổi để mở lại lịch (khả dụng " + kha + ").");
+        }
+        chay(em.createNativeQuery("""
+                        update bookings set status = :tt, reserved_units = :giu, consumption_cycle = :luot,
+                               checked_in_at = case when :tt in ('checked_in', 'completed') then coalesce(checked_in_at, now()) else checked_in_at end,
+                               completed_at = case when :tt = 'completed' then coalesce(completed_at, now()) else completed_at end,
+                               cancelled_at = case when :tt = 'cancelled' then coalesce(cancelled_at, now()) else cancelled_at end,
+                               cancel_reason = case when :tt = 'cancelled' then :ly else cancel_reason end,
+                               updated_at = now()
+                         where tenant_id = :t and id = :b
+                        """)
+                .setParameter("tt", tt).setParameter("giu", giu).setParameter("luot", luot)
+                .setParameter("ly", lyDo).setParameter("t", n.tenantId).setParameter("b", b.id));
+        switch (tt) {
+            case "completed" -> ketThucBuoi(n, b, "completed", "");
+            case "no_show" -> ketThucBuoi(n, b, "completed", "no_show");
+            case "cancelled" -> chay(em.createNativeQuery("update sessions set status = 'cancelled', "
+                            + "cancellation_reason = :ly, updated_at = now() where tenant_id = :t and id = :s")
+                    .setParameter("ly", "Override: " + lyDo).setParameter("t", n.tenantId).setParameter("s", b.session));
+            default -> chay(em.createNativeQuery("update sessions set status = :st, operation_outcome = null, "
+                            + "cancellation_reason = null, updated_at = now() where tenant_id = :t and id = :s")
+                    .setParameter("st", "checked_in".equals(tt) ? "in_progress" : "scheduled")
+                    .setParameter("t", n.tenantId).setParameter("s", b.session));
+        }
+        boolean daTruSau = "tru".equals(buoi) || ("giu".equals(buoi) && b.daTru);
+        String sau = "{\"trangThai\":\"" + tt + "\",\"daTruBuoi\":" + daTruSau + ",\"luot\":" + luot + "}";
+        suKien(n, b.id, b.trangThai, tt, lyDo, "override", 0, 0, truoc, sau);
+        auditService.log("Booking", b.id, "PT_OVERRIDE",
+                Map.of("trangThai", b.trangThai, "daTruBuoi", b.daTru),
+                Map.of("trangThai", tt, "buoi", buoi, "lyDo", lyDo), b.branch);
+        dongBoHetBuoi(n, b);
+        return motBuoi(n, b.id);
+    }
+
+    /* ════════════════════════ Luật thời gian ════════════════════════ */
+
+    /**
+     * Sửa luật thời gian Lịch PT. {@code locationId} trống = luật chung (ADMIN / DIRECTOR);
+     * có CLB = luật riêng CLB đó (Quản lý trở lên tại CLB). Ghi audit trước / sau.
+     */
+    @Transactional
+    public LichPtViews.CauHinh datCauHinh(LichPtViews.DatCauHinh in) {
+        Nguoi n = new Nguoi();
+        if (in == null) throw ProblemException.badRequest("Thiếu thông tin cấu hình.");
+        String loc = LeadFlow.trimToNull(in.locationId());
+        long branch = 0L;
+        if (loc != null) {
+            Long id = LeadFlow.parseIdOrNull(loc);
+            if (id == null || !n.clbXem.containsKey(id)) throw ProblemException.notFound("Không tìm thấy CLB.");
+            if (!n.overrideDuoc(id)) throw new ProblemException(403, "Chỉ Quản lý / Giám đốc sửa luật Lịch PT của CLB.");
+            branch = id;
+        } else if (!n.suaLuatChung()) {
+            throw new ProblemException(403, "Chỉ Quản trị / Giám đốc sửa luật Lịch PT chung.");
+        }
+        ProblemException.Errors errors = new ProblemException.Errors();
+        if (in.canXacNhan() == null) errors.add("canXacNhan", "Chọn có cần xác nhận lịch hay không.");
+        Integer mo = in.moCheckInTruocPhut();
+        Integer anHan = in.anHanPhut();
+        Integer han = in.hanDoiLichPhut();
+        if (mo == null || mo < 0 || mo > 1440) errors.add("moCheckInTruocPhut", "Từ 0 đến 1440 phút.");
+        if (anHan == null || anHan < 0 || anHan > 240) errors.add("anHanPhut", "Từ 0 đến 240 phút.");
+        if (han != null && (han < 0 || han > 10080)) errors.add("hanDoiLichPhut", "Từ 0 đến 10080 phút (7 ngày).");
+        errors.throwIfAny("Cấu hình chưa hợp lệ.");
+
+        LuatPt truoc = branch == 0L ? n.luatChung() : n.luat(branch);
+        Object co = em.createNativeQuery("select id from pt_booking_policies where tenant_id = :t and coalesce(branch_id, 0) = :b")
+                .setParameter("t", n.tenantId).setParameter("b", branch)
+                .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        long id = co == null ? soMoi("pt_booking_policies") : ((Number) co).longValue();
+        if (co == null) {
+            chay(em.createNativeQuery("""
+                            insert into pt_booking_policies (id, tenant_id, branch_id, require_confirmation,
+                                                             checkin_open_minutes, grace_minutes,
+                                                             reschedule_cutoff_minutes, updated_by)
+                            values (:id, :t, nullif(:b, 0), :xn, :mo, :an, nullif(:han, -1), :u)
+                            """)
+                    .setParameter("id", id).setParameter("t", n.tenantId).setParameter("b", branch)
+                    .setParameter("xn", in.canXacNhan()).setParameter("mo", mo).setParameter("an", anHan)
+                    .setParameter("han", han == null ? -1 : han).setParameter("u", n.userId));
+        } else {
+            chay(em.createNativeQuery("""
+                            update pt_booking_policies
+                               set require_confirmation = :xn, checkin_open_minutes = :mo, grace_minutes = :an,
+                                   reschedule_cutoff_minutes = nullif(:han, -1), updated_by = :u, updated_at = now()
+                             where tenant_id = :t and id = :id
+                            """)
+                    .setParameter("xn", in.canXacNhan()).setParameter("mo", mo).setParameter("an", anHan)
+                    .setParameter("han", han == null ? -1 : han).setParameter("u", n.userId)
+                    .setParameter("t", n.tenantId).setParameter("id", id));
+        }
+        LuatPt sau = new LuatPt(in.canXacNhan(), mo, anHan, han, branch != 0L);
+        auditService.log("PtBookingPolicy", id, "UPDATE", luatMap(truoc), luatMap(sau), branch == 0L ? null : branch);
+        return cauHinhView(branch == 0L ? null : String.valueOf(branch), sau);
+    }
+
+    private static Map<String, Object> luatMap(LuatPt l) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("canXacNhan", l.canXacNhan());
+        m.put("moCheckInTruocPhut", l.moCheckIn());
+        m.put("anHanPhut", l.anHan());
+        m.put("hanDoiLichPhut", l.hanDoiLich() == null ? "theo gói" : l.hanDoiLich());
+        m.put("rieng", l.rieng());
+        return m;
+    }
+
+    /* ════════════════════════ Phần dùng chung khi ghi ════════════════════════ */
+
+    /** Buổi PT đã khoá dòng booking, kèm các snapshot luật của gói. */
+    private final class Buoi {
+        long id, session, branch, khach, entitlement, serviceType, hlv;
+        long batDau, ketThuc;
+        Long hieuLucTu, hetHan;
+        String trangThai, khachTen;
+        int moiBuoi, luot, cancelCutoffPhut;
+        boolean khongGioiHan, truVang, truHuyMuon, daTru;
+
+        boolean cho() {
+            return "pending".equals(trangThai) || "confirmed".equals(trangThai);
+        }
+
+        boolean laHlv(Nguoi n) {
+            return n.employeeId != null && n.employeeId == hlv;
+        }
+    }
+
+    private Buoi khoaBuoi(Nguoi n, String bookingId) {
+        long id = LeadFlow.parseId(bookingId, "buổi PT");
+        Object[] r = motDong(em.createNativeQuery(SQL_KHOA_BUOI)
+                .setParameter("t", n.tenantId).setParameter("b", id), "Không tìm thấy buổi PT.");
+        Buoi b = new Buoi();
+        b.id = id;
+        b.session = lng(r[0]);
+        b.branch = lng(r[1]);
+        if (!n.clbXem.containsKey(b.branch)) throw ProblemException.notFound("Không tìm thấy buổi PT.");
+        if (Boolean.TRUE.equals(r[2]) || r[4] == null) {
+            throw ProblemException.conflict("Đây là buổi tập thử của lead — thao tác ở màn Khách tiềm năng.");
+        }
+        b.khach = lng(r[3]);
+        b.entitlement = lng(r[4]);
+        b.trangThai = (String) r[5];
+        b.luot = ((Number) r[6]).intValue();
+        b.batDau = lng(r[7]);
+        b.ketThuc = lng(r[8]);
+        b.serviceType = lng(r[9]);
+        b.hlv = r[10] == null ? 0L : lng(r[10]);
+        b.moiBuoi = ((Number) r[11]).intValue();
+        b.khongGioiHan = Boolean.TRUE.equals(r[12]);
+        b.truVang = Boolean.TRUE.equals(r[13]);
+        b.truHuyMuon = Boolean.TRUE.equals(r[14]);
+        b.cancelCutoffPhut = ((Number) r[15]).intValue();
+        b.hieuLucTu = lng(r[16]);
+        b.hetHan = lng(r[17]);
+        b.daTru = Boolean.TRUE.equals(r[18]);
+        b.khachTen = (String) r[19];
+        return b;
+    }
+
+    private static final String SQL_KHOA_BUOI = """
+            select s.id as session_id, s.branch_id, b.is_trial, b.customer_id, b.entitlement_id, b.status,
+                   b.consumption_cycle,
+                   cast(floor(extract(epoch from s.starts_at) * 1000) as bigint) as bat_dau,
+                   cast(floor(extract(epoch from s.ends_at) * 1000) as bigint) as ket_thuc,
+                   s.service_type_id,
+                   (select ss.employee_id from session_staff ss where ss.session_id = s.id order by ss.id limit 1) as hlv_id,
+                   coalesce(e.units_per_use, 1) as moi_buoi, coalesce(e.is_unlimited, false) as khong_gioi_han,
+                   coalesce(m.deduct_no_show_snapshot, false) as tru_vang,
+                   coalesce(m.deduct_late_cancel_snapshot, false) as tru_huy_muon,
+                   coalesce(m.cancel_cutoff_minutes_snapshot, 0) as cancel_cutoff,
+                   cast(floor(extract(epoch from m.valid_from) * 1000) as bigint) as hieu_luc_tu,
+                   cast(floor(extract(epoch from m.valid_until) * 1000) as bigint) as het_han,
+                   exists (select 1 from usage_ledger u
+                            where u.booking_id = b.id and u.entry_type = 'consume'
+                              and u.booking_cycle = b.consumption_cycle
+                              and not exists (select 1 from usage_ledger r where r.reverses_entry_id = u.id)) as da_tru,
+                   c.full_name
+              from bookings b
+              join sessions s on s.id = b.session_id
+              join customers c on c.id = b.customer_id
+              left join membership_entitlements e on e.id = b.entitlement_id
+              left join memberships m on m.id = e.membership_id
+             where b.tenant_id = :t and b.id = :b and s.session_kind = 'pt'
+               for update of b
+            """;
+
+    /** Khoá dòng quyền lợi (nối tiếp mọi lệnh đặt / trừ trên cùng gói) và đọc thông tin gói. */
+    private static final String SQL_KHOA_GOI = """
+            select e.id, m.id as membership_id, m.status,
+                   cast(floor(extract(epoch from m.valid_from) * 1000) as bigint) as hieu_luc_tu,
+                   cast(floor(extract(epoch from m.valid_until) * 1000) as bigint) as het_han,
+                   e.is_unlimited, e.units_per_use, e.service_type_id, e.participant_id, o.branch_id, e.usage_kind
+              from membership_entitlements e
+              join memberships m on m.id = e.membership_id
+              join order_items oi on oi.id = m.order_item_id
+              join orders o on o.id = oi.order_id
+             where e.tenant_id = :t and e.id = :ent
+               for update of e
+            """;
+
+    /** Người sử dụng gói còn hiệu lực (:p = 0 → người đầu tiên) + tổng số người. */
+    private static final String SQL_NGUOI_DUNG = """
+            select p.id, coalesce(p.customer_id, o.customer_id) as customer_id,
+                   count(*) over () as so_nguoi, c.full_name
+              from membership_participants p
+              join memberships m on m.id = p.membership_id
+              join order_items oi on oi.id = m.order_item_id
+              join orders o on o.id = oi.order_id
+              join customers c on c.id = coalesce(p.customer_id, o.customer_id)
+             where p.tenant_id = :t and p.membership_id = :m
+               and (p.valid_until is null or p.valid_until > now())
+               and (:p = 0 or p.id = :p)
+             order by p.is_bearer desc, p.id
+            """;
+
+    private int khaDung(long tenantId, long ent) {
+        Object[] r = (Object[]) em.createNativeQuery("""
+                        select (select coalesce(sum(u.delta_units), 0) from usage_ledger u
+                                 where u.tenant_id = :t and u.entitlement_id = :e) as so_du,
+                               (select coalesce(sum(b.reserved_units), 0) from bookings b
+                                 where b.tenant_id = :t and b.entitlement_id = :e
+                                   and b.status in ('pending', 'confirmed', 'checked_in')) as dang_giu
+                        """)
+                .setParameter("t", tenantId).setParameter("e", ent).getSingleResult();
+        return (int) (lng(r[0]) - lng(r[1]));
+    }
+
+    /** HLV phải là nhân viên còn làm của tenant; nếu có vị trí PT thì phải ở CLB này. */
+    private void kiemHlv(long tenantId, long hlv, long branch) {
+        Object[] r = motDong(em.createNativeQuery("""
+                        select e.employment_status,
+                               exists (select 1 from employee_job_roles ejr join job_roles jr on jr.id = ejr.job_role_id
+                                        where ejr.employee_id = e.id and jr.code in ('PT', 'GIAO_VIEN')
+                                          and ejr.valid_from <= current_date
+                                          and (ejr.valid_to is null or ejr.valid_to >= current_date)) as co_vi_tri,
+                               exists (select 1 from employee_job_roles ejr join job_roles jr on jr.id = ejr.job_role_id
+                                        where ejr.employee_id = e.id and jr.code in ('PT', 'GIAO_VIEN') and ejr.branch_id = :b
+                                          and ejr.valid_from <= current_date
+                                          and (ejr.valid_to is null or ejr.valid_to >= current_date)) as o_clb
+                          from employees e
+                         where e.tenant_id = :t and e.id = :e
+                        """)
+                .setParameter("t", tenantId).setParameter("e", hlv).setParameter("b", branch), "Không tìm thấy HLV.");
+        if ("terminated".equals(r[0])) throw ProblemException.field(400, "HLV đã nghỉ việc.", "hlvId", "HLV đã nghỉ việc.");
+        if (Boolean.TRUE.equals(r[1]) && !Boolean.TRUE.equals(r[2])) {
+            throw ProblemException.field(400, "HLV không làm ở CLB này.", "hlvId", "HLV không có vị trí PT ở CLB này.");
+        }
+    }
+
+    /**
+     * Giờ hoạt động CLB (PTB-01, bảng {@code branch_operating_hours} V28): CLB đã khai giờ cho thứ đó
+     * thì buổi phải nằm trọn trong giờ mở cửa; ngày nghỉ thì không đặt được. Chưa khai thì không chặn.
+     */
+    private void kiemGioMoCua(long tenantId, long branch, OffsetDateTime bd, OffsetDateTime kt, ZoneId zone) {
+        LocalDate ngay = bd.atZoneSameInstant(zone).toLocalDate();
+        Object row = em.createNativeQuery("""
+                        select is_closed, cast(opens_at as varchar) as mo, cast(closes_at as varchar) as dong, closes_next_day
+                          from branch_operating_hours
+                         where tenant_id = :t and branch_id = :b and day_of_week = :d
+                        """)
+                .setParameter("t", tenantId).setParameter("b", branch).setParameter("d", ngay.getDayOfWeek().getValue())
+                .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        if (row == null) return;
+        Object[] r = (Object[]) row;
+        if (Boolean.TRUE.equals(r[0])) throw ProblemException.conflict("CLB nghỉ vào ngày này (theo giờ hoạt động).");
+        LocalTime mo = LocalTime.parse((String) r[1]);
+        LocalTime dong = LocalTime.parse((String) r[2]);
+        Instant moLuc = ngay.atTime(mo).atZone(zone).toInstant();
+        Instant dongLuc = (Boolean.TRUE.equals(r[3]) ? ngay.plusDays(1) : ngay).atTime(dong).atZone(zone).toInstant();
+        if (bd.toInstant().isBefore(moLuc) || kt.toInstant().isAfter(dongLuc)) {
+            throw ProblemException.conflict("Ngoài giờ hoạt động của CLB (" + hhmm(mo) + "–" + hhmm(dong) + ").");
+        }
+    }
+
+    private static String hhmm(LocalTime t) {
+        return String.format("%02d:%02d", t.getHour(), t.getMinute());
+    }
+
+    /** "HH:mm dd/MM" theo giờ CLB — dùng trong thông báo lỗi. */
+    private static String gio(long epochMs, ZoneId zone) {
+        java.time.ZonedDateTime z = Instant.ofEpochMilli(epochMs).atZone(zone);
+        return String.format("%02d:%02d %02d/%02d", z.getHour(), z.getMinute(), z.getDayOfMonth(), z.getMonthValue());
+    }
+
+    /**
+     * Trùng lịch: HLV (buổi khác, hẹn tư vấn, nghỉ phép), khách (buổi đang giữ chỗ khác), và ca làm
+     * (HLV có ca trong ngày đó thì phải nằm trong ca). {@code boQuaSession} = buổi đang được đổi.
+     */
+    private void kiemTrung(long tenantId, long hlv, long khach, long branch, OffsetDateTime bd, OffsetDateTime kt,
+                           long boQuaSession, ZoneId zone) {
+        Object[] r = (Object[]) em.createNativeQuery(SQL_TRUNG)
+                .setParameter("t", tenantId).setParameter("hlv", hlv).setParameter("khach", khach)
+                .setParameter("b", branch).setParameter("bd", bd).setParameter("kt", kt)
+                .setParameter("bo", boQuaSession)
+                .setParameter("ngayTu", bd.atZoneSameInstant(zone).toLocalDate().atStartOfDay(zone).toOffsetDateTime())
+                .setParameter("ngayDen", bd.atZoneSameInstant(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toOffsetDateTime())
+                .getSingleResult();
+        if (Boolean.TRUE.equals(r[0])) throw ProblemException.conflict("HLV đã có buổi khác trùng giờ.");
+        if (Boolean.TRUE.equals(r[1])) throw ProblemException.conflict("HLV có lịch hẹn tư vấn trùng giờ.");
+        if (Boolean.TRUE.equals(r[2])) throw ProblemException.conflict("HLV nghỉ phép vào giờ này.");
+        if (Boolean.TRUE.equals(r[6])) throw ProblemException.conflict("HLV đã chặn giờ này (lịch chặn).");
+        if (Boolean.TRUE.equals(r[3])) throw ProblemException.conflict("Khách đã có lịch khác trùng giờ.");
+        if (Boolean.TRUE.equals(r[4]) && !Boolean.TRUE.equals(r[5])) {
+            throw ProblemException.conflict("Ngoài ca làm của HLV trong ngày này.");
+        }
+    }
+
+    private static final String SQL_TRUNG = """
+            select exists (select 1 from session_staff ss join sessions s on s.id = ss.session_id
+                            where ss.tenant_id = :t and ss.employee_id = :hlv and s.id <> :bo
+                              and s.status <> 'cancelled' and s.starts_at < :kt and s.ends_at > :bd) as hlv_buoi,
+                   exists (select 1 from consultation_appointments a
+                            where a.tenant_id = :t and a.employee_id = :hlv and a.status in ('scheduled', 'arrived')
+                              and a.starts_at < :kt and a.ends_at > :bd) as hlv_tu_van,
+                   exists (select 1 from leave_requests l
+                            where l.tenant_id = :t and l.employee_id = :hlv and l.status = 'approved'
+                              and l.starts_at < :kt and l.ends_at > :bd) as hlv_nghi,
+                   exists (select 1 from bookings o join sessions x on x.id = o.session_id
+                            where o.tenant_id = :t and o.customer_id = :khach and x.id <> :bo
+                              and o.status in ('pending', 'confirmed', 'checked_in') and x.status <> 'cancelled'
+                              and x.starts_at < :kt and x.ends_at > :bd) as khach_trung,
+                   exists (select 1 from employee_shifts es
+                            where es.tenant_id = :t and es.employee_id = :hlv and es.branch_id = :b
+                              and es.status <> 'cancelled' and es.starts_at < :ngayDen and es.ends_at > :ngayTu) as co_ca,
+                   exists (select 1 from employee_shifts es
+                            where es.tenant_id = :t and es.employee_id = :hlv and es.branch_id = :b
+                              and es.status <> 'cancelled' and es.starts_at <= :bd and es.ends_at >= :kt) as trong_ca,
+                   exists (select 1 from employee_busy_blocks k
+                            where k.tenant_id = :t and k.employee_id = :hlv and k.status = 'active'
+                              and k.starts_at < :kt and k.ends_at > :bd) as hlv_chan
+            """;
+
+    private long taoBuoi(Nguoi n, long branch, long serviceType, long hlv, OffsetDateTime bd, OffsetDateTime kt,
+                         String khachTen) {
+        long session = soMoi("sessions");
+        String ten = "PT · " + (khachTen == null ? "" : khachTen);
+        chay(em.createNativeQuery("""
+                        insert into sessions (id, tenant_id, branch_id, service_type_id, session_kind, name,
+                                              starts_at, ends_at, capacity, status, created_by)
+                        values (:id, :t, :b, :st, 'pt', :ten, :bd, :kt, 1, 'scheduled', :u)
+                        """)
+                .setParameter("id", session).setParameter("t", n.tenantId).setParameter("b", branch)
+                .setParameter("st", serviceType).setParameter("ten", ten.length() > 150 ? ten.substring(0, 150) : ten)
+                .setParameter("bd", bd).setParameter("kt", kt).setParameter("u", n.userId));
+        chay(em.createNativeQuery("insert into session_staff (tenant_id, session_id, employee_id, staff_role) "
+                        + "values (:t, :s, :e, 'instructor')")
+                .setParameter("t", n.tenantId).setParameter("s", session).setParameter("e", hlv));
+        return session;
+    }
+
+    /** PTP-08: gói PT của buổi còn 0 buổi và không còn lịch giữ buổi → Hết buổi; có lại buổi → Đang hiệu lực. */
+    private void dongBoHetBuoi(Nguoi n, Buoi b) {
+        if (tuDong == null || b.entitlement == 0) return;
+        em.flush();
+        Object m = em.createNativeQuery("select membership_id from membership_entitlements where tenant_id = :t and id = :e")
+                .setParameter("t", n.tenantId).setParameter("e", b.entitlement)
+                .getResultList().stream().findFirst().orElse(null);
+        if (m != null) tuDong.capNhatHetBuoi(n.tenantId, ((Number) m).longValue());
+    }
+
+    private void ketThucBuoi(Nguoi n, Buoi b, String trangThai, String ketQua) {
+        chay(em.createNativeQuery("""
+                        update sessions
+                           set status = :st, operation_outcome = nullif(cast(:kq as text), ''),
+                               actual_started_at = case when :kq = 'no_show' then actual_started_at
+                                                        else coalesce(actual_started_at, least(now(), starts_at)) end,
+                               actual_ended_at = case when :kq = 'no_show' then actual_ended_at else now() end,
+                               updated_at = now()
+                         where tenant_id = :t and id = :s
+                        """)
+                .setParameter("st", trangThai).setParameter("kq", ketQua)
+                .setParameter("t", n.tenantId).setParameter("s", b.session));
+    }
+
+    /** Trừ buổi cho lượt hiện tại của booking (uq_usage_booking_cycle chặn trừ hai lần). */
+    private void tru(Nguoi n, Buoi b, String lyDo) {
+        chay(em.createNativeQuery("""
+                        insert into usage_ledger (tenant_id, entitlement_id, entry_type, delta_units, booking_id,
+                                                  booking_cycle, created_by, reason, idempotency_key)
+                        values (:t, :e, 'consume', :d, :b, :luot, :u, :ly, :key)
+                        """)
+                .setParameter("t", n.tenantId).setParameter("e", b.entitlement).setParameter("d", -b.moiBuoi)
+                .setParameter("b", b.id).setParameter("luot", b.luot).setParameter("u", n.userId)
+                .setParameter("ly", lyDo).setParameter("key", "pt:consume:" + b.id + ":" + b.luot));
+        b.daTru = true;
+    }
+
+    /** Hoàn buổi: đảo bút toán trừ của lượt hiện tại. */
+    private void hoan(Nguoi n, Buoi b, String lyDo) {
+        Object[] r = motDong(em.createNativeQuery("""
+                        select u.id, u.delta_units from usage_ledger u
+                         where u.tenant_id = :t and u.booking_id = :b and u.entry_type = 'consume' and u.booking_cycle = :luot
+                           and not exists (select 1 from usage_ledger x where x.reverses_entry_id = u.id)
+                        """)
+                .setParameter("t", n.tenantId).setParameter("b", b.id).setParameter("luot", b.luot),
+                "Không tìm thấy bút toán trừ buổi để hoàn.");
+        long goc = lng(r[0]);
+        chay(em.createNativeQuery("""
+                        insert into usage_ledger (tenant_id, entitlement_id, entry_type, delta_units, booking_id,
+                                                  reverses_entry_id, created_by, reason, idempotency_key)
+                        values (:t, :e, 'reversal', :d, :b, :goc, :u, :ly, :key)
+                        """)
+                .setParameter("t", n.tenantId).setParameter("e", b.entitlement).setParameter("d", -((Number) r[1]).intValue())
+                .setParameter("b", b.id).setParameter("goc", goc).setParameter("u", n.userId)
+                .setParameter("ly", lyDo).setParameter("key", "pt:reverse:" + goc));
+        b.daTru = false;
+    }
+
+    private void suKien(Nguoi n, long booking, String tu, String den, String lyDo, String loai,
+                        long tuSession, long denSession, String truoc, String sau) {
+        chay(em.createNativeQuery("""
+                        insert into booking_events (tenant_id, booking_id, from_status, to_status, actor_user_id, reason,
+                                                    event_type, from_session_id, to_session_id, before_data, after_data)
+                        values (:t, :b, nullif(cast(:tu as text), ''), :den, :u, nullif(cast(:ly as text), ''), :loai,
+                                nullif(:tuS, 0), nullif(:denS, 0),
+                                cast(nullif(cast(:truoc as text), '') as jsonb), cast(nullif(cast(:sau as text), '') as jsonb))
+                        """)
+                .setParameter("t", n.tenantId).setParameter("b", booking).setParameter("tu", chuoi(tu))
+                .setParameter("den", den).setParameter("u", n.userId).setParameter("ly", chuoi(lyDo))
+                .setParameter("loai", loai).setParameter("tuS", tuSession).setParameter("denS", denSession)
+                .setParameter("truoc", chuoi(truoc)).setParameter("sau", chuoi(sau)));
+    }
+
+    private LichPtViews.BuoiPt motBuoi(Nguoi n, long booking) {
+        em.flush();
+        List<LichPtViews.BuoiPt> ds = buoi(n, " and b.id = :bk", Map.of("bk", booking));
+        if (ds.isEmpty()) throw ProblemException.notFound("Không tìm thấy buổi PT.");
+        return ds.getFirst();
+    }
+
+    /** id kế tiếp của một bảng identity — chèn kèm id để không phụ thuộc INSERT … RETURNING. */
+    private long soMoi(String bang) {
+        return ((Number) em.createNativeQuery("select nextval(pg_get_serial_sequence('public." + bang + "', 'id'))")
+                .getSingleResult()).longValue();
+    }
+
+    /**
+     * PTB-02 — ba luật đặt / đổi lịch theo SRS (tham số theo CLB, mặc định mục 9):
+     * <ul>
+     *   <li>RV-T10: không đặt xa quá {@code datTruocNgay} ngày tới → {@code BOOKING_TOO_FAR_AHEAD};</li>
+     *   <li>RV-T36: mỗi khách tối đa {@code buoiMoiNgay} buổi PT trong một ngày (giờ CLB) →
+     *       {@code DAILY_SESSION_LIMIT};</li>
+     *   <li>PAY-16: đơn của gói có kỳ trả quá hạn quá 7 ngày → {@code PAYMENT_OVERDUE} (cùng luật vào cửa CHK-04).</li>
+     * </ul>
+     *
+     * @param boQua booking đang đổi lịch (không tự đếm chính nó); 0 khi đặt mới
+     */
+    private void kiemLuatDat(Nguoi n, long branch, long khach, long entitlement, OffsetDateTime batDau,
+                             ZoneId zone, long boQua) {
+        LuatPt luat = n.luat(branch);
+        java.time.LocalDate ngay = batDau.atZoneSameInstant(zone).toLocalDate();
+        java.time.LocalDate xaNhat = java.time.LocalDate.now(zone).plusDays(luat.datTruocNgay());
+        if (ngay.isAfter(xaNhat)) {
+            throw new ProblemException(400, "Chỉ đặt lịch PT trong " + luat.datTruocNgay() + " ngày tới (tới hết "
+                    + xaNhat.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ").",
+                    Map.of("batDau", List.of("Quá " + luat.datTruocNgay() + " ngày tới.")), "BOOKING_TOO_FAR_AHEAD");
+        }
+        OffsetDateTime dau = ngay.atStartOfDay(zone).toOffsetDateTime();
+        long daDat = ((Number) em.createNativeQuery("""
+                        select count(*) from bookings b
+                          join sessions s on s.tenant_id = b.tenant_id and s.id = b.session_id
+                         where b.tenant_id = :t and b.customer_id = :kh and s.session_kind = 'pt'
+                           and b.status not in ('cancelled')
+                           and s.starts_at >= :tu and s.starts_at < :den and b.id <> :bo
+                        """)
+                .setParameter("t", n.tenantId).setParameter("kh", khach)
+                .setParameter("tu", dau).setParameter("den", dau.plusDays(1)).setParameter("bo", boQua)
+                .getSingleResult()).longValue();
+        if (daDat >= luat.buoiMoiNgay()) {
+            throw new ProblemException(409, "Khách đã có " + daDat + " buổi PT trong ngày "
+                    + ngay.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    + " — tối đa " + luat.buoiMoiNgay() + " buổi / ngày.", null, "DAILY_SESSION_LIMIT");
+        }
+        Object no = em.createNativeQuery("""
+                        select coalesce((select sum(i.amount_due) from payment_installments i
+                                          where i.tenant_id = o.tenant_id and i.order_id = o.id
+                                            and i.due_at < now() - interval '7 days'), 0)
+                             > coalesce((select v.thu_thuan from v_cong_no_don v
+                                          where v.tenant_id = o.tenant_id and v.order_id = o.id), 0)
+                          from membership_entitlements e
+                          join memberships m on m.tenant_id = e.tenant_id and m.id = e.membership_id
+                          join order_items oi on oi.tenant_id = m.tenant_id and oi.id = m.order_item_id
+                          join orders o on o.tenant_id = oi.tenant_id and o.id = oi.order_id
+                         where e.tenant_id = :t and e.id = :e
+                        """)
+                .setParameter("t", n.tenantId).setParameter("e", entitlement)
+                .getResultList().stream().findFirst().orElse(Boolean.FALSE);
+        if (Boolean.TRUE.equals(no)) {
+            throw new ProblemException(409, "Đơn của gói có kỳ trả quá hạn quá 7 ngày — thu nợ trước khi đặt lịch.",
+                    null, "PAYMENT_OVERDUE");
+        }
+    }
+
+    /** executeUpdate; lỗi SLOT_CONFLICT của trigger chống trùng → 409. */
+    private void chay(Query q) {
+        try {
+            q.executeUpdate();
+        } catch (RuntimeException e) {
+            for (Throwable c = e; c != null; c = c.getCause()) {
+                String m = c.getMessage();
+                if (m != null && m.contains("SLOT_CONFLICT")) {
+                    throw ProblemException.conflict(m.contains("khách") ? "Khách đã có lịch khác trùng giờ."
+                            : "HLV đã có buổi khác trùng giờ.");
+                }
+            }
+            throw e;
+        }
+    }
+
+    private static Object[] motDong(Query q, String khongThay) {
+        Object r = q.getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        if (r == null) throw ProblemException.notFound(khongThay);
+        return (Object[]) r;
+    }
+
+    /* ════════════════════════ Tiện ích ════════════════════════ */
+
+    private ZoneId zoneCua(long tenantId, long branch) {
+        if (branch <= 0) return ZoneId.of(LeadFlow.MUI_GIO_MAC_DINH);
+        Object tz = em.createNativeQuery("select timezone from branches where tenant_id = :t and id = :b")
+                .setParameter("t", tenantId).setParameter("b", branch)
+                .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        try {
+            return ZoneId.of(tz == null ? LeadFlow.MUI_GIO_MAC_DINH : tz.toString());
+        } catch (Exception e) {
+            return ZoneId.of(LeadFlow.MUI_GIO_MAC_DINH);
+        }
+    }
+
+    private static LocalDate ngay(String v, String field, LocalDate macDinh) {
+        String s = LeadFlow.trimToNull(v);
+        if (s == null) return macDinh;
+        try {
+            return LocalDate.parse(s);
+        } catch (DateTimeParseException e) {
+            throw ProblemException.field(400, "Ngày không hợp lệ.", field, "Ngày phải có dạng YYYY-MM-DD.");
+        }
+    }
+
+    /** Id lọc: trống = 0 (không lọc); sai định dạng = -1 (không khớp gì). */
+    static long idLoc(String v) {
+        String s = LeadFlow.trimToNull(v);
+        if (s == null) return 0L;
+        Long id = LeadFlow.parseIdOrNull(s);
+        return id == null || id <= 0 ? -1L : id;
+    }
+
+    private static String chuoi(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static Long lng(Object o) {
+        return o == null ? null : ((Number) o).longValue();
+    }
+
+    private static String isoMs(Object epochMs) {
+        if (epochMs == null) return null;
+        return LeadFlow.iso(Instant.ofEpochMilli(((Number) epochMs).longValue()).atOffset(ZoneOffset.UTC));
+    }
+}

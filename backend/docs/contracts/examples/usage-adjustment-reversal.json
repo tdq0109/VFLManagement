@@ -1,0 +1,26 @@
+{
+  "_description": "Reversing a wrong deduction. The original row is NOT edited — a new reversal row points at it.",
+  "_fixture": "usage-adjustment-reversal",
+
+  "_request": {
+    "entitlementId": "3001",
+    "deltaUnits": 2,
+    "reason": "Đảo buổi trừ nhầm do PT huỷ sát giờ",
+    "source": "Ticket CS-4417",
+    "idempotencyKey": "adj:1001:b2c3d4e5-f6a7-8901",
+    "reversesEntryId": "8000"
+  },
+  "success": true,
+  "data": {
+    "id": "9001",
+    "entitlementId": "3001",
+    "entryType": "reversal",
+    "deltaUnits": 2,
+    "occurredAt": "2026-09-18T12:05:00+07:00",
+    "reason": "Đảo buổi trừ nhầm do PT huỷ sát giờ [nguồn: Ticket CS-4417]",
+    "createdByName": "Trần Văn Minh (QL CLB)",
+    "idempotencyKey": "adj:1001:b2c3d4e5-f6a7-8901",
+    "reversesEntryId": "8000"
+  },
+  "timestamp": "2026-09-18T12:05:00+07:00"
+}

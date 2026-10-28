@@ -1,0 +1,99 @@
+package vn.vfl.crm.security;
+
+import lombok.Getter;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Custom UserDetails carrying multi-tenant context.
+ * Roles are prefixed with ROLE_, permissions are raw codes.
+ */
+@Getter
+public class TenantUserPrincipal implements UserDetails {
+
+    private final Long userId;
+    private final String login;
+    private final String passwordHash;
+    private final boolean active;
+
+    // All tenants this user belongs to (for tenant switching)
+    private final List<TenantInfo> tenants;
+
+    // Currently active tenant context
+    private final Long activeTenantId;
+    private final String activeTenantCode;
+
+    // Merged roles & permissions for the active tenant
+    private final Set<String> roles;
+    private final Set<String> permissions;
+    private final Map<Long, Set<String>> branchRoles; // branchId → role codes
+
+    private final Collection<? extends GrantedAuthority> authorities;
+
+    public TenantUserPrincipal(Long userId, String login, String passwordHash, boolean active,
+                                List<TenantInfo> tenants,
+                                Long activeTenantId, String activeTenantCode,
+                                Set<String> roles, Set<String> permissions,
+                                Map<Long, Set<String>> branchRoles) {
+        this.userId = userId;
+        this.login = login;
+        this.passwordHash = passwordHash;
+        this.active = active;
+        this.tenants = tenants;
+        this.activeTenantId = activeTenantId;
+        this.activeTenantCode = activeTenantCode;
+        this.roles = roles;
+        this.permissions = permissions;
+        this.branchRoles = branchRoles;
+
+        // Build Spring Security authorities: ROLE_xxx + permission codes
+        Set<GrantedAuthority> auths = new LinkedHashSet<>();
+        roles.forEach(r -> auths.add(new SimpleGrantedAuthority("ROLE_" + r)));
+        permissions.forEach(p -> auths.add(new SimpleGrantedAuthority(p)));
+        this.authorities = Collections.unmodifiableSet(auths);
+    }
+
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return authorities;
+    }
+
+    @Override
+    public String getPassword() {
+        return passwordHash;
+    }
+
+    @Override
+    public String getUsername() {
+        return login;
+    }
+
+    @Override
+    public boolean isAccountNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+        return active;
+    }
+
+    @Override
+    public boolean isCredentialsNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return active;
+    }
+
+    /**
+     * Tenant summary for the login response.
+     */
+    public record TenantInfo(Long id, String code, String name) {}
+}

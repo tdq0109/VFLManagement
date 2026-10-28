@@ -1,0 +1,10 @@
+{
+  "_description": "422 — upgrade and cancellation have no apply handler yet (blocked on P05). The dispatcher refuses rather than reporting a fake 'applied'.",
+  "_fixture": "error-apply-not-implemented",
+
+  "status": 422,
+  "title": "Unprocessable Entity",
+  "detail": "Chưa hỗ trợ áp dụng loại yêu cầu 'upgrade'. Hiện hỗ trợ: extension, free_activation, transfer",
+  "code": "APPLY_NOT_IMPLEMENTED",
+  "traceId": "req-2026-09-18-ap1ly2"
+}

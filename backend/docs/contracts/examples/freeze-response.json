@@ -1,0 +1,19 @@
+{
+  "_description": "Freeze request accepted — POST /api/v1/membership-plans/{id}/freezes (BE-02 DTO, replaces the MembershipFreeze entity)",
+  "_fixture": "freeze-response",
+
+  "success": true,
+  "data": {
+    "id": "77",
+    "membershipId": "1001",
+    "startsAt": "2026-02-01T09:00:00+07:00",
+    "endsAt": "2026-03-03T09:00:00+07:00",
+    "status": "pending",
+    "reason": "Chấn thương, nghỉ tập 30 ngày",
+    "requestedByName": "Nguyễn Thị Hồng (Sale)",
+    "approvedByName": null,
+    "approvedAt": null,
+    "createdAt": "2026-02-01T09:05:00+07:00"
+  },
+  "timestamp": "2026-09-18T10:00:00+07:00"
+}

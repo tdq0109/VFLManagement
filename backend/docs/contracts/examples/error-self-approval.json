@@ -1,0 +1,10 @@
+{
+  "_description": "422 — the person who submitted a request may not approve it. This is P06's registered default and the one approval control meaningful before the rest of P06 lands.",
+  "_fixture": "error-self-approval",
+
+  "status": 422,
+  "title": "Unprocessable Entity",
+  "detail": "Người gửi yêu cầu không được tự duyệt yêu cầu của mình",
+  "code": "SELF_APPROVAL_FORBIDDEN",
+  "traceId": "req-2026-09-18-i4j5k6"
+}

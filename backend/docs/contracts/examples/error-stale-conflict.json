@@ -1,0 +1,10 @@
+{
+  "_description": "Stale version conflict — optimistic concurrency failure",
+  "_fixture": "error-stale-conflict",
+
+  "status": 409,
+  "title": "Conflict",
+  "detail": "The membership has been modified since you last loaded it. Please reload and try again.",
+  "code": "STALE_VERSION",
+  "traceId": "req-2026-09-17-ghi789"
+}

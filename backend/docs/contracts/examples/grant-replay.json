@@ -1,0 +1,24 @@
+{
+  "_description": "The same grant retried with the same key and payload — nothing is created, the earlier result comes back.",
+  "_fixture": "grant-replay",
+
+  "success": true,
+  "data": {
+    "memberships": [
+      {
+        "id": "1001",
+        "membershipNo": "MEM-001042",
+        "orderItemId": "500",
+        "status": "pending",
+        "instanceNo": 1,
+        "activationPaymentRatio": "0.500000",
+        "maxParticipants": 1,
+        "notes": null,
+        "createdAt": "2026-09-18T11:00:00+07:00"
+      }
+    ],
+    "instanceCount": 1,
+    "idempotentReplay": true
+  },
+  "timestamp": "2026-09-18T11:05:00+07:00"
+}

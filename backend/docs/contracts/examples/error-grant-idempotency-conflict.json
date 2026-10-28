@@ -1,0 +1,10 @@
+{
+  "_description": "409 — the order item was already granted, and this call names a different set of users. Retries must keep the same payload.",
+  "_fixture": "error-grant-idempotency-conflict",
+
+  "status": 409,
+  "title": "Conflict",
+  "detail": "Order item đã được cấp cho người dùng khác. Yêu cầu lặp lại phải giữ nguyên danh sách người dùng.",
+  "code": "IDEMPOTENCY_CONFLICT",
+  "traceId": "req-2026-09-18-s7t8u9"
+}

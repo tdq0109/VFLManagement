@@ -1,0 +1,13 @@
+{
+  "_description": "Change request submission — typed transfer request",
+  "_fixture": "change-request-transfer",
+
+  "requestType": "transfer",
+  "membershipId": "1001",
+  "reason": "Chuyển nhượng gói cho người thân",
+  "expectedVersion": "2026-09-17T09:30:00+07:00",
+  "idempotencyKey": "xfer:1001:c3d4e5f6-a7b8-9012-cdef-123456789012",
+  "newCustomerId": "200",
+  "oldParticipantId": "50",
+  "effectiveAt": "2026-10-01T00:00:00+07:00"
+}

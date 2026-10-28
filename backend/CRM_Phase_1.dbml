@@ -1,0 +1,1443 @@
+// CRM Phase 1 — thiết kế từ WB nháp.xlsx và phạm vi người dùng.
+// Dán toàn bộ file vào trình soạn thảo DBML tại https://dbdiagram.io/d
+// PostgreSQL; 1 doanh nghiệp, nhiều chi nhánh; tiền VND; tên bảng tiếng Anh, ghi chú tiếng Việt.
+// Đây là thiết kế dữ liệu. Ràng buộc tổng hợp/chống trùng lịch cần migration SQL + transaction ứng dụng.
+Project CRM_Phase_1 {
+  database_type: 'PostgreSQL'
+  Note: '''
+  Hội viên · Nhân sự · Booking · Bán hàng · Dashboard.
+  Hợp đồng ≠ gói sử dụng ≠ lần thanh toán. Dashboard truy vấn dữ liệu gốc.
+  Quyền sử dụng gồm access/class/pt; check-in cửa không tự trừ buổi PT.
+  Đọc thiet_ke_CRM_Phase_1.md để xem ánh xạ Excel, luồng, ràng buộc và các giả định.
+  '''
+}
+
+Table branches [headercolor: #475569] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  name varchar(150) [not null]
+  address text
+  phone varchar(30)
+  timezone varchar(64) [not null, default: 'Asia/Ho_Chi_Minh']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  Note: 'Một doanh nghiệp, nhiều CLB. Không phải mô hình SaaS nhiều tenant.'
+}
+
+Table spaces [headercolor: #475569] {
+  id bigint [pk, increment]
+  branch_id bigint [not null, ref: > branches.id]
+  code varchar(30) [not null]
+  name varchar(150) [not null]
+  capacity integer [not null]
+  exclusive_booking boolean [not null, default: true]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, code) [unique]
+  }
+  checks {
+    `capacity > 0` [name: 'ck_spaces_1']
+  }
+  Note: 'Phòng tập, studio, khu gym hoặc bể bơi. Lịch đặt tài nguyên độc quyền dùng exclusive_booking.'
+}
+
+Table service_types [headercolor: #475569] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  name varchar(120) [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  Note: 'Danh mục GYM, PILATES, PT, POOL, GROUP_CLASS, KICK, STRETCHING; quyền vào cửa và quyền học lớp là hai quyền riêng.'
+}
+
+Table job_roles [headercolor: #475569] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  name varchar(100) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  Note: 'Vai trò nghiệp vụ SALE, PT, CS, MANAGER, TEACHER; tách khỏi quyền truy cập phần mềm.'
+}
+
+Table employees [headercolor: #475569] {
+  id bigint [pk, increment]
+  employee_code varchar(30) [not null, unique]
+  home_branch_id bigint [not null, ref: > branches.id]
+  full_name varchar(150) [not null]
+  display_name varchar(100)
+  date_of_birth date
+  gender varchar(30)
+  phone varchar(30)
+  email varchar(254)
+  identity_number_encrypted text
+  address text
+  emergency_contact_name varchar(150)
+  emergency_contact_phone varchar(30)
+  hire_date date [not null]
+  end_date date
+  bank_name varchar(150)
+  bank_account_encrypted text
+  employment_status varchar(20) [not null, default: 'active']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    phone
+  }
+  checks {
+    `end_date IS NULL OR end_date >= hire_date` [name: 'ck_employees_1']
+    `employment_status IN ('active','on_leave','terminated')` [name: 'ck_employees_2']
+  }
+  Note: 'Hồ sơ nhân sự. Lưu ngày sinh để tính tuổi; lương nằm trong compensation_terms.'
+}
+
+Table employee_job_roles [headercolor: #475569] {
+  id bigint [pk, increment]
+  employee_id bigint [not null, ref: > employees.id]
+  job_role_id bigint [not null, ref: > job_roles.id]
+  branch_id bigint [not null, ref: > branches.id]
+  valid_from date [not null]
+  valid_to date
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (employee_id, branch_id, job_role_id, valid_from) [unique]
+  }
+  checks {
+    `valid_to IS NULL OR valid_to >= valid_from` [name: 'ck_employee_job_roles_1']
+  }
+  Note: 'Một nhân viên có nhiều vai trò/chi nhánh theo thời gian. Không xóa phân công cũ.'
+}
+
+Table users [headercolor: #475569] {
+  id bigint [pk, increment]
+  employee_id bigint [unique, ref: -? employees.id]
+  login varchar(254) [not null, unique]
+  password_hash text
+  auth_provider varchar(50)
+  provider_subject varchar(255)
+  is_active boolean [not null, default: true]
+  last_login_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (auth_provider, provider_subject) [unique]
+  }
+  Note: 'Tài khoản nhân viên. Chỉ lưu hash mật khẩu hoặc định danh nhà cung cấp đăng nhập.'
+}
+
+Table app_roles [headercolor: #475569] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  name varchar(100) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  Note: 'Nhóm quyền ADMIN, RECEPTION, SALES, TRAINER, HR, FINANCE.'
+}
+
+Table permissions [headercolor: #475569] {
+  id bigint [pk, increment]
+  code varchar(100) [not null, unique]
+  description text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  Note: 'Mã quyền như member.read, payment.confirm, payroll.read, booking.override.'
+}
+
+Table app_role_permissions [headercolor: #475569] {
+  id bigint [pk, increment]
+  role_id bigint [not null, ref: > app_roles.id]
+  permission_id bigint [not null, ref: > permissions.id]
+  indexes {
+    (role_id, permission_id) [unique]
+  }
+  Note: 'Quyền của từng nhóm truy cập.'
+}
+
+Table user_branch_roles [headercolor: #475569] {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  branch_id bigint [not null, ref: > branches.id]
+  role_id bigint [not null, ref: > app_roles.id]
+  indexes {
+    (user_id, branch_id, role_id) [unique]
+  }
+  Note: 'Phạm vi quyền rõ theo CLB. Người quản trị toàn hệ thống được cấp ở các CLB tương ứng.'
+}
+
+Table audit_logs [headercolor: #475569] {
+  id bigint [pk, increment]
+  actor_user_id bigint [ref: >? users.id]
+  branch_id bigint [ref: >? branches.id]
+  action varchar(80) [not null]
+  entity_type varchar(80) [not null]
+  entity_id bigint [not null]
+  before_data jsonb
+  after_data jsonb
+  reason text
+  request_id varchar(100)
+  occurred_at timestamptz [not null, default: `now()`]
+  indexes {
+    (entity_type, entity_id, occurred_at)
+    (actor_user_id, occurred_at)
+  }
+  Note: 'Nhật ký append-only; entity_type/entity_id chỉ dùng truy vết, không thay thế FK nghiệp vụ. Che CCCD, mật khẩu, tài khoản ngân hàng trong JSON.'
+}
+
+Table lead_sources [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique]
+  name varchar(120) [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  Note: 'META DATA: WALK IN, REFERAL, PAGE, TỰ KIẾM. Chuẩn hóa mã nhưng giữ tên hiển thị.'
+}
+
+Table source_details [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  source_id bigint [not null, ref: > lead_sources.id]
+  code varchar(40) [not null]
+  name varchar(150) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (source_id, code) [unique]
+  }
+  Note: 'Chi tiết nguồn: bảng biển, event, page, Google Map... Không tự suy đoán nguồn cha khi nhập Excel.'
+}
+
+Table customers [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  customer_code varchar(30) [not null, unique]
+  full_name varchar(150) [not null]
+  phone varchar(30)
+  email varchar(254)
+  date_of_birth date
+  gender varchar(30)
+  identity_number_encrypted text
+  identity_lookup_hash varchar(128) [unique]
+  address text
+  avatar_url text
+  emergency_contact_name varchar(150)
+  emergency_contact_phone varchar(30)
+  source_id bigint [ref: >? lead_sources.id]
+  source_detail_id bigint [ref: >? source_details.id]
+  referred_by_customer_id bigint [ref: >? customers.id]
+  marketing_consent_at timestamptz
+  notes text
+  archived_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    phone
+    email
+  }
+  Note: 'Một người, một hồ sơ xuyên suốt lead → trial → hội viên. Không unique số điện thoại vì có thể dùng chung trong gia đình.'
+}
+
+Table members [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  customer_id bigint [not null, unique, ref: - customers.id]
+  member_code varchar(30) [not null, unique]
+  home_branch_id bigint [not null, ref: > branches.id]
+  joined_at timestamptz [not null]
+  status varchar(20) [not null, default: 'active']
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (home_branch_id, joined_at)
+  }
+  checks {
+    `status IN ('active','blocked','archived')` [name: 'ck_members_1']
+  }
+  Note: 'Hồ sơ hội viên mở rộng 1-1 với customers; một hội viên có thể có nhiều gói đồng thời.'
+}
+
+Table leads [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  customer_id bigint [not null, ref: > customers.id]
+  branch_id bigint [not null, ref: > branches.id]
+  source_id bigint [ref: >? lead_sources.id]
+  source_detail_id bigint [ref: >? source_details.id]
+  assigned_sale_id bigint [ref: >? employees.id]
+  stage varchar(30) [not null, default: 'new']
+  interested_service_id bigint [ref: >? service_types.id]
+  next_follow_up_at timestamptz
+  closed_at timestamptz
+  lost_reason text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, stage, next_follow_up_at)
+    (customer_id, created_at)
+  }
+  checks {
+    `stage IN ('new','contacted','appointment','visited','trial','consulting','won','lost')` [name: 'ck_leads_1']
+  }
+  Note: 'Một cơ hội bán mới/gia hạn cho khách; khách hiện hữu vẫn có lead mới. Cần lưu source tại thời điểm phát sinh.'
+}
+
+Table lead_activities [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  lead_id bigint [not null, ref: > leads.id]
+  employee_id bigint [ref: >? employees.id]
+  activity_type varchar(30) [not null]
+  scheduled_at timestamptz
+  completed_at timestamptz
+  outcome varchar(100)
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (lead_id, scheduled_at)
+  }
+  Note: 'Gọi điện, hẹn tham quan, tư vấn, đổi người phụ trách và nhắc gia hạn.'
+}
+
+Table club_visits [headercolor: #0284C7] {
+  id bigint [pk, increment]
+  customer_id bigint [not null, ref: > customers.id]
+  branch_id bigint [not null, ref: > branches.id]
+  lead_id bigint [ref: >? leads.id]
+  source_id bigint [ref: >? lead_sources.id]
+  source_detail_id bigint [ref: >? source_details.id]
+  arrived_at timestamptz [not null]
+  departed_at timestamptz
+  reception_employee_id bigint [ref: >? employees.id]
+  sale_employee_id bigint [ref: >? employees.id]
+  pt_employee_id bigint [ref: >? employees.id]
+  outcome varchar(30) [not null, default: 'club_tour']
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, arrived_at)
+    (customer_id, arrived_at)
+  }
+  checks {
+    `departed_at IS NULL OR departed_at >= arrived_at` [name: 'ck_club_visits_1']
+    `outcome IN ('club_tour','trial_mbs','trial_pt','done_deal')` [name: 'ck_club_visits_2']
+  }
+  Note: 'BÁO CÁO KHÁCH THAM QUAN; tách lượt tham quan khỏi lượt check-in tập luyện.'
+}
+
+Table products [headercolor: #7C3AED] {
+  id bigint [pk, increment]
+  code varchar(40) [not null, unique]
+  name varchar(150) [not null]
+  product_type varchar(30) [not null]
+  revenue_category varchar(20) [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  checks {
+    `product_type IN ('membership','pt_package','class_pack','day_pass','pool_ticket','retail')` [name: 'ck_products_1']
+    `revenue_category IN ('MBS','PT','RETAIL')` [name: 'ck_products_2']
+  }
+  Note: 'Mã gói/sản phẩm lâu dài: MBS01, PT 12ss, DAILY, vé bơi, hàng bán quầy. Không suy diễn quyền từ chuỗi mã.'
+}
+
+Table product_versions [headercolor: #7C3AED] {
+  id bigint [pk, increment]
+  product_id bigint [not null, ref: > products.id]
+  version_no integer [not null]
+  valid_from timestamptz [not null]
+  valid_to timestamptz
+  list_price_gross numeric(18,2) [not null]
+  tax_rate numeric(7,6) [not null, note: 'Không mặc định VAT 8%; nhập tỷ lệ áp dụng']
+  duration_months integer [not null, default: 0]
+  duration_days integer [not null, default: 0]
+  max_participants integer [not null, default: 1]
+  activation_payment_ratio numeric(7,6) [not null, default: 1]
+  max_freeze_count integer
+  max_freeze_days integer
+  cancel_cutoff_minutes integer [not null, default: 0]
+  deduct_late_cancel boolean [not null, default: false]
+  deduct_no_show boolean [not null, default: false]
+  terms text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (product_id, version_no) [unique]
+  }
+  checks {
+    `list_price_gross >= 0` [name: 'ck_product_versions_1']
+    `tax_rate >= 0 AND tax_rate <= 1` [name: 'ck_product_versions_2']
+    `duration_months >= 0 AND duration_days >= 0` [name: 'ck_product_versions_3']
+    `max_participants > 0` [name: 'ck_product_versions_4']
+    `activation_payment_ratio >= 0 AND activation_payment_ratio <= 1` [name: 'ck_product_versions_5']
+    `max_freeze_count IS NULL OR max_freeze_count >= 0` [name: 'ck_product_versions_6']
+    `max_freeze_days IS NULL OR max_freeze_days >= 0` [name: 'ck_product_versions_7']
+    `cancel_cutoff_minutes >= 0` [name: 'ck_product_versions_8']
+    `valid_to IS NULL OR valid_to > valid_from` [name: 'ck_product_versions_9']
+  }
+  Note: 'Phiên bản bất biến sau khi bán: giá và chính sách; tạo version mới khi thay đổi. Giá VND gồm thuế theo cách Excel đang dùng.'
+}
+
+Table plan_benefits [headercolor: #7C3AED] {
+  id bigint [pk, increment]
+  product_version_id bigint [not null, ref: > product_versions.id]
+  service_type_id bigint [not null, ref: > service_types.id]
+  usage_kind varchar(20) [not null]
+  allocation_scope varchar(20) [not null, default: 'shared']
+  total_units integer
+  units_per_use integer [not null, default: 1]
+  daily_limit integer
+  allowed_weekdays varchar(20) [note: 'ISO 1..7, ví dụ 1,2,3,4,5; NULL = mọi ngày']
+  allowed_start_time time
+  allowed_end_time time
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (product_version_id, service_type_id, usage_kind) [unique]
+  }
+  checks {
+    `usage_kind IN ('access','class','pt')` [name: 'ck_plan_benefits_1']
+    `allocation_scope IN ('shared','per_person')` [name: 'ck_plan_benefits_2']
+    `total_units IS NULL OR total_units > 0` [name: 'ck_plan_benefits_3']
+    `units_per_use > 0` [name: 'ck_plan_benefits_4']
+    `daily_limit IS NULL OR daily_limit > 0` [name: 'ck_plan_benefits_5']
+  }
+  Note: 'Các quyền của gói. NULL total_units = không giới hạn. Per-person tạo entitlement cho mỗi người; shared tạo một quỹ dùng chung.'
+}
+
+Table plan_branch_access [headercolor: #7C3AED] {
+  id bigint [pk, increment]
+  product_version_id bigint [not null, ref: > product_versions.id]
+  branch_id bigint [not null, ref: > branches.id]
+  indexes {
+    (product_version_id, branch_id) [unique]
+  }
+  Note: 'Danh sách CLB được sử dụng theo version. Khi bán sao chép sang membership_branch_access, không hiểu rỗng là mọi CLB.'
+}
+
+Table orders [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  order_no varchar(40) [not null, unique]
+  branch_id bigint [not null, ref: > branches.id]
+  customer_id bigint [ref: >? customers.id]
+  lead_id bigint [ref: >? leads.id]
+  channel varchar(20) [not null]
+  status varchar(20) [not null, default: 'draft']
+  currency char(3) [not null, default: 'VND']
+  sold_at timestamptz
+  created_by bigint [not null, ref: > users.id]
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, sold_at)
+    (customer_id, sold_at)
+  }
+  checks {
+    `channel IN ('contract','pos')` [name: 'ck_orders_1']
+    `status IN ('draft','confirmed','cancelled')` [name: 'ck_orders_2']
+  }
+  Note: 'Đơn bán chung cho hợp đồng và POS. Nhiều dòng hàng, nhiều lần trả. Customer NULL cho vé lẻ vô danh; hợp đồng cần khách xác định.'
+}
+
+Table order_items [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  order_id bigint [not null, ref: > orders.id]
+  line_no integer [not null]
+  product_version_id bigint [not null, ref: > product_versions.id]
+  description_snapshot varchar(255) [not null]
+  quantity integer [not null, default: 1]
+  unit_price_gross numeric(18,2) [not null]
+  discount_rate numeric(7,6) [not null, default: 0]
+  discount_amount numeric(18,2) [not null, default: 0]
+  discount_reason text
+  tax_rate numeric(7,6) [not null]
+  gross_amount numeric(18,2) [not null]
+  tax_amount numeric(18,2) [not null]
+  net_amount numeric(18,2) [not null]
+  is_gift boolean [not null, default: false]
+  gift_description text
+  bonus_sessions integer [not null, default: 0]
+  bonus_days integer [not null, default: 0]
+  bonus_months integer [not null, default: 0]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (order_id, line_no) [unique]
+  }
+  checks {
+    `quantity > 0` [name: 'ck_order_items_1']
+    `unit_price_gross >= 0 AND discount_amount >= 0` [name: 'ck_order_items_2']
+    `discount_rate >= 0 AND discount_rate <= 1` [name: 'ck_order_items_3']
+    `tax_rate >= 0 AND tax_rate <= 1` [name: 'ck_order_items_4']
+    `gross_amount >= 0 AND tax_amount >= 0 AND net_amount >= 0` [name: 'ck_order_items_5']
+    `gross_amount = net_amount + tax_amount` [name: 'ck_order_items_6']
+    `gross_amount = round(quantity * unit_price_gross * (1-discount_rate),2) - discount_amount` [name: 'ck_order_items_7']
+    `bonus_sessions >= 0 AND bonus_days >= 0 AND bonus_months >= 0` [name: 'ck_order_items_8']
+  }
+  Note: 'Snapshot giá: gross = round(quantity × unit_price_gross × (1-discount_rate),2) - discount_amount. Thuế đã nằm trong gross. Không sửa dòng sau xác nhận.'
+}
+
+Table contracts [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  contract_no varchar(40) [not null, unique]
+  order_id bigint [not null, unique, ref: - orders.id]
+  contract_type varchar(20) [not null]
+  previous_contract_id bigint [ref: >? contracts.id]
+  status varchar(20) [not null, default: 'draft']
+  signed_at timestamptz
+  signed_by_customer_id bigint [ref: >? customers.id]
+  signed_by_employee_id bigint [ref: >? employees.id]
+  document_url text
+  terms_snapshot text
+  cancelled_at timestamptz
+  cancellation_reason text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  checks {
+    `contract_type IN ('new','renew','upgrade','extension')` [name: 'ck_contracts_1']
+    `status IN ('draft','signed','terminated','void')` [name: 'ck_contracts_2']
+    `previous_contract_id IS NULL OR previous_contract_id <> id` [name: 'ck_contracts_3']
+  }
+  Note: 'Một hợp đồng cho một đơn contract. Tách trạng thái pháp lý khỏi trạng thái gói và trạng thái thu tiền.'
+}
+
+Table payment_installments [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  order_id bigint [not null, ref: > orders.id]
+  sequence_no integer [not null]
+  installment_type varchar(20) [not null]
+  due_at timestamptz [not null]
+  amount_due numeric(18,2) [not null]
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (order_id, sequence_no) [unique]
+    (due_at)
+  }
+  checks {
+    `amount_due >= 0` [name: 'ck_payment_installments_1']
+    `installment_type IN ('deposit','installment','final')` [name: 'ck_payment_installments_2']
+  }
+  Note: 'Lịch phải thu, gồm đặt cọc và các đợt còn lại; tổng lịch phải thu bằng giá trị đơn đã điều chỉnh. Tình trạng thanh toán tính từ giao dịch confirmed.'
+}
+
+Table payments [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  receipt_no varchar(40) [not null, unique]
+  order_id bigint [not null, ref: > orders.id]
+  direction varchar(10) [not null, default: 'receipt']
+  original_payment_id bigint [ref: >? payments.id]
+  credit_note_id bigint [ref: >? credit_notes.id]
+  method varchar(30) [not null]
+  status varchar(20) [not null, default: 'pending']
+  amount numeric(18,2) [not null]
+  pos_fee numeric(18,2) [not null, default: 0, note: 'Chi phí xử lý riêng; có thể âm khi hoàn phí']
+  paid_at timestamptz [not null]
+  confirmed_at timestamptz
+  received_by bigint [not null, ref: > users.id]
+  confirmed_by bigint [ref: >? users.id]
+  external_reference varchar(150)
+  idempotency_key varchar(150) [not null, unique]
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (order_id, paid_at)
+    (status, paid_at)
+  }
+  checks {
+    `direction IN ('receipt','refund')` [name: 'ck_payments_1']
+    `method IN ('cash','bank_transfer','card','other')` [name: 'ck_payments_2']
+    `status IN ('pending','confirmed','failed','void')` [name: 'ck_payments_3']
+    `amount > 0` [name: 'ck_payments_4']
+    `(direction = 'receipt' AND original_payment_id IS NULL) OR (direction = 'refund' AND original_payment_id IS NOT NULL)` [name: 'ck_payments_5']
+    `original_payment_id IS NULL OR original_payment_id <> id` [name: 'ck_payments_6']
+  }
+  Note: 'Một giao dịch với một phương thức. Nhiều phương thức/lần trả tạo nhiều dòng. direction=refund cần original_payment_id. Không xóa tiền đã xác nhận.'
+}
+
+Table payment_allocations [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  payment_id bigint [not null, ref: > payments.id]
+  order_item_id bigint [not null, ref: > order_items.id]
+  gross_amount numeric(18,2) [not null]
+  tax_amount numeric(18,2) [not null]
+  net_amount numeric(18,2) [not null]
+  allocated_pos_fee numeric(18,2) [not null, default: 0]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (payment_id, order_item_id) [unique]
+  }
+  checks {
+    `gross_amount > 0 AND tax_amount >= 0 AND net_amount >= 0` [name: 'ck_payment_allocations_1']
+    `gross_amount = net_amount + tax_amount` [name: 'ck_payment_allocations_2']
+  }
+  Note: 'Phân tiền/chi phí của một lần thanh toán xuống từng dòng đơn để báo cáo theo MBS/PT/RETAIL và nhiều thuế suất. Các số tiền luôn dương; dấu lấy từ direction.'
+}
+
+Table installment_allocations [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  payment_id bigint [not null, ref: > payments.id]
+  installment_id bigint [not null, ref: > payment_installments.id]
+  amount numeric(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (payment_id, installment_id) [unique]
+  }
+  checks {
+    `amount > 0` [name: 'ck_installment_allocations_1']
+  }
+  Note: 'Một lần thu có thể trả nhiều đợt; một đợt có thể trả nhiều lần. Tổng phân bổ bằng payment.amount khi đơn có lịch trả; refund mang dấu từ payments.direction.'
+}
+
+Table credit_notes [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  credit_note_no varchar(40) [not null, unique]
+  order_id bigint [not null, ref: > orders.id]
+  status varchar(20) [not null, default: 'draft']
+  issued_at timestamptz
+  approved_by bigint [ref: >? users.id]
+  reason text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (order_id, issued_at)
+  }
+  checks {
+    `status IN ('draft','issued','void')` [name: 'ck_credit_notes_1']
+  }
+  Note: 'Chứng từ giảm nghĩa vụ phải thu khi hủy/hoàn một phần. Khác với dòng tiền refund; tạo credit note không đồng nghĩa tiền đã hoàn.'
+}
+
+Table credit_note_items [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  credit_note_id bigint [not null, ref: > credit_notes.id]
+  order_item_id bigint [not null, ref: > order_items.id]
+  gross_amount numeric(18,2) [not null]
+  tax_amount numeric(18,2) [not null]
+  net_amount numeric(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (credit_note_id, order_item_id) [unique]
+  }
+  checks {
+    `gross_amount > 0 AND tax_amount >= 0 AND net_amount >= 0` [name: 'ck_credit_note_items_1']
+    `gross_amount = net_amount + tax_amount` [name: 'ck_credit_note_items_2']
+  }
+  Note: 'Phần giá trị và thuế giảm theo dòng đơn; tổng credit của một dòng không vượt giá trị đã bán.'
+}
+
+Table sales_attributions [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  order_item_id bigint [not null, ref: > order_items.id]
+  employee_id bigint [not null, ref: > employees.id]
+  credit_group varchar(10) [not null]
+  share_ratio numeric(7,6) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (order_item_id, employee_id, credit_group) [unique]
+  }
+  checks {
+    `credit_group IN ('SALE','PT')` [name: 'ck_sales_attributions_1']
+    `share_ratio > 0 AND share_ratio <= 1` [name: 'ck_sales_attributions_2']
+  }
+  Note: 'Thay SALE1/SALE2/PT1/PT2 bằng N dòng. Tổng share_ratio = 1 trong từng nhóm SALE hoặc PT của mỗi dòng đơn. Không cộng hai nhóm để tính tổng CLB.'
+}
+
+Table sales_credit_events [headercolor: #EA580C] {
+  id bigint [pk, increment]
+  payment_allocation_id bigint [not null, ref: > payment_allocations.id]
+  attribution_id bigint [not null, ref: > sales_attributions.id]
+  recognized_at timestamptz [not null]
+  basis varchar(30) [not null]
+  share_ratio_snapshot numeric(7,6) [not null]
+  credited_amount numeric(18,2) [not null, note: 'Âm cho refund; dương cho receipt']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (payment_allocation_id, attribution_id) [unique]
+    (recognized_at)
+  }
+  checks {
+    `basis IN ('cash_net_ex_vat','gross_collected','legacy_wb')` [name: 'ck_sales_credit_events_1']
+    `share_ratio_snapshot > 0 AND share_ratio_snapshot <= 1` [name: 'ck_sales_credit_events_2']
+  }
+  Note: 'Snapshot doanh số ghi nhận cho nhân sự theo từng phần thu/hoàn. Đây là doanh số KPI, chưa phải tiền hoa hồng.'
+}
+
+Table memberships [headercolor: #059669] {
+  id bigint [pk, increment]
+  membership_no varchar(40) [not null, unique]
+  order_item_id bigint [not null, ref: > order_items.id]
+  instance_no integer [not null, default: 1]
+  previous_membership_id bigint [ref: >? memberships.id]
+  status varchar(20) [not null, default: 'pending']
+  activated_at timestamptz
+  valid_from timestamptz
+  valid_until timestamptz [note: 'Mốc kết thúc không bao gồm; ngày cuối hiển thị quy đổi theo timezone CLB']
+  max_participants_snapshot integer [not null]
+  activation_payment_ratio_snapshot numeric(7,6) [not null]
+  cancel_cutoff_minutes_snapshot integer [not null]
+  deduct_late_cancel_snapshot boolean [not null]
+  deduct_no_show_snapshot boolean [not null]
+  max_freeze_count_snapshot integer
+  max_freeze_days_snapshot integer
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (order_item_id, instance_no) [unique]
+    (status, valid_until)
+  }
+  checks {
+    `status IN ('pending','active','frozen','expired','cancelled','exhausted')` [name: 'ck_memberships_1']
+    `valid_until IS NULL OR (valid_from IS NOT NULL AND valid_until > valid_from)` [name: 'ck_memberships_2']
+    `max_participants_snapshot > 0` [name: 'ck_memberships_3']
+    `activation_payment_ratio_snapshot >= 0 AND activation_payment_ratio_snapshot <= 1` [name: 'ck_memberships_4']
+    `cancel_cutoff_minutes_snapshot >= 0` [name: 'ck_memberships_5']
+    `previous_membership_id IS NULL OR previous_membership_id <> id` [name: 'ck_memberships_6']
+  }
+  Note: 'Một instance gói đã mua, kể cả PT và vé ngày/bể bơi. Một dòng đơn số lượng 3 sinh 3 instance; gói gia đình là 1 instance nhiều participant.'
+}
+
+Table membership_participants [headercolor: #059669] {
+  id bigint [pk, increment]
+  membership_id bigint [not null, ref: > memberships.id]
+  customer_id bigint [ref: >? customers.id]
+  is_bearer boolean [not null, default: false]
+  valid_from timestamptz [not null]
+  valid_until timestamptz
+  relationship_label varchar(50)
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (membership_id, customer_id, valid_from) [unique]
+  }
+  checks {
+    `((is_bearer = true AND customer_id IS NULL) OR (is_bearer = false AND customer_id IS NOT NULL))` [name: 'ck_membership_participants_1']
+    `valid_until IS NULL OR valid_until > valid_from` [name: 'ck_membership_participants_2']
+  }
+  Note: 'Người có quyền dùng gói; hỗ trợ gói gia đình. Vé vô danh dùng is_bearer=true, customer_id=NULL, phát token riêng. Không dùng số điện thoại làm khóa.'
+}
+
+Table membership_branch_access [headercolor: #059669] {
+  id bigint [pk, increment]
+  membership_id bigint [not null, ref: > memberships.id]
+  branch_id bigint [not null, ref: > branches.id]
+  indexes {
+    (membership_id, branch_id) [unique]
+  }
+  Note: 'Snapshot CLB được sử dụng; thay đổi được ghi audit. Quyền truy cập CLB độc lập với chi nhánh bán.'
+}
+
+Table membership_entitlements [headercolor: #059669] {
+  id bigint [pk, increment]
+  membership_id bigint [not null, ref: > memberships.id]
+  participant_id bigint [ref: >? membership_participants.id]
+  service_type_id bigint [not null, ref: > service_types.id]
+  usage_kind varchar(20) [not null]
+  is_unlimited boolean [not null, default: false]
+  initial_units_snapshot integer
+  units_per_use integer [not null, default: 1]
+  daily_limit integer
+  allowed_weekdays varchar(20)
+  allowed_start_time time
+  allowed_end_time time
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (membership_id, service_type_id, usage_kind)
+    (participant_id)
+  }
+  checks {
+    `usage_kind IN ('access','class','pt')` [name: 'ck_membership_entitlements_1']
+    `units_per_use > 0` [name: 'ck_membership_entitlements_2']
+    `(is_unlimited = true AND initial_units_snapshot IS NULL) OR (is_unlimited = false AND initial_units_snapshot IS NOT NULL AND initial_units_snapshot > 0)` [name: 'ck_membership_entitlements_3']
+    `daily_limit IS NULL OR daily_limit > 0` [name: 'ck_membership_entitlements_4']
+  }
+  Note: 'Snapshot quyền dịch vụ. participant_id NULL = quỹ chung; có id = quỹ cá nhân. Số dư của quỹ giới hạn chỉ lấy SUM(usage_ledger.delta_units).'
+}
+
+Table membership_freezes [headercolor: #059669] {
+  id bigint [pk, increment]
+  membership_id bigint [not null, ref: > memberships.id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  status varchar(20) [not null, default: 'requested']
+  reason text [not null]
+  requested_by bigint [not null, ref: > users.id]
+  approved_by bigint [ref: >? users.id]
+  approved_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (membership_id, starts_at)
+  }
+  checks {
+    `ends_at > starts_at` [name: 'ck_membership_freezes_1']
+    `status IN ('requested','approved','rejected','cancelled')` [name: 'ck_membership_freezes_2']
+  }
+  Note: 'Mỗi lần bảo lưu một dòng, có phê duyệt. Ngày cộng bù phải tạo membership_changes; không vừa tự cộng từ freeze vừa cộng từ change.'
+}
+
+Table membership_changes [headercolor: #059669] {
+  id bigint [pk, increment]
+  membership_id bigint [not null, ref: > memberships.id]
+  change_type varchar(30) [not null]
+  freeze_id bigint [unique, ref: -? membership_freezes.id]
+  related_order_item_id bigint [ref: >? order_items.id]
+  old_participant_id bigint [ref: >? membership_participants.id]
+  new_participant_id bigint [ref: >? membership_participants.id]
+  old_valid_until timestamptz
+  new_valid_until timestamptz
+  bonus_days integer [not null, default: 0]
+  bonus_months integer [not null, default: 0]
+  reason text [not null]
+  approved_by bigint [not null, ref: > users.id]
+  applied_at timestamptz [not null]
+  idempotency_key varchar(150) [not null, unique]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (membership_id, applied_at)
+  }
+  checks {
+    `change_type IN ('activation','freeze_extension','extension','transfer','upgrade','cancellation','correction')` [name: 'ck_membership_changes_1']
+  }
+  Note: 'Bảo lưu, đổi hạn, nâng gói, chuyển nhượng, hủy: nhật ký có trước/sau và người duyệt. Đổi chủ phải đóng participant cũ, thêm participant mới trong cùng transaction.'
+}
+
+Table membership_staff_assignments [headercolor: #059669] {
+  id bigint [pk, increment]
+  membership_id bigint [not null, ref: > memberships.id]
+  employee_id bigint [not null, ref: > employees.id]
+  assignment_role varchar(20) [not null]
+  valid_from timestamptz [not null]
+  valid_until timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (membership_id, assignment_role, valid_from)
+  }
+  checks {
+    `assignment_role IN ('care_sale','trainer')` [name: 'ck_membership_staff_assignments_1']
+    `valid_until IS NULL OR valid_until > valid_from` [name: 'ck_membership_staff_assignments_2']
+  }
+  Note: 'Lịch sử Sale chăm sóc, PT dạy. Khác nhân viên bán/được chia doanh số.'
+}
+
+Table usage_ledger [headercolor: #059669] {
+  id bigint [pk, increment]
+  entitlement_id bigint [not null, ref: > membership_entitlements.id]
+  entry_type varchar(20) [not null]
+  delta_units integer [not null]
+  booking_id bigint [ref: >? bookings.id]
+  booking_cycle integer [note: 'Chu kỳ trừ lượt của booking; bắt buộc khi entry_type=consume và có booking_id']
+  access_visit_id bigint [ref: >? access_visits.id]
+  membership_change_id bigint [ref: >? membership_changes.id]
+  reverses_entry_id bigint [unique, ref: -? usage_ledger.id]
+  occurred_at timestamptz [not null, default: `now()`]
+  created_by bigint [not null, ref: > users.id]
+  reason text
+  idempotency_key varchar(150) [not null, unique]
+  indexes {
+    (entitlement_id, occurred_at)
+    (booking_id)
+    (access_visit_id)
+  }
+  checks {
+    `delta_units <> 0` [name: 'ck_usage_ledger_1']
+    `entry_type IN ('grant','bonus','consume','reversal','adjustment')` [name: 'ck_usage_ledger_2']
+    `entry_type <> 'consume' OR delta_units < 0` [name: 'ck_usage_ledger_3']
+    `entry_type NOT IN ('grant','bonus') OR delta_units > 0` [name: 'ck_usage_ledger_4']
+    `NOT (booking_id IS NOT NULL AND access_visit_id IS NOT NULL)` [name: 'ck_usage_ledger_5']
+    `(entry_type = 'reversal') = (reverses_entry_id IS NOT NULL)` [name: 'ck_usage_ledger_6']
+  }
+  Note: 'Sổ lượt append-only: grant/bonus/consume/reversal/adjustment. Cấp ban đầu là một grant. Đảo một dòng bằng dòng ngược dấu; không sửa hoặc xóa lịch sử.'
+}
+
+Table class_series [headercolor: #DB2777] {
+  id bigint [pk, increment]
+  branch_id bigint [not null, ref: > branches.id]
+  space_id bigint [ref: >? spaces.id]
+  service_type_id bigint [not null, ref: > service_types.id]
+  name varchar(150) [not null]
+  default_instructor_id bigint [ref: >? employees.id]
+  starts_local timestamp [not null]
+  timezone varchar(64) [not null, default: 'Asia/Ho_Chi_Minh']
+  duration_minutes integer [not null]
+  recurrence_rule text [not null, note: 'RRULE; bộ sinh lịch của ứng dụng xử lý']
+  effective_until date
+  capacity integer [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  checks {
+    `duration_minutes > 0 AND capacity > 0` [name: 'ck_class_series_1']
+  }
+  Note: 'Mẫu lịch lặp. Sinh session cụ thể để đổi lịch/hủy từng buổi; không chỉ lưu thứ trong tuần.'
+}
+
+Table sessions [headercolor: #DB2777] {
+  id bigint [pk, increment]
+  branch_id bigint [not null, ref: > branches.id]
+  space_id bigint [ref: >? spaces.id]
+  series_id bigint [ref: >? class_series.id]
+  series_occurrence_at timestamptz [note: 'Mốc gốc để sinh lịch lặp idempotent, giữ nguyên khi đổi lịch']
+  service_type_id bigint [not null, ref: > service_types.id]
+  session_kind varchar(20) [not null]
+  name varchar(150) [not null]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  capacity integer [not null]
+  status varchar(20) [not null, default: 'scheduled']
+  operation_outcome varchar(40) [note: 'on_time, teacher_late, cancelled_no_student, cancelled_teacher, cancelled_club']
+  reception_employee_id bigint [ref: >? employees.id]
+  actual_started_at timestamptz
+  actual_ended_at timestamptz
+  cancellation_reason text
+  created_by bigint [not null, ref: > users.id]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, starts_at)
+    (space_id, starts_at, ends_at)
+    (series_id, series_occurrence_at) [unique]
+  }
+  checks {
+    `session_kind IN ('pt','group_class','trial')` [name: 'ck_sessions_1']
+    `status IN ('scheduled','in_progress','completed','cancelled')` [name: 'ck_sessions_2']
+    `ends_at > starts_at AND capacity > 0` [name: 'ck_sessions_3']
+    `actual_ended_at IS NULL OR (actual_started_at IS NOT NULL AND actual_ended_at >= actual_started_at)` [name: 'ck_sessions_4']
+  }
+  Note: 'Một buổi thực tế: PT, lớp nhóm hoặc trial. CHECK SHOW LỚP NHÓM ánh xạ thời gian, GV, sĩ số, CS, trạng thái và hệ số trả dạy.'
+}
+
+Table session_staff [headercolor: #DB2777] {
+  id bigint [pk, increment]
+  session_id bigint [not null, ref: > sessions.id]
+  employee_id bigint [not null, ref: > employees.id]
+  staff_role varchar(20) [not null, default: 'instructor']
+  base_fee_snapshot numeric(18,2) [not null, default: 0]
+  pay_factor numeric(6,3) [not null, default: 1]
+  approved_by bigint [ref: >? users.id]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (session_id, employee_id) [unique]
+    (employee_id)
+  }
+  checks {
+    `base_fee_snapshot >= 0 AND pay_factor >= 0` [name: 'ck_session_staff_1']
+  }
+  Note: 'Nhiều HLV/buổi. pay_factor snapshot từ Excel có thể 1, 0.5, 0; không diễn giải là khách đã thanh toán.'
+}
+
+Table trial_outcomes [headercolor: #DB2777] {
+  id bigint [pk, increment]
+  code varchar(20) [not null, unique]
+  name varchar(100) [not null]
+  description text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  Note: 'Giữ F.O/F.A đúng như workbook; cần chủ nghiệp vụ xác nhận nghĩa trước khi đặt logic chuyển đổi.'
+}
+
+Table bookings [headercolor: #DB2777] {
+  id bigint [pk, increment]
+  session_id bigint [not null, ref: > sessions.id]
+  customer_id bigint [not null, ref: > customers.id]
+  participant_id bigint [ref: >? membership_participants.id]
+  entitlement_id bigint [ref: >? membership_entitlements.id]
+  lead_id bigint [ref: >? leads.id]
+  is_trial boolean [not null, default: false]
+  trial_code varchar(40)
+  trial_outcome_id bigint [ref: >? trial_outcomes.id]
+  trial_customer_type varchar(30) [note: 'NEW MBS, MBS ON FLOOR, KHÁCH THAM QUAN trong META DATA']
+  status varchar(20) [not null, default: 'pending']
+  reserved_units integer [not null, default: 0]
+  consumption_cycle integer [not null, default: 1, note: 'Tăng khi mở lại booking đã đảo lượt để trừ lượt lại có kiểm soát']
+  reservation_expires_at timestamptz
+  waitlisted_at timestamptz
+  booked_at timestamptz [not null, default: `now()`]
+  checked_in_at timestamptz
+  completed_at timestamptz
+  cancelled_at timestamptz
+  cancel_reason text
+  confirmed_by bigint [ref: >? users.id]
+  created_by bigint [not null, ref: > users.id]
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (session_id, customer_id) [unique]
+    (customer_id, booked_at)
+    (entitlement_id, status)
+    (session_id, status)
+  }
+  checks {
+    `status IN ('pending','waitlisted','confirmed','checked_in','completed','cancelled','no_show')` [name: 'ck_bookings_1']
+    `reserved_units >= 0` [name: 'ck_bookings_2']
+    `(status IN ('pending','confirmed','checked_in')) OR reserved_units = 0` [name: 'ck_bookings_3']
+    `is_trial = true OR (participant_id IS NOT NULL AND entitlement_id IS NOT NULL)` [name: 'ck_bookings_4']
+  }
+  Note: 'Một người đặt một buổi. Trial có thể chưa có gói; booking trả phí phải có participant và entitlement phù hợp. reserved_units giữ lượt khi pending/confirmed/checked_in.'
+}
+
+Table booking_events [headercolor: #DB2777] {
+  id bigint [pk, increment]
+  booking_id bigint [not null, ref: > bookings.id]
+  from_status varchar(20)
+  to_status varchar(20) [not null]
+  actor_user_id bigint [not null, ref: > users.id]
+  occurred_at timestamptz [not null, default: `now()`]
+  reason text
+  indexes {
+    (booking_id, occurred_at)
+  }
+  Note: 'Lịch sử trạng thái/override để đối soát ai chấm show. Reopen một booking đã trừ lượt chỉ thực hiện theo quy trình sửa sai trong tài liệu.'
+}
+
+Table access_tokens [headercolor: #0891B2] {
+  id bigint [pk, increment]
+  participant_id bigint [not null, ref: > membership_participants.id]
+  token_hash varchar(128) [not null, unique]
+  token_type varchar(20) [not null]
+  issued_at timestamptz [not null]
+  expires_at timestamptz
+  revoked_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  checks {
+    `token_type IN ('qr','rfid','barcode')` [name: 'ck_access_tokens_1']
+    `expires_at IS NULL OR expires_at > issued_at` [name: 'ck_access_tokens_2']
+  }
+  Note: 'QR/thẻ/RFID định danh một participant; lưu hash mã, không lưu QR bí mật dạng rõ.'
+}
+
+Table access_visits [headercolor: #0891B2] {
+  id bigint [pk, increment]
+  branch_id bigint [not null, ref: > branches.id]
+  participant_id bigint [not null, ref: > membership_participants.id]
+  customer_id bigint [ref: >? customers.id, note: 'Snapshot khách; NULL chỉ cho vé vô danh']
+  entitlement_id bigint [not null, ref: > membership_entitlements.id]
+  token_id bigint [ref: >? access_tokens.id]
+  checked_in_at timestamptz [not null]
+  checked_out_at timestamptz
+  checkin_by bigint [ref: >? users.id]
+  checkout_by bigint [ref: >? users.id]
+  checkout_source varchar(20)
+  idempotency_key varchar(150) [not null, unique]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, checked_in_at)
+    (customer_id, checked_in_at)
+    (participant_id, checked_in_at)
+  }
+  checks {
+    `checked_out_at IS NULL OR checked_out_at >= checked_in_at` [name: 'ck_access_visits_1']
+  }
+  Note: 'Một lượt vào/ra được chấp nhận; một người tối đa một lượt chưa checkout trong mỗi CLB. Điểm danh lớp là bookings, không trừ PT thêm tại cửa.'
+}
+
+Table access_attempts [headercolor: #0891B2] {
+  id bigint [pk, increment]
+  branch_id bigint [not null, ref: > branches.id]
+  participant_id bigint [ref: >? membership_participants.id]
+  token_id bigint [ref: >? access_tokens.id]
+  access_visit_id bigint [ref: >? access_visits.id]
+  attempted_at timestamptz [not null, default: `now()`]
+  result varchar(20) [not null]
+  reason_code varchar(40)
+  device_code varchar(80)
+  operator_user_id bigint [ref: >? users.id]
+  indexes {
+    (branch_id, attempted_at)
+  }
+  checks {
+    `result IN ('allowed','denied')` [name: 'ck_access_attempts_1']
+  }
+  Note: 'Ghi cả lần bị từ chối: expired, debt, wrong_branch, frozen, exhausted, invalid_token, already_inside. Không tạo lượt tập cho lần bị từ chối.'
+}
+
+Table shift_templates [headercolor: #A16207] {
+  id bigint [pk, increment]
+  branch_id bigint [not null, ref: > branches.id]
+  code varchar(30) [not null]
+  name varchar(100) [not null]
+  start_time time [not null]
+  end_time time [not null]
+  end_day_offset smallint [not null, default: 0]
+  expected_break_minutes integer [not null, default: 0]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, code) [unique]
+  }
+  checks {
+    `end_day_offset IN (0,1)` [name: 'ck_shift_templates_1']
+    `expected_break_minutes >= 0` [name: 'ck_shift_templates_2']
+  }
+  Note: 'Mẫu ca. end_day_offset=1 cho ca qua đêm; lịch thực tế lưu timestamp ở employee_shifts.'
+}
+
+Table employee_shifts [headercolor: #A16207] {
+  id bigint [pk, increment]
+  employee_id bigint [not null, ref: > employees.id]
+  branch_id bigint [not null, ref: > branches.id]
+  shift_template_id bigint [ref: >? shift_templates.id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  expected_break_minutes integer [not null, default: 0]
+  status varchar(20) [not null, default: 'scheduled']
+  assigned_by bigint [not null, ref: > users.id]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (employee_id, starts_at) [unique]
+    (branch_id, starts_at)
+  }
+  checks {
+    `ends_at > starts_at` [name: 'ck_employee_shifts_1']
+    `expected_break_minutes >= 0` [name: 'ck_employee_shifts_2']
+    `status IN ('scheduled','completed','cancelled')` [name: 'ck_employee_shifts_3']
+  }
+  Note: 'Phân ca theo nhân sự/ngày, hỗ trợ nhiều ca/ngày và đổi ca.'
+}
+
+Table employee_attendance [headercolor: #A16207] {
+  id bigint [pk, increment]
+  employee_id bigint [not null, ref: > employees.id]
+  branch_id bigint [not null, ref: > branches.id]
+  employee_shift_id bigint [ref: >? employee_shifts.id]
+  clock_in_at timestamptz [not null]
+  clock_out_at timestamptz
+  source varchar(30) [not null]
+  approval_status varchar(20) [not null, default: 'pending']
+  approved_by bigint [ref: >? users.id]
+  approved_at timestamptz
+  adjustment_reason text
+  idempotency_key varchar(150) [not null, unique]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (employee_id, clock_in_at)
+    (branch_id, clock_in_at)
+  }
+  checks {
+    `clock_out_at IS NULL OR clock_out_at > clock_in_at` [name: 'ck_employee_attendance_1']
+    `approval_status IN ('pending','approved','rejected')` [name: 'ck_employee_attendance_2']
+  }
+  Note: 'Phiên chấm công thực tế, tách khỏi check-in hội viên. Có thể có nhiều phiên/ca; sửa công phải có người duyệt và audit.'
+}
+
+Table attendance_breaks [headercolor: #A16207] {
+  id bigint [pk, increment]
+  attendance_id bigint [not null, ref: > employee_attendance.id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  is_paid boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (attendance_id, starts_at)
+  }
+  checks {
+    `ends_at > starts_at` [name: 'ck_attendance_breaks_1']
+  }
+  Note: 'Khoảng nghỉ thực tế nằm trong phiên chấm công; nghỉ không trả lương trừ khỏi giờ công.'
+}
+
+Table leave_requests [headercolor: #A16207] {
+  id bigint [pk, increment]
+  employee_id bigint [not null, ref: > employees.id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  leave_type varchar(30) [not null]
+  is_paid boolean [not null, default: false]
+  status varchar(20) [not null, default: 'requested']
+  approved_by bigint [ref: >? users.id]
+  reason text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (employee_id, starts_at)
+  }
+  checks {
+    `ends_at > starts_at` [name: 'ck_leave_requests_1']
+    `status IN ('requested','approved','rejected','cancelled')` [name: 'ck_leave_requests_2']
+  }
+  Note: 'Nghỉ phép/nghỉ không lương để tính công và kiểm tra khả dụng nhân sự.'
+}
+
+Table compensation_terms [headercolor: #A16207] {
+  id bigint [pk, increment]
+  employee_id bigint [not null, ref: > employees.id]
+  valid_from date [not null]
+  valid_until date
+  pay_basis varchar(20) [not null]
+  base_amount numeric(18,2) [not null]
+  standard_hours_per_month numeric(8,2)
+  overtime_multiplier numeric(6,3) [not null, default: 1]
+  default_session_fee numeric(18,2) [not null, default: 0]
+  commission_rate numeric(7,6) [not null, default: 0]
+  currency char(3) [not null, default: 'VND']
+  calculation_policy text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (employee_id, valid_from) [unique]
+  }
+  checks {
+    `pay_basis IN ('monthly','hourly','daily')` [name: 'ck_compensation_terms_1']
+    `base_amount >= 0 AND default_session_fee >= 0` [name: 'ck_compensation_terms_2']
+    `overtime_multiplier >= 0` [name: 'ck_compensation_terms_3']
+    `commission_rate >= 0 AND commission_rate <= 1` [name: 'ck_compensation_terms_4']
+    `standard_hours_per_month IS NULL OR standard_hours_per_month > 0` [name: 'ck_compensation_terms_5']
+    `valid_until IS NULL OR valid_until >= valid_from` [name: 'ck_compensation_terms_6']
+  }
+  Note: 'Lịch sử thỏa thuận lương. Chưa tự áp công thức luật/thuế. Quy tắc tính, định mức công và tỷ lệ hoa hồng do doanh nghiệp cấu hình.'
+}
+
+Table staff_earnings [headercolor: #A16207] {
+  id bigint [pk, increment]
+  employee_id bigint [not null, ref: > employees.id]
+  branch_id bigint [not null, ref: > branches.id]
+  compensation_term_id bigint [ref: >? compensation_terms.id]
+  earning_type varchar(20) [not null]
+  sales_credit_event_id bigint [unique, ref: -? sales_credit_events.id]
+  session_staff_id bigint [unique, ref: -? session_staff.id]
+  reverses_earning_id bigint [unique, ref: -? staff_earnings.id]
+  earned_at timestamptz [not null]
+  basis_amount numeric(18,2)
+  rate_snapshot numeric(12,6)
+  amount numeric(18,2) [not null]
+  status varchar(20) [not null, default: 'pending']
+  approved_by bigint [ref: >? users.id]
+  calculation_snapshot jsonb
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (employee_id, earned_at)
+  }
+  checks {
+    `earning_type IN ('commission','teaching','bonus','adjustment','reversal')` [name: 'ck_staff_earnings_1']
+    `status IN ('pending','approved','rejected')` [name: 'ck_staff_earnings_2']
+    `NOT (sales_credit_event_id IS NOT NULL AND session_staff_id IS NOT NULL)` [name: 'ck_staff_earnings_3']
+  }
+  Note: 'Thu nhập phát sinh đã duyệt: commission từ sales_credit_events hoặc tiền dạy từ session_staff. Một nguồn chỉ ghi một lần; điều chỉnh dùng dòng reversal.'
+}
+
+Table payroll_periods [headercolor: #A16207] {
+  id bigint [pk, increment]
+  period_code varchar(30) [not null, unique]
+  starts_on date [not null]
+  ends_on date [not null]
+  status varchar(20) [not null, default: 'draft']
+  approved_by bigint [ref: >? users.id]
+  approved_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  checks {
+    `ends_on >= starts_on` [name: 'ck_payroll_periods_1']
+    `status IN ('draft','approved','closed')` [name: 'ck_payroll_periods_2']
+  }
+  Note: 'Kỳ lương toàn doanh nghiệp, tránh trả trùng nhân viên làm nhiều CLB.'
+}
+
+Table payroll_slips [headercolor: #A16207] {
+  id bigint [pk, increment]
+  payroll_period_id bigint [not null, ref: > payroll_periods.id]
+  employee_id bigint [not null, ref: > employees.id]
+  status varchar(20) [not null, default: 'draft']
+  currency char(3) [not null, default: 'VND']
+  calculated_at timestamptz
+  approved_by bigint [ref: >? users.id]
+  approved_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (payroll_period_id, employee_id) [unique]
+  }
+  checks {
+    `status IN ('draft','approved','void')` [name: 'ck_payroll_slips_1']
+  }
+  Note: 'Một phiếu/nhân viên/kỳ. Tổng thực lĩnh = SUM(payroll_lines.amount_signed); số đã chi từ payroll_payments confirmed.'
+}
+
+Table payroll_lines [headercolor: #A16207] {
+  id bigint [pk, increment]
+  payroll_slip_id bigint [not null, ref: > payroll_slips.id]
+  component_code varchar(30) [not null]
+  description varchar(255) [not null]
+  compensation_term_id bigint [ref: >? compensation_terms.id]
+  staff_earning_id bigint [unique, ref: -? staff_earnings.id]
+  quantity numeric(12,4) [not null, default: 1]
+  unit_rate numeric(18,4)
+  amount_signed numeric(18,2) [not null]
+  calculation_snapshot jsonb [note: 'Công đã duyệt, phiên bản chính sách, khoảng hiệu lực, cách làm tròn']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (payroll_slip_id, component_code)
+  }
+  Note: 'Dòng lương snapshot: base/overtime/teaching/commission/allowance/bonus/insurance/tax/deduction/adjustment. Thu nhập dương, khấu trừ âm.'
+}
+
+Table payroll_payments [headercolor: #A16207] {
+  id bigint [pk, increment]
+  payroll_slip_id bigint [not null, ref: > payroll_slips.id]
+  reverses_payment_id bigint [unique, ref: -? payroll_payments.id]
+  amount_signed numeric(18,2) [not null]
+  method varchar(30) [not null]
+  status varchar(20) [not null, default: 'pending']
+  paid_at timestamptz [not null]
+  reference_no varchar(150)
+  paid_by bigint [not null, ref: > users.id]
+  idempotency_key varchar(150) [not null, unique]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (payroll_slip_id, paid_at)
+  }
+  checks {
+    `amount_signed <> 0` [name: 'ck_payroll_payments_1']
+    `status IN ('pending','confirmed','failed','void')` [name: 'ck_payroll_payments_2']
+  }
+  Note: 'Chi trả lương nhiều lần. Hủy/sai giao dịch đã xác nhận bằng reversal có dấu ngược, không xóa.'
+}
+
+Table kpi_targets [headercolor: #4F46E5] {
+  id bigint [pk, increment]
+  branch_id bigint [not null, ref: > branches.id]
+  employee_id bigint [ref: >? employees.id]
+  team_role_id bigint [ref: >? job_roles.id]
+  scope varchar(20) [not null]
+  metric_code varchar(50) [not null]
+  basis varchar(30) [not null]
+  target_kind varchar(20) [not null, default: 'target']
+  period_start date [not null]
+  period_end date [not null]
+  target_value numeric(18,2) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`, note: 'Ứng dụng/trigger cập nhật khi sửa']
+  indexes {
+    (branch_id, metric_code, period_start)
+  }
+  checks {
+    `scope IN ('club','team','employee')` [name: 'ck_kpi_targets_1']
+    `(scope = 'club' AND employee_id IS NULL AND team_role_id IS NULL) OR (scope = 'team' AND employee_id IS NULL AND team_role_id IS NOT NULL) OR (scope = 'employee' AND employee_id IS NOT NULL AND team_role_id IS NULL)` [name: 'ck_kpi_targets_2']
+    `target_kind IN ('target','commit')` [name: 'ck_kpi_targets_3']
+    `period_end >= period_start AND target_value >= 0` [name: 'ck_kpi_targets_4']
+  }
+  Note: 'Mục tiêu/commit theo CLB, team, nhân viên và kỳ ngày/tuần/tháng. Không lưu số MTD tính lại được. Một dashboard phải chọn một basis nhất quán.'
+}
+
+TableGroup Nen_tang [color: #475569] {
+  branches
+  spaces
+  service_types
+  job_roles
+  employees
+  employee_job_roles
+  users
+  app_roles
+  permissions
+  app_role_permissions
+  user_branch_roles
+  audit_logs
+  Note: 'Chi nhánh, nhân sự cơ bản, tài khoản và phân quyền'
+}
+
+TableGroup Khach_hang [color: #0284C7] {
+  lead_sources
+  source_details
+  customers
+  members
+  leads
+  lead_activities
+  club_visits
+  Note: 'Khách tiềm năng, hội viên và chăm sóc'
+}
+
+TableGroup Danh_muc_goi [color: #7C3AED] {
+  products
+  product_versions
+  plan_benefits
+  plan_branch_access
+  Note: 'Sản phẩm và phiên bản chính sách bán'
+}
+
+TableGroup Ban_hang [color: #EA580C] {
+  orders
+  order_items
+  contracts
+  payment_installments
+  payments
+  payment_allocations
+  installment_allocations
+  credit_notes
+  credit_note_items
+  sales_attributions
+  sales_credit_events
+  Note: 'Đơn bán, hợp đồng, thu tiền và phân bổ doanh số'
+}
+
+TableGroup Hoi_vien [color: #059669] {
+  memberships
+  membership_participants
+  membership_branch_access
+  membership_entitlements
+  membership_freezes
+  membership_changes
+  membership_staff_assignments
+  usage_ledger
+  Note: 'Gói đã mua, người sử dụng, bảo lưu và số lượt'
+}
+
+TableGroup Booking [color: #DB2777] {
+  class_series
+  sessions
+  session_staff
+  trial_outcomes
+  bookings
+  booking_events
+  Note: 'Lịch lớp, lịch PT, trial và điểm danh'
+}
+
+TableGroup Ra_vao [color: #0891B2] {
+  access_tokens
+  access_visits
+  access_attempts
+  Note: 'Định danh và check-in/check-out tại CLB'
+}
+
+TableGroup Cham_cong_luong [color: #A16207] {
+  shift_templates
+  employee_shifts
+  employee_attendance
+  attendance_breaks
+  leave_requests
+  compensation_terms
+  staff_earnings
+  payroll_periods
+  payroll_slips
+  payroll_lines
+  payroll_payments
+  Note: 'Phân ca, chấm công, thu nhập và bảng lương'
+}
+
+TableGroup Dashboard [color: #4F46E5] {
+  kpi_targets
+  Note: 'Chỉ tiêu; số thực hiện lấy từ dữ liệu giao dịch'
+}
+

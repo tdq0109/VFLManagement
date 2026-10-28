@@ -1,0 +1,13 @@
+{
+  "_description": "400 — the retired package slugs tam-dung / het-han / huy are rejected as a member-profile status instead of being written to members.status.",
+  "_fixture": "error-member-status-invalid",
+
+  "status": 400,
+  "title": "Bad Request",
+  "detail": "Validation failed",
+  "code": "VALIDATION_ERROR",
+  "errors": {
+    "status": ["Trạng thái không hợp lệ. Giá trị hợp lệ: dang-hoat-dong, bi-khoa, luu-tru"]
+  },
+  "traceId": "req-2026-09-18-m1n2o3"
+}

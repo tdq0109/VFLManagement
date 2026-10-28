@@ -1,0 +1,9 @@
+-- V1: Baseline schema marker.
+-- The actual schema was created by CRM_Phase_1_v2_migration.sql (DBML v2 + SECTION B)
+-- outside of Flyway. This migration serves as the starting point for Flyway tracking.
+--
+-- On existing databases: Flyway baselines at V0, then runs V1 (this file) as the first tracked migration.
+-- On fresh databases: V1 runs first, establishing the baseline marker.
+--
+-- No DDL/DML here — the schema already exists.
+-- Subsequent migrations (V2, V3, ...) contain incremental changes.

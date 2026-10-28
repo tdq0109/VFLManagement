@@ -1,0 +1,17 @@
+{
+  "_description": "Active visits at a branch — GET /api/v1/access/active-visits?branchId=7 (BE-02 DTO; schema added to OpenAPI by BE-02)",
+  "_fixture": "access-active-visits",
+
+  "success": true,
+  "data": [
+    {
+      "id": "501",
+      "participantId": "42",
+      "branchId": "7",
+      "entitlementId": "88",
+      "checkedInAt": "2026-09-18T08:15:00+07:00",
+      "checkedOutAt": null
+    }
+  ],
+  "timestamp": "2026-09-18T09:00:00+07:00"
+}

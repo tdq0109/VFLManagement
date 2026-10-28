@@ -1,0 +1,34 @@
+{
+  "_description": "Eligibility while policy P02 is unconfigured. policyBlocked distinguishes 'nobody has decided this yet' from 'evaluated and failed'. PAYMENT_RATIO is NOT policy-blocked because the threshold comes from the package's sold snapshot.",
+  "_fixture": "eligibility-policy-blocked",
+
+  "success": true,
+  "data": {
+    "eligible": false,
+    "conditions": [
+      { "code": "PACKAGE_STATUS", "met": true, "detail": "Gói đang chờ kích hoạt" },
+      { "code": "DURATION_DEFINED", "met": true, "detail": "Thời hạn gói hợp lệ" },
+      { "code": "FREE_APPROVAL", "met": true, "detail": "Không yêu cầu duyệt miễn phí" },
+      { "code": "PAYMENT_RATIO", "met": true, "detail": "Đã đạt ngưỡng thanh toán để kích hoạt" },
+      { "code": "CONTRACT_SIGNED", "met": false, "policyBlocked": true,
+        "detail": "Chưa cấu hình chính sách P02: chưa biết có bắt buộc hợp đồng đã ký hay không" },
+      { "code": "NO_DEBT_BLOCK", "met": false, "policyBlocked": true,
+        "detail": "Chưa cấu hình chính sách P02: chưa biết mức nợ nào chặn kích hoạt" },
+      { "code": "START_DATE", "met": false, "policyBlocked": true,
+        "detail": "Chưa cấu hình chính sách P02: chưa biết ngày hiệu lực tính từ đâu" },
+      { "code": "MEMBER_ACTIVE", "met": true, "detail": "Hồ sơ hội viên đang hoạt động" }
+    ],
+    "allowedActions": {
+      "activate": { "allowed": false, "reason": "POLICY_NOT_CONFIGURED" },
+      "freeze": { "allowed": false, "reason": "NOT_ACTIVE" },
+      "requestExtension": { "allowed": true },
+      "requestTransfer": { "allowed": true },
+      "requestUpgrade": { "allowed": true },
+      "requestCancellation": { "allowed": true },
+      "requestFreeActivation": { "allowed": true },
+      "adjustUsage": { "allowed": false, "reason": "NO_PERMISSION" }
+    }
+  },
+  "timestamp": "2026-09-18T12:00:00+07:00",
+  "_note": "The PAYMENT_RATIO detail carries no amounts: this caller lacks MEMBER_FINANCE_READ."
+}
