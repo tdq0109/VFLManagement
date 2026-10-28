@@ -26,7 +26,7 @@ import {
   useKetQuaTapThu,
   useThuTienHopDong,
 } from '../../hooks/useLeadMutations';
-import { mocGoiY, sangODatetime, tuODatetime } from '../../thoiGian';
+import { bayGioODatetime, sangODatetime, tuODatetime, tuODatetimeHoacBayGio } from '../../thoiGian';
 import { giaiDoanChuyenTay } from '../../flow';
 import { moTaLoaiVe, useVeCuaLead } from '@/features/ve-trai-nghiem';
 
@@ -137,7 +137,9 @@ function ChonClb({
 export function LichHenForm({ lead, danhMuc, onXong }: FormProps) {
   const t = useT();
   const dat = useDatLichHen();
-  const [batDau, setBatDau] = useState(mocGoiY(24 * 60));
+  /* Sau demo 24/10: thời điểm liên hệ mặc định là lúc này, không phải +24 giờ. */
+  const [macDinh] = useState(bayGioODatetime);
+  const [batDau, setBatDau] = useState(macDinh);
   const [thoiLuong, setThoiLuong] = useState(45);
   const [nhanVienId, setNhanVienId] = useState(lead.saleId ?? '');
   const [ghiChu, setGhiChu] = useState('');
@@ -148,7 +150,7 @@ export function LichHenForm({ lead, danhMuc, onXong }: FormProps) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const iso = tuODatetime(batDau);
+        const iso = tuODatetimeHoacBayGio(batDau, macDinh);
         if (!iso || !clb) return;
         dat.mutate(
           { id: lead.id, input: { batDau: iso, thoiLuongPhut: thoiLuong, nhanVienId, ghiChu, locationId: clb } },
@@ -313,7 +315,8 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
   const t = useT();
   const dat = useDatTapThu();
   const [loai, setLoai] = useState<LoaiTapThu>(coDinh ?? 'club');
-  const [batDau, setBatDau] = useState(mocGoiY(24 * 60));
+  const [macDinh] = useState(bayGioODatetime);
+  const [batDau, setBatDau] = useState(macDinh);
   const [hlvId, setHlvId] = useState('');
   const { clb, setClb, options } = useClbThaoTac(lead);
   const hlv = danhMuc?.hlv.filter((s) => s.locationId === clb) ?? [];
@@ -328,7 +331,7 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const iso = tuODatetime(batDau);
+        const iso = tuODatetimeHoacBayGio(batDau, macDinh);
         if (!iso || !clb) return;
         dat.mutate(
           {

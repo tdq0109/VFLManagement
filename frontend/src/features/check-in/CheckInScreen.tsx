@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, QrCode, Search, ShieldAlert, XCircle } from 'lucide-react';
-import { Button, Card, HopThoai, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Card, HopThoai, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { fmtDate, fmtDateTime, initials } from '@/lib/format';
@@ -15,8 +15,10 @@ import type { GoiKhach, HoSoVaoCua, KetQuaVaoCua, KhachTim, LocLuot, Luot, Quyen
 /* Check-in tại quầy (đợt D — SRS v2.1 L06: CHK-01…07, CHK-10, PTB-06).
 
    Một vòng ở quầy: tìm khách (SĐT / mã / quét QR) → xem gói, hạn, CLB, số buổi còn lại và các
-   quyền vào cửa theo thứ tự CHK-02 → bấm Vào cửa. Backend quyết định đạt hay không và ghi lượt
-   (vào hoặc bị từ chối, có mã lý do). Bị từ chối thì Quản lý CLB cho vào ngoại lệ, bắt buộc lý do.
+   quyền vào cửa theo thứ tự CHK-02. Sau demo 24/10 (SRS v2.2): không còn nút "Cho vào" — quét QR
+   hoặc tìm ra đúng một người là tự ghi lượt theo quyền đề xuất. Backend quyết định đạt hay không và
+   ghi lượt (vào hoặc bị từ chối, có mã lý do); bị từ chối thì báo ngay bằng thông báo nổi và Quản lý
+   CLB cho vào ngoại lệ, bắt buộc lý do. Mở hồ sơ từ danh sách lượt hôm nay chỉ để xem, không tự vào.
 
    Ô tìm kiếm giữ focus sau mỗi lượt: đầu đọc USB (để sau) gõ mã như bàn phím rồi Enter, nên khi
    cắm vào là dùng được ngay mà không phải sửa màn. */
@@ -41,6 +43,9 @@ function Quay({ locationId }: { locationId: string }) {
   const [ketQuaTim, setKetQuaTim] = useState<KhachTim[] | null>(null);
   const [khongThay, setKhongThay] = useState(false);
   const [khachId, setKhachId] = useState<string | null>(null);
+  /* Mỗi lần nhận diện (quét / tìm / chọn người) là một lượt tự vào; đếm để dựng lại hồ sơ kể cả khi
+     quét lại đúng người vừa vào. null = mở để xem, không tự vào. */
+  const [luotTuVao, setLuotTuVao] = useState<number | null>(null);
   const [moQr, setMoQr] = useState(false);
   const o = useRef<HTMLInputElement>(null);
   const tim = useTimKhach();
@@ -56,6 +61,7 @@ function Quay({ locationId }: { locationId: string }) {
           const motNguoi = kq.khach.length === 1 ? kq.khach[0] : undefined;
           if (motNguoi) {
             setKhachId(motNguoi.id);
+            setLuotTuVao((n) => (n ?? 0) + 1);
             setKetQuaTim(null);
             setQ('');
           } else {
@@ -119,6 +125,7 @@ function Quay({ locationId }: { locationId: string }) {
                       className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-brand-soft"
                       onClick={() => {
                         setKhachId(k.id);
+                        setLuotTuVao((n) => (n ?? 0) + 1);
                         setKetQuaTim(null);
                       }}
                     >
@@ -138,12 +145,24 @@ function Quay({ locationId }: { locationId: string }) {
           ) : null}
         </Card>
 
-        <LuotHomNay locationId={locationId} onChon={(id) => setKhachId(id)} />
+        <LuotHomNay
+          locationId={locationId}
+          onChon={(id) => {
+            setKhachId(id);
+            setLuotTuVao(null);
+          }}
+        />
       </div>
 
       <div>
         {khachId ? (
-          <HoSo key={khachId} khachId={khachId} locationId={locationId} onXong={xongLuot} />
+          <HoSo
+            key={`${khachId}-${luotTuVao ?? 'xem'}`}
+            khachId={khachId}
+            locationId={locationId}
+            tuVao={luotTuVao !== null}
+            onXong={xongLuot}
+          />
         ) : (
           <Card className="text-center text-sm text-muted">{t('checkIn.chuaChonKhach')}</Card>
         )}
@@ -165,32 +184,59 @@ function Quay({ locationId }: { locationId: string }) {
 
 /* ════════════════════════ Hồ sơ vào cửa ════════════════════════ */
 
-function HoSo({ khachId, locationId, onXong }: { khachId: string; locationId: string; onXong: () => void }) {
+function HoSo({
+  khachId,
+  locationId,
+  tuVao,
+  onXong,
+}: {
+  khachId: string;
+  locationId: string;
+  /** true = vừa nhận diện tại quầy → tự ghi lượt một lần khi hồ sơ tải xong. */
+  tuVao: boolean;
+  onXong: () => void;
+}) {
   const t = useT();
   const hs = useHoSoVaoCua(khachId, locationId);
   const vaoCua = useVaoCua();
-  const [chon, setChon] = useState<string | null>(null);
   const [ketQua, setKetQua] = useState<KetQuaVaoCua | null>(null);
   const [moNgoaiLe, setMoNgoaiLe] = useState(false);
-  /* Một khoá cho một lần bấm: bấm lại sau lỗi mạng trả đúng lượt cũ thay vì tạo lượt thứ hai. */
-  const [khoa, setKhoa] = useState(khoaChongLap);
+  /* Một khoá cho một lượt nhận diện: gửi lại sau lỗi mạng trả đúng lượt cũ thay vì tạo lượt thứ hai. */
+  const [khoa] = useState(khoaChongLap);
+  const daGui = useRef(false);
 
   const d = hs.data;
-  const quyenChon = chon ?? d?.quyenDeXuat ?? null;
-  const quyen = d?.quyen.find((x) => x.khoa === quyenChon);
+  const quyenDeXuat = d?.quyenDeXuat ?? null;
+  const ghiLuot = vaoCua.mutate;
 
-  const bam = () => {
-    vaoCua.mutate(
-      { khachId, locationId, quyen: quyenChon ?? undefined, idempotencyKey: khoa },
+  /* Tự vào: chạy đúng một lần cho mỗi lượt nhận diện, theo quyền ưu tiên CHK-02. Không có quyền hợp lệ
+     thì backend ghi lượt bị từ chối kèm mã lý do — lễ tân thấy thông báo ngay, không phải bấm gì. */
+  useEffect(() => {
+    if (!tuVao || !d || daGui.current) return;
+    daGui.current = true;
+    ghiLuot(
+      { khachId, locationId, quyen: quyenDeXuat ?? undefined, idempotencyKey: khoa },
       {
         onSuccess: (kq) => {
           setKetQua(kq);
-          setKhoa(khoaChongLap());
+          if (kq.ketQua === 'cho-vao') {
+            toast.ok(t('checkIn.tuVao.ok', { ten: d.hoTen }));
+          } else if (kq.ketQua === 'trung') {
+            toast.info(t('checkIn.lyDo.DUPLICATE_CHECKIN'));
+          } else {
+            toast.error(
+              t('checkIn.tuVao.loi', {
+                ten: d.hoTen,
+                lyDo: kq.maLyDo ? t(`checkIn.lyDo.${kq.maLyDo}`) : t('checkIn.tuChoi'),
+              }),
+              10_000,
+            );
+          }
           onXong();
         },
       },
     );
-  };
+  }, [tuVao, d, quyenDeXuat, khachId, locationId, khoa, ghiLuot, t, onXong]);
 
   return (
     <Card className="space-y-4">
@@ -222,12 +268,7 @@ function HoSo({ khachId, locationId, onXong }: { khachId: string; locationId: st
               ) : (
                 <ul className="space-y-1.5">
                   {d.quyen.map((x) => (
-                    <DongQuyen
-                      key={x.khoa}
-                      q={x}
-                      chon={x.khoa === quyenChon}
-                      onChon={() => setChon(x.khoa)}
-                    />
+                    <DongQuyen key={x.khoa} q={x} chon={x.khoa === quyenDeXuat} />
                   ))}
                 </ul>
               )}
@@ -239,16 +280,8 @@ function HoSo({ khachId, locationId, onXong }: { khachId: string; locationId: st
               ) : null}
             </section>
 
-            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-              <Button onClick={bam} disabled={vaoCua.isPending} variant={quyen?.hopLe ? 'primary' : 'danger'}>
-                {quyen?.hopLe ? t('checkIn.choVao') : t('checkIn.ghiTuChoi')}
-              </Button>
-              {quyen?.hopLe ? (
-                <span className="text-xs text-muted">
-                  {quyen.truLuot ? t('checkIn.seTruLuot') : t('checkIn.khongTruLuot')}
-                </span>
-              ) : null}
-            </div>
+            {vaoCua.isPending ? <p className="text-xs text-muted">{t('checkIn.tuVao.dangGhi')}</p> : null}
+            {!tuVao && !ketQua ? <p className="text-xs text-muted">{t('checkIn.tuVao.chiXem')}</p> : null}
 
             <DanhSachGoi goi={d.goi} />
             <GanDay luot={d.ganDay} />
@@ -310,17 +343,17 @@ function AnhKhach({ ten, anh, nho }: { ten: string; anh: string | null; nho?: bo
   );
 }
 
-function DongQuyen({ q, chon, onChon }: { q: QuyenVaoCua; chon: boolean; onChon: () => void }) {
+/* Chỉ hiển thị: quyền được dùng là quyền đề xuất theo thứ tự CHK-02 (không còn chọn tay). */
+function DongQuyen({ q, chon }: { q: QuyenVaoCua; chon: boolean }) {
   const t = useT();
   return (
     <li>
-      <label
+      <div
         className={cn(
-          'flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2',
+          'flex items-start gap-3 rounded-control border px-3 py-2',
           chon ? 'border-brand bg-brand-soft' : 'border-line',
         )}
       >
-        <input type="radio" name="quyen-vao-cua" className="mt-1" checked={chon} onChange={onChon} />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-ink">{t(`checkIn.loaiQuyen.${q.loai}`)}</span>
@@ -345,7 +378,7 @@ function DongQuyen({ q, chon, onChon }: { q: QuyenVaoCua; chon: boolean; onChon:
           ) : null}
         </span>
         <Pill tone={q.hopLe ? 'ok' : 'bad'}>{q.hopLe ? t('checkIn.hopLe') : t('checkIn.khongHopLe')}</Pill>
-      </label>
+      </div>
     </li>
   );
 }

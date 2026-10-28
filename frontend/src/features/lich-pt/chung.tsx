@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2 } from 'lucide-react';
@@ -9,6 +10,9 @@ import { Button, Drawer, FormField, HopThoai, Pill, type PillProps } from '@/com
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime } from '@/lib/format';
+import { leadApi } from '@/features/lead/api';
+import { useBaoLoiGhi } from '@/lib/query/baoLoi';
+import { invalidateAffected } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import {
   loiCua,
@@ -23,7 +27,7 @@ import {
   useVangPt,
   useXacNhanPt,
 } from './hooks';
-import type { BuoiPt, DanhMucPt, GoiPt, OverrideInput, TrangThaiBuoi } from './types';
+import type { BuoiPt, DanhMucPt, GoiPt, LoaiBuoi, OverrideInput, TrangThaiBuoi } from './types';
 
 /* Mảnh dùng chung của cụm Lịch PT: thanh tab, nhãn trạng thái, hộp thoại đặt lịch, luật thời gian
    và ngăn chi tiết buổi (xác nhận, check-in, hoàn thành, vắng, đổi lịch, huỷ, override). */
@@ -213,12 +217,12 @@ const TONE: Record<TrangThaiBuoi, PillProps['tone']> = {
   cancelled: 'default',
 };
 
-export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu'> }) {
+export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu' | 'loaiBuoi'> }) {
   const t = useT();
   return (
     <Pill tone={TONE[b.trangThai]} className={cn('shrink-0 whitespace-nowrap', b.trangThai === 'cancelled' && 'opacity-60')}>
       {t(`lichPt.trangThai.${b.trangThai}`)}
-      {b.laTapThu ? ` · ${t('lichPt.tapThu')}` : ''}
+      {b.loaiBuoi && b.loaiBuoi !== 'goi' ? ` · ${t(`lichPt.loaiBuoi.${b.loaiBuoi}`)}` : b.laTapThu ? ` · ${t('lichPt.tapThu')}` : ''}
     </Pill>
   );
 }
@@ -254,16 +258,46 @@ export function DatLichDialog({
 }) {
   const t = useT();
   const [tim, setTim] = useState('');
-  const goiQ = useGoiPt({ locationId, search: tim.trim() || undefined }, !macDinh.goi);
+  /* SRS v2.2 — loại hình tập luyện: buổi trong gói / buổi tặng (hội viên có gói PT) hoặc tập thử F0 / FA
+     (khách tiềm năng, không cần gói — đặt qua Lead). */
+  const [loai, setLoai] = useState<LoaiBuoi>('goi');
+  const laThu = loai === 'f0' || loai === 'fa';
+  const goiQ = useGoiPt({ locationId, search: tim.trim() || undefined }, !macDinh.goi && !laThu);
   const [goi, setGoi] = useState<GoiPt | undefined>(macDinh.goi);
   const [hlvId, setHlvId] = useState(macDinh.hlvId ?? macDinh.goi?.hlvPhuTrachId ?? '');
   const [batDau, setBatDau] = useState(oGio(macDinh.batDau ?? gioGoiY()));
   const [thoiLuong, setThoiLuong] = useState(60);
   const [ghiChu, setGhiChu] = useState('');
   const dat = useDatLichPt();
+  const [lead, setLead] = useState<{ id: string; ten: string; sdt?: string } | null>(null);
+  const leadQ = useQuery({
+    queryKey: ['lich-pt', 'lead-tap-thu', locationId, tim.trim()],
+    queryFn: () => leadApi.list({ page: 1, pageSize: 20, search: tim.trim() || undefined, locationId }),
+    enabled: laThu && !lead,
+  });
+  const qc = useQueryClient();
+  const baoLoi = useBaoLoiGhi();
+  const datThu = useMutation({
+    mutationFn: () =>
+      leadApi.datTapThu(lead?.id as string, {
+        loai: 'pt',
+        batDau: new Date(batDau).toISOString(),
+        hlvId,
+        locationId,
+        lanThu: loai === 'fa' ? 'fa' : 'f0',
+      }),
+    onSuccess: () => {
+      void invalidateAffected(qc, 'leadThayDoi');
+      void invalidateAffected(qc, 'vaoCua');
+      onClose();
+    },
+    onError: baoLoi,
+  });
 
-  const dsGoi = (goiQ.data ?? []).filter((g) => g.datDuoc);
-  const hlv = danhMuc?.hlv.filter((h) => !goi || h.locationIds.includes(goi.locationId)) ?? [];
+  const dsGoi = (goiQ.data ?? []).filter((g) => g.datDuoc && (loai !== 'tang' || (g.buoiTangConLai ?? 0) > 0));
+  const dsLead = (leadQ.data?.items ?? []).filter((l) => l.stage !== 'won' && l.stage !== 'lost');
+  const hlv = danhMuc?.hlv.filter((h) => !goi || laThu || h.locationIds.includes(goi.locationId)) ?? [];
+  const loi = laThu ? datThu.error : dat.error;
 
   return (
     <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('lichPt.dat.tieuDe')} size="lg">
@@ -271,6 +305,10 @@ export function DatLichDialog({
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
+          if (laThu) {
+            if (lead) datThu.mutate();
+            return;
+          }
           if (!goi) return;
           dat.mutate(
             {
@@ -280,18 +318,87 @@ export function DatLichDialog({
               batDau,
               thoiLuongPhut: thoiLuong,
               ghiChu: ghiChu.trim() || undefined,
+              loaiBuoi: loai === 'tang' ? 'tang' : 'goi',
             },
             { onSuccess: onClose },
           );
         }}
       >
-        {goi ? (
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="radiogroup" aria-label={t('lichPt.loaiBuoi.nhan')}>
+          {(['goi', 'tang', 'f0', 'fa'] as const).map((x) => (
+            <button
+              key={x}
+              type="button"
+              role="radio"
+              aria-checked={loai === x}
+              disabled={Boolean(macDinh.goi) && (x === 'f0' || x === 'fa')}
+              onClick={() => {
+                setLoai(x);
+                setTim('');
+              }}
+              className={cn(
+                'rounded-control border px-2 py-1.5 text-left text-xs disabled:opacity-40',
+                loai === x ? 'border-brand bg-brand-soft ring-1 ring-brand' : 'border-line bg-surface hover:border-brand/50',
+              )}
+            >
+              <span className="block font-semibold text-ink">{t(`lichPt.loaiBuoi.${x}`)}</span>
+              <span className="block text-[11px] text-muted">{t(`lichPt.loaiBuoi.goiY.${x}`)}</span>
+            </button>
+          ))}
+        </div>
+
+        {laThu ? (
+          lead ? (
+            <div className="flex items-start justify-between gap-3 rounded-control border border-line bg-brand-tint px-3 py-2">
+              <div className="min-w-0 text-sm">
+                <div className="font-semibold text-ink">{lead.ten}</div>
+                <div className="text-xs text-muted">
+                  {lead.sdt} · {t(`lichPt.loaiBuoi.${loai}`)}
+                </div>
+              </div>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setLead(null)}>
+                {t('lichPt.dat.doiGoi')}
+              </Button>
+            </div>
+          ) : (
+            <FormField label={t('lichPt.dat.chonLead')} htmlFor="pt-tim-lead" required>
+              <input
+                id="pt-tim-lead"
+                className="field text-sm"
+                placeholder={t('lichPt.dat.timLead')}
+                value={tim}
+                onChange={(e) => setTim(e.target.value)}
+              />
+              <div className="mt-1 max-h-56 overflow-y-auto rounded-control border border-line">
+                {dsLead.length === 0 ? (
+                  <p className="p-3 text-sm text-muted">{leadQ.isLoading ? t('lichPt.dangTai') : t('lichPt.dat.khongCoLead')}</p>
+                ) : (
+                  dsLead.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => setLead({ id: l.id, ten: l.khachHang.hoTen, sdt: l.khachHang.soDienThoai ?? undefined })}
+                      className="flex w-full items-center justify-between gap-2 border-b border-line px-3 py-2 text-left text-sm last:border-b-0 hover:bg-brand-tint"
+                    >
+                      <span className="font-medium text-ink">{l.khachHang.hoTen}</span>
+                      <span className="text-xs text-muted">{l.khachHang.soDienThoai}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </FormField>
+          )
+        ) : goi ? (
           <div className="flex items-start justify-between gap-3 rounded-control border border-line bg-brand-tint px-3 py-2">
             <div className="min-w-0 text-sm">
               <div className="font-semibold text-ink">{goi.khachTen}</div>
               <div className="text-xs text-muted">
                 {goi.maGoi} · {goi.tenDichVu} · {goi.khongGioiHan ? t('lichPt.khongGioiHan') : t('lichPt.conBuoi', { so: goi.khaDung ?? 0 })}
+                {goi.buoiTang ? ` · ${t('lichPt.conBuoiTang', { so: goi.buoiTangConLai ?? 0, tong: goi.buoiTang })}` : ''}
               </div>
+              {loai === 'tang' && !(goi.buoiTangConLai ?? 0) ? (
+                <div className="text-xs text-bad">{t('lichPt.dat.hetBuoiTang')}</div>
+              ) : null}
             </div>
             {!macDinh.goi ? (
               <Button type="button" size="sm" variant="ghost" onClick={() => setGoi(undefined)}>
@@ -367,12 +474,12 @@ export function DatLichDialog({
           </FormField>
         </div>
 
-        {dat.error ? <p className="text-sm text-bad">{loiCua(dat.error, t)}</p> : null}
+        {loi ? <p className="text-sm text-bad">{loiCua(loi, t)}</p> : null}
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>
             {t('lichPt.dong')}
           </Button>
-          <Button type="submit" disabled={!goi || !hlvId || dat.isPending}>
+          <Button type="submit" disabled={(laThu ? !lead : !goi) || !hlvId || dat.isPending || datThu.isPending}>
             {t('lichPt.dat.xacNhan')}
           </Button>
         </div>

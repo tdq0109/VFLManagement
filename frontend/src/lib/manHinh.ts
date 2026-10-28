@@ -75,6 +75,11 @@ const MAN_CO_API: readonly string[] = [
   '/ban-hang/giam-sat-ca',
   '/ban-hang/duyet-giam',
   '/ban-hang/hoan-tien',
+  /* SRS v2.2 (sau demo 24/10): PhieuThuController, LopNhomController, BaoCaoChotNgayController. */
+  '/ban-hang/phieu-thu',
+  '/ban-hang/doi-soat-thang',
+  '/lop-nhom',
+  '/bao-cao-ngay',
 ];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.
@@ -109,6 +114,10 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
   { href: '/ban-hang/giam-sat-ca', api: ['/v1/pos', '/v1/ban-hang-quay'] },
   { href: '/ban-hang/duyet-giam', api: ['/v1/duyet-giam'] },
   { href: '/ban-hang/hoan-tien', api: ['/v1/refund-requests'] },
+  { href: '/ban-hang/phieu-thu', api: ['/v1/phieu-thu'] },
+  { href: '/ban-hang/doi-soat-thang', api: ['/v1/doi-soat-thang'] },
+  { href: '/lop-nhom', api: ['/v1/lop-nhom'] },
+  { href: '/bao-cao-ngay', api: ['/v1/bao-cao'] },
   {
     href: '/ban-hang/hop-dong',
     api: ['/v1/orders', '/v1/contracts', '/v1/hop-dong', '/v1/cong-no', '/v1/payments'],

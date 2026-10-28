@@ -57,6 +57,21 @@ export function tuODatetime(value: string): string | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
 }
 
+/** Giá trị datetime-local của lúc này — mặc định cho ô thời điểm liên hệ (lịch hẹn, tập thử). */
+export function bayGioODatetime(now = new Date()): string {
+  return sangODatetime(now);
+}
+
+/**
+ * Như {@link tuODatetime}, nhưng ô vẫn để mặc định "lúc này" mà đã lùi về quá khứ (form mở lâu)
+ * thì gửi đúng thời điểm bấm — để backend không báo "giờ đã qua" cho giá trị người dùng chưa đụng tới.
+ */
+export function tuODatetimeHoacBayGio(value: string, macDinh: string): string | undefined {
+  const iso = tuODatetime(value);
+  if (!iso || value !== macDinh) return iso;
+  return Date.parse(iso) < Date.now() ? new Date().toISOString() : iso;
+}
+
 /** Mốc tròn gần nhất sau `phut` phút, làm giá trị gợi ý cho ô chọn giờ. */
 export function mocGoiY(phut: number, now = new Date()): string {
   const d = new Date(now.getTime() + phut * 60_000);

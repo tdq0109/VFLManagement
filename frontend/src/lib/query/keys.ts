@@ -260,6 +260,32 @@ export const keys = {
     hoan: (params: object) => ['tien', 'hoan', params] as const,
     phieuThuGoc: (orderId: string) => ['tien', 'phieu-thu-goc', orderId] as const,
   },
+  /* SRS v2.2 (sau demo 24/10) — phiếu thu GD- (PAY-22), đối soát tháng (PAY-23), lớp nhóm (CLS),
+     báo cáo chốt ngày (RPT-09). */
+  phieuThu: {
+    all: ['phieu-thu'] as const,
+    list: (params: object) => ['phieu-thu', 'list', params] as const,
+    chiTiet: (id: string) => ['phieu-thu', 'chi-tiet', id] as const,
+    conNo: (params: object) => ['phieu-thu', 'con-no', params] as const,
+  },
+  doiSoatThang: {
+    all: ['doi-soat-thang'] as const,
+    bang: (params: object) => ['doi-soat-thang', 'bang', params] as const,
+  },
+  lopNhom: {
+    all: ['lop-nhom'] as const,
+    danhMuc: ['lop-nhom', 'danh-muc'] as const,
+    studio: (locationId: string) => ['lop-nhom', 'studio', locationId] as const,
+    hlv: (locationId: string) => ['lop-nhom', 'hlv', locationId] as const,
+    lop: (params: object) => ['lop-nhom', 'lop', params] as const,
+    buoi: (params: object) => ['lop-nhom', 'buoi', params] as const,
+    dangKy: (lopId: string) => ['lop-nhom', 'dang-ky', lopId] as const,
+    hoiVien: (params: object) => ['lop-nhom', 'hoi-vien', params] as const,
+  },
+  baoCaoNgay: {
+    all: ['bao-cao-ngay'] as const,
+    xem: (params: object) => ['bao-cao-ngay', 'xem', params] as const,
+  },
   tongQuan: {
     /* Mọi sự kiện nghiệp vụ đều invalidate nhánh này → dashboard tự làm mới.
        Các khoá con nằm dưới cùng tiền tố nên `all` quét hết. */
@@ -293,7 +319,8 @@ export const AFFECTED_BY = {
   datLichThayDoi: [keys.datLich.all, keys.tongQuan.all],
   /* Bán hàng đụng tới nhánh sản phẩm: cột doanh số 30 ngày và thẻ "chưa bán
      được cái nào" của màn Sản phẩm tính từ chính hợp đồng và giao dịch quầy. */
-  banHopDong: [keys.hopDong.all, keys.hoiVien.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all, keys.duyetGiam.all],
+  banHopDong: [keys.hopDong.all, keys.hoiVien.all, keys.congNo.all, keys.sanPham.all, keys.tongQuan.all, keys.duyetGiam.all,
+    keys.phieuThu.all, keys.baoCaoNgay.all],
   leadThayDoi: [keys.lead.all, keys.tongQuan.all],
   /* Thu đủ đơn phí mở khoá thay đổi gói (tạm khoá tự bắt đầu, yêu cầu áp dụng được — ORD-06). */
   donPhiThayDoi: [keys.donPhi.all, keys.congNo.all, keys.hoiVien.all, keys.tongQuan.all],
@@ -316,6 +343,12 @@ export const AFFECTED_BY = {
   /* Yêu cầu hoàn đổi trạng thái / được chi: phiếu chi vào ca (tiền mặt kỳ vọng), công nợ
      (hoàn thu nhầm làm tăng còn phải trả) và danh sách phiếu trên hợp đồng. */
   hoanTienThayDoi: [keys.tien.all, keys.congNo.all, keys.banHangQuay.all, keys.hopDong.all, keys.tongQuan.all, keys.thongBao.all],
+  /* Lập / sửa / huỷ / in phiếu thu: hợp đồng (đã thu, trạng thái), công nợ, ca thu ngân (tiền mặt kỳ vọng),
+     đối soát tháng, báo cáo ngày; in lại / huỷ sinh cảnh báo cho Quản lý CLB. */
+  phieuThuThayDoi: [keys.phieuThu.all, keys.doiSoatThang.all, keys.hopDong.all, keys.congNo.all, keys.tien.all,
+    keys.banHangQuay.all, keys.hoiVien.all, keys.baoCaoNgay.all, keys.tongQuan.all, keys.thongBao.all, keys.lead.all],
+  doiSoatThangThayDoi: [keys.doiSoatThang.all, keys.phieuThu.all, keys.thongBao.all],
+  lopNhomThayDoi: [keys.lopNhom.all, keys.baoCaoNgay.all],
 } as const;
 
 export type DomainEvent = keyof typeof AFFECTED_BY;

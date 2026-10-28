@@ -1,0 +1,1 @@
+export { BaoCaoNgayScreen } from './BaoCaoNgayScreen';

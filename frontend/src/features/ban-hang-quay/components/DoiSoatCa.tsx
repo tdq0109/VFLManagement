@@ -106,6 +106,22 @@ export function DoiSoatCa({
         />
       </div>
 
+
+      {ca.tongChuyenKhoan !== undefined ? (
+        <div className="rounded-control border border-line p-3">
+          <p className="text-xs font-semibold text-muted">{t('quay.tongHopCa.tieuDe')}</p>
+          <Dong label={t('quay.tongHopCa.tienMat')} value={money(ca.tongTienMat ?? 0)} />
+          <Dong label={t('quay.tongHopCa.chuyenKhoan')} value={money(ca.tongChuyenKhoan ?? 0)} />
+          <Dong label={t('quay.tongHopCa.the')} value={money(ca.tongThe ?? 0)} />
+          <Dong
+            label={t('quay.tongHopCa.tong')}
+            value={money((ca.tongTienMat ?? 0) + (ca.tongChuyenKhoan ?? 0) + (ca.tongThe ?? 0))}
+            manh
+          />
+          <p className="mt-1 text-[11px] text-muted">{t('quay.tongHopCa.goiY')}</p>
+        </div>
+      ) : null}
+
       <div className="rounded-control bg-brand-tint p-3">
         <Dong label={t('quay.tienMatPhaiCoTrongKet')} value={money(tt.tienMatKyVong)} manh />
       </div>

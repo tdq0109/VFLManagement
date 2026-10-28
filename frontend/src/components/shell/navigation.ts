@@ -37,6 +37,12 @@ export const NAV: readonly NavItem[] = [
     href: '/tong-quan',
     permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
   },
+  /* Báo cáo chốt ngày (RPT-09, SRS v2.2): BaoCaoChotNgayService — cùng ba mã REPORT_* theo CLB. */
+  {
+    labelKey: 'nav.baoCaoNgay',
+    href: '/bao-cao-ngay',
+    permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
+  },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
      /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
      hoặc LEAD_VIEW_ASSIGNED (lead giao cho mình) — đúng hai mã LeadQueryService kiểm; không
@@ -107,6 +113,8 @@ export const NAV: readonly NavItem[] = [
      vẫn còn nhưng không nằm trên menu nữa. Gác bằng MEMBER_VIEW — đúng mã LichPtService kiểm để xem;
      đặt / đổi / huỷ cần thêm ACCESS_CHECKIN hoặc MEMBER_MANAGE, backend kiểm theo CLB. */
   { labelKey: 'nav.lichPt', href: '/lich-pt', permissionAny: ['MEMBER_VIEW'] },
+  /* Lớp nhóm (CLS-01…03, SRS v2.2): LopNhomService — quản lý lớp CLASS_MANAGE, đăng ký CLASS_BOOK. */
+  { labelKey: 'nav.lopNhom', href: '/lop-nhom', permissionAny: ['CLASS_MANAGE', 'CLASS_BOOK'] },
   /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
      thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
      POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
@@ -122,6 +130,19 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.giamSatCa',
     href: '/ban-hang/giam-sat-ca',
     permissionAny: ['SHIFT_RECONCILE', 'PAYMENT_VOID_APPROVE'],
+  },
+  /* Phiếu thu GD- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
+     PhieuThuService.QUYEN_XEM. */
+  {
+    labelKey: 'nav.phieuThu',
+    href: '/ban-hang/phieu-thu',
+    permissionAny: ['PAYMENT_COLLECT', 'PAYMENT_VOID_APPROVE', 'SHIFT_RECONCILE', 'REPORT_FINANCE', 'PAYMENT_RECONCILE_MONTH'],
+  },
+  /* Đối soát tháng của kế toán (PAY-23): PAYMENT_RECONCILE_MONTH đánh dấu / chốt; REPORT_FINANCE xem. */
+  {
+    labelKey: 'nav.doiSoatThang',
+    href: '/ban-hang/doi-soat-thang',
+    permissionAny: ['PAYMENT_RECONCILE_MONTH', 'REPORT_FINANCE'],
   },
   /* Duyệt giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam). Người duyệt
      L1 (Quản lý CLB) / L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt. Người lập xem / rút
