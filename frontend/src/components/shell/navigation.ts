@@ -25,6 +25,35 @@ export interface NavItem {
   anTuRole?: Role;
   /** Chỉ quản trị nền tảng (UserProfile.platformAdmin) mới thấy. */
   chiNenTang?: boolean;
+  /** Mục con của một nhóm thả xuống trên menu (xem NHOM_NAV). Các mục cùng nhóm phải đứng liền nhau. */
+  nhom?: NhomNav;
+  /** Nhãn khi hiện như mục con trong nhóm; không có thì dùng `labelKey`. */
+  labelConKey?: string;
+}
+
+/* Nhóm thả xuống trên menu: chỉ là cách HIỆN, không đổi quyền. Nhóm hiện khi thấy ít nhất một mục
+   con; mục con vẫn lọc quyền riêng như mục thường. */
+export type NhomNav = 'nhanSu';
+
+export const NHOM_NAV: Readonly<Record<NhomNav, { labelKey: string }>> = {
+  nhanSu: { labelKey: 'nav.nhom.nhanSu' },
+};
+
+/** Một dòng trên menu: mục lẻ, hoặc một nhóm thả xuống gom các mục con liền nhau. */
+export type DongNav =
+  | { loai: 'muc'; item: NavItem }
+  | { loai: 'nhom'; nhom: NhomNav; labelKey: string; items: NavItem[] };
+
+/** Gom các mục đã lọc quyền thành dòng menu, giữ nguyên thứ tự trong NAV. */
+export function dongNav(items: readonly NavItem[]): DongNav[] {
+  const ra: DongNav[] = [];
+  for (const item of items) {
+    const cuoi = ra[ra.length - 1];
+    if (!item.nhom) ra.push({ loai: 'muc', item });
+    else if (cuoi?.loai === 'nhom' && cuoi.nhom === item.nhom) cuoi.items.push(item);
+    else ra.push({ loai: 'nhom', nhom: item.nhom, labelKey: NHOM_NAV[item.nhom].labelKey, items: [item] });
+  }
+  return ra;
 }
 
 export const NAV: readonly NavItem[] = [
@@ -83,7 +112,14 @@ export const NAV: readonly NavItem[] = [
     // màn đích không fetch dữ liệu nếu chưa có quyền khách hàng.
     permissionAny: ['CUSTOMER_READ', 'CUSTOMER_WRITE', 'MEMBER_MANAGE'],
   },
-  { labelKey: 'nav.nhanVien', href: '/nhan-vien', minRole: 'leader' },
+  /* Nhóm "Nhân sự" trên menu: Nhân viên · Tài khoản · Vai trò & quyền. */
+  {
+    labelKey: 'nav.nhanVien',
+    labelConKey: 'nav.nhom.nhanSu.nhanVien',
+    href: '/nhan-vien',
+    minRole: 'leader',
+    nhom: 'nhanSu',
+  },
   /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
 
      Điều kiện là GRANT THẬT, không phải tên vai trò. "Chỉ admin thấy được" đúng
@@ -95,6 +131,7 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.taiKhoan',
     href: '/tai-khoan',
     permissionTenantAny: ['ACCOUNT_VIEW', 'ACCOUNT_MANAGE'],
+    nhom: 'nhanSu',
   },
   /* Vai trò & quyền (SYS-03): sửa vai trò nào giữ mã quyền nào. Mã riêng ROLE_PERMISSION_MANAGE (V45),
      cấp bằng tools/srs_vai_tro_quyen.sql; gán cấp công ty mới tính. */
@@ -102,6 +139,7 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.vaiTroQuyen',
     href: '/vai-tro-quyen',
     permissionTenantAny: ['ROLE_PERMISSION_MANAGE'],
+    nhom: 'nhanSu',
   },
   { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },
   /* Quản lý CLB (SYS-02, ClbController /api/v1/clb): danh mục CLB, giờ hoạt động, tài khoản nhận CK,
