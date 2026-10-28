@@ -151,10 +151,18 @@ export function ThuTienForm({
         {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(ghiNhan) })}
       </Button>
 
+      {/* SRS v2.2 (sau demo): mỗi lần thu sinh một phiếu thu GD- và người thu xác nhận ngay, không chờ kế toán. */}
+      <p className="text-[11px] text-muted">{t('phieuThu.thuTienHopDong')}</p>
+
       {phieuMoiNhat ? (
         <div className="flex items-center justify-between gap-2 text-xs text-muted">
           <span>{t('dcTien.bienNhan.phieuVuaThu', { soTien: money(phieuMoiNhat.soTien) })}</span>
-          <BienNhanNut phieuThuId={phieuMoiNhat.id} nhanDai />
+          <span className="flex items-center gap-3">
+            <a className="font-medium text-brand hover:underline" href={`/ban-hang/phieu-thu?q=${encodeURIComponent(hopDong.maHopDong)}`}>
+              {t('phieuThu.xemPhieuCuaHopDong')}
+            </a>
+            <BienNhanNut phieuThuId={phieuMoiNhat.id} nhanDai />
+          </span>
         </div>
       ) : null}
     </div>

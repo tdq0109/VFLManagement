@@ -19,9 +19,9 @@ import type {
      SanPhamController    @RequestMapping("/api/v1/san-pham")
      KhuyenMaiController  @RequestMapping("/api/v1/khuyen-mai")
 
-   /api/v1/catalog/* (CatalogController) là CRUD sản phẩm/phiên bản tối giản cho
-   màn "Gói & sản phẩm", KHÔNG có /tong-quan, /gia-san hay /trang-thai mà màn này
-   cần — nên không dùng chung. DOTNET_API_URL trỏ tới gốc /api, vì vậy đường dẫn
+   /api/v1/catalog/* (CatalogController) chỉ còn được màn Hội viên dùng để chọn phiên bản
+   khi tái tục; nó KHÔNG có /tong-quan, /gia-san hay /trang-thai mà màn này cần — nên
+   không dùng chung. DOTNET_API_URL trỏ tới gốc /api, vì vậy đường dẫn
    ở đây mang sẵn /v1. */
 const BASE = '/v1/san-pham';
 const KM = '/v1/khuyen-mai';
@@ -48,6 +48,7 @@ export const sanPhamApi = {
         locationId: params.locationId,
         locationIds: nhieuGiaTri(params.locationIds),
         sort: params.sort,
+        chiBanDuoc: params.chiBanDuoc || undefined,
       },
     });
   },

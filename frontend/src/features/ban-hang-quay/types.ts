@@ -107,6 +107,11 @@ export interface CaThuNgan {
   doiSoatLuc?: IsoDateTime | null;
   nguoiDoiSoatTen?: string | null;
   ghiChuDoiSoat?: string | null;
+  /* SRS v2.2 (sau demo): tổng thu − chi của CẢ ca theo phương thức — gồm cả phiếu thu hợp đồng chuyển
+     khoản / thẻ do thu ngân này lập trong giờ ca (không qua két), để cuối tháng kế toán đối chiếu. */
+  tongTienMat?: Vnd;
+  tongChuyenKhoan?: Vnd;
+  tongThe?: Vnd;
 }
 
 /** Sản phẩm bán được tại quầy (vé ngày, phụ kiện…). */

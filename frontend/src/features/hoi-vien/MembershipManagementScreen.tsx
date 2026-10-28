@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Card, Drawer, Pagination, QueryState, Table, Td, Th } from '@/components/ui';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -12,6 +12,7 @@ import {
   useExpiringPackages,
   useMembershipAssignments,
   useMembershipChangeQueue,
+  useMembershipChangeRequest,
   useMembershipEmployees,
   useMembershipPackage,
   useUnassignedPackages,
@@ -64,6 +65,15 @@ export function MembershipManagementScreen() {
   const [withinDays, setWithinDays] = useState(30);
   const [expiringPage, setExpiringPage] = useState(1);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  /* Mở từ chuông thông báo: ?requestId= → tab Hàng đợi + drawer đúng yêu cầu (FAIL-03). */
+  const searchParams = useSearchParams();
+  const requestIdParam = searchParams.get('requestId');
+  const linkedRequest = useMembershipChangeRequest(requestIdParam, permissions.queryScope);
+  const openRequest = selectedRequest ?? (requestIdParam ? linkedRequest.data ?? null : null);
+  const closeRequest = () => {
+    setSelectedRequest(null);
+    if (requestIdParam) router.replace('/hoi-vien/quan-ly');
+  };
   const queueParams = { page: queuePage, pageSize: 20, status: status || undefined };
   const queue = useMembershipChangeQueue(queueParams, permissions.queryScope, canManage && tab === 'queue');
   const unassigned = useUnassignedPackages(role, unassignedPage, permissions.queryScope, canManage && tab === 'unassigned');
@@ -99,7 +109,7 @@ export function MembershipManagementScreen() {
 
       {tab === 'finance' && canFinance ? <Card className="text-sm text-muted">{t('membership.management.financeUnavailable')}</Card> : null}
 
-      <Drawer open={selectedRequest !== null} onOpenChange={(open) => { if (!open) setSelectedRequest(null); }} title={t('membership.management.requestDetail')}>{selectedRequest ? <ChangeRequestDetail request={selectedRequest} onDone={() => { setSelectedRequest(null); queue.refetch(); }} /> : null}</Drawer>
+      <Drawer open={openRequest !== null} onOpenChange={(open) => { if (!open) closeRequest(); }} title={t('membership.management.requestDetail')}>{openRequest ? <ChangeRequestDetail request={openRequest} onDone={() => { closeRequest(); queue.refetch(); }} /> : null}</Drawer>
       <AssignmentDrawer id={selectedPackageId} open={selectedPackageId !== null} onClose={() => setSelectedPackageId(null)} scope={permissions.queryScope} canManage={canManage && locationScope !== ALL_LOCATIONS ? permissions.canManagePackage(locationScope) : canManage} />
     </div>
   );

@@ -51,6 +51,8 @@ export function useSanPhamBanDuoc(locationId: string | undefined, enabled: boole
     /* Bộ lọc của nhóm Sản phẩm nay nhận NHIỀU giá trị, nên truyền mảng. */
     trangThai: ['dang-ban' as const],
     locationId,
+    /* Chỉ gói dùng được tại CLB đang bán — gói chưa khai CLB sẽ bị chặn lúc lưu. */
+    chiBanDuoc: true,
   };
   return useQuery({
     queryKey: keys.sanPham.list(params),

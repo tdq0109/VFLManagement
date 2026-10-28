@@ -37,6 +37,12 @@ export const NAV: readonly NavItem[] = [
     href: '/tong-quan',
     permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
   },
+  /* Báo cáo chốt ngày (RPT-09, SRS v2.2): BaoCaoChotNgayService — cùng ba mã REPORT_* theo CLB. */
+  {
+    labelKey: 'nav.baoCaoNgay',
+    href: '/bao-cao-ngay',
+    permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
+  },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
      /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
      hoặc LEAD_VIEW_ASSIGNED (lead giao cho mình) — đúng hai mã LeadQueryService kiểm; không
@@ -77,11 +83,6 @@ export const NAV: readonly NavItem[] = [
     // màn đích không fetch dữ liệu nếu chưa có quyền khách hàng.
     permissionAny: ['CUSTOMER_READ', 'CUSTOMER_WRITE', 'MEMBER_MANAGE'],
   },
-  {
-    labelKey: 'nav.goiSanPham',
-    href: '/goi-san-pham',
-    permissionAny: ['PRODUCT_VIEW', 'CATALOG_VIEW', 'CATALOG_MANAGE', 'MEMBER_MANAGE'],
-  },
   { labelKey: 'nav.nhanVien', href: '/nhan-vien', minRole: 'leader' },
   /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
 
@@ -95,6 +96,13 @@ export const NAV: readonly NavItem[] = [
     href: '/tai-khoan',
     permissionTenantAny: ['ACCOUNT_VIEW', 'ACCOUNT_MANAGE'],
   },
+  /* Vai trò & quyền (SYS-03): sửa vai trò nào giữ mã quyền nào. Mã riêng ROLE_PERMISSION_MANAGE (V45),
+     cấp bằng tools/srs_vai_tro_quyen.sql; gán cấp công ty mới tính. */
+  {
+    labelKey: 'nav.vaiTroQuyen',
+    href: '/vai-tro-quyen',
+    permissionTenantAny: ['ROLE_PERMISSION_MANAGE'],
+  },
   { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },
   /* Quản lý CLB (SYS-02, ClbController /api/v1/clb): danh mục CLB, giờ hoạt động, tài khoản nhận CK,
      gói khả dụng, phạm vi truy cập. Tác nhân SRS là Quản trị viên — khớp `ClbService.QUYEN`
@@ -105,6 +113,8 @@ export const NAV: readonly NavItem[] = [
      vẫn còn nhưng không nằm trên menu nữa. Gác bằng MEMBER_VIEW — đúng mã LichPtService kiểm để xem;
      đặt / đổi / huỷ cần thêm ACCESS_CHECKIN hoặc MEMBER_MANAGE, backend kiểm theo CLB. */
   { labelKey: 'nav.lichPt', href: '/lich-pt', permissionAny: ['MEMBER_VIEW'] },
+  /* Lớp nhóm (CLS-01…03, SRS v2.2): LopNhomService — quản lý lớp CLASS_MANAGE, đăng ký CLASS_BOOK. */
+  { labelKey: 'nav.lopNhom', href: '/lop-nhom', permissionAny: ['CLASS_MANAGE', 'CLASS_BOOK'] },
   /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
      thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
      POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
@@ -120,6 +130,19 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.giamSatCa',
     href: '/ban-hang/giam-sat-ca',
     permissionAny: ['SHIFT_RECONCILE', 'PAYMENT_VOID_APPROVE'],
+  },
+  /* Phiếu thu GD- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
+     PhieuThuService.QUYEN_XEM. */
+  {
+    labelKey: 'nav.phieuThu',
+    href: '/ban-hang/phieu-thu',
+    permissionAny: ['PAYMENT_COLLECT', 'PAYMENT_VOID_APPROVE', 'SHIFT_RECONCILE', 'REPORT_FINANCE', 'PAYMENT_RECONCILE_MONTH'],
+  },
+  /* Đối soát tháng của kế toán (PAY-23): PAYMENT_RECONCILE_MONTH đánh dấu / chốt; REPORT_FINANCE xem. */
+  {
+    labelKey: 'nav.doiSoatThang',
+    href: '/ban-hang/doi-soat-thang',
+    permissionAny: ['PAYMENT_RECONCILE_MONTH', 'REPORT_FINANCE'],
   },
   /* Duyệt giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam). Người duyệt
      L1 (Quản lý CLB) / L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt. Người lập xem / rút

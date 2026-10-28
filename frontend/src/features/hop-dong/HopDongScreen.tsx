@@ -23,7 +23,7 @@ import {
   useXacNhanDaThanhToan,
   useUpdateHopDong,
 } from './hooks/useHopDongMutations';
-import { useKhachHangChon, useKhuyenMaiDangChay, useSanPhamBanDuoc } from './hooks/useNguonChon';
+import { useKhachHangChon, useKhuyenMaiDangChay } from './hooks/useNguonChon';
 import { viSaoKhongChuyenDuoc } from './hop-dong';
 import { lyDoThanhChu } from './lyDo';
 import {
@@ -91,7 +91,6 @@ export function HopDongScreen() {
 
   const dangSoanThao = panel.mode === 'create' || panel.mode === 'edit';
   const khachHangChon = useKhachHangChon(debouncedHvSearch, dangSoanThao);
-  const sanPhamChon = useSanPhamBanDuoc(locationId, dangSoanThao);
   const khuyenMaiChon = useKhuyenMaiDangChay(dangSoanThao);
 
   const createMut = useCreateHopDong();
@@ -201,7 +200,6 @@ export function HopDongScreen() {
     hoiVienSearch: hvSearch,
     onHoiVienSearchChange: setHvSearch,
     khachHangOptions: khachHangChon.data?.items ?? [],
-    sanPham: sanPhamChon.data?.items ?? [],
     khuyenMai: khuyenMaiChon.data ?? [],
     /* Hợp đồng thuộc đúng CLB đang làm việc; ở chế độ "Tất cả CLB" thì phải chọn. */
     locations: locationId

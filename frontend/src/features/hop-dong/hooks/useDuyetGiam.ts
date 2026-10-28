@@ -50,6 +50,7 @@ export function useLenhDuyetGiam() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: keys.duyetGiam.all }),
         qc.invalidateQueries({ queryKey: keys.hopDong.all }),
+        qc.invalidateQueries({ queryKey: keys.thongBao.all }),
       ]);
       toast.ok(t(`dcGiam.thongBao.${lenh.loai}`, { ma: yc.maHopDong ?? yc.donHangId }));
     },

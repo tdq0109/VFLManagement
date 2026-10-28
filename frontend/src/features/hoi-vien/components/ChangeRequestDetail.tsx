@@ -54,11 +54,15 @@ export function ChangeRequestDetail({ request, onDone }: { request: MembershipCh
         <div className="space-y-2 border-t border-line pt-4">
           <p className="text-sm font-semibold text-ink">{t('membership.management.impact')}</p>
           <div className="divide-y divide-line">
-            {request.preview.currentValidUntil || request.preview.proposedValidUntil ? <Row label={t('membership.field.validUntil')}>{fmtDateTime(request.preview.currentValidUntil)} → {fmtDateTime(request.preview.proposedValidUntil)}</Row> : null}
+            {request.preview.proposedValidUntil ? <Row label={t('membership.field.validUntil')}>{fmtDateTime(request.preview.currentValidUntil)} → {fmtDateTime(request.preview.proposedValidUntil)}</Row> : request.preview.currentValidUntil ? <Row label={t('membership.field.validUntil')}>{fmtDateTime(request.preview.currentValidUntil)}</Row> : null}
             {request.preview.currentParticipantName || request.preview.proposedParticipantName ? <Row label={t('membership.tab.participants')}>{request.preview.currentParticipantName ?? '—'} → {request.preview.proposedParticipantName ?? '—'}</Row> : null}
-            {request.preview.currentProductName || request.preview.proposedProductName ? <Row label={t('membership.field.product')}>{request.preview.currentProductName ?? '—'} → {request.preview.proposedProductName ?? '—'}</Row> : null}
+            {/* Chỉ nâng cấp đổi gói (MEM-08); loại khác giữ nguyên gói — không vẽ "→ —". */}
+            {request.requestType === 'upgrade' ? <Row label={t('membership.field.product')}>{request.preview.currentProductName ?? '—'} → {request.preview.proposedProductName ?? '—'}</Row> : request.preview.currentProductName ? <Row label={t('membership.field.product')}>{request.preview.currentProductName} <span className="text-muted">{t('membership.management.unchanged')}</span></Row> : null}
+            {!request.preview.financeMasked && request.preview.remainingValue !== undefined ? <Row label={t('membership.management.remainingValue')}>{money(Number(request.preview.remainingValue))}</Row> : null}
+            {!request.preview.financeMasked && request.preview.newPackagePrice !== undefined ? <Row label={t('membership.management.newPackagePrice')}>{money(Number(request.preview.newPackagePrice))}</Row> : null}
             {request.preview.priceDifference !== undefined && !request.preview.financeMasked ? <Row label={t('membership.management.priceDifference')}>{money(Number(request.preview.priceDifference))}</Row> : null}
           </div>
+          {request.requestType === 'cancellation' ? <p className="text-xs text-muted">{t('membership.management.cancelRefundNote')}</p> : null}
           {request.preview.financeMasked ? <Pill>{t('membership.management.financeMasked')}</Pill> : null}
           {request.preview.impactPolicyBlocked ? <Pill tone="warn">{t('membership.change.impactPolicyBlocked')}</Pill> : null}
         </div>

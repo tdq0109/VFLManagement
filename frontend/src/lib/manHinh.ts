@@ -32,7 +32,6 @@
                        ChangeRequestController   /api/v1/membership-change-requests
                        FreezeController          /api/v1/membership-freezes
       /khach-hang    → CustomerController        /api/v1/customers
-      /goi-san-pham  → CatalogController         /api/v1/catalog
       /nhan-vien     → NhanVienController        /api/v1/nhan-vien
                        NhanSuController          /api/v1/nhan-su
                        EmployeeController        /api/v1/employees
@@ -54,11 +53,12 @@ const MAN_CO_API: readonly string[] = [
   '/san-pham',
   '/hoi-vien',
   '/khach-hang',
-  '/goi-san-pham',
   '/nhan-vien',
   '/tai-khoan',
   /* Tài khoản của tôi: TaiKhoanCuaToiController (mọi người đã đăng nhập). */
   '/tai-khoan-cua-toi',
+  /* Vai trò & quyền (SYS-03): QuyenVaiTroController. */
+  '/vai-tro-quyen',
   /* Màn Hợp đồng đã nối API thật từ khi HopDongController có mặt (danh sách, chi tiết, tạo,
      chuyển bước, thu tiền, xác nhận thanh toán). Thiếu dòng này thì `duLieuMau()` trả true và
      màn treo dải "Dữ liệu mẫu" trong khi mọi lời gọi đều đi tới backend thật — một lời cảnh
@@ -75,6 +75,11 @@ const MAN_CO_API: readonly string[] = [
   '/ban-hang/giam-sat-ca',
   '/ban-hang/duyet-giam',
   '/ban-hang/hoan-tien',
+  /* SRS v2.2 (sau demo 24/10): PhieuThuController, LopNhomController, BaoCaoChotNgayController. */
+  '/ban-hang/phieu-thu',
+  '/ban-hang/doi-soat-thang',
+  '/lop-nhom',
+  '/bao-cao-ngay',
 ];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.
@@ -93,20 +98,26 @@ const NHOM: readonly { href: string; api: readonly string[] }[] = [
       '/v1/membership-plans',
       '/v1/membership-change-requests',
       '/v1/membership-freezes',
+      /* Chọn phiên bản khi tái tục gói (productVersions). */
+      '/v1/catalog',
       '/v1/access',
     ],
   },
   { href: '/khach-hang', api: ['/v1/customers'] },
-  { href: '/goi-san-pham', api: ['/v1/catalog'] },
   { href: '/nhan-vien', api: ['/v1/nhan-vien', '/v1/nhan-su', '/v1/employees'] },
   { href: '/tai-khoan', api: ['/v1/accounts'] },
   { href: '/tai-khoan-cua-toi', api: ['/v1/tai-khoan-cua-toi'] },
+  { href: '/vai-tro-quyen', api: ['/v1/vai-tro-quyen'] },
   { href: '/san-pham', api: ['/v1/san-pham', '/v1/khuyen-mai', '/v1/voucher'] },
   { href: '/dat-lich', api: ['/v1/schedules', '/v1/dat-lich'] },
   { href: '/ban-hang/quay', api: ['/v1/pos', '/v1/ban-hang-quay'] },
   { href: '/ban-hang/giam-sat-ca', api: ['/v1/pos', '/v1/ban-hang-quay'] },
   { href: '/ban-hang/duyet-giam', api: ['/v1/duyet-giam'] },
   { href: '/ban-hang/hoan-tien', api: ['/v1/refund-requests'] },
+  { href: '/ban-hang/phieu-thu', api: ['/v1/phieu-thu'] },
+  { href: '/ban-hang/doi-soat-thang', api: ['/v1/doi-soat-thang'] },
+  { href: '/lop-nhom', api: ['/v1/lop-nhom'] },
+  { href: '/bao-cao-ngay', api: ['/v1/bao-cao'] },
   {
     href: '/ban-hang/hop-dong',
     api: ['/v1/orders', '/v1/contracts', '/v1/hop-dong', '/v1/cong-no', '/v1/payments'],

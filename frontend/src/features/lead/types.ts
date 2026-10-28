@@ -648,6 +648,8 @@ export interface TapThuInput {
   locationId?: string;
   /** Vé trải nghiệm PT / lớp dùng cho buổi này (CRM-08) — hoàn thành buổi thì trừ buổi. */
   veTraiNghiemId?: string;
+  /** SRS v2.2: f0 = buổi thử thứ nhất, fa = buổi thử thứ hai của lead. Bỏ trống = tự xếp. */
+  lanThu?: 'f0' | 'fa';
 }
 
 export interface KetQuaTapThuInput {

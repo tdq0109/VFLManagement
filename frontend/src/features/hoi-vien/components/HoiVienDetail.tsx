@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Archive, Ban, RotateCcw } from 'lucide-react';
 import { Button, ConfirmDialog, FormField, Pill } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { useSession } from '@/components/auth/SessionProvider';
+import { coQuyenTaiClb } from '@/lib/auth/capabilities';
+import { MaQrVaoCua } from '@/features/check-in';
 import { fmtDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
@@ -93,6 +96,10 @@ export function HoiVienDetail({
   const [tab, setTab] = useState<'profile' | 'packages'>(tabMacDinh ?? 'profile');
   const [reason, setReason] = useState('');
   const reasonRequired = pendingStatus?.status === 'bi-khoa' || pendingStatus?.status === 'luu-tru';
+  const user = useSession();
+  /* Cùng điều kiện với backend (MaQrVaoCuaService): lễ tân hoặc quản lý hội viên tại CLB của hồ sơ. */
+  const coTheCapMaQr = coQuyenTaiClb(user, 'CHECKIN_PERFORM', hoiVien.locationId)
+    || coQuyenTaiClb(user, 'MEMBER_MANAGE', hoiVien.locationId);
   const reasonReady = !reasonRequired || reason.trim().length > 0;
 
   function closeConfirm() {
@@ -151,6 +158,10 @@ export function HoiVienDetail({
             <Row label={t('hoiVien.goiSanPham')}><Pill tone={hoiVien.chuaCoGoi ? 'warn' : 'ok'}>{t(hoiVien.chuaCoGoi ? 'hoiVien.chuaCoGoi' : 'hoiVien.daCoGoi')}</Pill></Row>
             <Row label={t('chung.ghiChu')}>{hoiVien.ghiChu ?? '—'}</Row>
           </div>
+
+          {hoiVien.customerId && coTheCapMaQr ? (
+            <MaQrVaoCua khachId={hoiVien.customerId} locationId={hoiVien.locationId} />
+          ) : null}
 
           {canChangeStatus ? (
             <div className="space-y-2">

@@ -180,7 +180,9 @@ export type KetCucXacNhan =
   /** Đã thu đủ, gói đã cấp, nhưng chưa kích hoạt được. Lý do ở `vuongMacKichHoat`. */
   | 'AWAITING_ACTIVATION'
   /** Lệnh đã chạy trước đó; không có gì mới được ghi. */
-  | 'REPLAY';
+  | 'REPLAY'
+  /** Đã thu đủ, hợp đồng Đã phát hành, gói đã cấp (chờ) — khách chưa ký (TC-18). Ký xong gói mới kích hoạt. */
+  | 'AWAITING_SIGNATURE';
 
 /**
  * Kết quả của nút "Xác nhận đã thanh toán".

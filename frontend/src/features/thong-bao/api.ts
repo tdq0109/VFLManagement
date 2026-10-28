@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { HopThu } from './types';
+import type { HopThu, ThongBao } from './types';
 
 /* Nơi duy nhất biết đường dẫn của hộp thông báo.
      ThongBaoController  @RequestMapping("/api/v1/thong-bao") */
@@ -20,8 +20,15 @@ export const thongBaoApi = {
   },
 };
 
-/** Màn xử lý việc theo mã sự kiện; null = chỉ để biết. */
-export function manXuLy(suKien: string): string | null {
+/**
+ * Màn xử lý việc; null = chỉ để biết. Việc gắn một bản ghi cụ thể thì mở thẳng bản ghi đó
+ * (yêu cầu đổi gói → drawer duyệt trên màn Quản lý gói hội viên).
+ */
+export function manXuLy(tb: Pick<ThongBao, 'suKien' | 'doiTuongId'>): string | null {
+  const { suKien } = tb;
+  if (suKien === 'duyet.yeu_cau_goi' && tb.doiTuongId) {
+    return `/hoi-vien/quan-ly?requestId=${encodeURIComponent(tb.doiTuongId)}`;
+  }
   if (suKien === 'goi.sap_het_han') return '/tai-tuc';
   if (suKien.startsWith('lead.')) return '/lead/cua-toi/lam-viec';
   if (suKien.startsWith('lich_pt.')) return '/lich-pt';

@@ -79,6 +79,22 @@ export function ChiTietCa({ dong: d }: Props) {
         />
       </div>
 
+
+      {ca.tongChuyenKhoan !== undefined ? (
+        <div className="rounded-control border border-line p-3">
+          <p className="text-xs font-semibold text-muted">{t('quay.tongHopCa.tieuDe')}</p>
+          <Hang nhan={t('quay.tongHopCa.tienMat')} giaTri={money(ca.tongTienMat ?? 0)} />
+          <Hang nhan={t('quay.tongHopCa.chuyenKhoan')} giaTri={money(ca.tongChuyenKhoan ?? 0)} />
+          <Hang nhan={t('quay.tongHopCa.the')} giaTri={money(ca.tongThe ?? 0)} />
+          <Hang
+            nhan={t('quay.tongHopCa.tong')}
+            giaTri={money((ca.tongTienMat ?? 0) + (ca.tongChuyenKhoan ?? 0) + (ca.tongThe ?? 0))}
+            manh
+          />
+          <p className="mt-1 text-[11px] text-muted">{t('quay.tongHopCa.goiY')}</p>
+        </div>
+      ) : null}
+
       <div className="space-y-1 rounded-control bg-brand-tint p-3">
         <Hang nhan={t('quay.tienMatPhaiCoTrongKet')} giaTri={money(d.tomTat.tienMatKyVong)} manh />
         <Hang

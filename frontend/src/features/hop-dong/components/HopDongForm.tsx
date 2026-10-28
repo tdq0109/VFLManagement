@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, FormField } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import type { KhachHang } from '@/features/khach-hang/types';
-import type { KhuyenMai, SanPham } from '@/features/san-pham';
+import type { KhuyenMai } from '@/features/san-pham';
 import { leadApi } from '@/features/lead/api';
 import { ApiError } from '@/lib/api';
 import { keys } from '@/lib/query/keys';
@@ -14,6 +14,7 @@ import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { DongHopDong, HopDong, HopDongInput, KhachMoiInput, KhuyenMaiApDung } from '../types';
 import { inputPreview, usePreviewGia } from '../hooks/usePreviewGia';
+import { useSanPhamBanDuoc } from '../hooks/useNguonChon';
 import { LOAI_HOP_DONG, type LoaiHopDong } from '../giaHopDong';
 import { BangGiaBackend, BangPhanBoDong } from './BangGiaBackend';
 import { DongSanPham } from './DongSanPham';
@@ -33,7 +34,6 @@ interface Props {
    * không mua được gì (F-02).
    */
   khachHangOptions: KhachHang[];
-  sanPham: SanPham[];
   khuyenMai: KhuyenMai[];
   locations: Location[];
   fieldErrors?: Record<string, string>;
@@ -69,7 +69,6 @@ export function HopDongForm({
   hoiVienSearch,
   onHoiVienSearchChange,
   khachHangOptions,
-  sanPham,
   khuyenMai,
   locations,
   fieldErrors = {},
@@ -144,6 +143,10 @@ export function HopDongForm({
       ?? '',
   );
   const [dong, setDong] = useState<DongHopDong[]>(defaultValue?.dong ?? []);
+  /* Gói theo CLB BÁN của chính form (không theo CLB trên thanh trên cùng): đổi CLB là danh sách
+     đổi theo, chỉ còn gói dùng được tại CLB đó — gói chưa khai CLB bị chặn lúc lưu. */
+  const sanPhamChon = useSanPhamBanDuoc(locationId || undefined, locationId !== '');
+  const sanPham = useMemo(() => sanPhamChon.data?.items ?? [], [sanPhamChon.data]);
   const [gia, setGia] = useState<ChonNguonGiam>(() => {
     /* Đợt C: hợp đồng có thể mang CẢ KM lẫn giảm tay — backend trả promotionId từ dòng program và
        manualAmount/manualReason từ dòng manual, kể cả khi discountSource = 'program'. */

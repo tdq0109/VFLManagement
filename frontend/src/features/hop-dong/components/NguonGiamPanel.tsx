@@ -288,6 +288,8 @@ function HopChon({
         className="h-4 w-4 accent-brand"
       />
       {label}
+      {/* Ô bị khoá thì nói lý do ngay cạnh — tooltip không ai thấy trên máy cảm ứng / khi không rê chuột. */}
+      {disabled && hint ? <span className="text-xs text-muted">— {hint}</span> : null}
     </label>
   );
 }

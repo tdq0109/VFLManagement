@@ -215,6 +215,8 @@ export interface SanPhamListParams {
   /** Lọc thêm theo nhiều CLB cụ thể trong phạm vi đang xem. */
   locationIds?: string[];
   sort?: SapXepSanPham;
+  /** Ô chọn gói khi lập hợp đồng: chỉ gói đã khai dùng được tại CLB `locationId`. */
+  chiBanDuoc?: boolean;
 }
 
 /** Bộ lọc người dùng đang chọn trên màn — phần chưa gồm CLB của thanh trên cùng

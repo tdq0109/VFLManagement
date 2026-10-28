@@ -27,8 +27,14 @@ export const VUNG_LANG = 4;
     là "đừng vẽ gì". */
 export function maTranQR(chuoi: string): boolean[][] | null {
   if (!chuoiVietQRHopLe(chuoi)) return null;
+  return maTranQRVanBan(chuoi);
+}
+
+/** Lưới ô của mã QR cho một chuỗi ASCII bất kỳ (vd mã vào cửa) — không kiểm định dạng VietQR.
+    Dùng cho mã KHÔNG phải lệnh chuyển tiền; mã chuyển khoản luôn đi qua `maTranQR`. */
+export function maTranQRVanBan(chuoi: string): boolean[][] | null {
   /* Chặn lại lần nữa ở đúng chỗ sắp mã hoá thành byte. */
-  if (!/^[\x20-\x7e]*$/.test(chuoi)) return null;
+  if (!chuoi || !/^[\x20-\x7e]*$/.test(chuoi)) return null;
 
   try {
     /* 0 nghĩa là tự chọn phiên bản nhỏ nhất chứa vừa chuỗi. */

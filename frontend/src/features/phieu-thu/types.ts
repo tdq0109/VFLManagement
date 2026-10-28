@@ -1,0 +1,169 @@
+/* Phiếu thu (PAY-22) và đối soát tháng (PAY-23) — SRS v2.2, sau demo 24/10/2026.
+   Khớp PhieuThuViews.java của backend. */
+
+export type PhuongThucPhieu = 'tien-mat' | 'chuyen-khoan' | 'the' | 'khac';
+export type LoaiThanhToan = 'dat_coc' | 'thanh_toan_du' | 'thanh_toan_phan_thieu';
+export type TrangThaiPhieu = 'da-xac-nhan' | 'cho-xac-nhan' | 'huy-mot-phan' | 'da-huy';
+export type TrangThaiKhoan = 'da-xac-nhan' | 'cho-xac-nhan' | 'that-bai' | 'da-huy';
+
+export interface ClbPhieu {
+  id: string;
+  ma: string;
+  ten: string;
+  diaChi: string | null;
+  dienThoai: string | null;
+}
+
+export interface CongTyPhieu {
+  ten: string;
+  tenPhapLy: string | null;
+  maSoThue: string | null;
+  diaChi: string | null;
+  dienThoai: string | null;
+}
+
+export interface DongPhieu {
+  khoanThuId: string;
+  soKhoanThu: string;
+  hopDongId: string | null;
+  maHopDong: string | null;
+  khachHangId: string | null;
+  khachHangTen: string | null;
+  sanPham: string | null;
+  nhom: 'hoi-vien' | 'pt' | 'khac';
+  soTien: number;
+  trangThai: TrangThaiKhoan;
+  choDuyetHuy: boolean;
+  doiSoat: 'khop' | 'lech' | null;
+}
+
+export interface PhieuThu {
+  id: string;
+  soPhieu: string;
+  clb: ClbPhieu;
+  congTy: CongTyPhieu;
+  nguoiNopKhachId: string | null;
+  nguoiNopTen: string;
+  nguoiNopSdt: string | null;
+  phuongThuc: PhuongThucPhieu;
+  maGiaoDich: string | null;
+  tongTien: number;
+  loaiThanhToan: LoaiThanhToan;
+  ghiChu: string | null;
+  trangThai: TrangThaiPhieu;
+  nguoiThuId: string;
+  nguoiThuTen: string;
+  lucThu: string;
+  soLanIn: number;
+  lanInCuoiLuc: string | null;
+  lanInCuoiNguoi: string | null;
+  banSao: boolean;
+  dong: DongPhieu[];
+  phiHoiVien: number;
+  phiPt: number;
+  phiKhac: number;
+  tienTruocThue: number;
+  tienThue: number;
+  bangChu: string;
+  loaiThe: string[];
+  suaDuoc: boolean;
+}
+
+export interface BoLocPhieu {
+  locationId?: string;
+  tuNgay?: string;
+  denNgay?: string;
+  phuongThuc?: string;
+  trangThai?: string;
+  q?: string;
+}
+
+export interface HopDongConNo {
+  hopDongId: string;
+  maHopDong: string;
+  khachHangId: string | null;
+  khachHangTen: string | null;
+  sdt: string | null;
+  locationId: string;
+  tongHopDong: number;
+  daThu: number;
+  conPhaiThu: number;
+  sanPham: string[];
+}
+
+export interface LapPhieuInput {
+  locationId: string;
+  nguoiNopKhachId?: string;
+  nguoiNopTen?: string;
+  nguoiNopSdt?: string;
+  phuongThuc: 'tien-mat' | 'chuyen-khoan' | 'the';
+  maGiaoDich?: string;
+  ghiChu?: string;
+  dong: { hopDongId: string; soTien: number }[];
+  idempotencyKey: string;
+}
+
+export interface SuaPhieuInput {
+  nguoiNopTen?: string;
+  nguoiNopSdt?: string;
+  maGiaoDich?: string;
+  ghiChu?: string;
+}
+
+/* ── Đối soát tháng ── */
+
+export interface KhoanDoiSoat {
+  khoanThuId: string;
+  soKhoanThu: string;
+  phieuThuId: string | null;
+  soPhieuThu: string | null;
+  huong: 'thu' | 'chi';
+  maHopDong: string | null;
+  khachHangTen: string | null;
+  phuongThuc: PhuongThucPhieu;
+  maGiaoDich: string | null;
+  soTien: number;
+  lucThu: string;
+  nguoiThuTen: string | null;
+  caThuNgan: string | null;
+  doiSoat: 'khop' | 'lech' | null;
+  doiSoatGhiChu: string | null;
+  doiSoatNguoi: string | null;
+  doiSoatLuc: string | null;
+}
+
+export interface TongPhuongThuc {
+  phuongThuc: PhuongThucPhieu;
+  thu: number;
+  chi: number;
+  thuan: number;
+  soKhoan: number;
+}
+
+export interface CaTrongThang {
+  caId: string;
+  maCa: string;
+  ngay: string;
+  thuNgan: string;
+  trangThai: 'dang-mo' | 'da-dong' | 'da-doi-soat';
+  tienMat: number;
+  chuyenKhoan: number;
+  the: number;
+  lechKet: number;
+}
+
+export interface BangThang {
+  locationId: string;
+  ky: string;
+  daChot: boolean;
+  chotLuc: string | null;
+  chotBoi: string | null;
+  chotGhiChu: string | null;
+  soKhoan: number;
+  soKhop: number;
+  soLech: number;
+  soChua: number;
+  tong: TongPhuongThuc[];
+  ca: CaTrongThang[];
+  khoan: KhoanDoiSoat[];
+}

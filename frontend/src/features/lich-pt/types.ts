@@ -113,7 +113,11 @@ export interface BuoiPt {
   hanCheckIn?: string;
   /** Sau mốc này không đổi lịch được nữa (trừ Quản lý). */
   hanDoiLich?: string;
+  /** SRS v2.2 — loại hình tập luyện: buổi trong gói / buổi tặng / tập thử F0 / FA. */
+  loaiBuoi?: LoaiBuoi;
 }
+
+export type LoaiBuoi = 'goi' | 'tang' | 'f0' | 'fa';
 
 export interface Khoang {
   hlvId: string;
@@ -163,6 +167,9 @@ export interface GoiPt {
   locationTen: string;
   buoiSapToi: number;
   datDuoc: boolean;
+  /** Buổi tặng của gói và số buổi tặng còn đặt được (SRS v2.2); không có = gói không có buổi tặng. */
+  buoiTang?: number;
+  buoiTangConLai?: number;
 }
 
 export interface GoiParams {
@@ -197,6 +204,8 @@ export interface DatLichInput {
   thoiLuongPhut: number;
   locationId?: string;
   ghiChu?: string;
+  /** goi (mặc định) | tang — buổi tặng trừ vào số buổi tặng của gói. */
+  loaiBuoi?: 'goi' | 'tang';
 }
 
 export interface DoiLichInput {

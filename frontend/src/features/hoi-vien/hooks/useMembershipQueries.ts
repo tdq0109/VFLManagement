@@ -19,6 +19,15 @@ export function useMembershipPackage(id: string | null, scope: object) {
   });
 }
 
+/** Một yêu cầu đổi gói theo id — mở thẳng từ thông báo chờ duyệt. */
+export function useMembershipChangeRequest(id: string | null, scope: object) {
+  return useQuery({
+    queryKey: [...keys.hoiVien.all, 'change-request', scope, id ?? 'none'] as const,
+    queryFn: () => hoiVienApi.changeRequest(id!),
+    enabled: id !== null,
+  });
+}
+
 export function useMembershipEligibility(id: string | null, scope: object, enabled: boolean) {
   return useQuery({
     queryKey: keys.hoiVien.eligibility(id ?? 'none', scope),
