@@ -1,0 +1,436 @@
+package vn.vfl.crm.integration;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.dto.lopnhom.LopNhomViews;
+import vn.vfl.crm.dto.pos.PosViews;
+import vn.vfl.crm.dto.tien.PhieuThuViews;
+import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.service.baocao.BaoCaoChotNgayService;
+import vn.vfl.crm.service.lichpt.LichPtService;
+import vn.vfl.crm.service.lopnhom.LopNhomService;
+import vn.vfl.crm.service.pos.HuyPhieuThuService;
+import vn.vfl.crm.service.thongbao.ThongBaoJobService;
+import vn.vfl.crm.service.tien.DoiSoatThangService;
+import vn.vfl.crm.service.tien.PhieuThuService;
+import vn.vfl.crm.service.tien.pdf.PhieuThuPdfService;
+import vn.vfl.crm.support.CustomerScopeFixtures;
+import vn.vfl.crm.support.RequiresTestDatabase;
+import vn.vfl.crm.support.TenantFixtures;
+
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Chỉnh sửa sau demo 24/10/2026 (SRS v2.2, V46) trên DB thật: phiếu thu nhiều hợp đồng xác nhận ngay (PAY-22),
+ * in lại / huỷ báo Quản lý CLB, đối soát tháng (PAY-23), buổi tặng PT (PTB-02), lớp nhóm (CLS-01…03),
+ * báo cáo chốt ngày (RPT-09), cảnh báo hội viên (MEM-16).
+ */
+@RequiresTestDatabase
+@DisplayName("Sau demo 24/10: phiếu thu, đối soát tháng, buổi tặng, lớp nhóm, báo cáo ngày, cảnh báo")
+class SauDemoIT {
+
+    private static final long TENANT = 991L;
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    @Autowired private TenantFixtures tenants;
+    @Autowired private PhieuThuService phieuThu;
+    @Autowired private PhieuThuPdfService pdf;
+    @Autowired private DoiSoatThangService doiSoat;
+    @Autowired private HuyPhieuThuService huy;
+    @Autowired private LichPtService lichPt;
+    @Autowired private LopNhomService lopNhom;
+    @Autowired private BaoCaoChotNgayService baoCao;
+    @Autowired private ThongBaoJobService thongBaoJob;
+
+    private CustomerScopeFixtures world;
+    private long admin;
+    private long quanLy;
+    private long b1;
+    private long khach1;
+    private long khach2;
+    private long dichVu;
+    private int soDon;
+
+    @BeforeEach
+    void prepare() throws Exception {
+        world = new CustomerScopeFixtures(tenants);
+        tenants.enableAppRoleLogin();
+        don();
+        world.seedWorld(TENANT, "t991");
+        world.grantAllPermissions(TENANT, CustomerScopeFixtures.ROLE_ADMIN);
+        world.grantAllPermissions(TENANT, CustomerScopeFixtures.ROLE_DIRECTOR);
+        admin = world.userId(TENANT, CustomerScopeFixtures.ROLE_ADMIN);
+        quanLy = world.userId(TENANT, CustomerScopeFixtures.ROLE_DIRECTOR);
+        b1 = world.branch1(TENANT);
+        khach1 = world.customerAtB1(TENANT);
+        khach2 = world.customerAtB2(TENANT);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            dichVu = mot(st, "INSERT INTO service_types (tenant_id, code, name, is_active, created_at, updated_at)"
+                    + " VALUES (" + TENANT + ", 'PT991', 'PT', true, now(), now()) RETURNING id");
+        }
+    }
+
+    @AfterEach
+    void cleanup() throws Exception {
+        SecurityContextHolder.clearContext();
+        don();
+    }
+
+    // ═══════════════════════════════ PAY-22 / PAY-23 ═══════════════════════════════
+
+    @Test
+    @DisplayName("PAY-22: một phiếu GD- cho hai hợp đồng của hai khách, xác nhận ngay; in lại / huỷ báo Quản lý CLB")
+    void phieuThuNhieuHopDong() throws Exception {
+        long pv = sanPham("SP-991", "membership");
+        long hd1 = hopDong(khach1, pv, "HD-991-1");
+        long hd2 = hopDong(khach2, pv, "HD-991-2");
+
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var conNo = phieuThu.hopDongConNo(String.valueOf(b1), null);
+        assertThat(conNo).extracting(PhieuThuViews.HopDongConNo::maHopDong).contains("HD-991-1", "HD-991-2");
+
+        var lap = new PhieuThuViews.LapPhieu(String.valueOf(b1), String.valueOf(khach1), null, null, "chuyen-khoan",
+                "FT991", "Trả hộ", List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 300_000L),
+                new PhieuThuViews.DongLap(String.valueOf(hd2), 400_000L)), "k-991-1");
+        PhieuThuViews.PhieuThu ph = phieuThu.lap(lap, null);
+        assertThat(ph.soPhieu()).startsWith("GD-t991-b1-");
+        assertThat(ph.tongTien()).isEqualTo(700_000L);
+        assertThat(ph.trangThai()).isEqualTo("da-xac-nhan");
+        assertThat(ph.loaiThanhToan()).isEqualTo("dat_coc");
+        assertThat(ph.dong()).hasSize(2).allMatch(d -> "da-xac-nhan".equals(d.trangThai()));
+        assertThat(ph.phiHoiVien()).isEqualTo(700_000L);
+        assertThat(ph.bangChu()).isNotBlank();
+        // Gửi lại cùng khoá → đúng phiếu cũ.
+        assertThat(phieuThu.lap(lap, null).id()).isEqualTo(ph.id());
+        // Vượt số còn phải thu ở phiếu nhiều hợp đồng → chặn.
+        assertThatThrownBy(() -> phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), null, "Khách lẻ", null,
+                "the", null, null, List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 5_000_000L)), "k-991-2"), null))
+                .hasMessageContaining("AMOUNT_EXCEEDS_OUTSTANDING");
+        // Lần thu sau của hợp đồng 1 là "TT phần thiếu".
+        var ph2 = phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), null, "C1", null, "the", null, null,
+                List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 100_000L)), "k-991-3"), null);
+        assertThat(ph2.loaiThanhToan()).isEqualTo("thanh_toan_phan_thieu");
+
+        // Sửa phần không đụng tiền.
+        var sua = phieuThu.sua(ph.id(), new PhieuThuViews.SuaPhieu("Nguyễn Văn Nộp", "0909", null, "Đã sửa"));
+        assertThat(sua.nguoiNopTen()).isEqualTo("Nguyễn Văn Nộp");
+        assertThat(sua.ghiChu()).isEqualTo("Đã sửa");
+
+        // In lần 1 không báo; in lại báo Quản lý CLB.
+        assertThat(phieuThu.in(ph.id()).banSao()).isFalse();
+        assertThat(phieuThu.in(ph.id()).banSao()).isTrue();
+        assertThat(soThongBao("canh_bao.in_lai_phieu", quanLy)).isEqualTo(1);
+        assertThat(pdf.in(phieuThu.choPdf(ph.id()))).isNotEmpty();
+
+        // Huỷ phiếu: một yêu cầu cho mỗi khoản; Quản lý duyệt → khoản huỷ, báo Quản lý khác (ở đây: admin).
+        var choHuy = phieuThu.yeuCauHuy(ph2.id(), new PhieuThuViews.LyDo("Nhập sai"));
+        assertThat(choHuy.dong()).allMatch(PhieuThuViews.Dong::choDuyetHuy);
+        long yeuCau = soLong("SELECT id FROM payment_void_requests WHERE tenant_id = " + TENANT + " AND status = 'pending'");
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_DIRECTOR));
+        huy.duyet(String.valueOf(yeuCau), new PosViews.GhiChu("OK"));
+        assertThat(phieuThu.xem(ph2.id()).trangThai()).isEqualTo("da-huy");
+        assertThat(soThongBao("canh_bao.huy_phieu", admin)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("PAY-23: kế toán đánh dấu khớp / lệch (lệch báo Quản lý), chốt tháng; tháng đã chốt không sửa phiếu")
+    void doiSoatThang() throws Exception {
+        long pv = sanPham("SP-991B", "membership");
+        long hd1 = hopDong(khach1, pv, "HD-991-3");
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var ph = phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), String.valueOf(khach1), null, null,
+                "chuyen-khoan", null, null, List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 200_000L)),
+                "k-991-4"), null);
+        var ph2 = phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), String.valueOf(khach1), null, null,
+                "the", null, null, List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 100_000L)),
+                "k-991-5"), null);
+        String ky = YearMonth.now(VN).toString();
+        var bang = doiSoat.bang(String.valueOf(b1), ky);
+        assertThat(bang.soChua()).isEqualTo(2);
+        assertThat(bang.tong()).extracting(PhieuThuViews.TongPhuongThuc::phuongThuc).contains("chuyen-khoan", "the");
+
+        assertThatThrownBy(() -> doiSoat.chot(new PhieuThuViews.ChotThang(String.valueOf(b1), ky, null)))
+                .hasMessageContaining("chưa đối soát");
+        assertThatThrownBy(() -> doiSoat.danhDau(String.valueOf(b1),
+                new PhieuThuViews.DanhDau(List.of(ph2.dong().getFirst().khoanThuId()), "lech", null)))
+                .isInstanceOf(ProblemException.class);
+
+        doiSoat.danhDau(String.valueOf(b1), new PhieuThuViews.DanhDau(List.of(ph.dong().getFirst().khoanThuId()), "khop", null));
+        bang = doiSoat.danhDau(String.valueOf(b1), new PhieuThuViews.DanhDau(
+                List.of(ph2.dong().getFirst().khoanThuId()), "lech", "Không thấy trên máy POS"));
+        assertThat(bang.soKhop()).isEqualTo(1);
+        assertThat(bang.soLech()).isEqualTo(1);
+        assertThat(soThongBao("canh_bao.doi_soat_lech", quanLy)).isEqualTo(1);
+
+        bang = doiSoat.chot(new PhieuThuViews.ChotThang(String.valueOf(b1), ky, "Chốt"));
+        assertThat(bang.daChot()).isTrue();
+        assertThat(phieuThu.xem(ph.id()).suaDuoc()).isFalse();
+        assertThatThrownBy(() -> phieuThu.sua(ph.id(), new PhieuThuViews.SuaPhieu(null, null, null, "x")))
+                .hasMessageContaining("đã chốt");
+        assertThatThrownBy(() -> doiSoat.danhDau(String.valueOf(b1),
+                new PhieuThuViews.DanhDau(List.of(ph.dong().getFirst().khoanThuId()), "bo", null)))
+                .hasMessageContaining("đã chốt");
+    }
+
+    // ═══════════════════════════════ PTB-02 loại hình ═══════════════════════════════
+
+    @Test
+    @DisplayName("PTB-02: buổi tặng trừ vào số buổi tặng của gói; hết buổi tặng thì chặn")
+    void buoiTang() throws Exception {
+        long pv = sanPham("PT-991", "pt_package");
+        long[] g = goi(khach1, pv, "now() + interval '60 day'", 10, 1);
+        long hlv = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        sql("INSERT INTO job_roles (tenant_id, code, name) VALUES (" + TENANT + ", 'PT', 'PT') ON CONFLICT DO NOTHING");
+        sql("INSERT INTO employee_job_roles (tenant_id, employee_id, job_role_id, branch_id, valid_from)"
+                + " SELECT " + TENANT + ", " + hlv + ", id, " + b1 + ", current_date - 30 FROM job_roles"
+                + " WHERE tenant_id = " + TENANT + " AND code = 'PT'");
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        LocalDate mai = LocalDate.now(VN).plusDays(1);
+
+        var goiPt = lichPt.goiPt(String.valueOf(b1), null, null, false).stream()
+                .filter(x -> x.entitlementId().equals(String.valueOf(g[3]))).findFirst().orElseThrow();
+        assertThat(goiPt.buoiTang()).isEqualTo(1);
+        assertThat(goiPt.buoiTangConLai()).isEqualTo(1);
+
+        var buoi = lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
+                mai.atTime(9, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "tang"));
+        assertThat(buoi.loaiBuoi()).isEqualTo("tang");
+        assertThatThrownBy(() -> lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
+                mai.atTime(11, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "tang")))
+                .hasMessageContaining("buổi tặng");
+        // Buổi trong gói vẫn đặt được.
+        assertThat(lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
+                mai.atTime(13, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, null)).loaiBuoi())
+                .isEqualTo("goi");
+    }
+
+    // ═══════════════════════════════ CLS-01…03 ═══════════════════════════════
+
+    @Test
+    @DisplayName("CLS: tạo lớp sinh buổi; đăng ký cần gói hội viên đang hiệu lực, không vượt sĩ số")
+    void lopNhom() throws Exception {
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var dm = lopNhom.luuDanhMuc(null, new LopNhomViews.LuuDanhMuc("Yoga 991", null));
+        var st = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S991", "Studio 991", 20));
+        long hlv = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        LocalDate homNay = LocalDate.now(VN);
+        var lop = lopNhom.taoLop(new LopNhomViews.LuuLop("Yoga sáng", dm.id(), String.valueOf(b1), String.valueOf(hlv),
+                st.id(), 1, homNay.toString(), homNay.plusDays(27).toString(), "23:30", 60, List.of(1, 3, 5), null));
+        assertThat(lop.thu()).containsExactly(1, 3, 5);
+        assertThat(lop.soBuoiConLai()).isBetween(11, 13);
+        assertThat(lopNhom.buoi(String.valueOf(b1), homNay.toString(), homNay.plusDays(6).toString(), lop.id()))
+                .hasSizeBetween(2, 4);
+
+        // Trùng HLV: lớp khác cùng giờ, cùng HLV.
+        assertThatThrownBy(() -> lopNhom.taoLop(new LopNhomViews.LuuLop("Trùng", dm.id(), String.valueOf(b1),
+                String.valueOf(hlv), st.id(), 5, homNay.toString(), homNay.plusDays(27).toString(), "23:30", 30,
+                List.of(1, 3, 5), null))).hasMessageContaining("Trùng");
+
+        // Chưa có gói hội viên → NOT_ELIGIBLE.
+        assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1))))
+                .hasMessageContaining("NOT_ELIGIBLE");
+        long pv = sanPham("SP-991C", "membership");
+        goi(khach1, pv, "now() + interval '60 day'", 0, 0);
+        goi(khach2, pv, "now() + interval '60 day'", 0, 0);
+        assertThat(lopNhom.hoiVienHopLe(String.valueOf(b1), null)).extracting(LopNhomViews.HoiVienChon::khachId)
+                .contains(String.valueOf(khach1));
+        var dk = lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1)));
+        assertThat(dk.trangThai()).isEqualTo("registered");
+        assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach2))))
+                .hasMessageContaining("CLASS_FULL");
+        lopNhom.huyDangKy(dk.id(), null);
+        assertThat(lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach2))).trangThai())
+                .isEqualTo("registered");
+
+        // Sửa lịch: đổi sang T2 + T4 → buổi tương lai sinh lại.
+        var sua = lopNhom.suaLop(lop.id(), new LopNhomViews.LuuLop("Yoga sáng", dm.id(), String.valueOf(b1),
+                String.valueOf(hlv), st.id(), 2, homNay.toString(), homNay.plusDays(27).toString(), "22:00", 45,
+                List.of(1, 3), "đổi lịch"));
+        assertThat(sua.gioBatDau()).isEqualTo("22:00");
+        assertThat(sua.thu()).containsExactly(1, 3);
+    }
+
+    // ═══════════════════════════════ RPT-09, MEM-16 ═══════════════════════════════
+
+    @Test
+    @DisplayName("RPT-09 báo cáo chốt ngày đọc được; MEM-16 cảnh báo hội viên 15 ngày không check-in")
+    void baoCaoVaCanhBao() throws Exception {
+        long pv = sanPham("SP-991D", "membership");
+        goi(khach1, pv, "now() + interval '60 day'", 0, 0);
+        long hd = hopDong(khach2, pv, "HD-991-9");
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), null, "Khách", null, "chuyen-khoan", null, null,
+                List.of(new PhieuThuViews.DongLap(String.valueOf(hd), 250_000L)), "k-991-9"), null);
+
+        var bc = baoCao.xem(String.valueOf(b1), null);
+        assertThat(bc.goiConHan().hoiVien()).isGreaterThanOrEqualTo(1);
+        assertThat(bc.doanhSo()).isNotNull();
+        assertThat(bc.doanhSo().sale()).isEqualTo(250_000L);
+        assertThat(bc.doanhSo().tong()).isEqualTo(250_000L);
+        assertThat(bc.doanhSo().chuyenKhoan()).isEqualTo(250_000L);
+
+        SecurityContextHolder.clearContext();
+        thongBaoJob.sinh(TENANT);
+        assertThat(soLong("SELECT count(*) FROM notifications WHERE tenant_id = " + TENANT
+                + " AND event_code = 'hoi_vien.vang_15_ngay' AND entity_id = " + khach1 + " AND resolved_at IS NULL"))
+                .isGreaterThanOrEqualTo(1);
+    }
+
+    // ═══════════════════════════════ Dựng dữ liệu ═══════════════════════════════
+
+    private long sanPham(String ma, String loai) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            long sp = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category)"
+                    + " VALUES (" + TENANT + ", '" + ma + "', '" + ma + "', '" + loai + "', '"
+                    + ("pt_package".equals(loai) ? "PT" : "MBS") + "') RETURNING id");
+            return mot(st, "INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
+                    + " list_price_gross, tax_rate, duration_months, duration_days) VALUES (" + TENANT + ", " + sp
+                    + ", 1, now() - interval '400 day', 1000000, 0, 12, 0) RETURNING id");
+        }
+    }
+
+    /** Hợp đồng Chờ thu tiền 1.000.000đ tại CLB 1. */
+    private long hopDong(long khach, long pv, String ma) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            long don = mot(st, "INSERT INTO orders (tenant_id, order_no, branch_id, customer_id, channel, status, currency,"
+                    + " created_by) VALUES (" + TENANT + ", 'O-" + ma + "', " + b1 + ", " + khach
+                    + ", 'contract', 'confirmed', 'VND', " + admin + ") RETURNING id");
+            st.executeUpdate("INSERT INTO order_items (tenant_id, order_id, line_no, product_version_id,"
+                    + " description_snapshot, quantity, unit_price_gross, discount_rate, discount_amount, tax_rate,"
+                    + " gross_amount, tax_amount, net_amount) VALUES (" + TENANT + ", " + don + ", 1, " + pv
+                    + ", 'Gói " + ma + "', 1, 1000000, 0, 0, 0, 1000000, 0, 1000000)");
+            return mot(st, "INSERT INTO contracts (tenant_id, contract_no, order_id, contract_type, status, workflow_status)"
+                    + " VALUES (" + TENANT + ", '" + ma + "', " + don + ", 'new', 'draft', 'awaiting_payment') RETURNING id");
+        }
+    }
+
+    /** @return {orderId, membershipId, participantId, entitlementId} */
+    private long[] goi(long khach, long pv, String hetHanSql, int soBuoi, int buoiTang) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            String so = "IT991-" + (++soDon);
+            long don = mot(st, "INSERT INTO orders (tenant_id, order_no, branch_id, customer_id, channel, status, currency,"
+                    + " created_by) VALUES (" + TENANT + ", '" + so + "', " + b1 + ", " + khach
+                    + ", 'contract', 'confirmed', 'VND', " + admin + ") RETURNING id");
+            long dong = mot(st, "INSERT INTO order_items (tenant_id, order_id, line_no, product_version_id,"
+                    + " description_snapshot, quantity, unit_price_gross, discount_rate, discount_amount, tax_rate,"
+                    + " gross_amount, tax_amount, net_amount) VALUES (" + TENANT + ", " + don + ", 1, " + pv
+                    + ", 'Gói', 1, 1000000, 0, 0, 0, 1000000, 0, 1000000) RETURNING id");
+            long goi = mot(st, "INSERT INTO memberships (tenant_id, membership_no, order_item_id, status, activated_at,"
+                    + " valid_from, valid_until, max_participants_snapshot, activation_payment_ratio_snapshot,"
+                    + " cancel_cutoff_minutes_snapshot, deduct_late_cancel_snapshot, deduct_no_show_snapshot) VALUES ("
+                    + TENANT + ", '" + so + "', " + dong + ", 'active', now() - interval '100 day',"
+                    + " now() - interval '100 day', " + hetHanSql + ", 1, 1, 0, false, false) RETURNING id");
+            long ghe = mot(st, "INSERT INTO membership_participants (tenant_id, membership_id, customer_id, is_bearer,"
+                    + " valid_from, created_at, updated_at) VALUES (" + TENANT + ", " + goi + ", " + khach
+                    + ", false, now() - interval '100 day', now(), now()) RETURNING id");
+            long quyen = 0;
+            if (soBuoi > 0) {
+                quyen = mot(st, "INSERT INTO membership_entitlements (tenant_id, membership_id, participant_id,"
+                        + " service_type_id, usage_kind, is_unlimited, initial_units_snapshot) VALUES (" + TENANT + ", "
+                        + goi + ", " + ghe + ", " + dichVu + ", 'pt', false, " + soBuoi + ") RETURNING id");
+                st.executeUpdate("INSERT INTO usage_ledger (tenant_id, entitlement_id, entry_type, delta_units,"
+                        + " created_by, idempotency_key) VALUES (" + TENANT + ", " + quyen + ", 'grant', " + soBuoi
+                        + ", " + admin + ", 'grant-" + quyen + "')");
+                if (buoiTang > 0) {
+                    st.executeUpdate("INSERT INTO usage_ledger (tenant_id, entitlement_id, entry_type, delta_units,"
+                            + " created_by, idempotency_key) VALUES (" + TENANT + ", " + quyen + ", 'bonus', " + buoiTang
+                            + ", " + admin + ", 'bonus-" + quyen + "')");
+                }
+            }
+            return new long[]{don, goi, ghe, quyen};
+        }
+    }
+
+    private int soThongBao(String suKien, long nguoiNhan) throws Exception {
+        return (int) soLong("SELECT count(*) FROM notifications WHERE tenant_id = " + TENANT + " AND event_code = '"
+                + suKien + "' AND recipient_user_id = " + nguoiNhan + " AND resolved_at IS NULL");
+    }
+
+    private void lamNguoi(TenantUserPrincipal p) {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
+    }
+
+    private void sql(String s) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate(s);
+        }
+    }
+
+    private long soLong(String s) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement(); ResultSet rs = st.executeQuery(s)) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
+
+    private void don() throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            for (String s : List.of(
+                    "DELETE FROM payment_void_requests WHERE tenant_id = " + TENANT,
+                    "DELETE FROM receipts WHERE tenant_id = " + TENANT,
+                    "DELETE FROM receipt_counters WHERE tenant_id = " + TENANT,
+                    "DELETE FROM refund_requests WHERE tenant_id = " + TENANT,
+                    "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,
+                    "DELETE FROM payments WHERE tenant_id = " + TENANT,
+                    "DELETE FROM doi_soat_thang WHERE tenant_id = " + TENANT,
+                    "DELETE FROM phieu_thu WHERE tenant_id = " + TENANT,
+                    "DELETE FROM phieu_thu_counters WHERE tenant_id = " + TENANT,
+                    "DELETE FROM class_registrations WHERE tenant_id = " + TENANT,
+                    "DELETE FROM booking_events WHERE tenant_id = " + TENANT,
+                    "DELETE FROM usage_ledger WHERE tenant_id = " + TENANT,
+                    "DELETE FROM bookings WHERE tenant_id = " + TENANT,
+                    "DELETE FROM session_staff WHERE tenant_id = " + TENANT,
+                    "DELETE FROM sessions WHERE tenant_id = " + TENANT,
+                    "DELETE FROM class_series WHERE tenant_id = " + TENANT,
+                    "DELETE FROM class_categories WHERE tenant_id = " + TENANT,
+                    "DELETE FROM spaces WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_entitlements WHERE tenant_id = " + TENANT,
+                    "DELETE FROM service_types WHERE tenant_id = " + TENANT,
+                    "DELETE FROM employee_job_roles WHERE tenant_id = " + TENANT,
+                    "DELETE FROM job_roles WHERE tenant_id = " + TENANT,
+                    "DELETE FROM notifications WHERE tenant_id = " + TENANT)) {
+                try {
+                    st.executeUpdate(s);
+                } catch (SQLException ignored) {
+                    // Bảng không có ở schema này.
+                }
+            }
+        }
+        world.removeWorld(TENANT);
+    }
+
+    private void nguCanh(Statement st) throws SQLException {
+        st.execute("SELECT set_config('crm.tenant_id', '" + TENANT + "', false)");
+        st.execute("SELECT set_config('crm.user_id', '" + admin + "', false)");
+    }
+
+    private static long mot(Statement st, String s) throws SQLException {
+        try (ResultSet rs = st.executeQuery(s)) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
+}
