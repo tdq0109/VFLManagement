@@ -1,0 +1,23 @@
+# Lưu LF trong repo; Windows vẫn thấy CRLF nếu bật core.autocrlf.
+* text=auto
+
+# Chạy trên Linux (CI, Docker, VPS) — luôn LF kể cả khi checkout trên Windows.
+*.sh            text eol=lf
+backend/mvnw    text eol=lf
+Dockerfile      text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+
+# Chạy trên Windows.
+*.cmd           text eol=crlf
+*.bat           text eol=crlf
+*.ps1           text eol=crlf
+
+# Nhị phân.
+*.ttf  binary
+*.ico  binary
+*.png  binary
+*.jpg  binary
+*.jar  binary
+*.exe  binary
+*.dll  binary

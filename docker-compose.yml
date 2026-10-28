@@ -1,0 +1,33 @@
+# Dịch vụ cho môi trường PHÁT TRIỂN. Chạy:
+#   docker compose up -d redis        # chỉ Redis (đủ khi backend nối Supabase hoặc DB có sẵn)
+#   docker compose up -d              # Redis + PostgreSQL cục bộ
+#
+# PostgreSQL ở đây khớp backend/tools/local_db.ps1 (cổng 55433, crm_local / crm_local_pw).
+# Đã có container Redis (vfl-redis) hoặc DB của local_db.ps1 đang chạy thì không cần bật lại
+# dịch vụ tương ứng ở đây (trùng cổng 6379 / 55433).
+# Backend trỏ vào DB này:
+#   CRM_DB_URL=jdbc:postgresql://localhost:55433/crm_local
+#   CRM_DB_USERNAME=crm_local  CRM_DB_PASSWORD=crm_local_pw  CRM_FLYWAY_ENABLED=true
+#
+# Production dùng deploy/docker-compose.yml, không dùng file này.
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  db:
+    # 17-alpine, KHÔNG dùng 17 (Debian): bản Debian bỏ tên múi giờ Asia/Saigon mà Java trên Windows gửi khi kết nối.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: crm_local
+      POSTGRES_USER: crm_local
+      POSTGRES_PASSWORD: crm_local_pw
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "55433:5432"
+    volumes:
+      - vfl_pgdata:/var/lib/postgresql/data
+
+volumes:
+  vfl_pgdata:
