@@ -1,14 +1,16 @@
-# VFL ERP — chạy trên VPS bằng Docker Compose.
+# VFL ERP trên VPS (103.90.227.243, /opt/vfl) — chạy bằng ảnh do CI build sẵn trên GHCR.
 #
-# Caddy (đã có sẵn trên VPS) làm HTTPS và reverse proxy vào frontend.
-# Chỉ frontend mở cổng, và chỉ ở 127.0.0.1; backend và Redis không ra ngoài.
-# Trình duyệt không bao giờ gọi thẳng backend: Next.js proxy /api/* sang
-# http://backend:8080/api trong mạng nội bộ của compose.
+# Cùng tên project `vfl` và cùng tên volume với bộ chạy tay cũ (build trên VPS, 26/10), nên khi
+# chuyển sang file này: container được thay tại chỗ, phiên đăng nhập trong Redis và chứng chỉ
+# HTTPS của Caddy giữ nguyên.
 #
-# Biến lấy từ deploy/.env trên VPS (chép từ .env.example, KHÔNG commit).
-# IMAGE_TAG do deploy.sh ghi vào .env mỗi lần deploy.
+#   redis + backend + frontend   luôn chạy
+#   caddy                        HTTPS cho erp.vfl.vn — bật bằng COMPOSE_PROFILES=caddy trong .env
+#   cloudflared                  Cloudflare Tunnel (dự phòng) — COMPOSE_PROFILES=tunnel
+#
+# Biến lấy từ /opt/vfl/.env (KHÔNG commit). IMAGE_TAG do deploy.sh ghi mỗi lần deploy.
 
-name: vfl-erp
+name: vfl
 
 x-logging: &logging
   driver: json-file
@@ -19,8 +21,8 @@ x-logging: &logging
 services:
   redis:
     image: redis:7-alpine
-    # Refresh token nằm ở đây: bật AOF để khởi động lại VPS không đăng xuất mọi người.
-    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    # Chỉ giữ phiên đăng nhập; ghi xuống đĩa 5 phút/lần để khởi động lại không ai bị đăng xuất.
+    command: ["redis-server", "--save", "300", "1", "--appendonly", "no"]
     volumes:
       - redis-data:/data
     restart: unless-stopped
@@ -32,34 +34,37 @@ services:
     logging: *logging
 
   backend:
-    image: ${BACKEND_IMAGE:?Thiếu BACKEND_IMAGE trong .env}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
+    image: ${BACKEND_IMAGE:-ghcr.io/tdq0109/vflmanagement-backend}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
     restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
     environment:
-      # Supabase qua Session Pooler (cổng 5432) — xem chú thích trong application.yml.
+      # Supabase qua Session Pooler (cổng 5432): máy chủ trực tiếp db.*.supabase.co chỉ có IPv6.
       CRM_DB_URL: ${CRM_DB_URL:?Thiếu CRM_DB_URL}
       CRM_DB_USERNAME: ${CRM_DB_USERNAME:?Thiếu CRM_DB_USERNAME}
       CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?Thiếu CRM_DB_PASSWORD}
-      # Production KHÔNG migrate khi khởi động app — dùng tools/prod_migrate.ps1.
+      # Production KHÔNG migrate khi khởi động — chạy tay tools/prod_migrate.ps1 trước khi deploy.
       CRM_FLYWAY_ENABLED: "false"
       CRM_REDIS_HOST: redis
       CRM_REDIS_PORT: "6379"
-      # Ghi đè app.jwt.secret / app.pii.key trong application.yml (giá trị trong repo là công khai).
       APP_JWT_SECRET: ${APP_JWT_SECRET:?Thiếu APP_JWT_SECRET}
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
-      JAVA_OPTS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=75 -Djava.awt.headless=true}
+      # Frontend chuyển tiếp header Origin của trình duyệt; thiếu tên miền ở đây thì mọi
+      # POST/PUT/DELETE bị 403 "Invalid CORS request".
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://erp.vfl.vn}
+      # JAVA_TOOL_OPTIONS (không phải JAVA_OPTS): JVM nào cũng đọc, kể cả ảnh build tay cũ (tag legacy).
+      JAVA_TOOL_OPTIONS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -Djava.awt.headless=true -Duser.timezone=Asia/Ho_Chi_Minh}
       # application.yml đặt DEBUG cho dev — production hạ xuống.
       LOGGING_LEVEL_VN_VFL_CRM: ${BACKEND_LOG_LEVEL:-INFO}
       LOGGING_LEVEL_ORG_HIBERNATE_SQL: WARN
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: INFO
       TZ: Asia/Ho_Chi_Minh
-    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    mem_limit: ${BACKEND_MEM_LIMIT:-3g}
     logging: *logging
 
   frontend:
-    image: ${FRONTEND_IMAGE:?Thiếu FRONTEND_IMAGE trong .env}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
+    image: ${FRONTEND_IMAGE:-ghcr.io/tdq0109/vflmanagement-frontend}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
     restart: unless-stopped
     depends_on:
       - backend
@@ -67,10 +72,45 @@ services:
       # Gốc /api (không phải /api/v1): FE tự thêm /v1 vào từng đường dẫn.
       DOTNET_API_URL: http://backend:8080/api
       TZ: Asia/Ho_Chi_Minh
+    # Chỉ mở trong máy: Caddy (cùng mạng) gọi frontend:3000, deploy.sh kiểm sức khoẻ qua cổng này.
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
-    mem_limit: ${FRONTEND_MEM_LIMIT:-512m}
+    mem_limit: ${FRONTEND_MEM_LIMIT:-1g}
     logging: *logging
+
+  # HTTPS cho tên miền trong DOMAIN (vd erp.vfl.vn): Caddy tự xin / gia hạn chứng chỉ Let's Encrypt.
+  # Caddyfile và caddy-sites/ nằm sẵn trên VPS (/opt/vfl), CI không ghi đè.
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy-sites:/etc/caddy/sites:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+    logging: *logging
+    profiles: ["caddy"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - frontend
+    restart: unless-stopped
+    logging: *logging
+    profiles: ["tunnel"]
 
 volumes:
   redis-data:
+  caddy-data:
+  caddy-config:

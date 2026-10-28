@@ -1,0 +1,12 @@
+# Caddy trong docker-compose.yml (profile caddy). Tên miền chính lấy từ biến DOMAIN trong .env.
+# Caddy tự xin HTTPS và chuyển http -> https. Cookie đăng nhập đặt cờ Secure nên BẮT BUỘC HTTPS.
+#
+# CI chỉ chép file này lên VPS khi /opt/vfl/Caddyfile CHƯA có — sửa trên VPS thì sửa thẳng ở đó,
+# rồi: docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:3000
+}
+
+# Site phụ (vd test.erp.vfl.vn) đặt thành file *.caddy trong /opt/vfl/caddy-sites/.
+import /etc/caddy/sites/*.caddy

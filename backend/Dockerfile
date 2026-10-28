@@ -27,9 +27,11 @@ RUN --mount=type=cache,target=/root/.m2 \
 # ───────────────────────── 2. Runtime ─────────────────────────
 FROM eclipse-temurin:21-jre-noble
 
-# curl cho healthcheck (đa số bản temurin đã có sẵn, cài nếu thiếu).
-RUN command -v curl >/dev/null 2>&1 || \
-    (apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*)
+# curl cho healthcheck; fonts-dejavu-core là phông dự phòng khi in hợp đồng PDF
+# (bộ build tay trên VPS 26/10 đã cài, thiếu thì chữ tiếng Việt trong PDF có thể vỡ).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system app && useradd --system --gid app --home /app app
 WORKDIR /app
@@ -37,7 +39,7 @@ COPY --from=build --chown=app:app /app.jar /app/app.jar
 USER app
 
 ENV TZ=Asia/Ho_Chi_Minh \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75 -Djava.awt.headless=true"
+    JAVA_OPTS="-XX:MaxRAMPercentage=75 -Djava.awt.headless=true -Duser.timezone=Asia/Ho_Chi_Minh"
 
 EXPOSE 8080
 

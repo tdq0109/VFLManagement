@@ -7,7 +7,7 @@
 #
 # Cần cấu hình (Settings → Secrets and variables → Actions) — xem docs/TRIEN_KHAI.md:
 #   secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_KNOWN_HOSTS (khuyên dùng), VPS_PORT (tuỳ chọn)
-#   variables: VPS_DIR (mặc định /opt/vfl-erp), IT_BAT_BUOC ('true' = integration test phải đạt mới deploy)
+#   variables: VPS_DIR (mặc định /opt/vfl), IT_BAT_BUOC ('true' = integration test phải đạt mới deploy)
 #
 # Workflow KHÔNG chạy migration database. Đổi schema → chạy tools/prod_migrate.ps1 trước khi merge.
 
@@ -242,7 +242,7 @@ jobs:
       contents: read
       packages: read
     env:
-      VPS_DIR: ${{ vars.VPS_DIR || '/opt/vfl-erp' }}
+      VPS_DIR: ${{ vars.VPS_DIR || '/opt/vfl' }}
       VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
       TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
     steps:
@@ -284,8 +284,11 @@ jobs:
         run: |
           # shellcheck disable=SC2029
           ssh vps "mkdir -p '$VPS_DIR'"
-          scp deploy/docker-compose.yml deploy/docker-compose.caddy-network.yml \
-              deploy/deploy.sh deploy/.env.example "vps:$VPS_DIR/"
+          scp deploy/docker-compose.yml deploy/deploy.sh deploy/.env.example "vps:$VPS_DIR/"
+          # Caddyfile do VPS giữ (có thể đã sửa tay): chỉ chép bản mẫu khi chưa có.
+          # shellcheck disable=SC2029
+          ssh vps "mkdir -p '$VPS_DIR/caddy-sites' && test -f '$VPS_DIR/Caddyfile'" \
+            || scp deploy/Caddyfile "vps:$VPS_DIR/Caddyfile"
           # shellcheck disable=SC2029
           ssh vps "chmod +x '$VPS_DIR/deploy.sh' && test -f '$VPS_DIR/.env' \
             || { echo 'Chưa có $VPS_DIR/.env trên VPS — xem docs/TRIEN_KHAI.md mục Chuẩn bị VPS'; exit 1; }"

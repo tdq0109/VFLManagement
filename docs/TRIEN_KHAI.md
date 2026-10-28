@@ -1,6 +1,6 @@
 # Triển khai & CI/CD — VFLManagement
 
-Pipeline: `.github/workflows/ci-cd.yml`. File chạy trên VPS: thư mục `deploy/`.
+Pipeline: `.github/workflows/ci-cd.yml`. File chạy trên VPS: thư mục `deploy/` (trên VPS: `/opt/vfl`).
 
 ## 1. Pipeline làm gì
 
@@ -25,102 +25,89 @@ Push / merge vào main (thêm)
 - Integration test **chưa chặn deploy** (mới đưa vào CI lần đầu). Khi đã xanh ổn định, đặt biến repo `IT_BAT_BUOC = true` để bắt buộc.
 - **Pipeline không chạy migration database.** Đổi schema → chạy `backend/tools/prod_migrate.ps1` (có preflight + backup) **trước** khi merge code cần schema mới. Backend production chạy `ddl-auto: validate` nên thiếu cột sẽ không khởi động được → deploy.sh tự quay lui, hệ thống cũ vẫn chạy.
 
-## 2. Cài đặt lần đầu
+## 2. VPS đang chạy
 
-### 2.1 Chuẩn bị VPS (một lần)
-
-Cần Docker Engine + Docker Compose v2 (`docker compose version`).
-
-```bash
-# 1. User riêng cho deploy, được dùng docker
-sudo adduser --disabled-password --gecos "" deploy
-sudo usermod -aG docker deploy
-
-# 2. Thư mục ứng dụng
-sudo mkdir -p /opt/vfl-erp && sudo chown deploy:deploy /opt/vfl-erp
-
-# 3. Khoá SSH cho GitHub Actions (tạo trên máy bạn, KHÔNG đặt passphrase)
-ssh-keygen -t ed25519 -f vfl-erp-deploy -C "github-actions-deploy" -N ""
-#    → nội dung vfl-erp-deploy.pub thêm vào /home/deploy/.ssh/authorized_keys trên VPS
-#    → nội dung vfl-erp-deploy (khoá riêng) dán vào secret VPS_SSH_KEY
-
-# 4. Lấy known_hosts cho secret VPS_KNOWN_HOSTS (chạy trên máy bạn)
-ssh-keyscan -H <ip-hoặc-tên-vps>
-```
-
-```bash
-# 5. Tạo .env trên VPS (đăng nhập bằng user deploy)
-cd /opt/vfl-erp
-# chép deploy/.env.example lên (hoặc chờ lần chạy CI đầu tiên tự chép), rồi:
-cp .env.example .env && chmod 600 .env && nano .env
-```
-
-Điền trong `.env`:
-
-| Biến | Giá trị |
+| | |
 |---|---|
-| `BACKEND_IMAGE` / `FRONTEND_IMAGE` | `ghcr.io/tdq0109/vflmanagement-backend` / `ghcr.io/tdq0109/vflmanagement-frontend` (chữ thường) |
-| `CRM_DB_URL` | Supabase → Connect → **Session pooler** (cổng 5432, `?sslmode=require`) |
-| `CRM_DB_USERNAME` | `postgres.<project-ref>` |
-| `CRM_DB_PASSWORD` | mật khẩu DB (bản mới — bản cũ đã lộ trong git history) |
-| `APP_JWT_SECRET` | `openssl rand -base64 48` |
-| `APP_PII_KEY` | **đúng khoá đang mã hoá CCCD trong DB** — khoá khác thì CCCD cũ không đọc được |
-| `FRONTEND_PORT` | cổng trống trên VPS, mặc định 3000 |
+| Máy | `103.90.227.243` — Ubuntu 24.04, 10 nhân, 15 GB RAM |
+| Địa chỉ | https://erp.vfl.vn (Caddy trong compose, profile `caddy`, tự gia hạn Let's Encrypt) |
+| Thư mục | `/opt/vfl` — `docker-compose.yml`, `deploy.sh`, `.env`, `Caddyfile`, `caddy-sites/`, `backup.sh`, `backup/` |
+| User | `vfl` (sudo + docker, chỉ đăng nhập bằng khoá). Root và mật khẩu SSH đã tắt. |
+| Tường lửa | ufw: chỉ 22, 80, 443. Frontend `127.0.0.1:3000`, backend + Redis không ra ngoài. |
+| DB | Supabase `qiqmbijuyrsxcxotfvmi` qua Session pooler |
 
-### 2.2 Caddy
+Trước 28/10 hệ thống chạy bằng bộ cài tay (`VLF_CRM_Backend/tools/vps/`, `vfl-deploy.zip`): máy dev nén mã
+nguồn, chép lên, **build trên VPS**. Từ khi chuyển sang CD, **CI build ảnh**, VPS chỉ kéo về và chạy;
+không dùng `2_TRIEN_KHAI.cmd` nữa (chạy nó sẽ ghi đè `deploy.sh` / `docker-compose.yml` bằng bộ cũ).
 
-Thêm khối trong `deploy/Caddyfile.example` vào Caddyfile đang có, đổi tên miền, reload Caddy.
+### 2.1 Chuyển sang CD (một lần — đã làm thì bỏ qua)
 
-- Caddy **cài thẳng** trên VPS → `reverse_proxy 127.0.0.1:3000`.
-- Caddy **chạy trong Docker** → thêm vào `.env`:
-  `COMPOSE_FILE=docker-compose.yml:docker-compose.caddy-network.yml` và `CADDY_NETWORK=<mạng của Caddy>` (xem `docker network ls`),
-  Caddyfile dùng `reverse_proxy vfl-erp-frontend:3000`.
+Từ PowerShell trên máy đã có khoá SSH của `vfl` (`%USERPROFILE%\.ssh\id_ed25519`, do `1_CAI_VPS.cmd` tạo):
 
-Phải chạy qua HTTPS: cookie đăng nhập đặt cờ `Secure` ở production.
+```powershell
+cd "E:\VFL Alpha Management\VFLManagement"
+ssh vfl@103.90.227.243 "mkdir -p /opt/vfl/upload/cd"
+scp deploy/chuyen-sang-cd.sh deploy/docker-compose.yml deploy/deploy.sh deploy/Caddyfile deploy/.env.example vfl@103.90.227.243:/opt/vfl/upload/cd/
+ssh vfl@103.90.227.243 "bash /opt/vfl/upload/cd/chuyen-sang-cd.sh"
+```
 
-### 2.3 Cấu hình GitHub
+`chuyen-sang-cd.sh`:
+1. sao lưu `docker-compose.yml`, `deploy.sh`, `.env` cũ vào `/opt/vfl/legacy-<giờ>/`;
+2. gắn tag `legacy` (tên ảnh GHCR) cho 2 ảnh đang chạy → lần deploy CI đầu tiên hỏng thì tự quay lui về đúng bản này;
+3. thêm `IMAGE_TAG` vào `.env` — **giữ nguyên** mật khẩu DB, JWT, khoá CCCD, `DOMAIN`, `COMPOSE_PROFILES`;
+4. đặt `docker-compose.yml` + `deploy.sh` mới, chạy lại bằng chính ảnh đang chạy (web gián đoạn ~30 giây),
+   kiểm `/api/suc-khoe`; hỏng thì tự trả lại bộ cũ;
+5. tạo khoá SSH riêng cho GitHub Actions và in đúng 5 secret + 1 biến cần đặt ở mục 2.2.
 
-**Settings → Environments → New environment** tên `production`. Đặt secrets trong environment này (hoặc ở mức repo):
+Cùng tên project `vfl` và tên volume với bộ cũ → phiên đăng nhập (Redis) và chứng chỉ HTTPS giữ nguyên.
+
+### 2.2 Cấu hình GitHub
+
+**Settings → Secrets and variables → Actions → Secrets** (giá trị do `chuyen-sang-cd.sh` in ra):
 
 | Secret | Giá trị |
 |---|---|
-| `VPS_HOST` | IP / tên miền VPS |
-| `VPS_USER` | `deploy` |
-| `VPS_SSH_KEY` | khoá riêng ở bước 2.1.3 (cả dòng `-----BEGIN…` / `-----END…`) |
-| `VPS_KNOWN_HOSTS` | kết quả `ssh-keyscan -H` ở bước 2.1.4 (khuyên dùng, chống giả mạo máy chủ) |
-| `VPS_PORT` | tuỳ chọn, mặc định 22 |
+| `VPS_HOST` | `103.90.227.243` |
+| `VPS_USER` | `vfl` |
+| `VPS_PORT` | `22` |
+| `VPS_KNOWN_HOSTS` | các dòng khoá máy chủ (chống giả mạo máy chủ) |
+| `VPS_SSH_KEY` | khoá riêng `~vfl/.ssh/github-actions` (cả dòng `-----BEGIN…` / `-----END…`) |
 
-**Settings → Secrets and variables → Actions → Variables** (tuỳ chọn):
+**Variables:** `VPS_DIR = /opt/vfl` (mặc định cũng là `/opt/vfl`); tuỳ chọn `IT_BAT_BUOC = true`.
 
-| Variable | Ý nghĩa |
-|---|---|
-| `VPS_DIR` | thư mục trên VPS, mặc định `/opt/vfl-erp` |
-| `IT_BAT_BUOC` | `true` = integration test phải đạt mới deploy |
+Tuỳ chọn: **Settings → Environments → production → Required reviewers** để mỗi lần deploy phải có người bấm duyệt.
+**Bảo vệ nhánh main** (Settings → Branches): *Require a pull request* + *Require status checks* →
+`Backend — build & unit test`, `Frontend — tsc, eslint, build`.
 
-Tuỳ chọn: trong environment `production` bật **Required reviewers** để mỗi lần deploy phải có người bấm duyệt.
+Ảnh nằm ở **Packages** của repo (private theo repo). VPS kéo ảnh bằng token tạm của lượt chạy CI — không cần Personal Access Token.
 
-**Bảo vệ nhánh main** (Settings → Branches → Add rule cho `main`): bật *Require a pull request* và *Require status checks* → chọn `Backend — build & unit test`, `Frontend — tsc, eslint, build`.
+### 2.3 Cài máy mới (không phải VPS trên)
 
-Ảnh Docker nằm ở **Packages** của repo (private theo repo). VPS kéo ảnh bằng token tạm của lượt chạy CI — không cần tạo Personal Access Token.
+Ubuntu + Docker Compose v2, tạo user có quyền docker, `mkdir /opt/vfl`, chép `deploy/.env.example` thành
+`/opt/vfl/.env` rồi điền (khoá CCCD phải đúng khoá đã mã hoá dữ liệu trong DB), trỏ DNS tên miền về máy,
+mở ufw 80/443, đặt 5 secret như 2.2. Lần chạy CI đầu tự chép `docker-compose.yml`, `deploy.sh`, `Caddyfile`.
 
 ## 3. Vận hành
 
 ```bash
-ssh deploy@<vps>
-cd /opt/vfl-erp
+ssh vfl@103.90.227.243
+cd /opt/vfl
 
 ./deploy.sh status              # phiên bản đang chạy, container, sức khoẻ
 ./deploy.sh rollback            # quay về phiên bản trước
 ./deploy.sh <commit-sha>        # chạy đúng một phiên bản (ảnh phải còn trên máy hoặc đã docker login ghcr.io)
 
-docker compose logs -f backend  # xem log
+docker compose logs -f --tail=100 backend
 docker compose restart backend
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # sau khi sửa Caddyfile
 ```
 
-- Chạy lại pipeline bằng tay: **Actions → CI/CD → Run workflow** (chạy toàn bộ test + build + deploy).
+- Chạy lại pipeline bằng tay: **Actions → CI/CD → Run workflow** trên `main` (test + build + deploy).
 - Đổi `.env` trên VPS: sửa xong chạy `docker compose up -d` (không cần build lại ảnh).
-- Redis giữ refresh token trong volume `vfl-erp_redis-data` → khởi động lại VPS không đăng xuất người dùng.
 - VPS giữ 3 bản ảnh gần nhất ngoài bản đang chạy và bản trước; cũ hơn tự xoá.
+- Backup Supabase: `backup.sh` của bộ cũ vẫn ở `/opt/vfl`, chạy bằng cron (`crontab -l`).
+- **Chỉ một backend nối Supabase:** backend chạy 6 job định kỳ (thông báo, quét tái tục…). Backend chạy trên
+  máy dev mà trỏ vào Supabase sẽ sinh việc trùng — máy dev dùng DB local.
 
 ## 4. Lưu ý bảo mật
 

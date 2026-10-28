@@ -5,7 +5,7 @@
 #   ./deploy.sh rollback     quay về phiên bản chạy trước đó
 #   ./deploy.sh status       xem phiên bản đang chạy và trạng thái container
 #
-# Chạy trong thư mục chứa docker-compose.yml và .env (mặc định /opt/vfl-erp).
+# Chạy trong thư mục chứa docker-compose.yml và .env (VPS hiện tại: /opt/vfl).
 # Script KHÔNG đụng tới database: migration production chạy tay bằng
 # tools/prod_migrate.ps1 TRƯỚC khi deploy bản code cần schema mới.
 set -euo pipefail
@@ -61,21 +61,29 @@ wait_healthy() {
   return 1
 }
 
+# Không dùng --remove-orphans: container của bộ cài cũ ngoài file này (môi trường thử, db…)
+# không bị xoá ngầm khi deploy.
 up_with_tag() {
   set_tag "$1"
-  docker compose up -d --remove-orphans
+  docker compose up -d
 }
 
 prune_images() {
   local keep_a=$1 keep_b=$2 repo
   for var in BACKEND_IMAGE FRONTEND_IMAGE; do
     repo=$(env_get "$var")
-    [ -n "$repo" ] || continue
+    if [ -z "$repo" ]; then
+      case $var in
+        BACKEND_IMAGE) repo=ghcr.io/tdq0109/vflmanagement-backend ;;
+        FRONTEND_IMAGE) repo=ghcr.io/tdq0109/vflmanagement-frontend ;;
+      esac
+    fi
     # docker image ls sắp xếp mới → cũ; giữ tag đang chạy, tag trước đó và KEEP_OLD_IMAGES bản gần nhất.
     docker image ls "$repo" --format '{{.Tag}}' \
       | grep -vx -e "$keep_a" -e "$keep_b" -e '<none>' \
       | tail -n +"$((KEEP_OLD_IMAGES + 1))" \
-      | while read -r t; do docker image rm "$repo:$t" >/dev/null 2>&1 || true; done
+      | while read -r t; do docker image rm "$repo:$t" >/dev/null 2>&1 || true; done \
+      || true  # grep không còn dòng nào (chưa có ảnh cũ để dọn) trả mã 1 — không phải lỗi deploy
   done
   docker image prune -f >/dev/null 2>&1 || true
 }
@@ -100,10 +108,25 @@ esac
 log "Triển khai $TARGET (đang chạy: ${CURRENT_TAG:-<chưa có>})"
 
 set_tag "$TARGET"
+# Ảnh của tag này đã nằm sẵn trên máy (vd tag "legacy" do chuyen-sang-cd.sh gắn cho bản build tay,
+# hoặc quay lui về bản cũ) thì không cần registry.
+co_san_tren_may() {
+  local imgs img
+  imgs=$(docker compose config --images backend frontend 2>/dev/null) || return 1
+  [ -n "$imgs" ] || return 1
+  for img in $imgs; do
+    docker image inspect "$img" >/dev/null 2>&1 || return 1
+  done
+}
+
 log "Kéo ảnh…"
 if ! docker compose pull backend frontend; then
-  [ -n "$CURRENT_TAG" ] && set_tag "$CURRENT_TAG"
-  die "Không kéo được ảnh $TARGET (đã đăng nhập ghcr.io chưa?)."
+  if co_san_tren_may; then
+    log "Không kéo được từ registry nhưng ảnh $TARGET có sẵn trên máy — dùng bản trên máy."
+  else
+    if [ -n "$CURRENT_TAG" ]; then set_tag "$CURRENT_TAG"; fi
+    die "Không kéo được ảnh $TARGET (đã đăng nhập ghcr.io chưa?)."
+  fi
 fi
 
 log "Khởi động…"
