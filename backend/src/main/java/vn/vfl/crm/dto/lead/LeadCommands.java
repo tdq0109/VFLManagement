@@ -111,7 +111,9 @@ public final class LeadCommands {
             String hlvId,
             String locationId,
             /* Vé trải nghiệm PT / lớp dùng cho buổi này (CRM-08) — tùy chọn. */
-            String veTraiNghiemId) {}
+            String veTraiNghiemId,
+            /* SRS v2.2 (PTB-02 loại hình): f0 | fa — buổi thử thứ nhất / thứ hai của lead. Trống = tự xếp. */
+            String lanThu) {}
 
     /** Cấp vé trải nghiệm từ Lead (CRM-08). */
     public record CapVeTraiNghiem(String sanPhamId, String locationId) {}

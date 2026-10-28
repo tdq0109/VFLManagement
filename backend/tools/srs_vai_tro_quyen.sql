@@ -315,6 +315,30 @@ INSERT INTO _srs_cap (vai_tro, ma, phan) VALUES
   ('MARKETING',        'PRODUCT_VIEW',              '4'),
   ('MARKETING',        'PROMOTION_READ',            '4'),
   ('MARKETING',        'PROMOTION_MANAGE',          '4');
+-- 3b. SRS v2.2 — sau demo 24/10/2026 (cần V46):
+--   * Người thu xác nhận ngay (PAY-07 sửa): Sale, Lễ tân, Thu ngân giữ PAYMENT_COLLECT + PAYMENT_CONFIRM — kế toán
+--     không còn là bước chờ, cuối tháng đối soát bằng PAYMENT_RECONCILE_MONTH (PAY-23).
+--   * Lớp nhóm: CLASS_MANAGE cho Quản lý CLB / quản trị; CLASS_BOOK cho Lễ tân, Sale, Quản lý CLB.
+--   * Báo cáo chốt ngày (RPT-09) dùng REPORT_OPERATION / REPORT_FINANCE / REPORT_SALES đã có.
+INSERT INTO _srs_cap (vai_tro, ma, phan) VALUES
+  ('SALE',             'PAYMENT_COLLECT',             '3b'),
+  ('SALE',             'PAYMENT_CONFIRM',             '3b'),
+  ('SALE',             'RECEIPT_PRINT',               '3b'),
+  ('RECEPTION',        'PAYMENT_COLLECT',             '3b'),
+  ('RECEPTION',        'RECEIPT_PRINT',               '3b'),
+  ('CASHIER',          'PAYMENT_COLLECT',             '3b'),
+  ('CASHIER',          'RECEIPT_PRINT',               '3b'),
+  ('ACCOUNTANT',       'PAYMENT_RECONCILE_MONTH',     '3b'),
+  ('CHIEF_ACCOUNTANT', 'PAYMENT_RECONCILE_MONTH',     '3b'),
+  ('ADMIN',            'PAYMENT_RECONCILE_MONTH',     '3b'),
+  ('ADMIN',            'CLASS_MANAGE',                '3b'),
+  ('DIRECTOR',         'CLASS_MANAGE',                '3b'),
+  ('MANAGER',          'CLASS_MANAGE',                '3b'),
+  ('ADMIN',            'CLASS_BOOK',                  '3b'),
+  ('MANAGER',          'CLASS_BOOK',                  '3b'),
+  ('RECEPTION',        'CLASS_BOOK',                  '3b'),
+  ('SALE',             'CLASS_BOOK',                  '3b');
+
 -- 2a. Tương đương: giữ mã cũ -> nhận mã SRS. Chạy SAU phần 2b/3 và đọc cả những gì vừa thêm,
 --     với bảng tương đương đã đóng bắc cầu, nên một lần chạy là đủ — chạy lại không nới thêm.
 INSERT INTO _srs_cap (vai_tro, ma, phan)

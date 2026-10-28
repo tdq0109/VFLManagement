@@ -50,7 +50,11 @@ public final class PosViews {
                             boolean cuaToi, String nhanTuCaId, String nguoiDongId, String nguoiDongTen,
                             long tienMatKyVong, int soYeuCauHuyCho, List<GiaoDich> giaoDich,
                             /* PAY-15: người thứ hai đối soát (khác người thu); null = chưa đối soát. */
-                            String doiSoatLuc, String nguoiDoiSoatTen, String ghiChuDoiSoat) {}
+                            String doiSoatLuc, String nguoiDoiSoatTen, String ghiChuDoiSoat,
+                            /* SRS v2.2 (sau demo): chốt ca tổng hợp cả tiền mặt, chuyển khoản, thẻ — thu − chi —
+                               để cuối tháng kế toán đối chiếu (PAY-23). Chuyển khoản / thẻ không qua két nên tính
+                               theo người thu + CLB + khung giờ của ca. */
+                            long tongTienMat, long tongChuyenKhoan, long tongThe) {}
 
     /** PAY-15: đối soát ca đã chốt. Ghi chú bắt buộc khi két lệch (xem service). */
     public record DoiSoatCa(String ghiChu) {}

@@ -113,6 +113,9 @@ public class LeadHopDongService {
     private vn.vfl.crm.service.tien.CongNoService congNoService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
+    /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu GD-. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.PhieuThuGhi phieuThuGhi;
 
     /* ── Đợt C (c_donhang): khoản giảm cộng dồn ghi xuống contract_discounts (PAY-02) và duyệt giảm
        tay vượt hạn mức (ORD-01). Tiêm bằng trường như các móc trên để không đổi constructor. ── */
@@ -528,6 +531,9 @@ public class LeadHopDongService {
                 || TenantContext.hasPermission("FINANCE_WRITE");
 
         OffsetDateTime luc = now();
+        String loai = phieuThuGhi == null ? null : vn.vfl.crm.service.tien.PhieuThuGhi.loaiDong(
+                phieuThuGhi.daThuCuaDon(actor.tenantId(), order.getId(), null),
+                BigDecimal.valueOf(con), tach.ghiNhan());
         Payment p = Payment.builder()
                 .tenant(actor.tenant())
                 .receiptNo(soMoi(SO_PHIEU_THU, actor.tenantId(), "PT-%05d"))
@@ -551,6 +557,15 @@ public class LeadHopDongService {
         /* PAY-15: tiền mặt phải vào két — CLB chưa mở ca thì không thu tiền mặt. */
         ganCa.ganPhieuMoi(actor.tenantId(), order.getBranch().getId(), p.getId(), phuongThuc, "receipt");
         phanBoThanhToan.phanBo(p, order);
+        if (phieuThuGhi != null) {
+            var kh = order.getCustomer();
+            long ph = phieuThuGhi.tao(new vn.vfl.crm.service.tien.PhieuThuGhi.DauPhieu(
+                    actor.tenantId(), order.getBranch().getId(), kh == null ? null : kh.getId(),
+                    kh == null ? lead.getCustomer().getFullName() : kh.getFullName(),
+                    kh == null ? null : kh.getPhone(), phuongThuc, null, p.getAmount(), loai,
+                    trimToNull(in.ghiChu()), actor.user().getId(), "ph:" + key));
+            phieuThuGhi.gan(actor.tenantId(), ph, java.util.List.of(p.getId()));
+        }
         // ĐIỂM MÓC ĐỢT C — PAY-19 phần dư (c_tien); PAY-08 biên nhận khi phiếu ghi thẳng confirmed.
         if (tach.coDu()) thuThua.sauKhiGhiPhieu(p, tach.phanDu(), phuongThuc);
         if (duocXacMinh) {

@@ -686,6 +686,21 @@ public class LeadCommandService {
                         + "and b.trialSessionNo is not null", Long.class)
                 .setParameter("l", lead.getId()).getSingleResult();
         Short soBuoi = daCo < 2 ? (short) (daCo + 1) : null; // CHECK: trial_session_no ∈ {1, 2}
+        /* SRS v2.2: loại hình F0 / FA = buổi thử thứ nhất / thứ hai của lead. Chọn F0 khi đã có F0 (hoặc FA
+           khi chưa có F0) là đặt sai thứ tự — báo rõ thay vì gắn nhãn sai. */
+        String lanThu = trimToNull(in.lanThu());
+        if (lanThu != null) {
+            short muon = switch (lanThu.toLowerCase()) {
+                case "f0" -> (short) 1;
+                case "fa" -> (short) 2;
+                default -> throw ProblemException.field(400, "Loại buổi thử không hợp lệ.", "lanThu", "Chọn F0 hoặc FA.");
+            };
+            if (soBuoi == null || soBuoi != muon) {
+                throw ProblemException.field(409, daCo >= 2 ? "Lead đã dùng đủ hai buổi thử F0 và FA."
+                                : muon == 1 ? "Lead đã có buổi F0 — buổi tiếp theo là FA." : "Lead chưa có buổi F0.",
+                        "lanThu", daCo >= 2 ? "Đã đủ F0 và FA." : muon == 1 ? "Chọn FA." : "Đặt F0 trước.");
+            }
+        }
 
         Booking booking = Booking.builder()
                 .tenant(actor.tenant())

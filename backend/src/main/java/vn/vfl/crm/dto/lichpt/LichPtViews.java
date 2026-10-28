@@ -88,7 +88,9 @@ public final class LichPtViews {
             /* check-in muộn nhất (giờ bắt đầu + ân hạn); quá mốc này chỉ còn ghi Vắng */
             String hanCheckIn,
             /* sau mốc này không đổi lịch được nữa (trừ Quản lý) */
-            String hanDoiLich) {}
+            String hanDoiLich,
+            /* SRS v2.2 — loại hình tập luyện: goi (buổi trong gói) | tang (buổi tặng) | f0 | fa (tập thử) */
+            String loaiBuoi) {}
 
     /** Khoảng thời gian trên lịch HLV: ca làm (trống) hoặc việc bận khác ngoài buổi PT. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -145,7 +147,10 @@ public final class LichPtViews {
             String locationId,
             String locationTen,
             int buoiSapToi,
-            boolean datDuoc) {}
+            boolean datDuoc,
+            /* SRS v2.2: buổi tặng của gói (bonus) và số buổi tặng còn đặt được; null = gói không có buổi tặng */
+            Integer buoiTang,
+            Integer buoiTangConLai) {}
 
     /** Một dòng sổ trừ buổi. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -163,8 +168,9 @@ public final class LichPtViews {
 
     /* ───────────── Lệnh ghi ───────────── */
 
+    /** {@code loaiBuoi}: goi (buổi trong gói, mặc định) | tang (buổi tặng — trừ vào số buổi tặng của gói). */
     public record DatLich(String entitlementId, String participantId, String hlvId, String batDau,
-                          Integer thoiLuongPhut, String locationId, String ghiChu) {}
+                          Integer thoiLuongPhut, String locationId, String ghiChu, String loaiBuoi) {}
 
     public record DoiLich(String batDau, Integer thoiLuongPhut, String hlvId, String lyDo) {}
 
