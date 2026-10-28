@@ -1,4 +1,5 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import type { NextRequest, NextResponse } from 'next/server';
+import { chuyenHuong } from '@/lib/server/chuyenHuong';
 import { backend } from '@/lib/server/backend';
 import { clearSession, getRefreshToken, setSession } from '@/lib/auth/session';
 import type { DotnetAuthResponse } from '@/lib/auth/types';
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   const toLogin = async () => {
     await clearSession();
-    return NextResponse.redirect(new URL('/dang-nhap', req.nextUrl.origin));
+    return chuyenHuong('/dang-nhap');
   };
 
   if (!refreshToken) return await toLogin();
@@ -40,5 +41,5 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     refreshTtl: data.refreshExpiresIn,
   });
 
-  return NextResponse.redirect(new URL(back, req.nextUrl.origin));
+  return chuyenHuong(back);
 }
