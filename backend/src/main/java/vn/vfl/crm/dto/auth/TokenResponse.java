@@ -91,9 +91,22 @@ public class TokenResponse {
     @Getter @Setter
     @NoArgsConstructor @AllArgsConstructor
     @Builder
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class LocationSummary {
         private String id;
         private String name;
         private String shortName;
+        /** Tài khoản nhận chuyển khoản; null khi CLB chưa cấu hình đủ. */
+        private ReceivingAccount taiKhoanNhanTien;
+    }
+
+    /** Hình dạng khớp {@code TaiKhoanNhanTien} của frontend. */
+    @Getter @Setter
+    @NoArgsConstructor @AllArgsConstructor
+    @Builder
+    public static class ReceivingAccount {
+        private String bin;
+        private String soTaiKhoan;
+        private String tenChuTaiKhoan;
     }
 }

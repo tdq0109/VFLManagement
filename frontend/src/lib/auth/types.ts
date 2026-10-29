@@ -64,7 +64,8 @@ export interface BackendUserInfo {
   roles?: string[];
   permissions?: string[];
   branchPermissions?: Record<string, string[]>;
-  locations?: { id: string; name: string; shortName?: string }[];
+  /** Danh sách CLB kèm tài khoản nhận để các màn thu tiền dựng VietQR. */
+  locations?: Location[];
   fullName?: string;
   email?: string;
   employeeId?: string | null;

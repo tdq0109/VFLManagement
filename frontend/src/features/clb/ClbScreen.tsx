@@ -38,6 +38,9 @@ function useLenhClb<V>(goi: (v: V) => Promise<ClbChiTiet>, khoa: string) {
       mutationFn: goi,
       onSuccess: async () => {
         await Promise.all([
+          /* Hồ sơ phiên mang theo tài khoản nhận của từng CLB. Làm mới ngay sau khi lưu
+             để màn thu tiền đang mở không phải đợi hết staleTime hoặc đăng nhập lại. */
+          qc.invalidateQueries({ queryKey: keys.session }),
           qc.invalidateQueries({ queryKey: keys.clb.all }),
           qc.invalidateQueries({ queryKey: keys.xepCa.all }),
           qc.invalidateQueries({ queryKey: keys.lichPt.all }),
