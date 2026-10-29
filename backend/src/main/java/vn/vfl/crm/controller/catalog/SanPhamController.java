@@ -108,6 +108,15 @@ public class SanPhamController {
         return commands.update(id, input);
     }
 
+    /**
+     * Bổ sung hạn dùng (tháng) cho phiên bản giá CHƯA khai thời hạn của một gói đang vướng DURATION_DEFINED
+     * (thẻ "Gói chưa kích hoạt được" ở màn Hội viên). Xem SanPhamCommandService.boSungThoiHanChoGoi.
+     */
+    @PostMapping("/bo-sung-thoi-han")
+    public SanPhamViews.KetQuaBoSungThoiHan boSungThoiHan(@RequestBody SanPhamCommands.BoSungThoiHan input) {
+        return commands.boSungThoiHanChoGoi(input);
+    }
+
     @PatchMapping("/{id}/trang-thai")
     public SanPhamViews.SanPham doiTrangThai(@PathVariable String id,
                                              @RequestBody SanPhamCommands.DoiTrangThai input) {

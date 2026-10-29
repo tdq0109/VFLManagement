@@ -15,18 +15,17 @@ import {
 /* Những mẩu hiển thị lặp ở bảng, thẻ, ngăn chi tiết và bảng giá. Gom về một chỗ
    để ba nơi không mô tả cùng một con số theo ba kiểu khác nhau. */
 
-/** Quy cách gói: kỳ hạn tháng, số buổi, số người. Món không có gì trong ba thứ
-    đó thì không hiện gì — vé ngày lẻ không có quy cách, viết "—" chỉ thêm rác. */
+/** Quy cách gói: hạn dùng (tháng, và ngày nếu có), số buổi, số người — MỘT chỗ duy nhất nói về thời
+    hạn (ngăn chi tiết không có dòng "Hạn dùng" riêng nữa, phản hồi 29/10). Món không có gì trong
+    các thứ đó thì không hiện gì — viết "—" chỉ thêm rác. */
 export function QuyCach({ sanPham, className }: { sanPham: SanPham; className?: string }) {
   const t = useT();
   const phan: string[] = [];
   if (sanPham.soThang) phan.push(t('sanPham.soThangGiaTri', { so: sanPham.soThang }));
+  if (sanPham.thoiHanNgay) phan.push(t('sanPham.soNgayGiaTri', { so: sanPham.thoiHanNgay }));
   if (sanPham.soBuoi) phan.push(t('sanPham.soBuoiGiaTri', { so: sanPham.soBuoi }));
   if (sanPham.soNguoi && sanPham.soNguoi > 1) {
     phan.push(t('sanPham.soNguoiGiaTri', { so: sanPham.soNguoi }));
-  }
-  if (phan.length === 0 && sanPham.thoiHanNgay) {
-    phan.push(t('sanPham.soNgayGiaTri', { so: sanPham.thoiHanNgay }));
   }
   if (phan.length === 0) return null;
   return <span className={className}>{phan.join(' · ')}</span>;

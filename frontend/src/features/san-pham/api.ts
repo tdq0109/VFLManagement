@@ -35,6 +35,14 @@ function nhieuGiaTri(ds?: readonly string[]): string | undefined {
 }
 
 export const sanPhamApi = {
+  /**
+   * Gói vướng DURATION_DEFINED: điền hạn dùng (tháng) cho phiên bản giá CHƯA khai thời hạn mà gói đã mua.
+   * Sửa tại chỗ phiên bản lỗi đó (không sinh phiên bản mới) để mọi gói đang chờ của nó kích hoạt lại được.
+   */
+  boSungThoiHan(goiId: string, soThang: number): Promise<{ phienBanId: string; sanPham: string | null; soThang: number; soGoiCho: number }> {
+    return api.post(`${BASE}/bo-sung-thoi-han`, { goiId, soThang });
+  },
+
   list(params: SanPhamListParams): Promise<Paged<SanPham>> {
     return api.get<Paged<SanPham>>(BASE, {
       query: {

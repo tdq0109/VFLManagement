@@ -215,6 +215,66 @@ public class SanPhamCommandService {
         return queries.chiTiet(p.getId());
     }
 
+    /* ════════════════════════ Bổ sung hạn dùng cho gói vướng ════════════════════════ */
+
+    /** Field, không qua constructor: unit test tự dựng service với một tham số. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.AuditService auditService;
+
+    /**
+     * Gói vướng {@code DURATION_DEFINED}: phiên bản giá nó mua chưa khai thời hạn (0 tháng, 0 ngày), nên không
+     * tính được hạn dùng và không kích hoạt được (phản hồi 29/10: thẻ "Gói chưa kích hoạt được" báo lỗi mà
+     * không có chỗ sửa).
+     *
+     * <p>Sửa TẠI CHỖ phiên bản đó, khác luật thường "đổi thời hạn = phiên bản mới": phiên bản 0/0 là dữ liệu
+     * lỗi (ProductReadinessService xếp DURATION_MISSING), chưa gói nào sinh ra từ nó dùng được, nên điền thời
+     * hạn không làm đổi điều kiện của ai đã có gói. Tạo phiên bản mới thì gói đã bán vẫn trỏ bản 0/0 và vẫn
+     * vướng. Chỉ nhận khi phiên bản đang 0/0 — đã có thời hạn thì đổi ở màn Sản phẩm (sinh phiên bản mới).
+     *
+     * <p>Không tự kích hoạt: bên gọi bấm "Thử kích hoạt lại" (quyền MEMBERSHIP_ACTIVATION_RETRY riêng) — mọi
+     * điều kiện khác vẫn được kiểm lại ở đó.
+     */
+    @Transactional
+    @PreAuthorize(WRITE)
+    public SanPhamViews.KetQuaBoSungThoiHan boSungThoiHanChoGoi(SanPhamCommands.BoSungThoiHan in) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        Long goiId = parseId(in == null ? null : in.goiId(), "gói");
+        Integer soThang = in == null ? null : in.soThang();
+        if (soThang == null || soThang < 1 || soThang > 120) {
+            throw ProblemException.field(400, MSG_KHONG_HOP_LE, "soThang", "Nhập hạn dùng từ 1 đến 120 tháng.");
+        }
+        vn.vfl.crm.entity.membership.Membership goi = em.find(vn.vfl.crm.entity.membership.Membership.class, goiId);
+        if (goi == null || goi.getTenant() == null || !tenantId.equals(goi.getTenant().getId())) {
+            throw ProblemException.notFound("Không tìm thấy gói.");
+        }
+        ProductVersion pv = goi.getOrderItem() == null ? null : goi.getOrderItem().getProductVersion();
+        if (pv == null) {
+            throw new ProblemException(409, "Gói không đọc được phiên bản sản phẩm.", null, "PRODUCT_VERSION_MISSING");
+        }
+        int thang = pv.getDurationMonths() == null ? 0 : pv.getDurationMonths();
+        int ngay = pv.getDurationDays() == null ? 0 : pv.getDurationDays();
+        if (thang + ngay > 0) {
+            throw new ProblemException(409, "Phiên bản giá của gói đã có thời hạn (" + thang + " tháng, " + ngay
+                    + " ngày). Đổi thời hạn ở màn Sản phẩm — thay đổi đó tạo phiên bản giá mới.", null,
+                    "DURATION_ALREADY_DEFINED");
+        }
+        pv.setDurationMonths(soThang);
+        pv.setDurationDays(0);
+        em.flush();
+
+        Number soGoiCho = (Number) em.createNativeQuery("""
+                        select count(*) from memberships m join order_items oi on oi.id = m.order_item_id
+                         where m.tenant_id = :t and oi.product_version_id = :v and m.status = 'pending'""")
+                .setParameter("t", tenantId).setParameter("v", pv.getId()).getSingleResult();
+        if (auditService != null) {
+            auditService.log("ProductVersion", pv.getId(), "DURATION_BACKFILL",
+                    java.util.Map.of("durationMonths", thang, "durationDays", ngay),
+                    java.util.Map.of("durationMonths", soThang, "durationDays", 0, "tuGoi", goiId));
+        }
+        return new SanPhamViews.KetQuaBoSungThoiHan(String.valueOf(pv.getId()),
+                pv.getProduct() == null ? null : pv.getProduct().getName(), soThang, soGoiCho.intValue());
+    }
+
     /* ════════════════════════ Khuyến mãi ════════════════════════ */
 
     @Transactional

@@ -178,9 +178,6 @@ export function SanPhamDetail({
         <Row label={t('sanPham.quyCach')}>
           <QuyCach sanPham={sanPham} /> {sanPham.soThang || sanPham.soBuoi || sanPham.thoiHanNgay ? null : '—'}
         </Row>
-        <Row label={t('sanPham.hanDung')}>
-          {sanPham.thoiHanNgay ? t('sanPham.soNgayGiaTri', { so: sanPham.thoiHanNgay }) : '—'}
-        </Row>
         <Row label={t('sanPham.gioiHanMua')}>
           {sanPham.gioiHanMoiNguoi
             ? t('sanPham.gioiHanMuaGiaTri', { so: sanPham.gioiHanMoiNguoi })

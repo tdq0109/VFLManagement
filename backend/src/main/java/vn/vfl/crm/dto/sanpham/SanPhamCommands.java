@@ -52,6 +52,12 @@ public final class SanPhamCommands {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiTrangThai(String trangThai) {}
 
+    /**
+     * Bổ sung hạn dùng (tháng) cho phiên bản giá của một gói đang vướng {@code DURATION_DEFINED} — phiên bản
+     * đã bán mà chưa khai thời hạn (0 tháng, 0 ngày). {@code goiId} = id gói (membership).
+     */
+    public record BoSungThoiHan(String goiId, Integer soThang) {}
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record KhuyenMaiInput(
             String ma,

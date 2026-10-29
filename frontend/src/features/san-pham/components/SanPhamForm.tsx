@@ -118,9 +118,12 @@ export function SanPhamForm({
          gửi kèm `soThang` là sinh ra thẻ hội viên đội lốt vé ngày. */
       loaiHinh: laMbs ? v.loaiHinh : undefined,
       nhomPt: laPt ? v.nhomPt : undefined,
-      soThang: laMbs ? v.soThang : undefined,
+      /* Hạn dùng của gói hội viên và gói PT tính theo THÁNG (soThang → durationMonths); hợp đồng lấy
+         đúng số này làm mốc tự tính ngày kết thúc. Hai loại này không dùng hạn theo ngày nữa (gửi 0),
+         tránh cộng dồn tháng + ngày của bản cũ. Bán lẻ (vé ngày, combo…) vẫn tính theo ngày. */
+      soThang: laMbs || laPt ? v.soThang : undefined,
       soBuoi: laMbs || khongSinhGoi ? undefined : v.soBuoi,
-      thoiHanNgay: khongSinhGoi ? undefined : v.thoiHanNgay,
+      thoiHanNgay: khongSinhGoi ? undefined : laMbs || laPt ? 0 : v.thoiHanNgay,
       soNguoi: laMbs ? v.soNguoi : undefined,
       gioiHanMoiNguoi: v.gioiHanMoiNguoi,
       locationIds: v.locationIds && v.locationIds.length > 0 ? v.locationIds : undefined,
@@ -363,18 +366,7 @@ export function SanPhamForm({
 
       {!khongSinhGoi ? (
         <div className="grid grid-cols-2 gap-3">
-          {laMbs ? (
-            <FormField label={t('sanPham.soThang')} htmlFor={`${uid}-thang`} error={fieldErrors.soThang}>
-              <input
-                id={`${uid}-thang`}
-                type="number"
-                min={0}
-                className="field"
-                value={v.soThang ?? ''}
-                onChange={(e) => set('soThang', e.target.value ? Number(e.target.value) : undefined)}
-              />
-            </FormField>
-          ) : (
+          {laMbs ? null : (
             <FormField label={t('sanPham.soBuoi')} htmlFor={`${uid}-buoi`} error={fieldErrors.soBuoi}>
               <input
                 id={`${uid}-buoi`}
@@ -387,16 +379,34 @@ export function SanPhamForm({
             </FormField>
           )}
 
-          <FormField label={t('sanPham.hanDung')} htmlFor={`${uid}-han`} error={fieldErrors.thoiHanNgay}>
-            <input
-              id={`${uid}-han`}
-              type="number"
-              min={0}
-              className="field"
-              value={v.thoiHanNgay ?? ''}
-              onChange={(e) => set('thoiHanNgay', e.target.value ? Number(e.target.value) : undefined)}
-            />
-          </FormField>
+          {laMbs || laPt ? (
+            <FormField
+              label={t('sanPham.hanDungThang')}
+              htmlFor={`${uid}-thang`}
+              error={fieldErrors.soThang ?? fieldErrors.thoiHanNgay}
+              hint={t('sanPham.hanDungThangGoiY')}
+            >
+              <input
+                id={`${uid}-thang`}
+                type="number"
+                min={0}
+                className="field"
+                value={v.soThang ?? ''}
+                onChange={(e) => set('soThang', e.target.value ? Number(e.target.value) : undefined)}
+              />
+            </FormField>
+          ) : (
+            <FormField label={t('sanPham.hanDung')} htmlFor={`${uid}-han`} error={fieldErrors.thoiHanNgay}>
+              <input
+                id={`${uid}-han`}
+                type="number"
+                min={0}
+                className="field"
+                value={v.thoiHanNgay ?? ''}
+                onChange={(e) => set('thoiHanNgay', e.target.value ? Number(e.target.value) : undefined)}
+              />
+            </FormField>
+          )}
         </div>
       ) : null}
 
