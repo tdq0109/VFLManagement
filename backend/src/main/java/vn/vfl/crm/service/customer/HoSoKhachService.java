@@ -464,6 +464,23 @@ public class HoSoKhachService {
         }
     }
 
+    /**
+     * Người đi kèm MỚI dưới 18 tuổi, tạo ngay lúc lập hợp đồng Family: chưa có hồ sơ nên không gắn giám hộ
+     * trước được — lấy người mua hợp đồng làm người giám hộ. Người mua chưa đủ 18 tuổi thì bỏ qua, để
+     * {@link #kiemTraNguoiDung} báo như cũ.
+     */
+    public void ganNguoiMuaLamGiamHo(Long khachId, Long nguoiMuaId) {
+        if (nguoiMuaId == null || nguoiMuaId.equals(khachId)) return;
+        Customer khach = em.find(Customer.class, khachId);
+        Customer nguoiMua = em.find(Customer.class, nguoiMuaId);
+        if (khach == null || nguoiMua == null || !duoi18(khach) || khach.getGuardianCustomerId() != null) return;
+        if (!nguoiMua.getTenant().getId().equals(khach.getTenant().getId())
+                || nguoiMua.getArchivedAt() != null || duoi18(nguoiMua)) return;
+        khach.setGuardianCustomerId(nguoiMuaId);
+        audit.log("Customer", khachId, "GUARDIAN_SET", null, Map.of("guardianCustomerId", nguoiMuaId));
+        em.flush();
+    }
+
     public void kiemTraNguoiDung(Customer c, String truong) {
         if (duoi18(c) && c.getGuardianCustomerId() == null) {
             throw new ProblemException(422, "Người dưới 18 tuổi cần người giám hộ.",

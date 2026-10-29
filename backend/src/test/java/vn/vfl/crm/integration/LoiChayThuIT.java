@@ -250,7 +250,7 @@ class LoiChayThuIT {
     private static vn.vfl.crm.dto.lichpt.LichPtViews.DatLich datLich(String ent, long hlv, java.time.LocalDate ngay,
                                                                      int gio, java.time.ZoneId zone) {
         return new vn.vfl.crm.dto.lichpt.LichPtViews.DatLich(ent, null, String.valueOf(hlv),
-                ngay.atTime(gio, 0).atZone(zone).toOffsetDateTime().toString(), 60, null, null);
+                ngay.atTime(gio, 0).atZone(zone).toOffsetDateTime().toString(), 60, null, null, null);
     }
 
     private static String maLoi(org.assertj.core.api.ThrowableAssert.ThrowingCallable goi) {

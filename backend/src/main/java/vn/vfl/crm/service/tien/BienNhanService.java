@@ -62,6 +62,10 @@ import java.util.Set;
 @Slf4j
 public class BienNhanService {
 
+    /** SRS v2.2: cảnh báo Quản lý CLB khi in lại. Trường, không qua constructor: unit test tự dựng service. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
+
     /** Ai được XEM biên nhận (không in): người thu / xác minh / in / xem hợp đồng / duyệt hoàn tại CLB. */
     static final Set<String> QUYEN_XEM = Set.of(MaQuyenSrs.RECEIPT_PRINT, MaQuyenSrs.PAYMENT_COLLECT,
             MaQuyenSrs.PAYMENT_CONFIRM, "CONTRACT_VIEW", "FINANCE_WRITE", MaQuyenSrs.REFUND_REQUEST,
@@ -245,6 +249,12 @@ public class BienNhanService {
         sau.put("lanIn", truoc + 1);
         sau.put("banSao", truoc > 0);
         auditService.log("Receipt", bn.getId(), "RECEIPT_PRINT", Map.of("lanIn", truoc), sau, ph.branchId);
+        /* SRS v2.2 (sau demo): in lại biên nhận → cảnh báo Quản lý CLB. */
+        if (truoc > 0 && thongBaoGhi != null) {
+            thongBaoGhi.baoQuanLyClb(p.getActiveTenantId(), ph.branchId, p.getUserId(), "canh_bao.in_lai_bien_nhan",
+                    "receipt", bn.getId(), "In lại biên nhận " + bn.getReceiptNo() + " (lần " + (truoc + 1) + ")",
+                    "Bản in lại ghi BẢN SAO.");
+        }
         return dung(p.getActiveTenantId(), bn, ph, truoc > 0);
     }
 

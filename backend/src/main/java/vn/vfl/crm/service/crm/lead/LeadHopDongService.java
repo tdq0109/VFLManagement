@@ -105,14 +105,15 @@ public class LeadHopDongService {
     private final vn.vfl.crm.service.pos.GanCaThuNgan ganCa;
 
     /* ── ĐIỂM MÓC ĐỢT C (giám sát đặt sẵn) — tiêm bằng trường để không đổi constructor ──
-       PAY-19 thu thừa (c_tien) và sự kiện "khoản thu đã xác nhận" cho biên nhận PAY-08 (c_tien). */
-    @org.springframework.beans.factory.annotation.Autowired
-    private vn.vfl.crm.service.tien.ThuThuaService thuThua;
+       Sự kiện "khoản thu đã xác nhận" cho biên nhận PAY-08 (c_tien). */
     /** Tích hợp đợt C: "còn thu được" theo PAY-12 (v_cong_no_don), một nguồn với màn công nợ. */
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.tien.CongNoService congNoService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
+    /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu GD-. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.PhieuThuGhi phieuThuGhi;
 
     /* ── Đợt C (c_donhang): khoản giảm cộng dồn ghi xuống contract_discounts (PAY-02) và duyệt giảm
        tay vượt hạn mức (ORD-01). Tiêm bằng trường như các móc trên để không đổi constructor. ── */
@@ -498,8 +499,7 @@ public class LeadHopDongService {
             BigDecimal soTien = BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY);
             boolean khop = daCo.getOrder() != null
                     && daCo.getOrder().getId().equals(order.getId())
-                    // ≤ chứ không =: phiếu có thể ghi ít hơn số khách đưa (PAY-19 tách phần dư).
-                    && daCo.getAmount().compareTo(soTien) <= 0
+                    && daCo.getAmount().compareTo(soTien) == 0
                     && phuongThuc.equals(daCo.getMethod());
             if (!khop) {
                 throw new ProblemException(409,
@@ -519,15 +519,20 @@ public class LeadHopDongService {
             long daThu = daThu(order.getId());
             con = Math.max(0, tongHopDong - daThu);
         }
-        /* ĐIỂM MÓC ĐỢT C — PAY-19 (c_tien): phiếu ghi đúng số còn phải thu, phần dư thành yêu cầu
-           hoàn sau khi lưu phiếu. Bản nền của ThuThuaService giữ hành vi cũ (chặn thu vượt). */
-        var tach = thuThua.tach(order, BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY),
-                BigDecimal.valueOf(con).setScale(2, RoundingMode.UNNECESSARY), phuongThuc, "soTien");
+        BigDecimal soTien = BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal conPhaiThu = BigDecimal.valueOf(con).setScale(2, RoundingMode.UNNECESSARY);
+        if (soTien.compareTo(conPhaiThu) > 0) {
+            throw ProblemException.field(400, "Số tiền vượt dư nợ hợp đồng.", "soTien",
+                    "Hợp đồng chỉ còn phải thu " + conPhaiThu.toBigInteger() + "đ (AMOUNT_EXCEEDS_OUTSTANDING).");
+        }
 
         boolean duocXacMinh = TenantContext.hasPermission("PAYMENT_CONFIRM")
                 || TenantContext.hasPermission("FINANCE_WRITE");
 
         OffsetDateTime luc = now();
+        String loai = phieuThuGhi == null ? null : vn.vfl.crm.service.tien.PhieuThuGhi.loaiDong(
+                phieuThuGhi.daThuCuaDon(actor.tenantId(), order.getId(), null),
+                conPhaiThu, soTien);
         Payment p = Payment.builder()
                 .tenant(actor.tenant())
                 .receiptNo(soMoi(SO_PHIEU_THU, actor.tenantId(), "PT-%05d"))
@@ -535,7 +540,7 @@ public class LeadHopDongService {
                 .direction("receipt")
                 .method(phuongThuc)
                 .status(duocXacMinh ? "confirmed" : "pending")
-                .amount(tach.ghiNhan())
+                .amount(soTien)
                 .posFee(BigDecimal.ZERO)
                 .paidAt(luc)
                 .confirmedAt(duocXacMinh ? luc : null)
@@ -551,8 +556,16 @@ public class LeadHopDongService {
         /* PAY-15: tiền mặt phải vào két — CLB chưa mở ca thì không thu tiền mặt. */
         ganCa.ganPhieuMoi(actor.tenantId(), order.getBranch().getId(), p.getId(), phuongThuc, "receipt");
         phanBoThanhToan.phanBo(p, order);
-        // ĐIỂM MÓC ĐỢT C — PAY-19 phần dư (c_tien); PAY-08 biên nhận khi phiếu ghi thẳng confirmed.
-        if (tach.coDu()) thuThua.sauKhiGhiPhieu(p, tach.phanDu(), phuongThuc);
+        if (phieuThuGhi != null) {
+            var kh = order.getCustomer();
+            long ph = phieuThuGhi.tao(new vn.vfl.crm.service.tien.PhieuThuGhi.DauPhieu(
+                    actor.tenantId(), order.getBranch().getId(), kh == null ? null : kh.getId(),
+                    kh == null ? lead.getCustomer().getFullName() : kh.getFullName(),
+                    kh == null ? null : kh.getPhone(), phuongThuc, null, p.getAmount(), loai,
+                    trimToNull(in.ghiChu()), actor.user().getId(), "ph:" + key));
+            phieuThuGhi.gan(actor.tenantId(), ph, java.util.List.of(p.getId()));
+        }
+        // PAY-08: phát sự kiện biên nhận khi phiếu ghi thẳng confirmed.
         if (duocXacMinh) {
             vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien,
                     new vn.vfl.crm.service.tien.KhoanThuDaXacNhan(actor.tenantId(), p.getId(), order.getId()));

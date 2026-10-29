@@ -173,6 +173,10 @@ public class CustomerScopeFixtures {
                     "DELETE FROM lead_tasks WHERE tenant_id = " + tenantId,
                     // Đợt B/C (V28, V34, V35): biên nhận, yêu cầu hoàn / huỷ phiếu, duyệt giảm tay trỏ vào
                     // payments / contracts — gỡ trước; ca thu ngân gỡ sau payments.
+                    // V46 (SRS v2.2): đăng ký lớp / thông báo gỡ trước memberships / users; phiếu thu gỡ SAU payments
+                    // (không UPDATE payments: trigger ngày đã chốt chặn sửa phiếu của ca cũ).
+                    "DELETE FROM class_registrations WHERE tenant_id = " + tenantId,
+                    "DELETE FROM notifications WHERE tenant_id = " + tenantId,
                     "DELETE FROM receipts WHERE tenant_id = " + tenantId,
                     "DELETE FROM refund_requests WHERE tenant_id = " + tenantId,
                     "DELETE FROM payment_void_requests WHERE tenant_id = " + tenantId,
@@ -197,6 +201,9 @@ public class CustomerScopeFixtures {
                     "DELETE FROM payment_allocations WHERE tenant_id = " + tenantId,
                     "DELETE FROM payment_installments WHERE tenant_id = " + tenantId,
                     "DELETE FROM payments WHERE tenant_id = " + tenantId,
+                    "DELETE FROM phieu_thu WHERE tenant_id = " + tenantId,
+                    "DELETE FROM phieu_thu_counters WHERE tenant_id = " + tenantId,
+                    "DELETE FROM doi_soat_thang WHERE tenant_id = " + tenantId,
                     "DELETE FROM cash_day_closings WHERE tenant_id = " + tenantId,
                     "DELETE FROM cash_sessions WHERE tenant_id = " + tenantId,
                     "DELETE FROM receipt_counters WHERE tenant_id = " + tenantId,

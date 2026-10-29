@@ -64,6 +64,22 @@ public class UserProfileService {
         return dbRoles.stream().anyMatch(ALL_LOCATION_ROLES::contains);
     }
 
+    /** Dữ liệu CLB đưa vào hồ sơ phiên, gồm cả tài khoản nhận để frontend dựng VietQR. */
+    static TokenResponse.LocationSummary locationSummary(Branch branch) {
+        TokenResponse.ReceivingAccount receivingAccount = branch.getBankBin() == null ? null
+                : TokenResponse.ReceivingAccount.builder()
+                        .bin(branch.getBankBin())
+                        .soTaiKhoan(branch.getBankAccountNo())
+                        .tenChuTaiKhoan(branch.getBankAccountName())
+                        .build();
+        return TokenResponse.LocationSummary.builder()
+                .id(String.valueOf(branch.getId()))
+                .name(branch.getName())
+                .shortName(branch.getCode())
+                .taiKhoanNhanTien(receivingAccount)
+                .build();
+    }
+
     /**
      * Đặt {@code crm.tenant_id} / {@code crm.user_id} cho transaction hiện tại.
      *
@@ -159,13 +175,7 @@ public class UserProfileService {
         info.setEmail(email);
         info.setRole(feRole(principal.getRoles()));
         info.setAllLocations(all);
-        info.setLocations(branches.stream()
-                .map(b -> TokenResponse.LocationSummary.builder()
-                        .id(String.valueOf(b.getId()))
-                        .name(b.getName())
-                        .shortName(b.getCode())
-                        .build())
-                .toList());
+        info.setLocations(branches.stream().map(UserProfileService::locationSummary).toList());
         return info;
     }
 }

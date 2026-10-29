@@ -24,9 +24,8 @@ import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
    - "Còn phải thu" lấy từ API công nợ (PAY-12, v_cong_no_don) — còn phải trả trừ phần đang chờ
      xác minh, đúng con số backend dùng để cắt phiếu — thay cho tự cộng ở FE. Khi API chưa trả
      (đang tải / không có quyền xem) mới lùi về cách tính cũ.
-   - Thu thừa (PAY-19, QĐ13) không còn bị chặn: phiếu ghi đúng số còn phải thu; tiền mặt dư là
-     tiền thối lại ngay, chuyển khoản / thẻ dư thành yêu cầu hoàn "trả thừa" chờ duyệt. Form nói
-     trước điều đó cho người thu.
+   - Số tiền bị giới hạn theo dư nợ hợp đồng ở cả giao diện và backend; không tự tách phần dư
+     thành yêu cầu hoàn.
    - Sau khi thu, phiếu đã xác nhận mới nhất có nút "In biên nhận" (PAY-08). */
 
 interface Props {
@@ -59,8 +58,6 @@ export function ThuTienForm({
   const [ghiChu, setGhiChu] = useState('');
 
   const lyDo = viSaoKhongThu(hopDong.trangThai, soTien, con);
-  const ghiNhan = Math.min(soTien, con);
-  const du = Math.max(0, soTien - con);
   const phieuMoiNhat = [...hopDong.thanhToan].reverse().find((p) => p.daXacMinh && !p.daHuy);
 
   return (
@@ -134,21 +131,12 @@ export function ThuTienForm({
       {/* `lyDo` là LÝ DO (khoá + tham số) do `viSaoKhongThu()` trả về. */}
       {lyDo ? <p className="text-xs text-warn">{lyDoThanhChu(t, lyDo)}</p> : null}
 
-      {!lyDo && du > 0 ? (
-        <p className="rounded-control bg-pill-warn-bg px-2 py-1.5 text-xs text-pill-warn-fg">
-          {t(phuongThuc === 'tien-mat' ? 'dcTien.thuThua.thoiLai' : 'dcTien.thuThua.lapHoan', {
-            ghiNhan: money(ghiNhan),
-            du: money(du),
-          })}
-        </p>
-      ) : null}
-
       <Button
         className="w-full"
         disabled={lyDo !== null || submitting}
         onClick={() => onSubmit({ soTien, phuongThuc, ghiChu: ghiChu.trim() || undefined })}
       >
-        {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(ghiNhan) })}
+        {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(soTien) })}
       </Button>
 
       {/* SRS v2.2 (sau demo): mỗi lần thu sinh một phiếu thu GD- và người thu xác nhận ngay, không chờ kế toán. */}
@@ -169,10 +157,13 @@ export function ThuTienForm({
   );
 }
 
-/** Vì sao chưa ghi phiếu được. Thu vượt KHÔNG còn là lý do chặn (PAY-19) — phần dư được tách. */
+/** Vì sao chưa ghi phiếu được. Số tiền không được vượt dư nợ hợp đồng. */
 function viSaoKhongThu(trangThai: HopDong['trangThai'], soTien: number, con: number): LyDoChan | null {
   if (trangThai !== 'cho-thu-tien') return { khoa: 'hopDong.chanThu.saiBuoc' };
   if (!Number.isFinite(soTien) || soTien <= 0) return { khoa: 'hopDong.chanThu.soTienPhaiLonHon0' };
   if (con <= 0) return { khoa: 'hopDong.chanThu.daThuDu' };
+  if (soTien > con) {
+    return { khoa: 'hopDong.chanThu.vuotQuaConPhaiThu', thamSo: { soTien: money(con) } };
+  }
   return null;
 }

@@ -232,6 +232,10 @@ export function LapPhieuForm({
   const ds = useMemo(() => conNo.data ?? [], [conNo.data]);
   const dong = Object.entries(chon);
   const tong = dong.reduce((s, [, v]) => s + (v || 0), 0);
+  const coDongVuotNo = dong.some(([id, soTien]) => {
+    const hopDong = nho[id];
+    return hopDong !== undefined && soTien > hopDong.conPhaiThu;
+  });
   const loi = lap.error instanceof ApiError ? lap.error.fieldErrors : {};
 
   const datLai = () => {
@@ -264,7 +268,7 @@ export function LapPhieuForm({
   };
 
   const gui = () => {
-    if (dong.length === 0 || !nguoiNop.trim()) return;
+    if (dong.length === 0 || !nguoiNop.trim() || coDongVuotNo) return;
     lap.mutate(
       {
         locationId,
@@ -416,7 +420,10 @@ export function LapPhieuForm({
           <span className="text-sm text-muted">
             {t('phieuThu.tongPhieu')} <span className="text-lg font-bold tabular-nums text-ink">{money(tong)}</span>
           </span>
-          <Button onClick={gui} disabled={lap.isPending || dong.length === 0 || !nguoiNop.trim() || tong <= 0}>
+          <Button
+            onClick={gui}
+            disabled={lap.isPending || dong.length === 0 || !nguoiNop.trim() || tong <= 0 || coDongVuotNo}
+          >
             {lap.isPending ? t('state.dangLuu') : t('phieuThu.lapNut', { so: dong.length })}
           </Button>
         </div>

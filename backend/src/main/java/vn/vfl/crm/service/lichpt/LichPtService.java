@@ -630,7 +630,9 @@ public class LichPtService {
                     laTapThu ? List.of() : thaoTac(trangThai, batDau, ketThuc, bayGio, dat, laHlv,
                             n.overrideDuoc(branch), luat, luat.hanDoi(batDau, cutoffGoi)),
                     !laTapThu && cho ? isoMs(luat.hetAnHanLuc(batDau)) : null,
-                    !laTapThu && cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null));
+                    !laTapThu && cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null,
+                    laTapThu ? (r[27] != null && ((Number) r[27]).intValue() == 2 ? "fa" : "f0")
+                            : "tang".equals(r[26]) ? "tang" : "goi"));
         }
         return out;
     }
@@ -674,7 +676,8 @@ public class LichPtService {
                      where b2.entitlement_id = e.id and b2.status in ('pending', 'confirmed', 'checked_in')) as dang_giu,
                    cast(floor(extract(epoch from b.checked_in_at) * 1000) as bigint) as check_in_luc,
                    cast(floor(extract(epoch from b.completed_at) * 1000) as bigint) as xong_luc,
-                   coalesce(m.cancel_cutoff_minutes_snapshot, 0) as cancel_cutoff
+                   coalesce(m.cancel_cutoff_minutes_snapshot, 0) as cancel_cutoff,
+                   b.loai_buoi, b.trial_session_no
               from bookings b
               join sessions s on s.id = b.session_id
               join customers c on c.id = b.customer_id
@@ -736,10 +739,23 @@ public class LichPtService {
                     isoMs(r[16]), isoMs(hetHan),
                     r[18] == null ? null : String.valueOf(lng(r[18])), (String) r[19],
                     String.valueOf(branch), (String) r[21],
-                    lng(r[22]).intValue(), datDuoc));
+                    lng(r[22]).intValue(), datDuoc,
+                    lng(r[23]).intValue() > 0 ? lng(r[23]).intValue() : null,
+                    lng(r[23]).intValue() > 0 ? Math.max(0, lng(r[23]).intValue() - lng(r[24]).intValue()) : null));
         }
         return out;
     }
+
+    /**
+     * Buổi tặng đã dùng / đang giữ của quyền lợi {@code e.id}: buổi tặng đang chờ giữ chỗ + buổi tặng đã trừ
+     * (chưa hoàn). SRS v2.2 — loại hình "buổi tặng" trừ vào số buổi tặng (bonus) của gói.
+     */
+    private static final String SQL_TANG_DA_DUNG = """
+            (coalesce((select sum(b.reserved_units) from bookings b where b.entitlement_id = e.id and b.loai_buoi = 'tang'
+                         and b.status in ('pending', 'confirmed', 'checked_in')), 0)
+             + coalesce((select -sum(u.delta_units) from usage_ledger u join bookings b on b.id = u.booking_id
+                          where b.entitlement_id = e.id and b.loai_buoi = 'tang' and u.entry_type = 'consume'
+                            and not exists (select 1 from usage_ledger r where r.reverses_entry_id = u.id)), 0))""";
 
     /** Mỗi dòng = (quyền lợi PT, người sử dụng). Quyền lợi chia chung (participant_id null) ra một dòng mỗi người. */
     private static final String SQL_GOI = """
@@ -753,7 +769,8 @@ public class LichPtService {
                    cast(floor(extract(epoch from m.valid_until) * 1000) as bigint) as het_han,
                    tr.employee_id as hlv_id, tr.full_name as hlv_ten,
                    o.branch_id, br.name as branch_name,
-                   coalesce(sap.n, 0) as buoi_sap_toi
+                   coalesce(sap.n, 0) as buoi_sap_toi,
+                   coalesce(tg.tang, 0) as buoi_tang, coalesce(tg.da_dung, 0) as buoi_tang_da_dung
               from membership_entitlements e
               join memberships m on m.id = e.membership_id
               join order_items oi on oi.id = m.order_item_id
@@ -786,8 +803,14 @@ public class LichPtService {
                        and msa.valid_from <= now() and (msa.valid_until is null or msa.valid_until > now())
                      order by msa.valid_from desc, msa.id desc
                      limit 1) tr on true
+              left join lateral (
+                    select (select coalesce(sum(u.delta_units), 0) from usage_ledger u
+                             where u.entitlement_id = e.id and u.entry_type = 'bonus') as tang,
+                           """ + SQL_TANG_DA_DUNG + """
+                           as da_dung) tg on true
              where e.tenant_id = :t and e.usage_kind = 'pt'
             """;
+
 
     /** Một quyền lợi PT: thông tin gói, sổ trừ buổi (mới nhất trước), các buổi đã đặt. */
     @Transactional(readOnly = true)
@@ -894,6 +917,25 @@ public class LichPtService {
             int kha = khaDung(n.tenantId, ent);
             if (kha < moiBuoi) throw ProblemException.conflict("Gói không còn buổi để đặt (khả dụng " + kha + ").");
         }
+        /* SRS v2.2 — loại hình buổi: trong gói (mặc định) hoặc buổi tặng (trừ vào buổi tặng của gói). */
+        String loaiBuoi = LeadFlow.trimToNull(in.loaiBuoi()) == null ? "goi" : in.loaiBuoi().trim().toLowerCase();
+        if (!"goi".equals(loaiBuoi) && !"tang".equals(loaiBuoi)) {
+            throw ProblemException.field(400, "Loại buổi không hợp lệ.", "loaiBuoi",
+                    "Chọn buổi trong gói hoặc buổi tặng. Tập thử F0 / FA đặt cho khách tiềm năng.");
+        }
+        if ("tang".equals(loaiBuoi)) {
+            Object[] tg = (Object[]) em.createNativeQuery("""
+                            select (select coalesce(sum(u.delta_units), 0) from usage_ledger u
+                                     where u.entitlement_id = e.id and u.entry_type = 'bonus'),
+                                   """ + SQL_TANG_DA_DUNG + """
+                              from membership_entitlements e where e.tenant_id = :t and e.id = :ent
+                            """).setParameter("t", n.tenantId).setParameter("ent", ent).getSingleResult();
+            long conTang = lng(tg[0]) - lng(tg[1]);
+            if (conTang < moiBuoi) {
+                throw ProblemException.field(409, "Gói không còn buổi tặng.", "loaiBuoi",
+                        "Gói không còn buổi tặng (còn " + Math.max(0, conTang) + ").");
+            }
+        }
         kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
         kiemLuatDat(n, branch, khach, ent, batDau, zone, 0L);
@@ -906,15 +948,15 @@ public class LichPtService {
         chay(em.createNativeQuery("""
                         insert into bookings (id, tenant_id, session_id, customer_id, participant_id, entitlement_id,
                                               is_trial, status, reserved_units, consumption_cycle, booked_at,
-                                              confirmed_by, created_by, notes)
+                                              confirmed_by, created_by, notes, loai_buoi)
                         values (:id, :t, :s, :c, :p, :e, false, :tt, :r, 1, now(), nullif(:xn, 0), :u,
-                                nullif(cast(:ghi as text), ''))
+                                nullif(cast(:ghi as text), ''), :loai)
                         """)
                 .setParameter("id", booking).setParameter("t", n.tenantId).setParameter("s", session)
                 .setParameter("c", khach).setParameter("p", participant).setParameter("e", ent)
                 .setParameter("tt", trangThai).setParameter("xn", canXacNhan ? 0L : n.userId)
                 .setParameter("r", khongGioiHan ? 0 : moiBuoi).setParameter("u", n.userId)
-                .setParameter("ghi", chuoi(in.ghiChu())));
+                .setParameter("ghi", chuoi(in.ghiChu())).setParameter("loai", loaiBuoi));
         suKien(n, booking, "", trangThai, canXacNhan ? "Đặt lịch PT — chờ xác nhận" : "Đặt lịch PT",
                 "status", 0, 0, null, null);
         return motBuoi(n, booking);

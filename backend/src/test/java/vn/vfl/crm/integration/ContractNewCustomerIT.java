@@ -141,7 +141,7 @@ class ContractNewCustomerIT {
         }
 
         assertThatThrownBy(() -> commandService.tao(yeuCau("Khách Hai", "0912000111"), null))
-                .hasMessageContaining("Số điện thoại đã thuộc khách khác");
+                .hasMessageContaining("Số điện thoại đã có hồ sơ khác");
 
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             assertThat(chuoi(st, "SELECT count(*) FROM customers WHERE tenant_id = " + TENANT)).isEqualTo(String.valueOf(khach));
@@ -182,6 +182,10 @@ class ContractNewCustomerIT {
             assertThat(chuoi(st, "SELECT count(*) FROM customer_branches cb JOIN customers cu ON cu.id = cb.customer_id"
                     + " WHERE cu.full_name = 'Bé Tập Lần Đầu' AND cb.branch_id = " + world.branch1(TENANT)))
                     .as("người mới gắn vào CLB bán").isEqualTo("1");
+            assertThat(chuoi(st, "SELECT guardian_customer_id FROM customers WHERE full_name = 'Bé Tập Lần Đầu'"
+                    + " AND tenant_id = " + TENANT))
+                    .as("người đi kèm mới dưới 18 tuổi nhận người mua làm người giám hộ (SYS-08)")
+                    .isEqualTo(String.valueOf(buyer));
         }
     }
 

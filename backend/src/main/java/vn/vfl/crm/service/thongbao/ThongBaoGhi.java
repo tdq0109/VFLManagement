@@ -111,6 +111,20 @@ public class ThongBaoGhi {
         return ds.stream().map(x -> ((Number) x).longValue()).toList();
     }
 
+    /**
+     * Cảnh báo Quản lý CLB (người giữ {@code PAYMENT_VOID_APPROVE} tại CLB) — trừ người vừa thao tác. Đóng cảnh
+     * báo cũ cùng loại của đối tượng trước khi gửi, để MỖI lần xảy ra (huỷ phiếu, in lại lần 3…) là một thông
+     * báo mới thay vì bị {@code ux_notifications_open_once} nuốt (SRS v2.2, sau demo 24/10).
+     */
+    public int baoQuanLyClb(Long tenantId, Long branchId, Long tru, String suKien, String loaiDoiTuong, long doiTuong,
+                            String tieuDe, String noiDung) {
+        java.util.Set<Long> nhan = new java.util.LinkedHashSet<>(nguoiCoQuyen(tenantId, "PAYMENT_VOID_APPROVE", branchId));
+        if (tru != null) nhan.remove(tru);
+        if (nhan.isEmpty()) return 0;
+        dong(tenantId, suKien, loaiDoiTuong, doiTuong);
+        return gui(tenantId, nhan, new Viec(suKien, loaiDoiTuong, doiTuong, branchId, "warning", tieuDe, noiDung, null));
+    }
+
     /** Tài khoản của một nhân viên (null nếu nhân viên chưa có tài khoản). */
     @SuppressWarnings("unchecked")
     public List<Long> taiKhoanCuaNhanVien(Long tenantId, Long employeeId) {

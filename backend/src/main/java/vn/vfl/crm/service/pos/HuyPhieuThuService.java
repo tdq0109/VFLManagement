@@ -208,7 +208,19 @@ public class HuyPhieuThuService {
         }
         auditService.log("Payment", pid, "VOID", Map.of("status", String.valueOf(p[0])),
                 ghiChu == null ? Map.of("yeuCau", id) : Map.of("yeuCau", id, "ghiChu", ghiChu), branch);
-        if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("huy_phieu", id);
+        if (thongBaoGhi != null) {
+            thongBaoGhi.dongViecDuyet("huy_phieu", id);
+            /* SRS v2.2 (sau demo): phiếu thu bị huỷ → cảnh báo Quản lý CLB (trừ người vừa duyệt). */
+            Object soPhieu = em.createNativeQuery("""
+                            select coalesce(ph.so_phieu, x.receipt_no) from payments x
+                              left join phieu_thu ph on ph.tenant_id = x.tenant_id and ph.id = x.phieu_thu_id
+                             where x.tenant_id = :t and x.id = :p
+                            """)
+                    .setParameter("t", n.tenantId()).setParameter("p", pid).getSingleResult();
+            thongBaoGhi.baoQuanLyClb(n.tenantId(), branch, n.userId(), "canh_bao.huy_phieu", "payment", pid,
+                    "Phiếu thu " + soPhieu + " đã bị huỷ",
+                    "Khoản " + p[5] + " đã huỷ" + (ghiChu == null ? "." : " — " + ghiChu + "."));
+        }
         return motYeuCau(n, id);
     }
 

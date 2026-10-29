@@ -768,12 +768,46 @@ public class CaThuNganService {
              where c.tenant_id = :t and c.id in (:ids)
             """;
 
+    /**
+     * Tổng thu − chi của từng ca theo phương thức: [tiền mặt, chuyển khoản, thẻ] (SRS v2.2 — chốt ca tổng hợp
+     * cả tiền mặt và chuyển khoản). Tiền mặt = phiếu gắn ca. Chuyển khoản / thẻ không gắn ca: tính phiếu do
+     * chính thu ngân của ca lập tại CLB của ca, trong khung giờ mở → đóng (ca đang mở: tới bây giờ).
+     */
+    @SuppressWarnings("unchecked")
+    Map<Long, long[]> tongTheoPhuongThuc(long tenantId, List<Long> ids) {
+        Map<Long, long[]> kq = new HashMap<>();
+        for (Object[] r : (List<Object[]>) em.createNativeQuery("""
+                        select c.id,
+                               coalesce((select sum(case p.direction when 'refund' then -p.amount else p.amount end)
+                                           from payments p where p.tenant_id = c.tenant_id and p.cash_session_id = c.id
+                                            and p.status in ('pending', 'confirmed')), 0),
+                               coalesce((select sum(case p.direction when 'refund' then -p.amount else p.amount end)
+                                           from payments p join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id
+                                          where p.tenant_id = c.tenant_id and o.branch_id = c.branch_id
+                                            and p.received_by = c.cashier_user_id and p.method = 'bank_transfer'
+                                            and p.status in ('pending', 'confirmed') and p.cash_session_id is null
+                                            and p.paid_at >= c.opened_at and p.paid_at < coalesce(c.closed_at, now())), 0),
+                               coalesce((select sum(case p.direction when 'refund' then -p.amount else p.amount end)
+                                           from payments p join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id
+                                          where p.tenant_id = c.tenant_id and o.branch_id = c.branch_id
+                                            and p.received_by = c.cashier_user_id and p.method = 'card'
+                                            and p.status in ('pending', 'confirmed') and p.cash_session_id is null
+                                            and p.paid_at >= c.opened_at and p.paid_at < coalesce(c.closed_at, now())), 0)
+                          from cash_sessions c
+                         where c.tenant_id = :t and c.id in (:ids)
+                        """).setParameter("t", tenantId).setParameter("ids", ids).getResultList()) {
+            kq.put(((Number) r[0]).longValue(), new long[]{vnd(r[1]), vnd(r[2]), vnd(r[3])});
+        }
+        return kq;
+    }
+
     /** Đọc các ca theo đúng thứ tự id truyền vào, kèm giao dịch. */
     List<PosViews.CaThuNgan> docCa(Nguoi n, List<Long> ids) {
         if (ids.isEmpty()) return List.of();
         em.flush();
         Map<Long, List<PosViews.GiaoDich>> gd = docGiaoDich(n, ids);
         Map<Long, Integer> cho = soYeuCauHuyChoTheoCa(n.tenantId, ids);
+        Map<Long, long[]> theoPt = tongTheoPhuongThuc(n.tenantId, ids);
         Map<Long, PosViews.CaThuNgan> theoId = new HashMap<>();
         for (Object row : em.createNativeQuery(SQL_CA).setParameter("t", n.tenantId).setParameter("ids", ids)
                 .getResultList()) {
@@ -793,7 +827,9 @@ public class CaThuNganService {
                     r[13] == null ? null : String.valueOf(((Number) r[13]).longValue()),
                     r[14] == null ? null : String.valueOf(((Number) r[14]).longValue()), (String) r[15],
                     kyVong, cho.getOrDefault(id, 0), ds,
-                    r[16] == null ? null : isoMs(r[16]), (String) r[17], (String) r[18]));
+                    r[16] == null ? null : isoMs(r[16]), (String) r[17], (String) r[18],
+                    theoPt.getOrDefault(id, new long[3])[0], theoPt.getOrDefault(id, new long[3])[1],
+                    theoPt.getOrDefault(id, new long[3])[2]));
         }
         return ids.stream().map(theoId::get).filter(Objects::nonNull).toList();
     }
@@ -1031,13 +1067,13 @@ public class CaThuNganService {
         return (Object[]) r;
     }
 
-    static long idBatBuoc(String v, String field) {
+    public static long idBatBuoc(String v, String field) {
         Long id = LeadFlow.parseIdOrNull(v);
         if (id == null || id <= 0) throw ProblemException.notFound("Không tìm thấy.");
         return id;
     }
 
-    static long idLoc(String v) {
+    public static long idLoc(String v) {
         String s = LeadFlow.trimToNull(v);
         if (s == null) return 0L;
         Long id = LeadFlow.parseIdOrNull(s);
