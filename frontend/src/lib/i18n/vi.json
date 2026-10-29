@@ -489,6 +489,8 @@
   "hopDong.dong.thoiHan": "Thời hạn: {thoiHan}",
   "hopDong.dong.soThang": "{so} tháng",
   "hopDong.dong.soNgay": "{so} ngày",
+  "hopDong.dong.chuaKhaiThoiHan": "Sản phẩm chưa khai thời hạn",
+  "hopDong.dong.thoiHanTrong": "Thời hạn: chưa khai ở Sản phẩm",
   "hopDong.chonSanPham": "Chọn sản phẩm…",
   "hopDong.themDong": "Thêm dòng",
   "hopDong.nguoiDungGoi": "Người dùng gói {ten}",

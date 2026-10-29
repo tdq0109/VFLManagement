@@ -489,6 +489,8 @@
   "hopDong.dong.thoiHan": "Duration: {thoiHan}",
   "hopDong.dong.soThang": "{so} months",
   "hopDong.dong.soNgay": "{so} days",
+  "hopDong.dong.chuaKhaiThoiHan": "Product has no duration",
+  "hopDong.dong.thoiHanTrong": "Duration: not set on the product",
   "hopDong.chonSanPham": "Pick a product…",
   "hopDong.themDong": "Add a line",
   "hopDong.nguoiDungGoi": "Users of {ten}",

@@ -112,7 +112,7 @@ export function DongSanPham({
         </Button>
       </div>
 
-      {dong.some((d) => thoiHan(d).soThang || thoiHan(d).soNgay) ? (
+      {dong.length > 0 ? (
         <p className="text-xs text-muted">{t('hopDong.batBuocTruocKichHoat')}</p>
       ) : null}
 
@@ -137,10 +137,14 @@ export function DongSanPham({
             {dong.map((d, i) => {
               const th = thoiHan(d);
               const coThoiHan = !!(th.soThang || th.soNgay);
+              /* Gói hội viên / PT luôn có ô ngày bắt đầu, kể cả khi sản phẩm chưa khai thời hạn
+                 (Supabase 29/10: cả 23 gói PT đều chưa khai "Hạn dùng (ngày)"). */
+              const loai = sanPham.find((x) => x.id === d.sanPhamId)?.loai;
+              const coNgay = coThoiHan || loai === 'mbs' || loai === 'pt';
               const ketThuc = ngayKetThucGoi(d.ngayBatDau, th.soThang, th.soNgay);
               return (
               <Fragment key={d.sanPhamId}>
-              <tr className={coThoiHan ? '[&>td]:border-b-0' : undefined}>
+              <tr className={coNgay ? '[&>td]:border-b-0' : undefined}>
                 <Td>
                   <div className="font-medium text-ink">{d.ten}</div>
                 </Td>
@@ -174,7 +178,7 @@ export function DongSanPham({
               </tr>
               {/* Mỗi gói một ngày bắt đầu, ngày kết thúc tự nhảy theo thời hạn của gói. Dòng không có
                   thời hạn (bán lẻ…) không sinh gói có hạn nên không có hàng này. */}
-              {coThoiHan ? (
+              {coNgay ? (
                 <tr>
                   <Td colSpan={5} className="pt-0">
                     <div className="grid grid-cols-1 gap-2 rounded-control bg-brand-tint/50 p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -205,12 +209,14 @@ export function DongSanPham({
                           />
                         ) : (
                           <p id={`${uid}-kt-${i}`} className="field flex items-center bg-surface text-muted">
-                            {t('hopDong.dong.tuKichHoat')}
+                            {coThoiHan ? t('hopDong.dong.tuKichHoat') : t('hopDong.dong.chuaKhaiThoiHan')}
                           </p>
                         )}
                       </label>
                       <p className="pb-2 text-xs text-muted sm:text-right">
-                        {t('hopDong.dong.thoiHan', { thoiHan: nhanThoiHan(th) })}
+                        {coThoiHan
+                          ? t('hopDong.dong.thoiHan', { thoiHan: nhanThoiHan(th) })
+                          : t('hopDong.dong.thoiHanTrong')}
                       </p>
                       {loiNgay[i] ? (
                         <p role="alert" className="text-xs text-bad sm:col-span-3">{loiNgay[i]}</p>
