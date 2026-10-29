@@ -59,7 +59,14 @@ public final class HopDongViews {
             /** Thời hạn gói theo tháng = phiên bản giá + tháng tặng của dòng; null khi dòng không có thời hạn. */
             Integer soThang,
             /** Thời hạn gói theo ngày = phiên bản giá + ngày tặng của dòng; null khi dòng không có thời hạn. */
-            Integer soNgay) {
+            Integer soNgay,
+            /**
+             * Hiệu lực THẬT của gói sinh từ dòng (yyyy-MM-dd, giờ VN) — {@code memberships.valid_from /
+             * valid_until}. Null khi gói chưa kích hoạt: màn chi tiết khi đó tính từ {@code ngayBatDau}.
+             * Mỗi dòng một khoảng, vì mua cùng lúc nhiều gói thì mỗi gói một ngày bắt đầu / kết thúc.
+             */
+            String hieuLucTu,
+            String hieuLucDen) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

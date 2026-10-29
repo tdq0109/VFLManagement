@@ -135,6 +135,9 @@ export interface DongHopDong {
   /** Thời hạn gói (phiên bản giá + phần tặng) để tính ngày kết thúc; trống = dòng không có thời hạn. */
   soThang?: number;
   soNgay?: number;
+  /** Hiệu lực thật của gói sinh từ dòng (yyyy-MM-dd) — chỉ có khi gói đã kích hoạt. */
+  hieuLucTu?: string;
+  hieuLucDen?: string;
 }
 
 export interface NguoiThamGiaHopDong {

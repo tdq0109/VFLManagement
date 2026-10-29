@@ -143,8 +143,10 @@ public class HopDongQueryService {
 
         /* Nạp MỘT lần rồi dùng cho danh sách link sang gói lẫn ngày bắt đầu dự kiến. "Chờ kích
            hoạt" nay là trạng thái LƯU (V35) — không còn suy từ gói ở đây. */
+        java.util.Map<Long, List<vn.vfl.crm.entity.membership.Membership>> goiTheoDong = new java.util.HashMap<>();
+        for (OrderItem i : items) goiTheoDong.put(i.getId(), membershipRepository.findByOrderItemId(i.getId()));
         List<vn.vfl.crm.entity.membership.Membership> goi = items.stream()
-                .flatMap(i -> membershipRepository.findByOrderItemId(i.getId()).stream())
+                .flatMap(i -> goiTheoDong.get(i.getId()).stream())
                 .toList();
         List<HopDongViews.GoiDaCap> goiDaCap = goi.stream()
                 .map(m -> new HopDongViews.GoiDaCap(
@@ -183,7 +185,7 @@ public class HopDongQueryService {
                 o != null && o.getBranch() != null ? o.getBranch().getName() : null,
                 c.getCreatedBy() == null ? null : String.valueOf(c.getCreatedBy()),
                 null,
-                items.stream().map(this::dong).toList(),
+                items.stream().map(i -> dong(i, goiTheoDong.get(i.getId()))).toList(),
                 giamKm == null ? null : khuyenMai(giamKm),
                 giam == null ? (thayTien ? "none" : null) : giam.getSource(),
                 giamKm == null || giamKm.getPromotion() == null ? null
@@ -283,7 +285,7 @@ public class HopDongQueryService {
                 km ? null : d.getManualReason());
     }
 
-    private HopDongViews.DongHopDong dong(OrderItem i) {
+    private HopDongViews.DongHopDong dong(OrderItem i, List<vn.vfl.crm.entity.membership.Membership> goiCuaDong) {
         long niemYet = vnd(i.getUnitPriceGross());
         long thanhTien = vnd(i.getGrossAmount());
         int sl = i.getQuantity() == null ? 1 : i.getQuantity();
@@ -323,7 +325,19 @@ public class HopDongQueryService {
                 i.getRequestedStartAt() == null ? null
                         : i.getRequestedStartAt().atZoneSameInstant(GIO_VN).toLocalDate().toString(),
                 thoiHan(i, true),
-                thoiHan(i, false));
+                thoiHan(i, false),
+                ngayVn(goiCuaDong.stream()
+                        .map(vn.vfl.crm.entity.membership.Membership::getValidFrom)
+                        .filter(java.util.Objects::nonNull)
+                        .min(OffsetDateTime::compareTo).orElse(null)),
+                ngayVn(goiCuaDong.stream()
+                        .map(vn.vfl.crm.entity.membership.Membership::getValidUntil)
+                        .filter(java.util.Objects::nonNull)
+                        .max(OffsetDateTime::compareTo).orElse(null)));
+    }
+
+    private static String ngayVn(OffsetDateTime t) {
+        return t == null ? null : t.atZoneSameInstant(GIO_VN).toLocalDate().toString();
     }
 
     private static final java.time.ZoneId GIO_VN = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
