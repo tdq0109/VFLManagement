@@ -955,6 +955,8 @@
   "sanPham.soNguoiGoiY": "Family packages share one card.",
   "sanPham.quyCach": "Package",
   "sanPham.hanDung": "Valid for (days)",
+  "sanPham.hanDungThang": "Validity (months)",
+  "sanPham.hanDungThangGoiY": "Counted from the package start date. Contracts use it to fill in the end date.",
   "sanPham.gioiHanMua": "Purchase limit",
   "sanPham.gioiHanMuaGiaTri": "{so} per customer",
   "sanPham.gioiHanMuaGoiY": "Leave empty for no limit.",

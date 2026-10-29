@@ -955,6 +955,8 @@
   "sanPham.soNguoiGoiY": "Gói gia đình dùng chung một thẻ.",
   "sanPham.quyCach": "Quy cách",
   "sanPham.hanDung": "Hạn dùng (ngày)",
+  "sanPham.hanDungThang": "Hạn dùng (tháng)",
+  "sanPham.hanDungThangGoiY": "Tính từ ngày bắt đầu của gói. Hợp đồng dùng số này để tự tính ngày kết thúc.",
   "sanPham.gioiHanMua": "Giới hạn mua",
   "sanPham.gioiHanMuaGiaTri": "{so} lần mỗi khách",
   "sanPham.gioiHanMuaGoiY": "Bỏ trống là không giới hạn.",
