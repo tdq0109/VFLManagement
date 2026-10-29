@@ -75,6 +75,17 @@ public class HopDongController {
         return commandService.tao(body, idempotencyKey);
     }
 
+    /**
+     * GET /api/v1/contracts/lead-dang-mo — lead chưa đóng của khách để màn Hợp đồng cảnh báo trước khi
+     * lưu. 204 khi khách không có lead nào đang mở.
+     */
+    @GetMapping("/lead-dang-mo")
+    public ResponseEntity<HopDongViews.LeadDangMo> leadDangMo(@RequestParam Long customerId,
+                                                              @RequestParam(required = false) Long locationId) {
+        var lead = queryService.leadDangMo(customerId, locationId);
+        return lead == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(lead);
+    }
+
     /** GET /api/v1/contracts/{id} — chi tiết kèm {@code allowedActions}. */
     @GetMapping("/{id}")
     public HopDongViews.HopDong detail(@PathVariable Long id) {

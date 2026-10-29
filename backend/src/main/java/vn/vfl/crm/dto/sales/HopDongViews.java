@@ -236,6 +236,15 @@ public final class HopDongViews {
     public record GoiDaCap(String id, String maGoi, String trangThai) {
     }
 
+    /**
+     * Lead CHƯA đóng của khách mà màn Hợp đồng sắp lập hợp đồng cho — để cảnh báo người lập.
+     * Lưu hợp đồng thì đơn được gắn vào lead này; phiếu thu đầu tiên được xác nhận thì lead thành
+     * công và doanh thu (phiếu thu của đơn) tính cho lead. {@code giaiDoan} là stage của lead
+     * ({@code new}, {@code contacted}…).
+     */
+    public record LeadDangMo(String id, String giaiDoan, String locationTen, String saleTen) {
+    }
+
     /** Trang danh sách. Cùng khuôn {@code Paged<T>} mà frontend dùng ở các màn khác. */
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {
     }

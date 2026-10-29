@@ -405,3 +405,12 @@ export interface PhuLucHopDong {
   coTep: boolean;
   taoLuc?: string;
 }
+
+/** Lead chưa đóng của khách — màn Hợp đồng cảnh báo trước khi lưu (`GET /contracts/lead-dang-mo`). */
+export interface LeadDangMoCuaKhach {
+  id: string;
+  /** Stage của lead (`new`, `contacted`…) — nhãn ở `lead.stage.*`. */
+  giaiDoan: string;
+  locationTen?: string;
+  saleTen?: string;
+}
