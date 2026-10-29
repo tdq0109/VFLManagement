@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api';
 import { keys } from '@/lib/query/keys';
 import type { Location } from '@/lib/api/types';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
+import { hasMinRole } from '@/lib/auth/permissions';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { DongHopDong, HopDong, HopDongInput, KhachMoiInput, KhuyenMaiApDung } from '../types';
 import { inputPreview, usePreviewGia } from '../hooks/usePreviewGia';
@@ -551,7 +552,15 @@ export function HopDongForm({
           coQuyenTaiClb(user, 'DISCOUNT_MANUAL', locationId)
           || coQuyenTaiClb(user, 'CONTRACT_DISCOUNT_MANUAL', locationId)
         }
-        duocApChuongTrinh={coQuyenTaiClb(user, 'PROMOTION_APPLY', locationId)}
+        /* Backend không kiểm riêng quyền áp chương trình: ai lập được hợp đồng là áp được. Mã SRS là
+           VOUCHER_APPLY (hồ sơ phiên đã suy từ ORDER_CREATE / CONTRACT_CREATE / SALES_WRITE, xem
+           MaQuyenSrs); PROMOTION_APPLY là mã cũ chỉ cấp tay cho vài vai trò, nên chỉ dựa vào nó thì
+           Quản lý / ADMIN chưa được cấp thấy ô khoá dù backend vẫn nhận. */
+        duocApChuongTrinh={
+          coQuyenTaiClb(user, 'PROMOTION_APPLY', locationId)
+          || coQuyenTaiClb(user, 'VOUCHER_APPLY', locationId)
+          || hasMinRole(user, 'manager')
+        }
         fieldErrors={fieldErrors}
         disabled={submitting}
       />

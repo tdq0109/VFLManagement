@@ -1413,6 +1413,7 @@
   "hopDong.nguonGiam.nhapTay": "Nhập số tiền giảm",
   "hopDong.nguonGiam.chonChuongTrinh": "Chọn chương trình",
   "hopDong.nguonGiam.chuaChon": "— Chưa chọn —",
+  "hopDong.nguonGiam.chuaCoChuongTrinh": "Chưa có chương trình nào đang chạy — tạo / bật ở Sản phẩm → Khuyến mãi",
   "hopDong.nguonGiam.soTien": "Số tiền giảm",
   "hopDong.nguonGiam.lyDo": "Lý do giảm",
   "hopDong.nguonGiam.toiDa": "Tối đa {so} ₫ theo trần 30% của hợp đồng",

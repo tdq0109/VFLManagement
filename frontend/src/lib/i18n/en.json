@@ -1413,6 +1413,7 @@
   "hopDong.nguonGiam.nhapTay": "Enter discount amount",
   "hopDong.nguonGiam.chonChuongTrinh": "Select a programme",
   "hopDong.nguonGiam.chuaChon": "— Not selected —",
+  "hopDong.nguonGiam.chuaCoChuongTrinh": "No promotion is running — create or enable one in Products → Promotions",
   "hopDong.nguonGiam.soTien": "Discount amount",
   "hopDong.nguonGiam.lyDo": "Reason for discount",
   "hopDong.nguonGiam.toiDa": "At most {so} ₫ under the contract's 30% cap",
