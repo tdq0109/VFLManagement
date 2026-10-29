@@ -47,6 +47,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Sau demo 24/10: phiếu thu, đối soát tháng, buổi tặng, lớp nhóm, báo cáo ngày, cảnh báo")
 class SauDemoIT {
 
+    /** PNG 1×1 — ảnh bill nhỏ nhất hợp lệ. */
+    private static final String ANH_PNG = "data:image/png;base64,"
+            + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+
     private static final long TENANT = 991L;
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -99,7 +104,7 @@ class SauDemoIT {
     // ═══════════════════════════════ PAY-22 / PAY-23 ═══════════════════════════════
 
     @Test
-    @DisplayName("PAY-22: một phiếu GD- cho hai hợp đồng của hai khách, xác nhận ngay; in lại / huỷ báo Quản lý CLB")
+    @DisplayName("PAY-22: một phiếu BN- cho hai hợp đồng của hai khách, xác nhận ngay; in lại / huỷ báo Quản lý CLB")
     void phieuThuNhieuHopDong() throws Exception {
         long pv = sanPham("SP-991", "membership");
         long hd1 = hopDong(khach1, pv, "HD-991-1");
@@ -113,7 +118,8 @@ class SauDemoIT {
                 "FT991", "Trả hộ", List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 300_000L),
                 new PhieuThuViews.DongLap(String.valueOf(hd2), 400_000L)), "k-991-1");
         PhieuThuViews.PhieuThu ph = phieuThu.lap(lap, null);
-        assertThat(ph.soPhieu()).startsWith("GD-t991-b1-");
+        assertThat(ph.soPhieu()).matches("BN-t991-b1-\\d{4}");
+        assertThat(ph.coAnhBill()).isFalse();
         assertThat(ph.tongTien()).isEqualTo(700_000L);
         assertThat(ph.trangThai()).isEqualTo("da-xac-nhan");
         assertThat(ph.loaiThanhToan()).isEqualTo("dat_coc");
@@ -131,9 +137,23 @@ class SauDemoIT {
                 "the", null, null, List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 5_000_000L)), "k-991-2"), null))
                 .hasMessageContaining("AMOUNT_EXCEEDS_OUTSTANDING");
         // Lần thu sau của hợp đồng 1 là "TT phần thiếu".
+        // Số biên nhận gõ theo cuống giấy (chỉ phần số) + ảnh bill quẹt thẻ.
         var ph2 = phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), null, "C1", null, "the", null, null,
-                List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 100_000L)), "k-991-3"), null);
+                List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 100_000L)), "k-991-3", "57", ANH_PNG), null);
         assertThat(ph2.loaiThanhToan()).isEqualTo("thanh_toan_phan_thieu");
+        assertThat(ph2.soPhieu()).isEqualTo("BN-t991-b1-0057");
+        assertThat(ph2.coAnhBill()).isTrue();
+        assertThat(phieuThu.anhBill(ph2.id()).loai()).isEqualTo("image/png");
+        // Số kế tiếp đi sau số lớn nhất đã dùng; số đã dùng báo trùng (cả khi gõ đủ tiền tố, khác hoa thường).
+        var kiem = phieuThu.soBienNhan(String.valueOf(b1), "bn-T991-B1-0057");
+        assertThat(kiem.goiY()).isEqualTo("BN-t991-b1-0058");
+        assertThat(kiem.trung()).isTrue();
+        assertThat(kiem.phieuTrungSo()).isEqualTo("BN-t991-b1-0057");
+        assertThat(phieuThu.soBienNhan(String.valueOf(b1), "GD12").loi()).isNotNull();
+        assertThatThrownBy(() -> phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), null, "C1", null, "the",
+                null, null, List.of(new PhieuThuViews.DongLap(String.valueOf(hd2), 10_000L)), "k-991-trung", "0057",
+                null), null))
+                .hasMessageContaining("Số biên nhận đã dùng");
 
         // Sửa phần không đụng tiền.
         var sua = phieuThu.sua(ph.id(), new PhieuThuViews.SuaPhieu("Nguyễn Văn Nộp", "0909", null, "Đã sửa"));
@@ -402,6 +422,7 @@ class SauDemoIT {
                     "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,
                     "DELETE FROM payments WHERE tenant_id = " + TENANT,
                     "DELETE FROM doi_soat_thang WHERE tenant_id = " + TENANT,
+                    "DELETE FROM phieu_thu_anh_bill WHERE tenant_id = " + TENANT,
                     "DELETE FROM phieu_thu WHERE tenant_id = " + TENANT,
                     "DELETE FROM phieu_thu_counters WHERE tenant_id = " + TENANT,
                     "DELETE FROM class_registrations WHERE tenant_id = " + TENANT,

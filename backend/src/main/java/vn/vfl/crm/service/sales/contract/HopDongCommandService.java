@@ -76,15 +76,26 @@ public class HopDongCommandService {
     private final vn.vfl.crm.service.tien.CongNoService congNoService;
     /** CRM-12: chấm dứt hợp đồng khi mọi gói đã huỷ (đường đối soát {@link #kiemChamDut}). */
     private final HopDongChamDutService chamDutService;
-    /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu GD- theo mẫu biên nhận. */
+    /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu BN- theo mẫu biên nhận. */
     private final vn.vfl.crm.service.tien.PhieuThuGhi phieuThuGhi;
+    private final vn.vfl.crm.service.tien.AnhBillPhieuThu anhBill;
 
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
     }
 
-    /** Payload ghi phiếu thu, khớp {@code ThanhToanInput} của frontend. */
-    public record ThuTien(Long soTien, String phuongThuc, String ghiChu) {
+    /**
+     * Payload ghi phiếu thu, khớp {@code ThanhToanInput} của frontend.
+     *
+     * @param soBienNhan số biên nhận người thu ghi (theo cuống giấy) — trống thì hệ thống cấp số kế tiếp
+     * @param anhBill    ảnh bill chuyển khoản / quẹt thẻ, data URL — tuỳ chọn
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    public record ThuTien(Long soTien, String phuongThuc, String ghiChu, String soBienNhan, String anhBill) {
+
+        public ThuTien(Long soTien, String phuongThuc, String ghiChu) {
+            this(soTien, phuongThuc, ghiChu, null, null);
+        }
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -456,7 +467,7 @@ public class HopDongCommandService {
     /**
      * Ghi một lần thu tiền cho hợp đồng (PAY-03/04, PAY-22).
      *
-     * <p>Sau demo 24/10 (SRS v2.2): mỗi lần khách trả sinh MỘT phiếu thu {@code GD-} theo mẫu biên nhận,
+     * <p>Sau demo 24/10 (SRS v2.2): mỗi lần khách trả sinh MỘT phiếu thu {@code BN-} theo mẫu biên nhận,
      * và người thu (Sale / Lễ tân / Thu ngân giữ {@code PAYMENT_CONFIRM} tại CLB bán) xác nhận NGAY — mọi
      * phương thức, không chờ kế toán; cuối tháng kế toán đối soát (PAY-23). Người thu không giữ mã xác
      * nhận thì khoản thu vẫn ở {@code pending} như trước và đi qua nút "Xác nhận đã thanh toán".
@@ -465,6 +476,8 @@ public class HopDongCommandService {
     public HopDongViews.HopDong thuTien(Long contractId, ThuTien in, String idempotencyKey) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         String phuongThuc = in == null ? null : PHUONG_THUC_VAO.get(in.phuongThuc());
+        /* Đọc ảnh trước khi ghi gì: ảnh hỏng thì báo ngay, không mở két / phân bổ rồi mới lùi. */
+        var anh = vn.vfl.crm.service.tien.AnhBillPhieuThu.doc(in == null ? null : in.anhBill());
         KhoanThuMoi k = ghiKhoanThu(principal, contractId, in == null ? null : in.soTien(), phuongThuc,
                 in == null ? null : in.ghiChu(), idempotencyKey);
         if (k.moi()) {
@@ -474,8 +487,10 @@ public class HopDongCommandService {
                     principal.getActiveTenantId(), o.getBranch().getId(),
                     kh == null ? null : kh.getId(), kh == null ? "Khách lẻ" : kh.getFullName(),
                     kh == null ? null : kh.getPhone(), phuongThuc, null, k.payment().getAmount(),
-                    k.loaiThanhToan(), in.ghiChu(), principal.getUserId(), "ph:" + k.payment().getIdempotencyKey()));
+                    k.loaiThanhToan(), in.ghiChu(), principal.getUserId(), "ph:" + k.payment().getIdempotencyKey(),
+                    in.soBienNhan()));
             phieuThuGhi.gan(principal.getActiveTenantId(), ph, List.of(k.payment().getId()));
+            if (anh != null) anhBill.luu(principal.getActiveTenantId(), ph, anh, principal.getUserId());
             xacNhanNgayNeuDuoc(principal, contractId, o.getBranch().getId(), k.payment().getIdempotencyKey());
         }
         return queryService.detail(contractId);

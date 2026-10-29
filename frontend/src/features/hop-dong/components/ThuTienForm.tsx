@@ -13,6 +13,7 @@ import { money } from '@/lib/format';
 import type { TaiKhoanNhanTien } from '@/lib/api/types';
 import { BienNhanNut } from '@/features/tien';
 import { useCongNoHopDong } from '@/features/tien/hooks/useTien';
+import { ChonAnhBill, OSoBienNhan, useKiemSoBienNhan } from '@/features/phieu-thu/components';
 import { conPhaiThu } from '../hop-dong';
 import { lyDoThanhChu } from '../lyDo';
 import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
@@ -26,7 +27,12 @@ import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
      (đang tải / không có quyền xem) mới lùi về cách tính cũ.
    - Số tiền bị giới hạn theo dư nợ hợp đồng ở cả giao diện và backend; không tự tách phần dư
      thành yêu cầu hoàn.
-   - Sau khi thu, phiếu đã xác nhận mới nhất có nút "In biên nhận" (PAY-08). */
+   - Sau khi thu, phiếu đã xác nhận mới nhất có nút "In biên nhận" (PAY-08).
+
+   Phản hồi 29/10:
+   - "Số biên nhận" mẫu cố định BN-<mã CLB>-0001, để trống thì hệ thống cấp số kế tiếp, gõ số theo
+     cuống giấy thì báo trùng ngay (OSoBienNhan). Thay cho việc ghi số phiếu vào ô ghi chú.
+   - Chuyển khoản / thẻ: đính kèm ảnh bill (tuỳ chọn) thay cho gõ mã giao dịch. */
 
 interface Props {
   hopDong: HopDong;
@@ -56,6 +62,22 @@ export function ThuTienForm({
   const soTien = soTienNhap ?? con;
   const [phuongThuc, setPhuongThuc] = useState<PhuongThuc>('tien-mat');
   const [ghiChu, setGhiChu] = useState('');
+  const [soBienNhan, setSoBienNhan] = useState('');
+  const [anhBill, setAnhBill] = useState<string | null>(null);
+  const kiemSo = useKiemSoBienNhan(hopDong.locationId, soBienNhan);
+  /* Lỗi số biên nhận từ backend chỉ đúng cho số đã gửi; gõ số khác thì thôi hiện. */
+  const [soDaGui, setSoDaGui] = useState<string | null>(null);
+
+  /* Vừa ghi xong một lần thu (danh sách thanh toán dài thêm): xoá số / ảnh của lần trước để lần sau
+     không gửi lại số đã dùng. Chỉnh state ngay lúc vẽ, không qua effect. */
+  const [soLanThu, setSoLanThu] = useState(hopDong.thanhToan.length);
+  if (soLanThu !== hopDong.thanhToan.length) {
+    setSoLanThu(hopDong.thanhToan.length);
+    setSoBienNhan('');
+    setAnhBill(null);
+    setGhiChu('');
+  }
+  const coBill = phuongThuc === 'chuyen-khoan' || phuongThuc === 'the';
 
   const lyDo = viSaoKhongThu(hopDong.trangThai, soTien, con);
   const phieuMoiNhat = [...hopDong.thanhToan].reverse().find((p) => p.daXacMinh && !p.daHuy);
@@ -106,15 +128,24 @@ export function ThuTienForm({
         </FormField>
       </div>
 
-      <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`} error={fieldErrors.ghiChu}>
-        <input
-          id={`${uid}-gc`}
-          className="field"
-          value={ghiChu}
-          onChange={(e) => setGhiChu(e.target.value)}
-          placeholder={t('hopDong.soPhieuMaGd')}
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        <OSoBienNhan
+          value={soBienNhan}
+          onChange={setSoBienNhan}
+          kiem={kiemSo}
+          error={soDaGui === soBienNhan ? fieldErrors.soBienNhan : undefined}
+          disabled={submitting}
         />
-      </FormField>
+        <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`} error={fieldErrors.ghiChu}>
+          <input
+            id={`${uid}-gc`}
+            className="field"
+            value={ghiChu}
+            onChange={(e) => setGhiChu(e.target.value)}
+            placeholder={t('hopDong.ghiChuLanThu')}
+          />
+        </FormField>
+      </div>
 
       {/* Chỉ hiện khi đang thu bằng chuyển khoản. Mã QR mang ĐÚNG số tiền đang
           gõ ở trên, nên sửa số là mã đổi theo — khách quét ra đúng số phải trả,
@@ -128,18 +159,31 @@ export function ThuTienForm({
         />
       ) : null}
 
+      {coBill ? (
+        <ChonAnhBill value={anhBill} onChange={setAnhBill} error={fieldErrors.anhBill} disabled={submitting} />
+      ) : null}
+
       {/* `lyDo` là LÝ DO (khoá + tham số) do `viSaoKhongThu()` trả về. */}
       {lyDo ? <p className="text-xs text-warn">{lyDoThanhChu(t, lyDo)}</p> : null}
 
       <Button
         className="w-full"
-        disabled={lyDo !== null || submitting}
-        onClick={() => onSubmit({ soTien, phuongThuc, ghiChu: ghiChu.trim() || undefined })}
+        disabled={lyDo !== null || submitting || kiemSo.chan}
+        onClick={() => {
+          setSoDaGui(soBienNhan);
+          onSubmit({
+            soTien,
+            phuongThuc,
+            ghiChu: ghiChu.trim() || undefined,
+            soBienNhan: soBienNhan.trim() || undefined,
+            anhBill: coBill && anhBill ? anhBill : undefined,
+          });
+        }}
       >
         {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(soTien) })}
       </Button>
 
-      {/* SRS v2.2 (sau demo): mỗi lần thu sinh một phiếu thu GD- và người thu xác nhận ngay, không chờ kế toán. */}
+      {/* SRS v2.2 (sau demo): mỗi lần thu sinh một phiếu thu BN- và người thu xác nhận ngay, không chờ kế toán. */}
       <p className="text-[11px] text-muted">{t('phieuThu.thuTienHopDong')}</p>
 
       {phieuMoiNhat ? (

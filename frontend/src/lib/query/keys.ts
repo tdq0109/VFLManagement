@@ -260,13 +260,14 @@ export const keys = {
     hoan: (params: object) => ['tien', 'hoan', params] as const,
     phieuThuGoc: (orderId: string) => ['tien', 'phieu-thu-goc', orderId] as const,
   },
-  /* SRS v2.2 (sau demo 24/10) — phiếu thu GD- (PAY-22), đối soát tháng (PAY-23), lớp nhóm (CLS),
+  /* SRS v2.2 (sau demo 24/10) — phiếu thu BN- (PAY-22), đối soát tháng (PAY-23), lớp nhóm (CLS),
      báo cáo chốt ngày (RPT-09). */
   phieuThu: {
     all: ['phieu-thu'] as const,
     list: (params: object) => ['phieu-thu', 'list', params] as const,
     chiTiet: (id: string) => ['phieu-thu', 'chi-tiet', id] as const,
     conNo: (params: object) => ['phieu-thu', 'con-no', params] as const,
+    soBienNhan: (params: object) => ['phieu-thu', 'so-bien-nhan', params] as const,
   },
   doiSoatThang: {
     all: ['doi-soat-thang'] as const,

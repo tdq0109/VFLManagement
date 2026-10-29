@@ -328,7 +328,9 @@ export const hopDongApi = {
   /** Ghi một phiếu thu. Trả về hợp đồng đã cập nhật để màn tính lại còn phải thu. */
   thanhToan(id: string, input: ThanhToanInput): Promise<HopDong> {
     return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input, {
-      headers: { 'Idempotency-Key': `thu-tien:${id}:${input.soTien}:${input.phuongThuc}` },
+      /* Số biên nhận nằm trong khoá: hai lần thu cùng số tiền / phương thức nhưng khác cuống giấy là
+         hai lần thu thật, không phải một lần gửi lại. */
+      headers: { 'Idempotency-Key': `thu-tien:${id}:${input.soTien}:${input.phuongThuc}:${input.soBienNhan ?? ''}` },
     });
   },
 

@@ -42,6 +42,7 @@ import java.util.Set;
  * <p>Khoản thu xác nhận trước V35 (chưa có biên nhận) được sinh bù ở lần đọc đầu tiên, cùng luật.
  *
  * <h2>Số</h2>
+ * Khoản thu thuộc phiếu thu {@code BN-} mang luôn số phiếu đó ({@link #soTheoPhieu}). Còn lại:
  * {@code BN-<mã CLB>-<6 chữ số>} đếm riêng từng CLB của ĐƠN (giả định G1): {@code receipt_counters}
  * tăng bằng {@code INSERT … ON CONFLICT DO UPDATE … RETURNING} — câu lệnh tự khoá dòng đếm nên hai
  * thu ngân xác nhận cùng lúc ở một CLB nhận hai số liên tiếp, không trùng, không phải khoá tư vấn.
@@ -116,8 +117,13 @@ public class BienNhanService {
            khoá này nên không tự chặn mình. */
         List<?> rows = em.createNativeQuery("""
                         select p.direction, p.status, p.amount, p.method, p.order_id, p.received_by,
-                               o.branch_id, o.customer_id, o.notes, b.code, c.full_name
+                               o.branch_id, o.customer_id, o.notes, b.code, c.full_name,
+                               ph.so_phieu,
+                               (select count(*) from payments q where q.tenant_id = p.tenant_id and q.phieu_thu_id = p.phieu_thu_id),
+                               (select count(*) from payments q where q.tenant_id = p.tenant_id and q.phieu_thu_id = p.phieu_thu_id
+                                   and q.id <= p.id)
                           from payments p
+                          left join phieu_thu ph on ph.tenant_id = p.tenant_id and ph.id = p.phieu_thu_id
                           join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id
                           join branches b on b.tenant_id = o.tenant_id and b.id = o.branch_id
                           left join customers c on c.tenant_id = o.tenant_id and c.id = o.customer_id
@@ -148,7 +154,8 @@ public class BienNhanService {
                         returning last_seq
                         """)
                 .setParameter("t", tenantId).setParameter("b", branchId).getSingleResult();
-        String so = String.format(TuVungDotC.MAU_SO_BIEN_NHAN, r[9], seq.longValue());
+        String so = soTheoPhieu((String) r[11], r[12], r[13]);
+        if (so == null) so = String.format(TuVungDotC.MAU_SO_BIEN_NHAN, r[9], seq.longValue());
 
         Receipt bn = receiptRepository.save(Receipt.builder()
                 .tenantId(tenantId)
@@ -179,6 +186,20 @@ public class BienNhanService {
             auditService.logHeThong(tenantId, "Receipt", bn.getId(), "RECEIPT_ISSUE", null, sau);
         }
         return bn;
+    }
+
+    /**
+     * Khoản thu nằm trong một phiếu thu số {@code BN-} (phản hồi 29/10): biên nhận mang ĐÚNG số phiếu khách
+     * cầm, để "In biên nhận" và phiếu thu không ra hai số BN khác nhau. Phiếu nhiều hợp đồng: thêm
+     * {@code /<thứ tự khoản>} ({@code BN-WESTBAY-0012/2}). Phiếu số cũ {@code GD-} hoặc khoản ngoài phiếu
+     * (bán quầy…) → null, dùng bộ đếm biên nhận như trước.
+     */
+    static String soTheoPhieu(String soPhieu, Object soKhoan, Object thuTu) {
+        if (soPhieu == null || !soPhieu.startsWith("BN-")) return null;
+        long n = soKhoan == null ? 0 : ((Number) soKhoan).longValue();
+        long i = thuTu == null ? 0 : ((Number) thuTu).longValue();
+        if (n <= 1) return soPhieu;
+        return soPhieu + "/" + Math.max(i, 1);
     }
 
     /**

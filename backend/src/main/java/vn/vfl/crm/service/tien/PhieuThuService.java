@@ -36,7 +36,7 @@ import java.util.Set;
  * Quản lý phiếu thu (PAY-22, SRS v2.2 — sau demo 24/10/2026).
  *
  * <h2>Phiếu và khoản thu</h2>
- * Phiếu thu là chứng từ khách cầm về (mẫu Biên nhận "GD-"). Bên dưới mỗi hợp đồng có một khoản thu
+ * Phiếu thu là chứng từ khách cầm về (mẫu Biên nhận, số {@code BN-<CLB>-0001}). Bên dưới mỗi hợp đồng có một khoản thu
  * {@code payments} riêng — để công nợ, phân bổ dòng đơn, kích hoạt gói và ca thu ngân chạy đúng như cũ.
  * Một phiếu gộp được nhiều hợp đồng, kể cả hợp đồng của người khác (người nộp tiền đứng tên phiếu).
  *
@@ -75,10 +75,12 @@ public class PhieuThuService {
     private final HuyPhieuThuService huy;
     private final ThongBaoGhi thongBao;
     private final ObjectMapper objectMapper;
+    private final AnhBillPhieuThu anhBill;
 
     public PhieuThuService(PermissionEvaluator permissionEvaluator, AuditService auditService,
                            HopDongCommandService hopDong, PhieuThuGhi ghi, HuyPhieuThuService huy,
-                           ThongBaoGhi thongBao, ObjectMapper objectMapper) {
+                           ThongBaoGhi thongBao, ObjectMapper objectMapper, AnhBillPhieuThu anhBill) {
+        this.anhBill = anhBill;
         this.permissionEvaluator = permissionEvaluator;
         this.auditService = auditService;
         this.hopDong = hopDong;
@@ -132,6 +134,7 @@ public class PhieuThuService {
         if (method == null) {
             throw ProblemException.field(400, "Chọn phương thức.", "phuongThuc", "Chọn tiền mặt, chuyển khoản hoặc thẻ.");
         }
+        AnhBillPhieuThu.Anh anh = AnhBillPhieuThu.doc(in.anhBill());
 
         Set<Long> daChon = new HashSet<>();
         List<Long> hopDongIds = new ArrayList<>();
@@ -194,8 +197,9 @@ public class PhieuThuService {
         }
         long ph = ghi.tao(new PhieuThuGhi.DauPhieu(t, branch, khachId, ten, sdt, method,
                 LeadFlow.trimToNull(in.maGiaoDich()), tong, PhieuThuGhi.loaiPhieu(loai), ghiChu, p.getUserId(),
-                "nhieu:" + khoa));
+                "nhieu:" + khoa, in.soBienNhan()));
         ghi.gan(t, ph, khoan.stream().map(k -> k.payment().getId()).toList());
+        if (anh != null) anhBill.luu(t, ph, anh, p.getUserId());
         if (LeadFlow.trimToNull(in.maGiaoDich()) != null) {
             em.createNativeQuery("update payments set external_reference = :gd where tenant_id = :t and phieu_thu_id = :ph")
                     .setParameter("gd", LeadFlow.trimToNull(in.maGiaoDich())).setParameter("t", t).setParameter("ph", ph)
@@ -209,6 +213,87 @@ public class PhieuThuService {
         sau.put("tong", tong.toPlainString());
         sau.put("phuongThuc", method);
         auditService.log("PhieuThu", ph, "CREATE", null, sau, branch);
+        return doc(p, ph, false);
+    }
+
+    /* ════════════════════════ Số biên nhận ════════════════════════ */
+
+    /**
+     * Số kế tiếp của CLB và (khi gửi {@code so}) kết quả kiểm số đó: đúng mẫu chưa, đã ai dùng chưa. Chỉ
+     * đọc — lúc lập phiếu {@link PhieuThuGhi#tao} kiểm lại dưới khoá, nên hai người gõ cùng số thì người
+     * sau vẫn bị chặn.
+     */
+    @Transactional(readOnly = true)
+    public PhieuThuViews.SoBienNhan soBienNhan(String locationId, String so) {
+        TenantUserPrincipal p = nguoi();
+        long t = p.getActiveTenantId();
+        long branch = CaThuNganService.idLoc(locationId);
+        if (branch <= 0) throw ProblemException.field(400, "Chọn CLB.", "locationId", "Chọn CLB.");
+        if (!co(p, branch, QUYEN_THU) && !xemDuoc(p, branch)) {
+            throw new ProblemException(403, "Bạn không có quyền thu tiền ở CLB này.");
+        }
+        String ma = ghi.maClb(t, branch);
+        String tienTo = "BN-" + ma + "-";
+        String goiY = ghi.soKeTiep(t, branch);
+        String vao = LeadFlow.trimToNull(so);
+        if (vao == null) return new PhieuThuViews.SoBienNhan(tienTo, goiY, null, null, false, null, null, null, null);
+        PhieuThuGhi.SoDoc d = PhieuThuGhi.docSo(vao, ma);
+        if (d.loi() != null) {
+            return new PhieuThuViews.SoBienNhan(tienTo, goiY, null, d.loi(), false, null, null, null, null);
+        }
+        PhieuThuGhi.PhieuTrung tr = ghi.timTrung(t, branch, d.so(), d.seq());
+        if (tr == null) return new PhieuThuViews.SoBienNhan(tienTo, goiY, d.so(), null, false, null, null, null, null);
+        Object luc = tr.lucThu();
+        String lucIso = luc instanceof java.time.OffsetDateTime o ? o.toInstant().toString()
+                : luc instanceof java.time.Instant i ? i.toString()
+                : luc instanceof java.sql.Timestamp ts ? ts.toInstant().toString() : null;
+        return new PhieuThuViews.SoBienNhan(tienTo, goiY, d.so(), null, true, String.valueOf(tr.id()), tr.soPhieu(),
+                tr.nguoiNop(), lucIso);
+    }
+
+    /* ════════════════════════ Ảnh bill ════════════════════════ */
+
+    /** Ảnh bill của phiếu — ai xem được phiếu thì xem được ảnh. Null khi phiếu chưa có ảnh. */
+    @Transactional(readOnly = true)
+    public AnhBillPhieuThu.Anh anhBill(String id) {
+        TenantUserPrincipal p = nguoi();
+        long t = p.getActiveTenantId();
+        long ph = idPhieu(id);
+        long branch = clbCuaPhieu(t, ph);
+        if (!xemDuoc(p, branch) && !laNguoiThu(p, ph)) throw new ProblemException(403, "Bạn không có quyền xem phiếu thu này.");
+        return anhBill.lay(t, ph);
+    }
+
+    /**
+     * Đính kèm / thay ảnh bill sau khi lập phiếu (khách gửi bill muộn). Cùng điều kiện với {@link #sua}:
+     * người lập hoặc Quản lý CLB, phiếu chưa huỷ, tháng chưa chốt đối soát.
+     */
+    @Transactional
+    public PhieuThuViews.PhieuThu dinhKemAnh(String id, PhieuThuViews.DinhKemAnh in) {
+        TenantUserPrincipal p = nguoi();
+        long t = p.getActiveTenantId();
+        long ph = idPhieu(id);
+        Object[] r = khoaPhieu(t, ph);
+        long branch = ((Number) r[1]).longValue();
+        long nguoiThu = ((Number) r[2]).longValue();
+        if (!co(p, branch, QUYEN_THU) && !co(p, branch, QUYEN_QL)) {
+            throw new ProblemException(403, "Bạn không có quyền sửa phiếu thu ở CLB này.");
+        }
+        if (nguoiThu != p.getUserId() && !co(p, branch, QUYEN_QL)) {
+            throw new ProblemException(403, "Chỉ người lập phiếu hoặc Quản lý CLB mới đính kèm được ảnh bill.");
+        }
+        PhieuThuViews.PhieuThu cu = doc(p, ph, false);
+        if (!cu.suaDuoc()) {
+            throw ProblemException.conflict("Phiếu " + cu.soPhieu() + " đã huỷ hoặc thuộc tháng đã chốt đối soát.");
+        }
+        AnhBillPhieuThu.Anh anh = AnhBillPhieuThu.doc(in == null ? null : in.anhBill());
+        if (anh == null) throw ProblemException.field(400, "Chọn ảnh bill.", "anhBill", "Chọn ảnh bill để đính kèm.");
+        anhBill.luu(t, ph, anh, p.getUserId());
+        Map<String, Object> sau = new LinkedHashMap<>();
+        sau.put("loai", anh.loai());
+        sau.put("kichThuoc", anh.duLieu().length);
+        sau.put("thay", cu.coAnhBill());
+        auditService.log("PhieuThu", ph, "BILL_ATTACH", null, sau, branch);
         return doc(p, ph, false);
     }
 
@@ -475,7 +560,8 @@ public class PhieuThuService {
                                coalesce(eu.full_name, u.login), cast(floor(extract(epoch from ph.collected_at) * 1000) as bigint),
                                ph.print_count, cast(floor(extract(epoch from ph.last_printed_at) * 1000) as bigint),
                                coalesce(ei.full_name, ui.login), tn.name, cast(tn.settings as text),
-                               to_char(ph.collected_at at time zone b.timezone, 'YYYY-MM')
+                               to_char(ph.collected_at at time zone b.timezone, 'YYYY-MM'),
+                               exists (select 1 from phieu_thu_anh_bill a where a.tenant_id = ph.tenant_id and a.phieu_thu_id = ph.id)
                           from phieu_thu ph
                           join branches b on b.tenant_id = ph.tenant_id and b.id = ph.branch_id
                           join tenants tn on tn.id = ph.tenant_id
@@ -591,7 +677,7 @@ public class PhieuThuService {
                 (String) h[11], tong, (String) h[13], (String) h[14], trangThai, str(h[15]), (String) h[16],
                 CaThuNganService.isoMs(h[17]), ((Number) h[18]).intValue(), CaThuNganService.isoMs(h[19]),
                 (String) h[20], banSao, dong, hoiVien, pt, khac, truocThue, thue, SoThanhChu.dong(tong),
-                new ArrayList<>(loaiThe), !"da-huy".equals(trangThai) && !thangDaChot);
+                new ArrayList<>(loaiThe), !"da-huy".equals(trangThai) && !thangDaChot, Boolean.TRUE.equals(h[24]));
     }
 
     /* ════════════════════════ Tiện ích ════════════════════════ */

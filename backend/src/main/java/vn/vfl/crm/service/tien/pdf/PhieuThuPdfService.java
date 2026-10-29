@@ -19,9 +19,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * In phiếu thu theo mẫu Biên nhận "GD-" CLB đang dùng (PAY-22, SRS v2.2), khổ A5.
+ * In phiếu thu theo mẫu Biên nhận CLB đang dùng (PAY-22, SRS v2.2), khổ A5.
  *
- * <p>Giữ bố cục của mẫu giấy: số GD-, ngày, tên hội viên, loại thẻ, SĐT, tên nhân viên, theo HĐ số, ô
+ * <p>Giữ bố cục của mẫu giấy: số BN-, ngày, tên hội viên, loại thẻ, SĐT, tên nhân viên, theo HĐ số, ô
  * hình thức thanh toán và ô loại thanh toán, bảng Phí hội viên / Huấn luyện viên riêng / Phí khác / Tổng
  * cộng, chữ ký thu ngân và khách hàng. Chỉnh cho hợp lệ so với mẫu giấy:
  * <ul>
@@ -92,7 +92,7 @@ public class PhieuThuPdfService {
                 .append("margin:1.5mm 0;letter-spacing:2pt} .ky{width:100%;margin-top:2mm} .ky td{text-align:center;vertical-align:top;width:50%;")
                 .append("font-weight:700}</style></head><body>");
 
-        /* Đầu trang: thương hiệu bên trái, số GD- bên phải (như mẫu). */
+        /* Đầu trang: thương hiệu bên trái, số BN- bên phải (như mẫu). */
         h.append("<table class=\"dau\"><tr><td><div class=\"thuong\">").append(e(ph.congTy().ten())).append("</div>")
                 .append("<div class=\"nho\">");
         if (ph.congTy().tenPhapLy() != null && !ph.congTy().tenPhapLy().equals(ph.congTy().ten())) {

@@ -25,16 +25,26 @@ import { ApiError } from '@/lib/api';
 import { fmtDateTime, money, toIsoDate } from '@/lib/format';
 import { moPdf } from '@/features/hop-dong/moPdf';
 import { khoaChongLap, phieuThuApi } from './api';
-import { useDanhSachPhieu, useHopDongConNo, useHuyPhieu, useInPhieu, useLapPhieu, usePhieu, useSuaPhieu } from './hooks';
+import {
+  useDanhSachPhieu,
+  useDatAnhBill,
+  useHopDongConNo,
+  useHuyPhieu,
+  useInPhieu,
+  useLapPhieu,
+  usePhieu,
+  useSuaPhieu,
+} from './hooks';
 import type { HopDongConNo, PhieuThu, TrangThaiPhieu } from './types';
+import { ChonAnhBill, OSoBienNhan, useKiemSoBienNhan } from './components';
 
 /* Quản lý phiếu thu (PAY-22, SRS v2.2 — sau demo 24/10/2026).
 
-   Mỗi lần khách trả là một phiếu thu "GD-" theo mẫu biên nhận CLB đang dùng. Một phiếu gộp được nhiều
+   Mỗi lần khách trả là một phiếu thu số BN-<mã CLB>-0001 theo mẫu biên nhận CLB đang dùng. Một phiếu gộp được nhiều
    hợp đồng, kể cả của nhiều khách (người nộp tiền đứng tên phiếu). Người thu xác nhận ngay — không chờ
    kế toán; cuối tháng kế toán đối soát ở màn Đối soát tháng.
 
-   CRUD: Lập · Xem · Sửa (người nộp, mã giao dịch, ghi chú — không sửa tiền) · Huỷ có lý do, Quản lý CLB
+   CRUD: Lập · Xem · Sửa (người nộp, ghi chú, ảnh bill — không sửa tiền) · Huỷ có lý do, Quản lý CLB
    duyệt (thay cho xoá: chứng từ tiền không xoá). In lại lần 2 trở đi là bản sao và báo Quản lý CLB. */
 
 const TONE: Record<TrangThaiPhieu, 'ok' | 'warn' | 'bad' | 'default'> = {
@@ -224,7 +234,11 @@ export function LapPhieuForm({
   const [sdt, setSdt] = useState('');
   const [khachNop, setKhachNop] = useState<string | undefined>(undefined);
   const [phuongThuc, setPhuongThuc] = useState<'tien-mat' | 'chuyen-khoan' | 'the'>('tien-mat');
-  const [maGd, setMaGd] = useState('');
+  const [soBienNhan, setSoBienNhan] = useState('');
+  const [soDaGui, setSoDaGui] = useState<string | null>(null);
+  const [anhBill, setAnhBill] = useState<string | null>(null);
+  const kiemSo = useKiemSoBienNhan(open ? locationId : undefined, soBienNhan);
+  const coBill = phuongThuc !== 'tien-mat';
   const [ghiChu, setGhiChu] = useState('');
   const [khoa, setKhoa] = useState(khoaChongLap);
   const [nho, setNho] = useState<Record<string, HopDongConNo>>({});
@@ -244,7 +258,9 @@ export function LapPhieuForm({
     setNguoiNop('');
     setSdt('');
     setKhachNop(undefined);
-    setMaGd('');
+    setSoBienNhan('');
+    setSoDaGui(null);
+    setAnhBill(null);
     setGhiChu('');
     setQ('');
     setTim('');
@@ -268,7 +284,8 @@ export function LapPhieuForm({
   };
 
   const gui = () => {
-    if (dong.length === 0 || !nguoiNop.trim() || coDongVuotNo) return;
+    if (dong.length === 0 || !nguoiNop.trim() || coDongVuotNo || kiemSo.chan) return;
+    setSoDaGui(soBienNhan);
     lap.mutate(
       {
         locationId,
@@ -276,10 +293,11 @@ export function LapPhieuForm({
         nguoiNopTen: nguoiNop.trim(),
         nguoiNopSdt: sdt.trim() || undefined,
         phuongThuc,
-        maGiaoDich: maGd.trim() || undefined,
         ghiChu: ghiChu.trim() || undefined,
         dong: dong.map(([hopDongId, soTien]) => ({ hopDongId, soTien })),
         idempotencyKey: khoa,
+        soBienNhan: soBienNhan.trim() || undefined,
+        anhBill: coBill && anhBill ? anhBill : undefined,
       },
       {
         onSuccess: (ph) => {
@@ -406,10 +424,17 @@ export function LapPhieuForm({
               ))}
             </select>
           </FormField>
-          <FormField label={t('phieuThu.maGiaoDich')} htmlFor={`${uid}-gd`}>
-            <input id={`${uid}-gd`} className="field" value={maGd} onChange={(e) => setMaGd(e.target.value)} />
-          </FormField>
+          <OSoBienNhan
+            value={soBienNhan}
+            onChange={setSoBienNhan}
+            kiem={kiemSo}
+            error={soDaGui === soBienNhan ? loi.soBienNhan : undefined}
+            disabled={lap.isPending}
+          />
         </div>
+        {coBill ? (
+          <ChonAnhBill value={anhBill} onChange={setAnhBill} error={loi.anhBill} disabled={lap.isPending} />
+        ) : null}
         <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`}>
           <input id={`${uid}-gc`} className="field" value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
         </FormField>
@@ -422,13 +447,80 @@ export function LapPhieuForm({
           </span>
           <Button
             onClick={gui}
-            disabled={lap.isPending || dong.length === 0 || !nguoiNop.trim() || tong <= 0 || coDongVuotNo}
+            disabled={lap.isPending || dong.length === 0 || !nguoiNop.trim() || tong <= 0 || coDongVuotNo || kiemSo.chan}
           >
             {lap.isPending ? t('state.dangLuu') : t('phieuThu.lapNut', { so: dong.length })}
           </Button>
         </div>
       </div>
     </HopThoai>
+  );
+}
+
+/* ════════════════════════ Ảnh bill ════════════════════════ */
+
+/** Xem / đính kèm / thay ảnh bill của một phiếu đã lập (khách gửi bill muộn). */
+function AnhBillPhieu({ phieu, suaDuoc }: { phieu: PhieuThu; suaDuoc: boolean }) {
+  const t = useT();
+  const dat = useDatAnhBill();
+  const [mo, setMo] = useState(false);
+  const [anh, setAnh] = useState<string | null>(null);
+  const loi = dat.error instanceof ApiError ? dat.error.fieldErrors.anhBill : undefined;
+
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {phieu.coAnhBill ? (
+        <button
+          type="button"
+          className="font-medium text-brand hover:underline"
+          onClick={() => void moPdf(() => phieuThuApi.anhBill(phieu.id)).catch(() => toast.error(t('phieuThu.anhBill.khongMo')))}
+        >
+          {t('phieuThu.anhBill.xem')}
+        </button>
+      ) : (
+        <span className="text-muted">{t('phieuThu.anhBill.chua')}</span>
+      )}
+      {suaDuoc ? (
+        <button
+          type="button"
+          className="text-xs text-muted hover:text-brand hover:underline"
+          onClick={() => {
+            setAnh(null);
+            dat.reset();
+            setMo(true);
+          }}
+        >
+          {phieu.coAnhBill ? t('phieuThu.anhBill.thay') : t('phieuThu.anhBill.dinhKem')}
+        </button>
+      ) : null}
+      <HopThoai open={mo} onOpenChange={setMo} title={t('phieuThu.anhBill.dinhKemTieuDe', { so: phieu.soPhieu })}>
+        <div className="space-y-3">
+          <ChonAnhBill value={anh} onChange={setAnh} error={loi} disabled={dat.isPending} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setMo(false)}>
+              {t('action.huy')}
+            </Button>
+            <Button
+              disabled={!anh || dat.isPending}
+              onClick={() =>
+                anh &&
+                dat.mutate(
+                  { id: phieu.id, anhBill: anh },
+                  {
+                    onSuccess: () => {
+                      setMo(false);
+                      toast.ok(t('phieuThu.anhBill.daLuu'));
+                    },
+                  },
+                )
+              }
+            >
+              {dat.isPending ? t('state.dangLuu') : t('action.luu')}
+            </Button>
+          </div>
+        </div>
+      </HopThoai>
+    </span>
   );
 }
 
@@ -494,9 +586,6 @@ function ChiTietPhieu({ id, onDong }: { id: string | null; onDong: () => void })
                 <FormField label={t('phieuThu.sdt')} htmlFor="sp-sdt">
                   <input id="sp-sdt" className="field" value={f.nguoiNopSdt} onChange={(e) => setF({ ...f, nguoiNopSdt: e.target.value })} />
                 </FormField>
-                <FormField label={t('phieuThu.maGiaoDich')} htmlFor="sp-gd">
-                  <input id="sp-gd" className="field" value={f.maGiaoDich} onChange={(e) => setF({ ...f, maGiaoDich: e.target.value })} />
-                </FormField>
                 <FormField label={t('chung.ghiChu')} htmlFor="sp-gc">
                   <input id="sp-gc" className="field" value={f.ghiChu} onChange={(e) => setF({ ...f, ghiChu: e.target.value })} />
                 </FormField>
@@ -534,8 +623,17 @@ function ChiTietPhieu({ id, onDong }: { id: string | null; onDong: () => void })
                 <dd>{p.loaiThe.join('; ') || '—'}</dd>
                 <dt className="text-muted">{t('phieuThu.nguoiThu')}</dt>
                 <dd>{p.nguoiThuTen}</dd>
-                <dt className="text-muted">{t('phieuThu.maGiaoDich')}</dt>
-                <dd>{p.maGiaoDich ?? '—'}</dd>
+                {/* Phiếu cũ còn mã giao dịch gõ tay; phiếu mới dùng ảnh bill. */}
+                {p.maGiaoDich ? (
+                  <>
+                    <dt className="text-muted">{t('phieuThu.maGiaoDich')}</dt>
+                    <dd>{p.maGiaoDich}</dd>
+                  </>
+                ) : null}
+                <dt className="text-muted">{t('phieuThu.anhBill.nhan')}</dt>
+                <dd>
+                  <AnhBillPhieu phieu={p} suaDuoc={suaDuoc} />
+                </dd>
                 <dt className="text-muted">{t('chung.ghiChu')}</dt>
                 <dd>{p.ghiChu ?? '—'}</dd>
               </dl>

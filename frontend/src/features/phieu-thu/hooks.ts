@@ -34,6 +34,27 @@ export function useHopDongConNo(locationId: string | undefined, q: string) {
   });
 }
 
+/** Số biên nhận kế tiếp + kiểm số đang gõ (`so` nên đã qua debounce). */
+export function useSoBienNhan(locationId: string | undefined, so: string) {
+  return useQuery({
+    queryKey: keys.phieuThu.soBienNhan({ locationId, so }),
+    queryFn: () => phieuThuApi.soBienNhan(locationId as string, so || undefined),
+    enabled: Boolean(locationId),
+    staleTime: 0,
+    placeholderData: (truoc) => truoc,
+  });
+}
+
+export function useDatAnhBill() {
+  const qc = useQueryClient();
+  const baoLoi = useBaoLoiGhi();
+  return useMutation({
+    mutationFn: (v: { id: string; anhBill: string }) => phieuThuApi.datAnhBill(v.id, v.anhBill),
+    onSuccess: () => invalidateAffected(qc, 'phieuThuThayDoi'),
+    onError: baoLoi,
+  });
+}
+
 export function useLapPhieu() {
   const qc = useQueryClient();
   const baoLoi = useBaoLoiGhi();

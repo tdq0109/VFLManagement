@@ -7,12 +7,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.vfl.crm.dto.tien.PhieuThuViews;
+import vn.vfl.crm.service.tien.AnhBillPhieuThu;
 import vn.vfl.crm.service.tien.DoiSoatThangService;
 import vn.vfl.crm.service.tien.PhieuThuService;
 import vn.vfl.crm.service.tien.pdf.PhieuThuPdfService;
@@ -31,7 +33,10 @@ import java.util.List;
  *   <li>PATCH /api/v1/phieu-thu/{id} — sửa người nộp / mã giao dịch / ghi chú</li>
  *   <li>POST  /api/v1/phieu-thu/{id}/huy — yêu cầu huỷ (có duyệt, PAY-13)</li>
  *   <li>POST  /api/v1/phieu-thu/{id}/in — in / in lại (lần 2 trở đi là bản sao, báo Quản lý CLB)</li>
- *   <li>GET   /api/v1/phieu-thu/{id}/pdf — bản PDF A5 theo mẫu Biên nhận GD-</li>
+ *   <li>GET   /api/v1/phieu-thu/{id}/pdf — bản PDF A5 theo mẫu Biên nhận</li>
+ *   <li>GET   /api/v1/phieu-thu/so-bien-nhan?locationId&amp;so — số kế tiếp / kiểm mẫu + trùng số biên nhận</li>
+ *   <li>GET   /api/v1/phieu-thu/{id}/anh-bill — ảnh bill đính kèm (404 khi chưa có)</li>
+ *   <li>PUT   /api/v1/phieu-thu/{id}/anh-bill — đính kèm / thay ảnh bill (data URL)</li>
  *   <li>GET   /api/v1/doi-soat-thang?locationId&amp;ky — bảng đối soát tháng</li>
  *   <li>POST  /api/v1/doi-soat-thang/danh-dau?locationId — đánh dấu Khớp / Lệch / bỏ</li>
  *   <li>POST  /api/v1/doi-soat-thang/chot — chốt tháng</li>
@@ -65,6 +70,28 @@ public class PhieuThuController {
     public List<PhieuThuViews.HopDongConNo> hopDongConNo(@RequestParam String locationId,
                                                          @RequestParam(required = false) String q) {
         return service.hopDongConNo(locationId, q);
+    }
+
+    @GetMapping("/phieu-thu/so-bien-nhan")
+    public PhieuThuViews.SoBienNhan soBienNhan(@RequestParam String locationId,
+                                               @RequestParam(required = false) String so) {
+        return service.soBienNhan(locationId, so);
+    }
+
+    @GetMapping("/phieu-thu/{id}/anh-bill")
+    public ResponseEntity<byte[]> anhBill(@PathVariable String id) {
+        AnhBillPhieuThu.Anh a = service.anhBill(id);
+        if (a == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(a.loai()))
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(a.duLieu());
+    }
+
+    @PutMapping("/phieu-thu/{id}/anh-bill")
+    public PhieuThuViews.PhieuThu dinhKemAnh(@PathVariable String id, @RequestBody PhieuThuViews.DinhKemAnh body) {
+        return service.dinhKemAnh(id, body);
     }
 
     @GetMapping("/phieu-thu/{id}")

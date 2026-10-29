@@ -111,7 +111,7 @@ public class LeadHopDongService {
     private vn.vfl.crm.service.tien.CongNoService congNoService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
-    /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu GD-. */
+    /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu BN-. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.PhieuThuGhi phieuThuGhi;
 
