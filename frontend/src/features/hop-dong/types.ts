@@ -365,6 +365,10 @@ export interface ThanhToanInput {
   soTien: Vnd;
   phuongThuc: PhuongThuc;
   ghiChu?: string;
+  /** Phần số của số biên nhận BN-<CLB>-…; trống = hệ thống cấp số kế tiếp. */
+  soBienNhan?: string;
+  /** Ảnh bill chuyển khoản / quẹt thẻ, data URL — tuỳ chọn. */
+  anhBill?: string;
 }
 
 /** Lý do chặn một thao tác: khoá i18n + tham số, để màn dịch ra chữ.

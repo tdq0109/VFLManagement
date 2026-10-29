@@ -5,6 +5,7 @@ import type {
   HopDongConNo,
   LapPhieuInput,
   PhieuThu,
+  SoBienNhan,
   SuaPhieuInput,
 } from './types';
 
@@ -49,6 +50,17 @@ export const phieuThuApi = {
   },
   pdf(id: string): Promise<Blob> {
     return api.getBlob(`/v1/phieu-thu/${id}/pdf`);
+  },
+  /** Số biên nhận kế tiếp của CLB; gửi `so` thì kiểm luôn mẫu + trùng. */
+  soBienNhan(locationId: string, so?: string): Promise<SoBienNhan> {
+    return api.get<SoBienNhan>('/v1/phieu-thu/so-bien-nhan', { query: { locationId, so: so || null } });
+  },
+  anhBill(id: string): Promise<Blob> {
+    return api.getBlob(`/v1/phieu-thu/${id}/anh-bill`);
+  },
+  /** Đính kèm / thay ảnh bill sau khi đã lập phiếu. */
+  datAnhBill(id: string, anhBill: string): Promise<PhieuThu> {
+    return api.put<PhieuThu>(`/v1/phieu-thu/${id}/anh-bill`, { anhBill });
   },
 
   /* ── Đối soát tháng ── */

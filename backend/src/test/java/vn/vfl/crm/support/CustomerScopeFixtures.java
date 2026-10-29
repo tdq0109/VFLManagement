@@ -201,6 +201,7 @@ public class CustomerScopeFixtures {
                     "DELETE FROM payment_allocations WHERE tenant_id = " + tenantId,
                     "DELETE FROM payment_installments WHERE tenant_id = " + tenantId,
                     "DELETE FROM payments WHERE tenant_id = " + tenantId,
+                    "DELETE FROM phieu_thu_anh_bill WHERE tenant_id = " + tenantId,
                     "DELETE FROM phieu_thu WHERE tenant_id = " + tenantId,
                     "DELETE FROM phieu_thu_counters WHERE tenant_id = " + tenantId,
                     "DELETE FROM doi_soat_thang WHERE tenant_id = " + tenantId,

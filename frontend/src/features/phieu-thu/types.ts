@@ -67,6 +67,25 @@ export interface PhieuThu {
   bangChu: string;
   loaiThe: string[];
   suaDuoc: boolean;
+  /** Đã đính kèm ảnh bill chuyển khoản / quẹt thẻ. Xem bằng `phieuThuApi.anhBill`. */
+  coAnhBill: boolean;
+}
+
+/** Số biên nhận BN-<mã CLB>-0001: số kế tiếp, và kết quả kiểm một số người thu gõ. */
+export interface SoBienNhan {
+  /** `BN-<mã CLB>-` — phần cố định ô nhập hiện sẵn. */
+  tienTo: string;
+  /** Số hệ thống cấp nếu để trống. */
+  goiY: string;
+  /** Số đã chuẩn hoá — null khi chưa gửi / sai mẫu. */
+  so: string | null;
+  /** Câu báo sai mẫu. */
+  loi: string | null;
+  trung: boolean;
+  phieuTrungId: string | null;
+  phieuTrungSo: string | null;
+  phieuTrungNguoiNop: string | null;
+  phieuTrungLuc: string | null;
 }
 
 export interface BoLocPhieu {
@@ -101,6 +120,10 @@ export interface LapPhieuInput {
   ghiChu?: string;
   dong: { hopDongId: string; soTien: number }[];
   idempotencyKey: string;
+  /** Trống = hệ thống cấp số kế tiếp. */
+  soBienNhan?: string;
+  /** Ảnh bill, data URL (đã thu nhỏ). */
+  anhBill?: string;
 }
 
 export interface SuaPhieuInput {

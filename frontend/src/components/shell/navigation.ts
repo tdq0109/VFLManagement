@@ -169,7 +169,7 @@ export const NAV: readonly NavItem[] = [
     href: '/ban-hang/giam-sat-ca',
     permissionAny: ['SHIFT_RECONCILE', 'PAYMENT_VOID_APPROVE'],
   },
-  /* Phiếu thu GD- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
+  /* Phiếu thu BN- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
      PhieuThuService.QUYEN_XEM. */
   {
     labelKey: 'nav.phieuThu',

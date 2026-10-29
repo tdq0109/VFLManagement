@@ -24,7 +24,34 @@ public final class PhieuThuViews {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record LapPhieu(String locationId, String nguoiNopKhachId, String nguoiNopTen, String nguoiNopSdt,
                            String phuongThuc, String maGiaoDich, String ghiChu, List<DongLap> dong,
-                           String idempotencyKey) {}
+                           String idempotencyKey, String soBienNhan, String anhBill) {
+
+        /** Không ghi số biên nhận (hệ thống cấp), không ảnh bill. */
+        public LapPhieu(String locationId, String nguoiNopKhachId, String nguoiNopTen, String nguoiNopSdt,
+                        String phuongThuc, String maGiaoDich, String ghiChu, List<DongLap> dong,
+                        String idempotencyKey) {
+            this(locationId, nguoiNopKhachId, nguoiNopTen, nguoiNopSdt, phuongThuc, maGiaoDich, ghiChu, dong,
+                    idempotencyKey, null, null);
+        }
+    }
+
+    /** Đính kèm / thay ảnh bill sau khi đã lập phiếu. {@code anhBill}: data URL. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DinhKemAnh(String anhBill) {}
+
+    /**
+     * Kiểm một số biên nhận trước khi lập phiếu (ô "Số biên nhận" báo ngay khi gõ).
+     *
+     * @param tienTo   {@code BN-<mã CLB>-} — phần cố định ô nhập hiển thị sẵn
+     * @param goiY     số hệ thống sẽ cấp nếu để trống
+     * @param so       số đã chuẩn hoá từ {@code ?so=} — null khi không gửi / sai mẫu
+     * @param loi      câu báo sai mẫu — null khi đúng mẫu hoặc không gửi
+     * @param trung    số đã dùng
+     * @param phieuTrung số / người nộp / lúc thu của phiếu đã mang số đó
+     */
+    public record SoBienNhan(String tienTo, String goiY, String so, String loi, boolean trung,
+                             String phieuTrungId, String phieuTrungSo, String phieuTrungNguoiNop,
+                             String phieuTrungLuc) {}
 
     /** Sửa phần không đụng tới tiền. Sai số tiền / hợp đồng / phương thức thì huỷ phiếu và lập lại (PAY-13). */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -59,7 +86,7 @@ public final class PhieuThuViews {
                            String nguoiThuId, String nguoiThuTen, String lucThu, int soLanIn, String lanInCuoiLuc,
                            String lanInCuoiNguoi, boolean banSao, List<Dong> dong, long phiHoiVien, long phiPt,
                            long phiKhac, long tienTruocThue, long tienThue, String bangChu, List<String> loaiThe,
-                           boolean suaDuoc) {}
+                           boolean suaDuoc, boolean coAnhBill) {}
 
     /** Hợp đồng còn phải thu — để chọn khi lập phiếu nhiều hợp đồng. */
     public record HopDongConNo(String hopDongId, String maHopDong, String khachHangId, String khachHangTen,
