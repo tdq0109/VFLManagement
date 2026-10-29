@@ -126,6 +126,15 @@ export interface DongHopDong {
   thanhTien?: Vnd;
   /** Dòng lập trước V39: giá đã gồm VAT. */
   giaGomThue?: boolean;
+  /**
+   * Ngày bắt đầu của gói sinh từ dòng này (yyyy-MM-dd) — mỗi dòng một ngày, vì khách mua cùng lúc
+   * nhiều gói (hội viên + PT…) thường không bắt đầu cùng ngày. Trống = tính từ lúc kích hoạt.
+   * Đi lên backend thành `items[].requestedStartAt`.
+   */
+  ngayBatDau?: string;
+  /** Thời hạn gói (phiên bản giá + phần tặng) để tính ngày kết thúc; trống = dòng không có thời hạn. */
+  soThang?: number;
+  soNgay?: number;
 }
 
 export interface NguoiThamGiaHopDong {

@@ -142,8 +142,8 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
         /* Ngày bắt đầu hiệu lực đi kèm TỪNG DÒNG, vì mỗi dòng sinh ra một gói và ngày bắt đầu
            là thuộc tính của gói (`order_items.requested_start_at`, V16).
 
-           Form hiện chỉ có MỘT ô nên mọi dòng nhận cùng giá trị — giới hạn của giao diện, không
-           phải của dữ liệu.
+           Form cho mỗi dòng một ô ngày (`d.ngayBatDau`); `input.ngayBatDau` chỉ còn là giá trị chung
+           dự phòng cho bên gọi cũ.
 
            Trước đây ô này nhận giá trị rồi bỏ đi: không trường nào trong payload mang nó, nên
            gói luôn kích hoạt ngay hôm nay và trạng thái `scheduled` không thể đạt tới từ giao
@@ -151,7 +151,9 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
 
            `ngayBatDau` là ngày (yyyy-MM-dd); backend nhận OffsetDateTime, nên gửi mốc đầu ngày
            theo múi giờ của trình duyệt — cùng múi giờ mà người bán vừa nhìn thấy trên lịch. */
-        ...(input.ngayBatDau ? { requestedStartAt: dauNgay(input.ngayBatDau) } : {}),
+        ...((d.ngayBatDau ?? input.ngayBatDau)
+          ? { requestedStartAt: dauNgay((d.ngayBatDau ?? input.ngayBatDau) as string) }
+          : {}),
       };
     }),
     /* Nguồn giảm đi thẳng lên backend; backend TÍNH LẠI rồi so quoteDigest. Con số tiền ở
@@ -179,6 +181,8 @@ function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
       d.phienBanId ?? d.sanPhamId,
       d.soLuong,
       d.donGia,
+      /* Ngày bắt đầu khác = hợp đồng khác: không để lần bấm sau (đã sửa ngày) nhận lại hợp đồng cũ. */
+      d.ngayBatDau ?? '',
       (d.nguoiThamGia ?? []).map((n) => n.customerId).join(','),
     ].join(':'))
     .join(';');

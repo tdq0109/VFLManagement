@@ -1,13 +1,13 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, Table, Td, Th } from '@/components/ui';
 import type { SanPham } from '@/features/san-pham';
 import type { KhachHang } from '@/features/khach-hang/types';
 import { money } from '@/lib/format';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { thanhTienDong } from '../hop-dong';
+import { ngayKetThucGoi, thanhTienDong } from '../hop-dong';
 import type { DongHopDong, NguoiThamGiaHopDong } from '../types';
 
 /* Chọn sản phẩm và số lượng cho hợp đồng. Toàn hệ thống bán theo MỘT giá
@@ -21,6 +21,8 @@ interface Props {
   khachHangId: string;
   khachHangOptions: Pick<KhachHang, 'id' | 'hoTen' | 'soDienThoai'>[];
   onChange: (dong: DongHopDong[]) => void;
+  /** Lỗi ngày bắt đầu theo vị trí dòng (`items[i].requestedStartAt` của backend). */
+  loiNgay?: Record<number, string>;
 }
 
 export function DongSanPham({
@@ -29,6 +31,7 @@ export function DongSanPham({
   khachHangId,
   khachHangOptions,
   onChange,
+  loiNgay = {},
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -55,6 +58,8 @@ export function DongSanPham({
           soLuong: 1,
           soNguoiToiDa: sp.soNguoi ?? 1,
           nguoiThamGia: [],
+          soThang: sp.soThang || undefined,
+          soNgay: sp.thoiHanNgay || undefined,
         },
       ]);
     }
@@ -63,6 +68,21 @@ export function DongSanPham({
 
   function sua(sanPhamId: string, thayDoi: Partial<DongHopDong>) {
     onChange(dong.map((d) => (d.sanPhamId === sanPhamId ? { ...d, ...thayDoi } : d)));
+  }
+
+  /* Thời hạn của dòng: dòng đã lưu mang sẵn (backend), dòng nháp chụp từ sản phẩm lúc thêm; backend
+     cũ chưa trả thì tra lại sản phẩm đang bán. */
+  function thoiHan(d: DongHopDong): { soThang?: number; soNgay?: number } {
+    if (d.soThang || d.soNgay) return { soThang: d.soThang, soNgay: d.soNgay };
+    const sp = sanPham.find((x) => x.id === d.sanPhamId);
+    return { soThang: sp?.soThang || undefined, soNgay: sp?.thoiHanNgay || undefined };
+  }
+
+  function nhanThoiHan(th: { soThang?: number; soNgay?: number }): string {
+    return [
+      th.soThang ? t('hopDong.dong.soThang', { so: th.soThang }) : null,
+      th.soNgay ? t('hopDong.dong.soNgay', { so: th.soNgay }) : null,
+    ].filter(Boolean).join(' + ');
   }
 
   return (
@@ -92,6 +112,10 @@ export function DongSanPham({
         </Button>
       </div>
 
+      {dong.some((d) => thoiHan(d).soThang || thoiHan(d).soNgay) ? (
+        <p className="text-xs text-muted">{t('hopDong.batBuocTruocKichHoat')}</p>
+      ) : null}
+
       {dong.length === 0 ? (
         <p className="rounded-control border border-dashed border-line px-3 py-6 text-center text-sm text-muted">
           {t('hopDong.chuaCoDongNao')}
@@ -110,8 +134,13 @@ export function DongSanPham({
             </tr>
           </thead>
           <tbody>
-            {dong.map((d) => (
-              <tr key={d.sanPhamId}>
+            {dong.map((d, i) => {
+              const th = thoiHan(d);
+              const coThoiHan = !!(th.soThang || th.soNgay);
+              const ketThuc = ngayKetThucGoi(d.ngayBatDau, th.soThang, th.soNgay);
+              return (
+              <Fragment key={d.sanPhamId}>
+              <tr className={coThoiHan ? '[&>td]:border-b-0' : undefined}>
                 <Td>
                   <div className="font-medium text-ink">{d.ten}</div>
                 </Td>
@@ -143,7 +172,56 @@ export function DongSanPham({
                   </button>
                 </Td>
               </tr>
-            ))}
+              {/* Mỗi gói một ngày bắt đầu, ngày kết thúc tự nhảy theo thời hạn của gói. Dòng không có
+                  thời hạn (bán lẻ…) không sinh gói có hạn nên không có hàng này. */}
+              {coThoiHan ? (
+                <tr>
+                  <Td colSpan={5} className="pt-0">
+                    <div className="grid grid-cols-1 gap-2 rounded-control bg-brand-tint/50 p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                      <label className="space-y-1 text-xs" htmlFor={`${uid}-bd-${i}`}>
+                        <span className="font-medium text-ink">{t('hopDong.dong.ngayBatDau')}</span>
+                        <input
+                          id={`${uid}-bd-${i}`}
+                          type="date"
+                          className="field"
+                          value={d.ngayBatDau ?? ''}
+                          aria-invalid={loiNgay[i] ? true : undefined}
+                          onChange={(e) => sua(d.sanPhamId, { ngayBatDau: e.target.value || undefined })}
+                        />
+                      </label>
+                      <label className="space-y-1 text-xs" htmlFor={`${uid}-kt-${i}`}>
+                        <span className="font-medium text-ink">{t('hopDong.ngayKetThuc')}</span>
+                        {/* Ô ngày chỉ đọc (cùng định dạng với ô bắt đầu): hạn gói do backend tính theo thời
+                            hạn của gói, không nhập tay được. */}
+                        {ketThuc ? (
+                          <input
+                            id={`${uid}-kt-${i}`}
+                            type="date"
+                            readOnly
+                            tabIndex={-1}
+                            className="field bg-surface text-ink"
+                            value={ketThuc}
+                            aria-live="polite"
+                          />
+                        ) : (
+                          <p id={`${uid}-kt-${i}`} className="field flex items-center bg-surface text-muted">
+                            {t('hopDong.dong.tuKichHoat')}
+                          </p>
+                        )}
+                      </label>
+                      <p className="pb-2 text-xs text-muted sm:text-right">
+                        {t('hopDong.dong.thoiHan', { thoiHan: nhanThoiHan(th) })}
+                      </p>
+                      {loiNgay[i] ? (
+                        <p role="alert" className="text-xs text-bad sm:col-span-3">{loiNgay[i]}</p>
+                      ) : null}
+                    </div>
+                  </Td>
+                </tr>
+              ) : null}
+              </Fragment>
+              );
+            })}
           </tbody>
         </Table>
       )}

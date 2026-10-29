@@ -53,7 +53,13 @@ public final class HopDongViews {
             /** Số khách trả của dòng (gross = sau giảm + VAT). */
             long thanhTien,
             /** Dòng lập trước V39: giá đã gồm VAT. */
-            boolean giaGomThue) {
+            boolean giaGomThue,
+            /** Ngày bắt đầu hẹn của gói (yyyy-MM-dd, giờ VN) — {@code order_items.requested_start_at}; null = từ lúc kích hoạt. */
+            String ngayBatDau,
+            /** Thời hạn gói theo tháng = phiên bản giá + tháng tặng của dòng; null khi dòng không có thời hạn. */
+            Integer soThang,
+            /** Thời hạn gói theo ngày = phiên bản giá + ngày tặng của dòng; null khi dòng không có thời hạn. */
+            Integer soNgay) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

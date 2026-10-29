@@ -118,6 +118,29 @@ export const BUOC_HOP_DONG: { khoa: string; trangThai: readonly TrangThaiHopDong
 
 /** Thành tiền một dòng. Đơn giá đã là số nguyên đồng nên không làm tròn ở
     đây. */
+/**
+ * Ngày kết thúc của một gói bắt đầu `ngayBatDau` (yyyy-MM-dd), cùng luật backend tính hạn
+ * (`MembershipActivationService.computeValidUntil`): cộng số tháng rồi cộng số ngày; ngày không có
+ * ở tháng đích thì lùi về ngày cuối tháng (31/01 + 1 tháng = 28/02 hoặc 29/02), như Java `plusMonths`.
+ * Trả `null` khi chưa có ngày bắt đầu hoặc gói không có thời hạn.
+ */
+export function ngayKetThucGoi(
+  ngayBatDau: string | undefined,
+  soThang: number | undefined,
+  soNgay: number | undefined,
+): string | null {
+  const m = soThang ?? 0;
+  const d = soNgay ?? 0;
+  if (!ngayBatDau || m + d <= 0) return null;
+  const [nam, thang, ngay] = ngayBatDau.split('-').map(Number);
+  if (!nam || !thang || !ngay) return null;
+  const thangDich = thang - 1 + m;
+  const cuoiThang = new Date(Date.UTC(nam, thangDich + 1, 0)).getUTCDate();
+  const kq = new Date(Date.UTC(nam, thangDich, Math.min(ngay, cuoiThang)));
+  kq.setUTCDate(kq.getUTCDate() + d);
+  return kq.toISOString().slice(0, 10);
+}
+
 export function thanhTienDong(dong: Pick<DongHopDong, 'donGia' | 'soLuong'>): Vnd {
   return dong.donGia * dong.soLuong;
 }

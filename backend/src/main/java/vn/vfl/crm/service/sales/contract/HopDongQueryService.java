@@ -319,7 +319,28 @@ public class HopDongQueryService {
                 i.getTaxRate() == null ? 0d : i.getTaxRate().doubleValue(),
                 thue,
                 thanhTien,
-                gomThue);
+                gomThue,
+                i.getRequestedStartAt() == null ? null
+                        : i.getRequestedStartAt().atZoneSameInstant(GIO_VN).toLocalDate().toString(),
+                thoiHan(i, true),
+                thoiHan(i, false));
+    }
+
+    private static final java.time.ZoneId GIO_VN = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+
+    /**
+     * Thời hạn của gói sinh từ dòng, đúng cách {@code MembershipActivationService.computeValidUntil}
+     * tính hạn: phiên bản giá + phần tặng của dòng. Cả tháng lẫn ngày đều 0 = dòng không có thời hạn
+     * (bán lẻ…) → null cho cả hai, để màn lập hợp đồng không hiện ngày kết thúc cho dòng đó.
+     */
+    private static Integer thoiHan(OrderItem i, boolean thang) {
+        var pv = i.getProductVersion();
+        int m = (pv == null || pv.getDurationMonths() == null ? 0 : pv.getDurationMonths())
+                + (i.getBonusMonths() == null ? 0 : i.getBonusMonths());
+        int d = (pv == null || pv.getDurationDays() == null ? 0 : pv.getDurationDays())
+                + (i.getBonusDays() == null ? 0 : i.getBonusDays());
+        if (m + d <= 0) return null;
+        return thang ? m : d;
     }
 
     /** Bản PDF đã lưu — chỉ siêu dữ liệu, không kéo nội dung tệp. */

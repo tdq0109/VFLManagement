@@ -60,6 +60,9 @@ interface Props {
   onCancel: () => void;
 }
 
+/** Khoá lỗi backend cho ngày bắt đầu của một dòng: `items[2].requestedStartAt`. */
+const LOI_NGAY_DONG = /^items\[(\d+)\]\.requestedStartAt$/;
+
 function apDung(km: KhuyenMai): KhuyenMaiApDung {
   return { id: km.id, ma: km.ma, ten: km.ten, loaiGiam: km.loaiGiam, giaTri: km.giaTri };
 }
@@ -87,7 +90,7 @@ export function HopDongForm({
   /* Những ô mà form THẬT SỰ dựng. Lỗi theo khoá khác các tên này không có chỗ hiện, nên gom
      xuống khối cảnh báo chung thay vì để rơi mất. */
   const O_CO_TREN_FORM = [
-    'hoiVienId', 'locationId', 'ngayBatDau', 'ngayKetThuc', 'ghiChu',
+    'hoiVienId', 'locationId', 'ngayBatDau', 'ghiChu',
     'newCustomer.fullName', 'newCustomer.phone', 'newCustomer.email', 'newCustomer.dateOfBirth',
     'newCustomer.sourceId', 'hoTen', 'soDienThoai', 'nguonId',
   ];
@@ -101,7 +104,7 @@ export function HopDongForm({
     const ra: string[] = [];
     if (loi instanceof ApiError) {
       for (const [khoa, thongDiep] of Object.entries(loi.fieldErrors)) {
-        if (!O_CO_TREN_FORM.includes(khoa)) ra.push(thongDiep);
+        if (!O_CO_TREN_FORM.includes(khoa) && !LOI_NGAY_DONG.test(khoa)) ra.push(thongDiep);
       }
       /* Câu tổng chỉ thêm khi KHÔNG có lỗi theo trường: "Validation failed" đứng cạnh
          "Phiên bản giá đã hết hiệu lực" chỉ làm loãng câu có ích. */
@@ -161,8 +164,6 @@ export function HopDongForm({
     };
     return { ...dau, nguon: nguonCua(dau) };
   });
-  const [ngayBatDau, setNgayBatDau] = useState(defaultValue?.ngayBatDau ?? '');
-  const [ngayKetThuc, setNgayKetThuc] = useState(defaultValue?.ngayKetThuc ?? '');
   const [ghiChu, setGhiChu] = useState(defaultValue?.ghiChu ?? '');
 
   /* Nguồn khách cho lead của khách mới. Chỉ tải khi đang nhập khách mới. */
@@ -243,7 +244,12 @@ export function HopDongForm({
       ]
     : dsKhach;
 
-  const ngaySai = ngayBatDau !== '' && ngayKetThuc !== '' && ngayBatDau > ngayKetThuc;
+  /* Lỗi ngày bắt đầu của từng dòng (backend: `items[i].requestedStartAt`) hiện ngay dưới dòng đó. */
+  const loiNgay: Record<number, string> = {};
+  for (const [khoa, thongDiep] of Object.entries(fieldErrors)) {
+    const m = LOI_NGAY_DONG.exec(khoa);
+    if (m) loiNgay[Number(m[1])] = thongDiep;
+  }
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -273,8 +279,6 @@ export function HopDongForm({
       manualAmount: gia.apGiamTay ? gia.soTienGiam : undefined,
       manualReason: gia.apGiamTay ? gia.lyDoGiam?.trim() : undefined,
       quoteDigest: preview.data?.quoteDigest,
-      ngayBatDau: ngayBatDau || undefined,
-      ngayKetThuc: ngayKetThuc || undefined,
       ghiChu: ghiChu.trim() || undefined,
     });
   }
@@ -286,7 +290,6 @@ export function HopDongForm({
     thieuKhach ||
     locationId === '' ||
     dong.length === 0 ||
-    ngaySai ||
     previewInput === null ||
     preview.isFetching ||
     preview.isError ||
@@ -535,6 +538,7 @@ export function HopDongForm({
           khachHangId={khachChoDong}
           khachHangOptions={dsKhachChoDong}
           onChange={setDong}
+          loiNgay={loiNgay}
         />
       </div>
 
@@ -552,35 +556,8 @@ export function HopDongForm({
         disabled={submitting}
       />
 
-      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-        <FormField
-          label={t('hopDong.ngayBatDauHieuLuc')}
-          htmlFor={`${uid}-bd`}
-          error={fieldErrors.ngayBatDau}
-          hint={t('hopDong.batBuocTruocKichHoat')}
-        >
-          <input
-            id={`${uid}-bd`}
-            type="date"
-            className="field"
-            value={ngayBatDau}
-            onChange={(e) => setNgayBatDau(e.target.value)}
-          />
-        </FormField>
-        <FormField
-          label={t('hopDong.ngayKetThuc')}
-          htmlFor={`${uid}-kt`}
-          error={ngaySai ? t('hopDong.ngaySai') : fieldErrors.ngayKetThuc}
-        >
-          <input
-            id={`${uid}-kt`}
-            type="date"
-            className="field"
-            value={ngayKetThuc}
-            onChange={(e) => setNgayKetThuc(e.target.value)}
-          />
-        </FormField>
-      </div>
+      {/* Ngày bắt đầu / kết thúc nằm ở TỪNG DÒNG sản phẩm (DongSanPham): khách mua cùng lúc hội viên +
+          PT thường không bắt đầu cùng ngày, và mỗi dòng sinh một gói có hạn riêng. */}
 
       <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`} error={fieldErrors.ghiChu}>
         <textarea
