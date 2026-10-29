@@ -113,6 +113,18 @@ export function HopDongDetail({
   /* Bước ký có khung ký tay riêng, nút của nó thay cho nút đi tiếp chung —
      nếu không thì cùng một hành động có hai nút, một cái nuốt mất chữ ký. */
   const dangKy = ke === 'da-ky' && lyDoChan === null;
+  /* Mỗi lúc MỘT nút đi tiếp (phản hồi 29/10: "Xác nhận đã thanh toán" và "Chốt bán" trông như cùng
+     một việc).
+     - "Xác nhận đã thanh toán" chỉ có việc khi còn phiếu thu CHỜ xác nhận: không có phiếu nào thì
+       bấm chỉ nhận lỗi "chưa có phiếu thu", còn đã thu đủ thì bước kế là Phát hành.
+     - Khi nút đó hiện, nó đã gồm luôn Chốt bán (báo giá → chờ thu tiền) và Phát hành khi thu đủ
+       (ContractPaymentConfirmationService), nên ẩn nút bước kế Chốt bán / Phát hành để khỏi hai
+       đường cho cùng một kết quả. Các bước khác (ký, kích hoạt) vẫn hiện như cũ.
+     Người không giữ PAYMENT_CONFIRM tại CLB bán không thấy nút này (trước là nút xám): họ đi đường
+     bước kế ("Gửi kế toán xác minh"), backend vẫn kiểm quyền. */
+  const hienXacNhan = !!onXacNhanDaThanhToan && duocXacNhanThu && !daHoanTat && choXacMinh > 0;
+  const anBuocVi1Nut =
+    hienXacNhan && (ke === 'cho-thu-tien' || ke === 'cho-xac-minh' || ke === 'da-phat-hanh');
   /* Đã thu đủ nghĩa là không còn gì để xác nhận. Dùng cùng hàm mà bảng tổng tiền dùng, để
      nút và con số trên màn không bao giờ nói hai chuyện khác nhau. */
 
@@ -347,17 +359,16 @@ export function HopDongDetail({
 
               Ẩn khi thiếu quyền là để người không có grant khỏi bấm rồi mới nhận 403; nó
               KHÔNG phải cơ chế bảo vệ, backend vẫn kiểm PAYMENT_CONFIRM tại CLB bán. */}
-          {onXacNhanDaThanhToan && !daHoanTat ? (
+          {hienXacNhan ? (
             <Button
-              disabled={!duocXacNhanThu || xacNhanPending}
-              title={duocXacNhanThu ? undefined : t('hopDong.xacNhan.thieuQuyen')}
+              disabled={xacNhanPending}
               onClick={onXacNhanDaThanhToan}
             >
               <CheckCircle2 className="h-4 w-4" />
               {xacNhanPending ? t('hopDong.xacNhan.dangXuLy') : t('hopDong.xacNhan.nut')}
             </Button>
           ) : null}
-          {ke && !dangKy ? (
+          {ke && !dangKy && !anBuocVi1Nut ? (
             <Button
               disabled={lyDoChan !== null || chuyenPending}
               onClick={() => onChuyen(ke)}

@@ -136,4 +136,7 @@ public final class SanPhamViews {
             boolean kichHoat) {}
 
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
+
+    /** Kết quả bổ sung hạn dùng: phiên bản đã sửa và số gói cùng phiên bản đang chờ kích hoạt. */
+    public record KetQuaBoSungThoiHan(String phienBanId, String sanPham, int soThang, int soGoiCho) {}
 }
