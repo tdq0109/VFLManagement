@@ -334,6 +334,7 @@ public class HopDongPdfService {
                     thoiHan(pv == null ? null : pv.getDurationMonths(), pv == null ? null : pv.getDurationDays(),
                             i.getBonusMonths(), i.getBonusDays(), i.getBonusSessions()),
                     i.getRequestedStartAt() == null ? null : i.getRequestedStartAt().atZoneSameInstant(tz).format(NGAY),
+                    ngayKetThuc(i, tz),
                     nguoi,
                     sl,
                     tien(niemYet),
@@ -518,6 +519,23 @@ public class HopDongPdfService {
         } catch (Exception e) {
             return MUI_GIO_MAC_DINH;
         }
+    }
+
+    /**
+     * Ngày kết thúc của gói sinh từ dòng khi dòng có ngày bắt đầu hẹn — cùng phép cộng với
+     * {@code MembershipActivationService.computeValidUntil}. Không hẹn ngày (tính từ lúc kích hoạt)
+     * hoặc dòng không có thời hạn → null: lúc in chưa biết ngày nào để cộng.
+     */
+    static String ngayKetThuc(OrderItem i, ZoneId tz) {
+        var pv = i.getProductVersion();
+        if (i.getRequestedStartAt() == null || pv == null) return null;
+        int thang = pv.getDurationMonths() == null ? 0 : pv.getDurationMonths();
+        int ngay = pv.getDurationDays() == null ? 0 : pv.getDurationDays();
+        int tangThang = i.getBonusMonths() == null ? 0 : i.getBonusMonths();
+        int tangNgay = i.getBonusDays() == null ? 0 : i.getBonusDays();
+        if (thang + ngay + tangThang + tangNgay <= 0) return null;
+        return i.getRequestedStartAt().plusMonths(thang).plusDays(ngay).plusMonths(tangThang).plusDays(tangNgay)
+                .atZoneSameInstant(tz).format(NGAY);
     }
 
     static String thoiHan(Integer thang, Integer ngay, Integer tangThang, Integer tangNgay, Integer tangBuoi) {

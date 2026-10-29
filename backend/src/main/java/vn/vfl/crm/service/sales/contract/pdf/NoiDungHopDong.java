@@ -84,6 +84,8 @@ public record NoiDungHopDong(
             String ten,
             String thoiHan,
             String ngayBatDau,
+            /** Ngày kết thúc tính từ ngày bắt đầu hẹn + thời hạn (cùng luật kích hoạt); null khi không hẹn ngày. */
+            String ngayKetThuc,
             List<String> nguoiSuDung,
             int soLuong,
             String niemYet,

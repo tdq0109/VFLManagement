@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import {
   buocKeTiep,
   daThuDu,
+  ngayKetThucGoi,
   suaDuocNoiDung,
   thanhTienDong,
   tienChoXacMinh,
@@ -180,6 +181,7 @@ export function HopDongDetail({
             <tr key={d.sanPhamId}>
               <Td>
                 <div>{d.ten}</div>
+                <HieuLucDong dong={d} />
                 {d.nguoiThamGia && d.nguoiThamGia.length > 0 ? (
                   <div className="mt-1 text-xs text-muted">
                     {t('hopDong.nguoiThamGia')}: {d.nguoiThamGia.map((n) => n.hoTen).join(', ')}
@@ -381,6 +383,36 @@ export function HopDongDetail({
           <p className="text-right text-xs text-warn">{lyDoThanhChu(t, lyDoChan)}</p>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Ngày bắt đầu → kết thúc của RIÊNG gói sinh từ dòng: mua cùng lúc nhiều gói thì mỗi gói một khoảng.
+    Gói đã kích hoạt lấy hạn thật (backend); chưa kích hoạt thì tính từ ngày hẹn của dòng, cùng luật với
+    form lập; không hẹn ngày thì tính từ lúc kích hoạt. Dòng không có thời hạn (bán lẻ) không hiện gì. */
+function HieuLucDong({ dong: d }: { dong: HopDong['dong'][number] }) {
+  const t = useT();
+  if (d.hieuLucTu) {
+    return (
+      <div className="mt-1 text-xs text-muted">
+        {t('hopDong.dong.hieuLuc', {
+          tu: fmtDate(d.hieuLucTu),
+          den: d.hieuLucDen ? fmtDate(d.hieuLucDen) : '—',
+        })}
+      </div>
+    );
+  }
+  if (!d.soThang && !d.soNgay) return null;
+  if (!d.ngayBatDau) {
+    return <div className="mt-1 text-xs text-muted">{t('hopDong.dong.tuKichHoat')}</div>;
+  }
+  const ketThuc = ngayKetThucGoi(d.ngayBatDau, d.soThang, d.soNgay);
+  return (
+    <div className="mt-1 text-xs text-muted">
+      {t('hopDong.dong.hieuLucDuKien', {
+        tu: fmtDate(d.ngayBatDau),
+        den: ketThuc ? fmtDate(ketThuc) : '—',
+      })}
     </div>
   );
 }

@@ -164,7 +164,7 @@
       <td th:text="${d.stt()}">1</td>
       <td>
         <span th:text="${d.ten()}">Gói</span>
-        <div class="phu" th:text="'Thời hạn: ' + ${d.thoiHan()} + ${d.ngayBatDau() != null ? ' · Bắt đầu: ' + d.ngayBatDau() : ''}"></div>
+        <div class="phu" th:text="'Thời hạn: ' + ${d.thoiHan()} + ${d.ngayBatDau() != null ? ' · Bắt đầu: ' + d.ngayBatDau() : ''} + ${d.ngayKetThuc() != null ? ' · Kết thúc: ' + d.ngayKetThuc() : ''}"></div>
         <div class="phu" th:if="${!#lists.isEmpty(d.nguoiSuDung())}"
              th:text="'Người sử dụng: ' + ${#strings.listJoin(d.nguoiSuDung(), '; ')}"></div>
       </td>

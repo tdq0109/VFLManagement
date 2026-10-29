@@ -48,7 +48,7 @@ class HopDongPdfRendererTest {
                 new NoiDungHopDong.BenB("Nguyễn Văn Ấn", "KH-001", "0901234567", "20/05/1995", "Nam",
                         "an@example.com", "456 Lê Lợi, Quận 3", "Nguyễn Thị Bình - 0909876543"),
                 List.of(new NoiDungHopDong.Dong(1, "Gói Hội viên Premium 12 tháng", "12 tháng (tặng 1 tháng)",
-                        "01/10/2026", List.of("Lê Thị Hoa (Vợ)"), 1,
+                        "01/10/2026", "01/11/2027", List.of("Lê Thị Hoa (Vợ)"), 1,
                         "14.000.000 đ", "- 2.000.000 đ", "12.000.000 đ", "12.000.000 đ",
                         "Không bảo lưu quá 30 ngày <script>alert(1)</script>")),
                 // QĐ1: niêm yết chưa VAT; 12.000.000 trước thuế + VAT 8% = 12.960.000.
