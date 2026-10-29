@@ -187,7 +187,7 @@ public class PhieuThuService {
         List<String> loai = new ArrayList<>();
         for (int i = 0; i < dong.size(); i++) {
             Long hd = hopDongIds.get(i);
-            var k = hopDong.ghiKhoanThu(p, hd, dong.get(i).soTien(), method, ghiChu, khoa + ":" + hd, false);
+            var k = hopDong.ghiKhoanThu(p, hd, dong.get(i).soTien(), method, ghiChu, khoa + ":" + hd);
             khoan.add(k);
             tong = tong.add(k.payment().getAmount());
             if (k.loaiThanhToan() != null) loai.add(k.loaiThanhToan());

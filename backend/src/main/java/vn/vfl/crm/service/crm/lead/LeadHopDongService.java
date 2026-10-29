@@ -105,9 +105,7 @@ public class LeadHopDongService {
     private final vn.vfl.crm.service.pos.GanCaThuNgan ganCa;
 
     /* ── ĐIỂM MÓC ĐỢT C (giám sát đặt sẵn) — tiêm bằng trường để không đổi constructor ──
-       PAY-19 thu thừa (c_tien) và sự kiện "khoản thu đã xác nhận" cho biên nhận PAY-08 (c_tien). */
-    @org.springframework.beans.factory.annotation.Autowired
-    private vn.vfl.crm.service.tien.ThuThuaService thuThua;
+       Sự kiện "khoản thu đã xác nhận" cho biên nhận PAY-08 (c_tien). */
     /** Tích hợp đợt C: "còn thu được" theo PAY-12 (v_cong_no_don), một nguồn với màn công nợ. */
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.tien.CongNoService congNoService;
@@ -501,8 +499,7 @@ public class LeadHopDongService {
             BigDecimal soTien = BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY);
             boolean khop = daCo.getOrder() != null
                     && daCo.getOrder().getId().equals(order.getId())
-                    // ≤ chứ không =: phiếu có thể ghi ít hơn số khách đưa (PAY-19 tách phần dư).
-                    && daCo.getAmount().compareTo(soTien) <= 0
+                    && daCo.getAmount().compareTo(soTien) == 0
                     && phuongThuc.equals(daCo.getMethod());
             if (!khop) {
                 throw new ProblemException(409,
@@ -522,10 +519,12 @@ public class LeadHopDongService {
             long daThu = daThu(order.getId());
             con = Math.max(0, tongHopDong - daThu);
         }
-        /* ĐIỂM MÓC ĐỢT C — PAY-19 (c_tien): phiếu ghi đúng số còn phải thu, phần dư thành yêu cầu
-           hoàn sau khi lưu phiếu. Bản nền của ThuThuaService giữ hành vi cũ (chặn thu vượt). */
-        var tach = thuThua.tach(order, BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY),
-                BigDecimal.valueOf(con).setScale(2, RoundingMode.UNNECESSARY), phuongThuc, "soTien");
+        BigDecimal soTien = BigDecimal.valueOf(in.soTien()).setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal conPhaiThu = BigDecimal.valueOf(con).setScale(2, RoundingMode.UNNECESSARY);
+        if (soTien.compareTo(conPhaiThu) > 0) {
+            throw ProblemException.field(400, "Số tiền vượt dư nợ hợp đồng.", "soTien",
+                    "Hợp đồng chỉ còn phải thu " + conPhaiThu.toBigInteger() + "đ (AMOUNT_EXCEEDS_OUTSTANDING).");
+        }
 
         boolean duocXacMinh = TenantContext.hasPermission("PAYMENT_CONFIRM")
                 || TenantContext.hasPermission("FINANCE_WRITE");
@@ -533,7 +532,7 @@ public class LeadHopDongService {
         OffsetDateTime luc = now();
         String loai = phieuThuGhi == null ? null : vn.vfl.crm.service.tien.PhieuThuGhi.loaiDong(
                 phieuThuGhi.daThuCuaDon(actor.tenantId(), order.getId(), null),
-                BigDecimal.valueOf(con), tach.ghiNhan());
+                conPhaiThu, soTien);
         Payment p = Payment.builder()
                 .tenant(actor.tenant())
                 .receiptNo(soMoi(SO_PHIEU_THU, actor.tenantId(), "PT-%05d"))
@@ -541,7 +540,7 @@ public class LeadHopDongService {
                 .direction("receipt")
                 .method(phuongThuc)
                 .status(duocXacMinh ? "confirmed" : "pending")
-                .amount(tach.ghiNhan())
+                .amount(soTien)
                 .posFee(BigDecimal.ZERO)
                 .paidAt(luc)
                 .confirmedAt(duocXacMinh ? luc : null)
@@ -566,8 +565,7 @@ public class LeadHopDongService {
                     trimToNull(in.ghiChu()), actor.user().getId(), "ph:" + key));
             phieuThuGhi.gan(actor.tenantId(), ph, java.util.List.of(p.getId()));
         }
-        // ĐIỂM MÓC ĐỢT C — PAY-19 phần dư (c_tien); PAY-08 biên nhận khi phiếu ghi thẳng confirmed.
-        if (tach.coDu()) thuThua.sauKhiGhiPhieu(p, tach.phanDu(), phuongThuc);
+        // PAY-08: phát sự kiện biên nhận khi phiếu ghi thẳng confirmed.
         if (duocXacMinh) {
             vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien,
                     new vn.vfl.crm.service.tien.KhoanThuDaXacNhan(actor.tenantId(), p.getId(), order.getId()));

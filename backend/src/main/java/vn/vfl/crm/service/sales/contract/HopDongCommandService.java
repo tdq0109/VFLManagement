@@ -67,11 +67,10 @@ public class HopDongCommandService {
     private final vn.vfl.crm.service.sales.contract.pdf.HopDongPdfService pdfService;
     private final vn.vfl.crm.service.customer.CustomerService customerService;
     private final vn.vfl.crm.service.crm.lead.LeadCommandService leadCommandService;
-    /* ── ĐIỂM MÓC ĐỢT C (giám sát đặt sẵn — không xoá, không đổi chữ ký lời gọi) ──
-       ORD-01 duyệt giảm tay (c_donhang), PAY-10 trả lượt voucher (c_donhang), PAY-19 thu thừa (c_tien). */
+    /* ── ĐIỂM MÓC ĐỢT C ──
+       ORD-01 duyệt giảm tay (c_donhang), PAY-10 trả lượt voucher (c_donhang). */
     private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
     private final vn.vfl.crm.service.catalog.voucher.TraLuotVoucherService traLuotVoucher;
-    private final vn.vfl.crm.service.tien.ThuThuaService thuThua;
     /** Tích hợp đợt C: "còn thu được" lấy từ v_cong_no_don (PAY-12) — một nguồn với màn công nợ. */
     private final vn.vfl.crm.service.tien.CongNoService congNoService;
     /** CRM-12: chấm dứt hợp đồng khi mọi gói đã huỷ (đường đối soát {@link #kiemChamDut}). */
@@ -466,7 +465,7 @@ public class HopDongCommandService {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         String phuongThuc = in == null ? null : PHUONG_THUC_VAO.get(in.phuongThuc());
         KhoanThuMoi k = ghiKhoanThu(principal, contractId, in == null ? null : in.soTien(), phuongThuc,
-                in == null ? null : in.ghiChu(), idempotencyKey, true);
+                in == null ? null : in.ghiChu(), idempotencyKey);
         if (k.moi()) {
             Order o = k.payment().getOrder();
             var kh = o.getCustomer();
@@ -498,11 +497,10 @@ public class HopDongCommandService {
      * nhiều hợp đồng (PAY-22). Không tạo phiếu, không xác nhận: bên gọi làm hai việc đó.
      *
      * @param phuongThuc     mã DB (cash | bank_transfer | card) — null = không hợp lệ
-     * @param choThuThua     true = phần dư thành yêu cầu hoàn (PAY-19); false = báo AMOUNT_EXCEEDS_OUTSTANDING
      */
     @Transactional
     public KhoanThuMoi ghiKhoanThu(TenantUserPrincipal principal, Long contractId, Long soTienVao, String phuongThuc,
-                                   String ghiChu, String idempotencyKey, boolean choThuThua) {
+                                   String ghiChu, String idempotencyKey) {
         Contract c = nap(contractId, principal);
         Order o = c.getOrder();
         Long branchId = o.getBranch().getId();
@@ -526,13 +524,12 @@ public class HopDongCommandService {
 
         /* Chống lặp TRƯỚC khi so với số còn phải thu: lần gửi lại sau khi phiếu đầu đã lưu thấy
            "còn phải thu" đã giảm, và nếu so trước thì một lần retry hợp lệ bị báo là thu vượt.
-           Phiếu cũ có thể ghi ít hơn số khách đưa (PAY-19 tách phần dư), nên khớp = cùng phương
-           thức và số đã ghi không vượt số gửi lên. */
+           thức và đúng số đã gửi lên. */
         String key = khoa(idempotencyKey, o.getId());
         Payment daCo = paymentRepository.findByTenantIdAndIdempotencyKey(
                 principal.getActiveTenantId(), key).orElse(null);
         if (daCo != null) {
-            boolean khop = daCo.getAmount().compareTo(soTien) <= 0
+            boolean khop = daCo.getAmount().compareTo(soTien) == 0
                     && phuongThuc.equals(daCo.getMethod());
             if (!khop) {
                 throw new StateConflictException("IDEMPOTENCY_CONFLICT",
@@ -556,14 +553,10 @@ public class HopDongCommandService {
             BigDecimal daThu = daThu(o.getId()).add(choXacMinh(o.getId()));
             con = tong.subtract(daThu).max(BigDecimal.ZERO);
         }
-        /* ĐIỂM MÓC ĐỢT C — PAY-19 (c_tien): phiếu chỉ ghi đúng số còn phải thu; phần dư thành yêu
-           cầu hoàn sau khi phiếu đã lưu. Bản nền của ThuThuaService giữ hành vi cũ (chặn thu vượt). */
-        if (!choThuThua && soTien.compareTo(con) > 0) {
+        if (soTien.compareTo(con) > 0) {
             throw new FieldValidationException("soTien", "Hợp đồng " + c.getContractNo()
                     + " chỉ còn phải thu " + con.toBigInteger() + "đ (AMOUNT_EXCEEDS_OUTSTANDING).");
         }
-        var tach = thuThua.tach(o, soTien, con, phuongThuc, "soTien");
-        soTien = tach.ghiNhan();
         String loai = vn.vfl.crm.service.tien.PhieuThuGhi.loaiDong(
                 phieuThuGhi.daThuCuaDon(principal.getActiveTenantId(), o.getId(), null), con, soTien);
 
@@ -593,11 +586,6 @@ public class HopDongCommandService {
            qua ngưỡng kích hoạt — phần kích hoạt đọc `payment_allocations`, không đọc
            `payments`. Xem PhanBoThanhToan. */
         phanBoThanhToan.phanBo(phieu, o);
-        // ĐIỂM MÓC ĐỢT C — PAY-19: phần dư → yêu cầu hoàn 'tra_thua' (c_tien).
-        if (tach.coDu()) {
-            thuThua.sauKhiGhiPhieu(phieu, tach.phanDu(), phuongThuc);
-        }
-
         auditService.log("Payment", o.getId(), "RECORD", null, soTien.toPlainString());
         return new KhoanThuMoi(phieu, true, loai);
     }

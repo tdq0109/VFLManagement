@@ -17,6 +17,7 @@ import vn.vfl.crm.service.baocao.BaoCaoChotNgayService;
 import vn.vfl.crm.service.lichpt.LichPtService;
 import vn.vfl.crm.service.lopnhom.LopNhomService;
 import vn.vfl.crm.service.pos.HuyPhieuThuService;
+import vn.vfl.crm.service.sales.contract.HopDongCommandService;
 import vn.vfl.crm.service.thongbao.ThongBaoJobService;
 import vn.vfl.crm.service.tien.DoiSoatThangService;
 import vn.vfl.crm.service.tien.PhieuThuService;
@@ -54,6 +55,7 @@ class SauDemoIT {
     @Autowired private PhieuThuPdfService pdf;
     @Autowired private DoiSoatThangService doiSoat;
     @Autowired private HuyPhieuThuService huy;
+    @Autowired private HopDongCommandService hopDongCommand;
     @Autowired private LichPtService lichPt;
     @Autowired private LopNhomService lopNhom;
     @Autowired private BaoCaoChotNgayService baoCao;
@@ -120,6 +122,10 @@ class SauDemoIT {
         assertThat(ph.bangChu()).isNotBlank();
         // Gửi lại cùng khoá → đúng phiếu cũ.
         assertThat(phieuThu.lap(lap, null).id()).isEqualTo(ph.id());
+        // Màn Hợp đồng cũng phải chặn thu vượt, không tách phần dư thành yêu cầu hoàn.
+        assertThatThrownBy(() -> hopDongCommand.thuTien(hd1,
+                new HopDongCommandService.ThuTien(800_000L, "chuyen-khoan", null), "k-991-hop-dong-vuot"))
+                .hasMessageContaining("AMOUNT_EXCEEDS_OUTSTANDING");
         // Vượt số còn phải thu ở phiếu nhiều hợp đồng → chặn.
         assertThatThrownBy(() -> phieuThu.lap(new PhieuThuViews.LapPhieu(String.valueOf(b1), null, "Khách lẻ", null,
                 "the", null, null, List.of(new PhieuThuViews.DongLap(String.valueOf(hd1), 5_000_000L)), "k-991-2"), null))
