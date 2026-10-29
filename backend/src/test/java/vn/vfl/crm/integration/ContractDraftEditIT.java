@@ -161,7 +161,9 @@ class ContractDraftEditIT {
         long id = Long.parseLong(commandService.tao(goiLe(), null).id());
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             st.executeUpdate("DELETE FROM app_role_permissions WHERE tenant_id = " + TENANT
-                    + " AND permission_id IN (SELECT id FROM permissions WHERE code IN ('ORDER_CREATE', 'CONTRACT_CREATE'))");
+                    // SALES_WRITE cũng phải gỡ: mã cũ này được tính là giữ luôn ORDER_CREATE (MaQuyenSrs).
+                    + " AND permission_id IN (SELECT id FROM permissions"
+                    + " WHERE code IN ('ORDER_CREATE', 'CONTRACT_CREATE', 'SALES_WRITE'))");
         }
         assertThatThrownBy(() -> commandService.capNhat(id, goiLe()))
                 .isInstanceOf(InsufficientScopeException.class);

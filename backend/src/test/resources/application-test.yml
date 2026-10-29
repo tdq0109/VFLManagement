@@ -67,6 +67,12 @@ crm:
     app-role:
       username: ${CRM_TEST_APP_USERNAME:crm_app}
       password: ${CRM_TEST_APP_PASSWORD:crm_app_it_pw}
+  jobs:
+    # Job nền đợt F (SYS-05 thông báo, lịch PT, tái tục) quét MỌI tenant sau 2 phút: chạy giữa bộ IT nó
+    # ghi thông báo cho người dùng của fixture đang dọn → lỗi FK fk_notifications_recipient lúc cleanup.
+    # IT gọi thẳng service của job khi cần.
+    dot-f:
+      enabled: false
 
 app:
   jwt:

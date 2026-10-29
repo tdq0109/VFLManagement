@@ -635,6 +635,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponseFreezeResponse'
 
+  /membership-freezes/{freezeId}/resume:
+    post:
+      operationId: resumeFreeze
+      tags: [membership-freeze]
+      summary: "[CURRENT] Resume a frozen membership early (MEM-06, PACKAGE_RESUME)"
+      parameters:
+        - name: freezeId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeDecisionRequest'
+      responses:
+        '200':
+          description: Membership resumed; frozen days actually used are added back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseFreezeResponse'
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /membership-freezes/{freezeId}/cancel:
     post:
       operationId: cancelFreeze

@@ -67,6 +67,7 @@ public class HopDongCommandService {
     private final vn.vfl.crm.service.sales.contract.pdf.HopDongPdfService pdfService;
     private final vn.vfl.crm.service.customer.CustomerService customerService;
     private final vn.vfl.crm.service.crm.lead.LeadCommandService leadCommandService;
+    private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
     /* ── ĐIỂM MÓC ĐỢT C ──
        ORD-01 duyệt giảm tay (c_donhang), PAY-10 trả lượt voucher (c_donhang). */
     private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
@@ -696,6 +697,8 @@ public class HopDongCommandService {
                         Boolean.TRUE, "Nhập người mới khi lập hợp đồng (không chọn hồ sơ có sẵn)"));
                 p.setCustomerId(kh.getId());
                 p.setNewCustomer(null);
+                // SYS-08: người đi kèm mới dưới 18 tuổi nhận người mua làm người giám hộ.
+                hoSoKhach.ganNguoiMuaLamGiamHo(kh.getId(), req.getCustomerId());
             }
         }
     }
