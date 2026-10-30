@@ -25,6 +25,9 @@ export type LoaiThaoTac =
   | 'ket-qua-tap'
   | 've-trai-nghiem'
   | 'chot'
+  /* 30/10: lập hợp đồng ngay từ bất kỳ bước nào còn mở — bỏ qua các bước giữa. Cùng hộp thoại với
+     "Chốt đăng ký" nhưng mở thẳng form lập hợp đồng. */
+  | 'lap-hop-dong'
   | 'dong'
   | 'giao-sale'
   | 'ghi-cham-soc'
@@ -58,6 +61,7 @@ export const CO_FORM: ReadonlySet<LoaiThaoTac> = new Set<LoaiThaoTac>([
   'ket-qua-tap',
   've-trai-nghiem',
   'chot',
+  'lap-hop-dong',
   'dong',
   'ghi-cham-soc',
   'sua-ho-so',
@@ -118,7 +122,7 @@ export function keHoachThaoTac(
     case 'visited':
       chinh = tt('tap-thu', 'lead.hanhDong.datTapThu');
       goiYKhoa = 'lead.buocTiep.visited';
-      phu.push(tt('chot', 'lead.hanhDong.dangKyLuon'));
+      // "Đăng ký luôn" nay là nút "Lập hợp đồng ngay" chung cho mọi bước (thêm ở dưới).
       break;
     case 'trial':
       if (tapThuCho) {
@@ -141,6 +145,9 @@ export function keHoachThaoTac(
       break;
     case 'won':
       if (!lead.laHoiVien) chinh = tt('do-mbs', 'lead.mbs.doNut');
+      /* 30/10: màn Hợp đồng không lập hợp đồng mới nữa — khách đã chốt mua thêm thì mở cơ hội mới
+         (lead "bán thêm", giữ sale cũ) rồi lập hợp đồng trên lead đó. */
+      phu.push(tt('co-hoi-moi', 'lead.hanhDong.khachMuaThem'));
       break;
     case 'lost':
       chinh = tt('co-hoi-moi', 'lead.hanhDong.coHoiMoi');
@@ -150,6 +157,11 @@ export function keHoachThaoTac(
   }
 
   const mo = dangMo(lead.stage);
+  /* 30/10: mọi bước còn mở đều nhảy thẳng được tới lập hợp đồng (đứng ĐẦU các nút phụ). Bước mà nút
+     chính đã là "Chốt đăng ký" thì thôi — hộp đó đã có sẵn "Lập hợp đồng mới". */
+  if (mo && chinh?.id !== 'chot') {
+    phu.unshift(tt('lap-hop-dong', 'lead.hanhDong.lapHopDongNgay'));
+  }
   // CRM-10: sale tự chuyển tới giai đoạn phía sau (vd. Đang tư vấn) khi không có sự kiện nào đẩy.
   if (mo && giaiDoanChuyenTay(lead.stage).length > 0) {
     phu.push(tt('chuyen-giai-doan', 'lead.hanhDong.chuyenGiaiDoan'));

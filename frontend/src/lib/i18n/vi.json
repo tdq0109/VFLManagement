@@ -3826,5 +3826,9 @@
   "khuyenMai.loi.tangThang": "Tặng từ 0 đến 60 tháng.",
   "khuyenMai.loi.tangBuoi": "Tặng từ 0 đến 200 buổi.",
   "khuyenMai.loi.chuaChonQua": "Chọn ít nhất một quà: tháng, buổi hoặc vật phẩm.",
-  "hopDong.quaTang": "Quà tặng: {ds}"
+  "hopDong.quaTang": "Quà tặng: {ds}",
+  "lead.hanhDong.lapHopDongNgay": "Lập hợp đồng ngay",
+  "lead.hanhDong.khachMuaThem": "Khách mua thêm",
+  "hopDong.lapTuLead": "Lập hợp đồng mới ở màn Lead",
+  "khachHang.themQuaLead": "Thêm khách mới ở màn Lead"
 }

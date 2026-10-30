@@ -573,12 +573,13 @@ function ThuTienNhanh({ lead, hopDong }: { lead: LeadChiTiet; hopDong: HopDongRu
   );
 }
 
-export function ChotForm({ lead, onXong }: FormProps) {
+/** `lapNgay`: mở thẳng form lập hợp đồng (nút "Lập hợp đồng ngay" — 30/10). */
+export function ChotForm({ lead, onXong, lapNgay }: FormProps & { lapNgay?: boolean }) {
   const t = useT();
   const chot = useChotDangKy();
   const ds = useHopDongChoChot(lead.id, true);
   const [hopDongId, setHopDongId] = useState('');
-  const [dangLap, setDangLap] = useState(false);
+  const [dangLap, setDangLap] = useState(!!lapNgay);
   const queryClient = useQueryClient();
   const { options } = useLocationScope();
   const tenClb = (id: string) => options.find((o) => o.id === id)?.name ?? id;

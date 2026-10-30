@@ -1,16 +1,16 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { Button, Card, Drawer, PageHeader, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { useLocationScope } from '@/components/shell/LocationProvider';
 import { ApiError } from '@/lib/api';
 import { KhachHangDetail } from './components/KhachHangDetail';
 import { KhachHangForm } from './components/KhachHangForm';
 import { KhachHangTable } from './components/KhachHangTable';
-import { TrungSdtHop } from './components/TrungSdtHop';
 import { YeuCauDoiTenDrawer } from './components/YeuCauDoiTenDrawer';
-import { khachHangApi } from './api';
 import {
   useGoiCuaKhachHang,
   useHoSoSrs,
@@ -18,15 +18,18 @@ import {
   useKhachHangList,
   useYeuCauDoiTen,
 } from './hooks/useKhachHang';
-import { useCreateKhachHang, useUpdateKhachHang } from './hooks/useKhachHangMutations';
-import { MA_TRUNG_SDT, type KhachHangInput, type KhachTimThay } from './types';
+import { useUpdateKhachHang } from './hooks/useKhachHangMutations';
+import type { KhachHangInput } from './types';
 import { useHoiVienPermissions } from '@/features/hoi-vien/hooks/useHoiVienPermissions';
 
 /* Màn Khách hàng.
 
    Khách hàng khác hội viên: đây là danh bạ người, còn hội viên là hồ sơ tập
    luyện. Tạo hội viên từ màn này đi qua đường "chọn khách hàng đã có", là
-   đường duy nhất không thể sinh ra hai bản ghi cho cùng một người. */
+   đường duy nhất không thể sinh ra hai bản ghi cho cùng một người.
+
+   30/10: màn này là danh bạ + hồ sơ (sửa, giám hộ, đồng ý dữ liệu, đổi tên, ngừng dùng hồ sơ trùng);
+   KHÔNG tạo khách mới nữa. Khách mới vào qua Lead để luôn có lead + sale nhận doanh số. */
 
 const PAGE_SIZE = 20;
 
@@ -36,31 +39,15 @@ function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
 
 export function KhachHangScreen() {
   const t = useT();
-  const { current: locationScope, options: locationOptions } = useLocationScope();
+  const { current: locationScope } = useLocationScope();
   const permissions = useHoiVienPermissions(locationScope);
   const canRead = permissions.canReadCustomers(locationScope);
   const canWrite = permissions.canWriteCustomers(locationScope);
-  /* CLB được tạo khách: lọc theo CUSTOMER_CREATE từng CLB. Đang lọc một CLB cụ thể thì chỉ
-     CLB đó; "Tất cả CLB" (admin) thì mọi CLB được phép — đây là chỗ admin chọn CLB tiếp nhận. */
-  const clbTaoDuoc = useMemo(
-    () =>
-      locationOptions.filter(
-        (l) =>
-          (locationScope === ALL_LOCATIONS || l.id === locationScope) &&
-          permissions.canCreateCustomers(l.id),
-      ),
-    [locationOptions, locationScope, permissions],
-  );
-  const canCreate = clbTaoDuoc.length > 0;
-
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
-  const [dangTao, setDangTao] = useState(false);
   const [dangSua, setDangSua] = useState(false);
   const [chonId, setChonId] = useState<string | null>(null);
-  /* SYS-01: SĐT trùng — chờ người tạo chọn đúng người / người khác. */
-  const [trung, setTrung] = useState<{ input: KhachHangInput; ds: KhachTimThay[] } | null>(null);
   const [moYeuCau, setMoYeuCau] = useState(false);
 
   const params = useMemo(
@@ -75,7 +62,6 @@ export function KhachHangScreen() {
   const yeuCau = useYeuCauDoiTen(permissions.queryScope, canRead);
   const soYeuCau = yeuCau.data?.length ?? 0;
 
-  const createMut = useCreateKhachHang();
   const updateMut = useUpdateKhachHang();
 
   function timKiem(e: React.FormEvent<HTMLFormElement>) {
@@ -85,43 +71,7 @@ export function KhachHangScreen() {
     setSearch(searchInput.trim());
   }
 
-  function ghiTao(input: KhachHangInput) {
-    createMut.mutate(input, {
-      onSuccess: (kh) => {
-        setTrung(null);
-        setDangTao(false);
-        setChonId(kh.id);
-      },
-      onError: (err) => {
-        // Hồ sơ trùng xuất hiện giữa lúc dò và lúc gửi: dò lại rồi hỏi.
-        if (err instanceof ApiError && err.status === 409 && err.problem.code === MA_TRUNG_SDT && !input.nguoiKhac) {
-          void hoiTrung(input);
-        }
-      },
-    });
-  }
-
-  async function hoiTrung(input: KhachHangInput): Promise<boolean> {
-    try {
-      const ds = await khachHangApi.trungSdt(input.soDienThoai);
-      if (ds.length > 0) {
-        setTrung({ input, ds });
-        return true;
-      }
-    } catch {
-      // Dò lỗi thì để máy chủ kiểm khi tạo.
-    }
-    return false;
-  }
-
-  async function taoMoi(input: KhachHangInput) {
-    if (input.soDienThoai && (await hoiTrung(input))) return;
-    ghiTao(input);
-  }
-
   function moHoSo(id: string) {
-    setTrung(null);
-    setDangTao(false);
     setDangSua(false);
     setChonId(id);
   }
@@ -147,7 +97,12 @@ export function KhachHangScreen() {
                 {t('khachHang.srs.yeuCauDoiTenNut', { so: soYeuCau })}
               </Button>
             ) : null}
-            {canCreate ? <Button onClick={() => setDangTao(true)}>{t('khachHang.them')}</Button> : null}
+            {/* 30/10: không tạo khách ở đây nữa — khách tạo ở màn Khách hàng không có lead, nên hợp đồng
+                của họ không tính doanh số cho sale nào. Khách mới vào qua màn Lead. */}
+            <Link href="/lead" className="inline-flex items-center gap-1 self-center text-sm font-medium text-brand-ink hover:underline">
+              {t('khachHang.themQuaLead')}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
           </div>
         }
       />
@@ -180,33 +135,6 @@ export function KhachHangScreen() {
           className="pt-3"
         />
       </QueryState>
-
-      {/* Thêm mới */}
-      <Drawer
-        open={dangTao}
-        onOpenChange={setDangTao}
-        title={t('khachHang.them')}
-        description={t('khachHang.themMoTa')}
-      >
-        <KhachHangForm
-          fieldErrors={fieldErrorsOf(createMut.error)}
-          submitting={createMut.isPending}
-          submitLabelKhoa="action.them"
-          locations={clbTaoDuoc}
-          onSubmit={(input) => void taoMoi(input)}
-          onCancel={() => setDangTao(false)}
-        />
-      </Drawer>
-
-      <TrungSdtHop
-        open={trung !== null}
-        ds={trung?.ds ?? []}
-        pending={createMut.isPending}
-        loiLyDo={fieldErrorsOf(createMut.error)?.lyDoNguoiKhac}
-        onMoHoSo={moHoSo}
-        onNguoiKhac={(lyDo) => trung && ghiTao({ ...trung.input, nguoiKhac: true, lyDoNguoiKhac: lyDo })}
-        onDong={() => setTrung(null)}
-      />
 
       <YeuCauDoiTenDrawer
         open={moYeuCau}

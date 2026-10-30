@@ -7,6 +7,7 @@ import {
   CalendarX,
   CircleSlash,
   Dumbbell,
+  FileSignature,
   Handshake,
   MapPin,
   MoveRight,
@@ -59,6 +60,7 @@ export const ICON_THAO_TAC: Record<LoaiThaoTac, LucideIcon> = {
   'ket-qua-tap': Dumbbell,
   've-trai-nghiem': Ticket,
   chot: Handshake,
+  'lap-hop-dong': FileSignature,
   dong: CircleSlash,
   'giao-sale': UserPlus,
   'ghi-cham-soc': MessageSquarePlus,
@@ -138,6 +140,9 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
     case 'chot':
       noiDung = <ChotForm {...fp} />;
       break;
+    case 'lap-hop-dong':
+      noiDung = <ChotForm {...fp} lapNgay />;
+      break;
     case 'dong':
       noiDung = <DongLeadForm {...fp} />;
       break;
@@ -158,7 +163,7 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
       }}
       title={tieuDe}
       description={moTa ?? `${lead.khachHang.hoTen} · ${lead.khachHang.maKhach}`}
-      size={dangMo.id === 'sua-ho-so' || dangMo.id === 'chot' ? 'xl' : 'md'}
+      size={dangMo.id === 'sua-ho-so' || dangMo.id === 'chot' || dangMo.id === 'lap-hop-dong' ? 'xl' : 'md'}
     >
       {noiDung}
     </HopThoai>
