@@ -73,7 +73,11 @@ export function BangTongTien({ dong, khuyenMai, daThu, choXacMinh, nguonGiam, cl
                 label={n.nguon === 'program'
                   ? t('hopDong.khuyenMaiMa', { ma: n.ma ?? khuyenMai?.ma ?? '' })
                   : t('hopDong.gia.giamNhapTay')}
-                value={`- ${money(Number(n.soTien))}`}
+                /* V48: chương trình chỉ tặng kèm ghi dòng 0 đồng — nói "Chỉ tặng kèm" thay vì "- 0 ₫";
+                   quà nằm trên từng dòng gói. */
+                value={n.nguon === 'program' && Number(n.soTien) === 0
+                  ? t('khuyenMai.loaiGiam.tang-kem')
+                  : `- ${money(Number(n.soTien))}`}
               />
             ))
         : null}

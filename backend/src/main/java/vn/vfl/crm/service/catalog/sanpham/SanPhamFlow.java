@@ -171,6 +171,8 @@ public final class SanPhamFlow {
         }
 
         public long giaSauGiam(long giaGoc) {
+            // V48: chương trình chỉ tặng kèm không giảm giá.
+            if ("gift".equals(kind)) return giaGoc;
             long giam = "percent".equals(kind)
                     ? value.multiply(BigDecimal.valueOf(giaGoc))
                         .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).longValue()

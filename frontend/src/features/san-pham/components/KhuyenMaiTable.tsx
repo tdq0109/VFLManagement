@@ -4,7 +4,7 @@ import { Button, Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { soNgayConLai, trangThaiKhuyenMai } from '../gia';
+import { coQuaTang, moTaQuaTang, soNgayConLai, trangThaiKhuyenMai } from '../gia';
 import {
   KHUYEN_MAI_STATUS_KHOA,
   KHUYEN_MAI_STATUS_ORDER,
@@ -74,10 +74,16 @@ export function KhuyenMaiTable({ rows, sanPhams, canEdit, togglingId, onEdit, on
                 <span className="font-mono text-xs text-muted">{km.ma}</span>
               </Td>
               <Td align="right">
-                <span className="block font-semibold text-ink">
-                  {km.loaiGiam === 'phan-tram' ? `${km.giaTri}%` : money(km.giaTri)}
-                </span>
-                <span className="text-[11px] text-muted">{t(LOAI_GIAM_KHOA[km.loaiGiam])}</span>
+                {km.loaiGiam !== 'tang-kem' ? (
+                  <span className="block font-semibold text-ink">
+                    {km.loaiGiam === 'phan-tram' ? `${km.giaTri}%` : money(km.giaTri)}
+                  </span>
+                ) : null}
+                <span className="block text-[11px] text-muted">{t(LOAI_GIAM_KHOA[km.loaiGiam])}</span>
+                {/* V48: quà tặng kèm (tháng / buổi / vật phẩm). */}
+                {coQuaTang(km) ? (
+                  <span className="block text-[11px] font-medium text-brand-ink">{moTaQuaTang(km, t)}</span>
+                ) : null}
               </Td>
               <Td className="whitespace-nowrap">
                 <span className="block">

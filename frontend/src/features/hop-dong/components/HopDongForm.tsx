@@ -571,6 +571,11 @@ export function HopDongForm({
           khachHangOptions={dsKhachChoDong}
           onChange={setDong}
           loiNgay={loiNgay}
+          quaKm={
+            gia.apKhuyenMai && kmChon?.tangThang
+              ? { tangThang: kmChon.tangThang, sanPhamIds: kmChon.sanPhamIds }
+              : undefined
+          }
         />
       </div>
 

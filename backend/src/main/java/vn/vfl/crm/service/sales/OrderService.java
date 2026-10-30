@@ -190,6 +190,9 @@ public class OrderService {
         List<OrderItem> items = new ArrayList<>();
         // Đọc một lần cho cả đơn: mức độ không được đổi giữa hai dòng của cùng một lệnh ghi.
         boolean dangChanSanPham = productReadiness.dangChan(tenantId);
+        /* V48: vật phẩm tặng kèm của chương trình ghi MỘT lần cho cả hợp đồng — vào dòng đầu tiên
+           trong phạm vi — không nhân theo số dòng. */
+        boolean daGhiVatPham = false;
         int lineNo = 0;
         for (OrderItemRequest itemReq : req.getItems()) {
             lineNo++;
@@ -232,6 +235,14 @@ public class OrderService {
 
             kiemNgayHen(tenantId, itemReq.getRequestedStartAt(), lineNo - 1);
 
+            /* V48 — quà của chương trình khuyến mãi, CHỤP xuống dòng đơn: sửa chương trình về sau
+               không đổi hợp đồng đã lập. Cộng thêm vào phần tặng nhập tay của dòng (nếu có). */
+            QuaDong qua = quaChoDong(giamHopDong.program(), pv, !daGhiVatPham);
+            if (qua.vatPham() != null) daGhiVatPham = true;
+            int tangThang = (itemReq.getBonusMonths() != null ? itemReq.getBonusMonths() : 0) + qua.thang();
+            int tangBuoi = (itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0) + qua.buoi();
+            String moTaQua = noiMoTa(itemReq.getGiftDescription(), qua.vatPham());
+
             OrderItem item = OrderItem.builder()
                     .tenant(tenant).order(order).lineNo(lineNo)
                     .productVersion(pv)
@@ -248,10 +259,10 @@ public class OrderService {
                     .netAmount(tien.net())
                     .priceIncludesTax(false)
                     .isGift(itemReq.getIsGift() != null ? itemReq.getIsGift() : false)
-                    .giftDescription(itemReq.getGiftDescription())
-                    .bonusSessions(itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0)
+                    .giftDescription(moTaQua)
+                    .bonusSessions(tangBuoi)
                     .bonusDays(itemReq.getBonusDays() != null ? itemReq.getBonusDays() : 0)
-                    .bonusMonths(itemReq.getBonusMonths() != null ? itemReq.getBonusMonths() : 0)
+                    .bonusMonths(tangThang)
                     /* Ngày hẹn được CHỤP xuống dòng đơn, để lúc kích hoạt (có thể nhiều ngày
                        sau) còn đọc được thứ đã hẹn với khách. */
                     .requestedStartAt(itemReq.getRequestedStartAt())
@@ -267,6 +278,44 @@ public class OrderService {
            ngược từ tiền. */
         giamHopDong.luu(order, TenantContext.getCurrentUserId(), contractDiscountService);
         return items;
+    }
+
+    /** Quà của chương trình rơi vào một dòng đơn. */
+    record QuaDong(int thang, int buoi, String vatPham) {
+        static final QuaDong KHONG = new QuaDong(0, 0, null);
+    }
+
+    /** Loại sản phẩm nhận tháng tặng: gói có hạn dùng tính theo tháng. */
+    private static final Set<String> LOAI_NHAN_THANG = Set.of("membership", "pt_package", "class_pack");
+
+    /**
+     * Quà của chương trình cho một dòng (V48).
+     *
+     * <ul>
+     *   <li>Tháng: mọi gói hội viên / PT / lớp trong phạm vi — cộng vào {@code bonus_months}, đường kích
+     *       hoạt cộng nó vào hạn dùng.</li>
+     *   <li>Buổi: chỉ gói PT — {@code MembershipGrantService} ghi {@code bonus_sessions} thành một dòng
+     *       'bonus' riêng của sổ buổi PT; gói khác không có sổ buổi để cộng.</li>
+     *   <li>Vật phẩm: một lần cho cả hợp đồng, ở dòng đầu tiên trong phạm vi.</li>
+     * </ul>
+     */
+    static QuaDong quaChoDong(vn.vfl.crm.service.sales.pricing.ContractPricing.Program program,
+                              ProductVersion pv, boolean conVatPham) {
+        if (program == null || !program.coQuaTang() || pv == null || pv.getProduct() == null) return QuaDong.KHONG;
+        if (!program.apCho(pv.getProduct().getId())) return QuaDong.KHONG;
+        String loai = pv.getProduct().getProductType();
+        int thang = LOAI_NHAN_THANG.contains(loai) ? program.giftMonths() : 0;
+        int buoi = "pt_package".equals(loai) ? program.giftSessions() : 0;
+        String vatPham = conVatPham && program.giftItem() != null && !program.giftItem().isBlank()
+                ? "Tặng kèm (" + program.code() + "): " + program.giftItem().trim()
+                : null;
+        return new QuaDong(thang, buoi, vatPham);
+    }
+
+    private static String noiMoTa(String cua, String them) {
+        if (them == null) return cua;
+        if (cua == null || cua.isBlank()) return them;
+        return cua.trim() + "; " + them;
     }
 
     private void luuNguoiThamGia(Tenant tenant, OrderItem item, OrderItemRequest req,
@@ -384,10 +433,17 @@ public class OrderService {
      */
     private record KhoanGiamHopDong(
             vn.vfl.crm.service.sales.pricing.ContractPricing.KetQuaCongDon ketQua,
-            vn.vfl.crm.entity.product.Promotion promotion) {
+            vn.vfl.crm.entity.product.Promotion promotion,
+            /* V48: chương trình đã đọc (kèm quà tặng), null khi không dùng chương trình. */
+            vn.vfl.crm.service.sales.pricing.ContractPricing.Program program) {
 
         static KhoanGiamHopDong khong() {
-            return new KhoanGiamHopDong(null, null);
+            return new KhoanGiamHopDong(null, null, null);
+        }
+
+        /** Chương trình có quà tặng kèm (tháng / buổi / vật phẩm) không. */
+        boolean coQuaTang() {
+            return program != null && program.coQuaTang();
         }
 
         BigDecimal phanBoCuaDong(int lineNo) {
@@ -417,12 +473,16 @@ public class OrderService {
             /* Một nguồn: đúng một bản ghi như trước đợt C. KM + giảm tay: hai bản ghi, mỗi nguồn
                một (KetQuaCongDon.theoNguon) — nguồn nào ra 0 đồng thì không ghi dòng rỗng. */
             for (var breakdown : ketQua.theoNguon()) {
-                if (breakdown.sourceDiscount() == null
-                        || breakdown.sourceDiscount().signum() == 0) {
-                    continue;
-                }
                 boolean laKm = breakdown.source()
                         == vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.PROGRAM;
+                /* V48: chương trình chỉ tặng kèm giảm 0 đồng nhưng VẪN ghi dòng `program` — đó là chỗ
+                   hợp đồng nhớ đã dùng chương trình nào (màn sửa báo giá đọc lại khuyenMaiId từ đây;
+                   thiếu nó thì lần sửa sau rơi mất chương trình và quà). */
+                boolean giuDongQua = laKm && coQuaTang();
+                if ((breakdown.sourceDiscount() == null
+                        || breakdown.sourceDiscount().signum() == 0) && !giuDongQua) {
+                    continue;
+                }
                 service.chot(order, breakdown, null, laKm ? promotion : null, actorUserId);
             }
         }
@@ -656,7 +716,7 @@ public class OrderService {
 
         var promotionEntity = program == null ? null
                 : entityManagerPromotion(tenantId, program.id());
-        return new KhoanGiamHopDong(ketQua, promotionEntity);
+        return new KhoanGiamHopDong(ketQua, promotionEntity, program);
     }
 
     private vn.vfl.crm.entity.product.Promotion entityManagerPromotion(Long tenantId, Long promotionId) {

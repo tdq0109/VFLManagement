@@ -329,8 +329,9 @@ public class HopDongPdfService {
                     .toList();
             dong.add(new NoiDungHopDong.Dong(
                     stt,
-                    i.getDescriptionSnapshot() != null ? i.getDescriptionSnapshot()
+                    tenDongCoQua(i.getDescriptionSnapshot() != null ? i.getDescriptionSnapshot()
                             : pv != null && pv.getProduct() != null ? pv.getProduct().getName() : "—",
+                            i.getGiftDescription()),
                     thoiHan(pv == null ? null : pv.getDurationMonths(), pv == null ? null : pv.getDurationDays(),
                             i.getBonusMonths(), i.getBonusDays(), i.getBonusSessions()),
                     i.getRequestedStartAt() == null ? null : i.getRequestedStartAt().atZoneSameInstant(tz).format(NGAY),
@@ -536,6 +537,11 @@ public class HopDongPdfService {
         if (thang + ngay + tangThang + tangNgay <= 0) return null;
         return i.getRequestedStartAt().plusMonths(thang).plusDays(ngay).plusMonths(tangThang).plusDays(tangNgay)
                 .atZoneSameInstant(tz).format(NGAY);
+    }
+
+    /** V48: vật phẩm tặng kèm (gift_description) in ngay dưới tên gói, để chứng từ ghi đủ quà đã hứa. */
+    static String tenDongCoQua(String ten, String qua) {
+        return qua == null || qua.isBlank() ? ten : ten + " — " + qua.trim();
     }
 
     static String thoiHan(Integer thang, Integer ngay, Integer tangThang, Integer tangNgay, Integer tangBuoi) {

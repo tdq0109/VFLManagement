@@ -111,6 +111,9 @@ export const NHOM_PT_KHOA: Record<NhomPt, string> = {
 
 export const NHOM_PT_ORDER: NhomPt[] = ['pt-1-1', 'pt-1-2', 'pt-smart', 'pt-uu-dai'];
 
+/** Giá trị lọc theo nhóm PT: một nhóm cụ thể, hoặc `tat-ca` = mọi gói PT (kể cả gói chưa xếp nhóm). */
+export type LocNhomPt = NhomPt | 'tat-ca';
+
 export type SanPhamStatus = 'dang-ban' | 'ngung-ban';
 
 /* "Ngừng bán" ở đây là trạng thái (pill trên bảng). Cái nút cùng chữ trên
@@ -209,7 +212,8 @@ export interface SanPhamListParams {
   loai?: LoaiSanPham[];
   trangThai?: SanPhamStatus[];
   loaiHinh?: LoaiHinhTap[];
-  nhomPt?: NhomPt[];
+  /** Cùng ô "Loại hình" với `loaiHinh`; backend ghép hai trục bằng HOẶC. */
+  nhomPt?: LocNhomPt[];
   /** CLB đang xem (thanh trên cùng) — sản phẩm không gắn CLB nào vẫn được trả. */
   locationId?: string;
   /** Lọc thêm theo nhiều CLB cụ thể trong phạm vi đang xem. */
@@ -226,6 +230,8 @@ export interface BoLocSanPham {
   loai: LoaiSanPham[];
   trangThai: SanPhamStatus[];
   loaiHinh: LoaiHinhTap[];
+  /** Phản hồi 30/10: ô "Loại hình" lọc được cả gói PT, không chỉ MBS. */
+  nhomPt: LocNhomPt[];
   locationIds: string[];
 }
 
@@ -234,6 +240,7 @@ export const BO_LOC_RONG: BoLocSanPham = {
   loai: [],
   trangThai: [],
   loaiHinh: [],
+  nhomPt: [],
   locationIds: [],
 };
 
@@ -302,24 +309,35 @@ export interface TongQuanSanPham {
 
 // Khuyến mãi
 
-export type LoaiGiam = 'phan-tram' | 'so-tien';
+/** Hình thức khuyến mãi. `tang-kem` (V48, phản hồi 30/10) = chỉ tặng kèm, không giảm tiền. Hai kiểu
+    giảm tiền cũng kèm được quà (tháng / buổi / vật phẩm). */
+export type LoaiGiam = 'phan-tram' | 'so-tien' | 'tang-kem';
 
 export const LOAI_GIAM_KHOA: Record<LoaiGiam, string> = {
   'phan-tram': 'khuyenMai.loaiGiam.phan-tram',
   'so-tien': 'khuyenMai.loaiGiam.so-tien',
+  'tang-kem': 'khuyenMai.loaiGiam.tang-kem',
 };
 
 /* Thứ tự hiện trong ô chọn. Trước đây form lấy từ
    Object.keys(LOAI_GIAM_LABEL) — dựa vào thứ tự khoá của object là dựa vào thứ
    dễ đổi mà không ai để ý. */
-export const LOAI_GIAM_ORDER: LoaiGiam[] = ['phan-tram', 'so-tien'];
+export const LOAI_GIAM_ORDER: LoaiGiam[] = ['phan-tram', 'so-tien', 'tang-kem'];
 
-export interface KhuyenMai {
+/** Quà tặng kèm của một chương trình. 0 / trống = không tặng. Tháng cộng vào hạn dùng mỗi gói hội viên /
+    PT trong phạm vi; buổi cộng vào gói PT; vật phẩm ghi một lần trên hợp đồng. */
+export interface QuaTangKem {
+  tangThang?: number;
+  tangBuoi?: number;
+  quaTang?: string;
+}
+
+export interface KhuyenMai extends QuaTangKem {
   id: string;
   ma: string;
   ten: string;
   loaiGiam: LoaiGiam;
-  /** Phần trăm (0–100) hoặc số tiền VND, tuỳ `loaiGiam`. */
+  /** Phần trăm (0–100) hoặc số tiền VND, tuỳ `loaiGiam`; 0 khi `tang-kem`. */
   giaTri: number;
   tuNgay: IsoDate;
   denNgay: IsoDate;
@@ -328,7 +346,7 @@ export interface KhuyenMai {
   kichHoat: boolean;
 }
 
-export interface KhuyenMaiInput {
+export interface KhuyenMaiInput extends QuaTangKem {
   ma: string;
   ten: string;
   loaiGiam: LoaiGiam;

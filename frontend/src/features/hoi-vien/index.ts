@@ -8,3 +8,5 @@ export {
   type HoiVienStatus,
 } from './types';
 export { hoiVienApi } from './api';
+/* Ô "bổ sung hạn dùng" cho gói vướng DURATION_DEFINED — màn Hợp đồng dùng lại (phản hồi 30/10). */
+export { BoSungThoiHan } from './components/BoSungThoiHan';

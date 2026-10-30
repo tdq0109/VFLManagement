@@ -6,7 +6,7 @@ import { Button, QueryState, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, money, toIsoDate } from '@/lib/format';
 import { bangThanhSheet, taiVeXlsx } from '@/packages/xlsx-writer';
-import { dongBangGia, giaBanCua, giaGomVat, khuyenMaiDangChay } from '../gia';
+import { dongBangGia, giaBanCua, giaGomVat, khuyenMaiDangChay, moTaQuaTang } from '../gia';
 import { LOAI_SAN_PHAM_KHOA, type KhuyenMai, type SanPham } from '../types';
 import { NhomCon, PhamViClb } from './NhanSanPham';
 
@@ -132,7 +132,11 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
                   <Th key={km.id} align="right" title={km.ten}>
                     <span className="block font-mono normal-case">{km.ma}</span>
                     <span className="block text-[10px] font-normal normal-case text-muted">
-                      {km.loaiGiam === 'phan-tram' ? `-${km.giaTri}%` : `-${money(km.giaTri)}`}
+                      {km.loaiGiam === 'phan-tram'
+                        ? `-${km.giaTri}%`
+                        : km.loaiGiam === 'so-tien'
+                          ? `-${money(km.giaTri)}`
+                          : moTaQuaTang(km, t)}
                     </span>
                   </Th>
                 ))}

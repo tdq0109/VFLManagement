@@ -3,6 +3,8 @@
 import { useId } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { FormField, MoneyInput } from '@/components/ui';
+import { moTaQuaTang } from '@/features/san-pham';
+import type { ThamSo } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { NguonGiam, PreviewGia } from '../giaHopDong';
 import { soTien } from '../giaHopDong';
@@ -42,11 +44,15 @@ interface KhuyenMaiChon {
   id: string;
   ma: string;
   ten: string;
-  /** `phan-tram` | `so-tien` — để người chọn thấy loại giảm ngay trong danh sách. */
+  /** `phan-tram` | `so-tien` | `tang-kem` — để người chọn thấy loại giảm ngay trong danh sách. */
   loaiGiam?: string;
   giaTri?: number;
   tuNgay?: string;
   denNgay?: string;
+  /** V48: quà tặng kèm. */
+  tangThang?: number;
+  tangBuoi?: number;
+  quaTang?: string;
 }
 
 /**
@@ -55,13 +61,16 @@ interface KhuyenMaiChon {
  * UI-C02 đòi hiện "code, loại, giá trị, hiệu lực". Chỉ hiện mã và tên thì người bán phải mở
  * sang tab Khuyến mãi để biết chương trình này giảm bao nhiêu — đúng lúc đang ngồi với khách.
  */
-function moTaChuongTrinh(km: KhuyenMaiChon): string {
+function moTaChuongTrinh(km: KhuyenMaiChon, t: (k: string, v?: ThamSo) => string): string {
   const phan: string[] = [`${km.ma} — ${km.ten}`];
-  if (km.giaTri !== undefined) {
+  if (km.giaTri !== undefined && km.loaiGiam !== 'tang-kem') {
     phan.push(km.loaiGiam === 'so-tien'
       ? `giảm ${new Intl.NumberFormat('vi-VN').format(km.giaTri)} ₫`
       : `giảm ${km.giaTri}%`);
   }
+  // V48: quà tặng kèm — người bán phải thấy ngay chương trình tặng gì.
+  const qua = moTaQuaTang(km, t);
+  if (qua) phan.push(qua.toLowerCase());
   if (km.tuNgay && km.denNgay) {
     phan.push(`${km.tuNgay} → ${km.denNgay}`);
   }
@@ -165,10 +174,20 @@ export function NguonGiamPanel({
             <option value="">{t('hopDong.nguonGiam.chuaChon')}</option>
             {khuyenMai.map((km) => (
               <option key={km.id} value={km.id}>
-                {moTaChuongTrinh(km)}
+                {moTaChuongTrinh(km, t)}
               </option>
             ))}
           </select>
+          {(() => {
+            /* V48: chương trình có quà thì nói rõ quà sẽ vào hợp đồng thế nào. */
+            const chon = khuyenMai.find((k) => k.id === gia.khuyenMaiId);
+            const qua = chon ? moTaQuaTang(chon, t) : '';
+            return qua ? (
+              <p className="mt-1 rounded-control bg-brand-tint px-3 py-1.5 text-xs text-ink">
+                {qua} · {t('khuyenMai.qua.giaiThich')}
+              </p>
+            ) : null;
+          })()}
         </FormField>
       ) : null}
 

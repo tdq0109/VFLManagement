@@ -610,6 +610,10 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
         ) : null}
         {checkIn.error || xacNhan.error ? <p className="text-sm text-bad">{loiCua(checkIn.error ?? xacNhan.error, t)}</p> : null}
         {b.trangThai === 'pending' ? <p className="text-xs text-muted">{t('lichPt.goiY.choXacNhan')}</p> : null}
+        {/* Phản hồi 30/10: Hoàn thành chỉ mở khi buổi đã hết giờ — nói trước giờ mở để khỏi tưởng thiếu nút. */}
+        {b.trangThai === 'checked_in' && !co('hoan-thanh') ? (
+          <p className="text-xs text-muted">{t('lichPt.goiY.hoanThanhLuc', { gio: gio(b.ketThuc) })}</p>
+        ) : null}
 
         {form === 'hoan-thanh' || form === 'vang' ? (
           <KetThucForm key={form} b={b} loai={form} onXong={() => setForm(null)} />
