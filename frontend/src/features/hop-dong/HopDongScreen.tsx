@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
-import { Button, ConfirmDialog, Drawer, Pagination, QueryState, toast } from '@/components/ui';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
+import { ConfirmDialog, Drawer, Pagination, QueryState, toast } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -18,7 +19,6 @@ import { HopDongTable } from './components/HopDongTable';
 import { useHopDongDetail, useHopDongList } from './hooks/useHopDong';
 import {
   useChuyenTrangThai,
-  useCreateHopDong,
   useThanhToanHopDong,
   useXacNhanDaThanhToan,
   useUpdateHopDong,
@@ -36,14 +36,17 @@ import {
 
 /* Container của nhóm Hợp đồng: nối hook ↔ component, giữ máy trạng thái của các
    panel. Không có quy tắc nghiệp vụ nào ở đây — mọi điều kiện đi tiếp nằm trong
-   `hop-dong.ts` và đã có test. */
+   `hop-dong.ts` và đã có test.
+
+   30/10: màn này KHÔNG lập hợp đồng mới nữa. Hợp đồng lập ở đây cho khách không có lead đang mở
+   thì không gắn lead → không tính doanh số cho sale nào (5 hợp đồng tháng 10 đã phải sửa tay).
+   Lập hợp đồng đi từ màn Lead ("Lập hợp đồng ngay" ở mọi bước; khách cũ mua thêm → "Khách mua
+   thêm" trên lead đã thành công). Màn này còn: xem, sửa báo giá, phát hành, ký, thu, kích hoạt. */
 
 const PAGE_SIZE = 20;
 
 type Panel =
   | { mode: 'closed' }
-  /* `phien` là mốc của LẦN MỞ FORM này — xem `submitCreate`. */
-  | { mode: 'create'; phien: string }
   | { mode: 'detail'; id: string }
   | { mode: 'edit'; id: string };
 
@@ -89,11 +92,10 @@ export function HopDongScreen() {
   const activeId = panel.mode === 'detail' || panel.mode === 'edit' ? panel.id : null;
   const detail = useHopDongDetail(activeId);
 
-  const dangSoanThao = panel.mode === 'create' || panel.mode === 'edit';
+  const dangSoanThao = panel.mode === 'edit';
   const khachHangChon = useKhachHangChon(debouncedHvSearch, dangSoanThao);
   const khuyenMaiChon = useKhuyenMaiDangChay(dangSoanThao);
 
-  const createMut = useCreateHopDong();
   const updateMut = useUpdateHopDong();
   const chuyenMut = useChuyenTrangThai();
   const thuMut = useThanhToanHopDong();
@@ -104,31 +106,6 @@ export function HopDongScreen() {
   function changeFilters(next: HopDongFilterValue) {
     setFilters(next);
     veTrangDau();
-  }
-
-  /* Mốc phân biệt hai LẦN MỞ FORM khác nhau.
-
-     Khoá chống lặp suy từ nội dung form, nên hai hợp đồng giống hệt nhau — cùng khách, cùng
-     gói, cùng giá — từng dùng chung khoá và lần thứ hai chỉ trả lại hợp đồng thứ nhất (kiểm
-     thử 24/09 dựng lại được: form mới, payload y hệt, nhận lại HD-00016). Bán hai gói giống
-     nhau cho cùng một khách là việc có thật.
-
-     Gắn thêm mốc này thì: bấm Lưu hai lần trong CÙNG một form vẫn là một hợp đồng (mốc không
-     đổi), còn mở form mới rồi nhập lại y hệt là một hợp đồng khác (mốc mới). */
-  function moPhienSoan(): string {
-    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  }
-
-  function submitCreate(input: HopDongInput) {
-    if (panel.mode !== 'create') return;
-    const { phien } = panel;
-    createMut.reset();
-    createMut.mutate(
-      { input, phien },
-      { onSuccess: (hd) => setPanel({ mode: 'detail', id: hd.id }) },
-    );
   }
 
   function submitEdit(input: HopDongInput) {
@@ -211,19 +188,14 @@ export function HopDongScreen() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HopDongFilters value={filters} onChange={changeFilters} />
-        {/* Quyền THẬT, không phải cấp bậc vai trò. `Can minRole="staff"` để lọt tài khoản
-            không có vai trò nào (mapBackendUserInfo lùi về 'staff'), nên nút "Lập hợp đồng"
-            vẫn bấm được rồi nhận 403 — xem chú thích ở navigation.ts.
-
-            locationId = null: đây là nút tạo MỚI, chưa gắn CLB nào, nên xét grant cấp đơn vị.
-            Backend vẫn kiểm lại tại CLB bán khi lưu. */}
-        {coQuyenTaiClb(user, 'ORDER_CREATE', null) ||
-        coQuyenTaiClb(user, 'SALES_WRITE', null) ? (
-          <Button onClick={() => setPanel({ mode: 'create', phien: moPhienSoan() })}>
-            <Plus className="h-4 w-4" />
-            {t('hopDong.lap')}
-          </Button>
-        ) : null}
+        {/* 30/10: lập hợp đồng mới đi từ màn Lead để hợp đồng luôn gắn lead (doanh số của sale). */}
+        <Link
+          href="/lead"
+          className="inline-flex items-center gap-1 text-sm font-medium text-brand-ink hover:underline"
+        >
+          {t('hopDong.lapTuLead')}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
       </div>
 
       <QueryState
@@ -244,27 +216,6 @@ export function HopDongScreen() {
           </div>
         ) : null}
       </QueryState>
-
-      <Drawer
-        open={panel.mode === 'create'}
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-        title={t('hopDong.lap')}
-        description={t('hopDong.buoc1BaoGia')}
-        className="max-w-2xl"
-      >
-        {dangSoanThao ? (
-          <HopDongForm
-            {...formProps}
-            fieldErrors={fieldErrorsOf(createMut.error)}
-            loiLuu={createMut.error}
-            submitting={createMut.isPending}
-            onSubmit={submitCreate}
-            onCancel={close}
-          />
-        ) : null}
-      </Drawer>
 
       <Drawer
         open={panel.mode === 'detail' || panel.mode === 'edit'}

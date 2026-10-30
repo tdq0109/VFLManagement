@@ -3826,5 +3826,9 @@
   "khuyenMai.loi.tangThang": "0 to 60 months.",
   "khuyenMai.loi.tangBuoi": "0 to 200 sessions.",
   "khuyenMai.loi.chuaChonQua": "Choose at least one gift: months, sessions or an item.",
-  "hopDong.quaTang": "Gifts: {ds}"
+  "hopDong.quaTang": "Gifts: {ds}",
+  "lead.hanhDong.lapHopDongNgay": "Create contract now",
+  "lead.hanhDong.khachMuaThem": "Customer buys more",
+  "hopDong.lapTuLead": "Create new contracts from Leads",
+  "khachHang.themQuaLead": "Add new customers from Leads"
 }
