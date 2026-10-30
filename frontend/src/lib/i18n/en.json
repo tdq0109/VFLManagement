@@ -3830,5 +3830,12 @@
   "lead.hanhDong.lapHopDongNgay": "Create contract now",
   "lead.hanhDong.khachMuaThem": "Customer buys more",
   "hopDong.lapTuLead": "Create new contracts from Leads",
-  "khachHang.themQuaLead": "Add new customers from Leads"
+  "khachHang.themQuaLead": "Add new customers from Leads",
+  "hopDong.saleBan.nhan": "Consultants",
+  "hopDong.saleBan.goiY": "Sales or PT. You can add 1 co-consultant — revenue split equally, each gets 1 closed contract.",
+  "hopDong.saleBan.chiaDeu": "{so} consultants — revenue split equally, each gets 1 closed contract.",
+  "hopDong.saleBan.phuTrachLead": "lead owner",
+  "hopDong.saleBan.go": "Remove {ten}",
+  "hopDong.saleBan.them": "Add consultant",
+  "hopDong.saleBan.chon": "Choose consultant"
 }

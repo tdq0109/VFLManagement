@@ -109,6 +109,8 @@ public class HopDongPdfService {
     private final UserRepository userRepository;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    /** 30/10: ô "Nhân viên tư vấn" in tên các sale bán (tối đa 2). */
+    private final vn.vfl.crm.service.sales.contract.SaleBanHopDong saleBan;
 
     /** Một tệp trả về cho người tải. */
     public record TepTaiVe(String tenTep, byte[] noiDung, String sha256) {
@@ -379,7 +381,7 @@ public class HopDongPdfService {
         }
 
         NoiDungHopDong.XacNhanNoiBo xacNhan = new NoiDungHopDong.XacNhanNoiBo(
-                c.getConfirmedAt() == null ? null : tenNguoi(o.getCreatedBy()),
+                c.getConfirmedAt() == null ? null : tenTuVan(tenant.getId(), o),
                 c.getConfirmedAt() == null ? null : c.getConfirmedAt().atZoneSameInstant(tz).format(GIO_NGAY),
                 phieuXacMinhCuoi == null ? null : tenNguoi(phieuXacMinhCuoi.getConfirmedBy()),
                 phieuXacMinhCuoi == null ? null
@@ -451,6 +453,18 @@ public class HopDongPdfService {
         if (muc.isEmpty()) return "0%";
         if (muc.size() > 1) return "nhiều mức";
         return muc.iterator().next().multiply(BigDecimal.valueOf(100)).stripTrailingZeros().toPlainString() + "%";
+    }
+
+    /**
+     * Ô "Nhân viên tư vấn": tên các sale bán của hợp đồng ("A · B"); hợp đồng chưa khai sale bán thì
+     * người lập như trước.
+     */
+    private String tenTuVan(Long tenantId, vn.vfl.crm.entity.sales.Order o) {
+        var ds = saleBan.doc(tenantId, o.getId());
+        if (!ds.isEmpty()) {
+            return String.join(" · ", ds.stream().map(vn.vfl.crm.dto.sales.HopDongViews.SaleBan::hoTen).toList());
+        }
+        return tenNguoi(o.getCreatedBy());
     }
 
     private String tenNguoi(User u) {

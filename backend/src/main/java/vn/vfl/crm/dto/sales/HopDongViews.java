@@ -209,7 +209,13 @@ public final class HopDongViews {
             Long tongGiamNguon,
             /** CRM-12: ngày hợp đồng chấm dứt (mọi gói đã huỷ). */
             String ngayChamDut,
-            String lyDoChamDut) {
+            String lyDoChamDut,
+            /** 30/10: sale bán của hợp đồng (tối đa 2, chia đều doanh số); rỗng = hợp đồng chưa khai. */
+            List<SaleBan> saleBan) {
+    }
+
+    /** Một sale bán của hợp đồng ({@code sales_attributions}, nhóm SALE). */
+    public record SaleBan(String id, String hoTen) {
     }
 
     /**

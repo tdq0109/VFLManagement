@@ -164,6 +164,8 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
     manualAmount: input.manualAmount,
     manualReason: input.manualReason,
     quoteDigest: input.quoteDigest,
+    /* 30/10: sale bán (tối đa 2). Backend kiểm sale phụ trách lead có trong danh sách. */
+    ...(input.saleBanIds && input.saleBanIds.length > 0 ? { saleBanIds: input.saleBanIds } : {}),
   };
 }
 

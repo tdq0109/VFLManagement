@@ -271,6 +271,8 @@ export interface HopDong {
   lichSu: MocHopDong[];
   /** Gói sinh từ hợp đồng này; rỗng khi chưa cấp. Dùng để link sang màn Hội viên. */
   goiDaCap?: GoiDaCap[];
+  /** 30/10: sale bán của hợp đồng (tối đa 2, chia đều); rỗng = chưa khai (tính cho sale của lead). */
+  saleBan?: { id: string; hoTen: string }[];
   /** Bản PDF in lúc phát hành / lúc ký; rỗng khi chưa phát hành. */
   taiLieu?: TaiLieuHopDong[];
   /** Hành động backend cho phép (đã lọc quyền huỷ theo bước — ORD-03). Gợi ý hiển thị. */
@@ -363,6 +365,8 @@ export interface HopDongInput {
   ngayBatDau?: string;
   ngayKetThuc?: string;
   ghiChu?: string;
+  /** 30/10: sale bán (tối đa 2, chia đều doanh số). Bỏ trống = sale phụ trách lead. */
+  saleBanIds?: string[];
 }
 
 export interface ChuyenTrangThaiInput {
