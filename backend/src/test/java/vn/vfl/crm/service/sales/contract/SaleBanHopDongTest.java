@@ -56,7 +56,7 @@ class SaleBanHopDongTest {
     void phaiCoSaleCuaLead() {
         assertThatThrownBy(() -> service.chuanHoa(1L, donCuaLead(7L), List.of("1", "2")))
                 .isInstanceOf(FieldValidationException.class)
-                .hasMessageContaining("Sale phụ trách lead");
+                .hasMessageContaining("Người phụ trách lead");
     }
 
     @Test

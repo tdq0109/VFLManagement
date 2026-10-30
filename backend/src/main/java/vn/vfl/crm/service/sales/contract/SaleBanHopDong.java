@@ -26,7 +26,9 @@ import java.util.Set;
  * <h2>Luật</h2>
  * <ul>
  *   <li>Một <b>lead</b> chỉ có MỘT sale phụ trách (đã có: {@code leads.assigned_sale_id} +
- *       {@code ex_lead_owner_period}). Hợp đồng thì ghi được <b>tối đa 2 sale bán</b>.</li>
+ *       {@code ex_lead_owner_period}). Hợp đồng thì ghi được <b>tối đa 2 nhân viên tư vấn</b> —
+ *       Sale hoặc PT. Nhóm ghi là {@code SALE} ("người bán") bất kể chức danh: đây là phần ghi
+ *       doanh số bán, không phải nhóm {@code PT} của buổi dạy.</li>
  *   <li>Lead có sale phụ trách thì người đó phải là một trong các sale bán — người còn lại là
  *       sale đồng bán.</li>
  *   <li>Tỷ lệ chia tự tính theo số người: {@code 1 / n}. Ai lập hợp đồng cũng thêm được.</li>
@@ -62,7 +64,7 @@ public class SaleBanHopDong {
                 try {
                     ds.add(Long.valueOf(s.trim()));
                 } catch (NumberFormatException e) {
-                    throw new FieldValidationException("saleBanIds", "Sale bán không hợp lệ.");
+                    throw new FieldValidationException("saleBanIds", "Nhân viên tư vấn không hợp lệ.");
                 }
             }
         }
@@ -72,18 +74,18 @@ public class SaleBanHopDong {
             return saleLead == null ? List.of() : List.of(saleLead);
         }
         if (ds.size() > TOI_DA) {
-            throw new FieldValidationException("saleBanIds", "Hợp đồng ghi tối đa " + TOI_DA + " sale bán.");
+            throw new FieldValidationException("saleBanIds", "Hợp đồng ghi tối đa " + TOI_DA + " nhân viên tư vấn.");
         }
         if (saleLead != null && !ds.contains(saleLead)) {
             throw new FieldValidationException("saleBanIds",
-                    "Sale phụ trách lead phải là một trong các sale bán của hợp đồng.");
+                    "Người phụ trách lead phải là một trong các nhân viên tư vấn của hợp đồng.");
         }
         for (Long id : ds) {
             Long co = em.createQuery("select count(e) from Employee e where e.id = :id and e.tenant.id = :t",
                             Long.class)
                     .setParameter("id", id).setParameter("t", tenantId).getSingleResult();
             if (co == 0) {
-                throw new FieldValidationException("saleBanIds", "Không tìm thấy nhân viên bán hàng.");
+                throw new FieldValidationException("saleBanIds", "Không tìm thấy nhân viên tư vấn.");
             }
         }
         return new ArrayList<>(ds);

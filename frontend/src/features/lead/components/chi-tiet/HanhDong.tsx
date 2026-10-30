@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { useLocationScope, ALL_LOCATIONS } from '@/components/shell/LocationProvider';
 import { useHopDongChoChot } from '../../hooks/useLead';
 import { HopDongForm } from '@/features/hop-dong/components/HopDongForm';
+import { nguoiTuVanTuDanhMuc } from '@/features/hop-dong/components/SaleBanChon';
 import { useCreateHopDong } from '@/features/hop-dong/hooks/useHopDongMutations';
 import { useKhuyenMaiDangChay } from '@/features/hop-dong/hooks/useNguonChon';
 import type { HopDong } from '@/features/hop-dong/types';
@@ -492,8 +493,8 @@ function LapHopDongForm({
         khuyenMai={khuyenMaiChon.data ?? []}
         locations={options}
         locationMacDinh={clb || undefined}
-        /* 30/10: sale bán — sale phụ trách lead đứng đầu, thêm được 1 sale đồng bán (chia đều). */
-        saleOptions={[...new Map((danhMuc?.sale ?? []).map((s) => [s.id, { id: s.id, hoTen: s.hoTen }])).values()]}
+        /* 30/10: nhân viên tư vấn (Sale hoặc PT) — người phụ trách lead đứng đầu, thêm được 1 người (chia đều). */
+        saleOptions={nguoiTuVanTuDanhMuc(danhMuc)}
         saleChinh={lead.saleId ? { id: lead.saleId, hoTen: lead.saleTen ?? lead.saleId } : undefined}
         fieldErrors={tao.error instanceof ApiError ? tao.error.fieldErrors : undefined}
         loiLuu={tao.error}

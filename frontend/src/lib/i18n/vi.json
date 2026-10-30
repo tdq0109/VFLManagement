@@ -3831,11 +3831,11 @@
   "lead.hanhDong.khachMuaThem": "Khách mua thêm",
   "hopDong.lapTuLead": "Lập hợp đồng mới ở màn Lead",
   "khachHang.themQuaLead": "Thêm khách mới ở màn Lead",
-  "hopDong.saleBan.nhan": "Sale bán",
-  "hopDong.saleBan.goiY": "Thêm được 1 sale đồng bán. Doanh số chia đều; mỗi sale được tính 1 hợp đồng chốt.",
-  "hopDong.saleBan.chiaDeu": "{so} sale — doanh số chia đều, mỗi sale được tính 1 hợp đồng chốt.",
+  "hopDong.saleBan.nhan": "Nhân viên tư vấn",
+  "hopDong.saleBan.goiY": "Sale hoặc PT. Thêm được 1 người tư vấn chung — doanh số chia đều, mỗi người được tính 1 hợp đồng chốt.",
+  "hopDong.saleBan.chiaDeu": "{so} người tư vấn — doanh số chia đều, mỗi người được tính 1 hợp đồng chốt.",
   "hopDong.saleBan.phuTrachLead": "phụ trách lead",
   "hopDong.saleBan.go": "Bỏ {ten}",
-  "hopDong.saleBan.them": "Thêm sale đồng bán",
-  "hopDong.saleBan.chon": "Chọn sale bán"
+  "hopDong.saleBan.them": "Thêm người tư vấn",
+  "hopDong.saleBan.chon": "Chọn nhân viên tư vấn"
 }

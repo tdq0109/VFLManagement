@@ -5,17 +5,32 @@ import { UserPlus, X } from 'lucide-react';
 import { FormField } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 
-/* Sale bán của hợp đồng (phản hồi 30/10/2026).
+/* Nhân viên tư vấn (người bán) của hợp đồng (phản hồi 30/10/2026).
 
-   Lead chỉ có MỘT sale phụ trách; hợp đồng thì ghi được tối đa HAI sale bán. Doanh số chia đều theo
-   số người, mỗi sale được tính 1 hợp đồng chốt. Sale phụ trách lead (nếu có) luôn đứng đầu và không
-   gỡ được — backend kiểm lại (`saleBanIds`). Ai lập hợp đồng cũng thêm được sale đồng bán. */
+   Lead chỉ có MỘT người phụ trách; hợp đồng thì ghi được tối đa HAI nhân viên tư vấn — Sale hoặc PT.
+   Doanh số chia đều theo số người, mỗi người được tính 1 hợp đồng chốt. Người phụ trách lead (nếu có)
+   luôn đứng đầu và không gỡ được — backend kiểm lại (`saleBanIds`). Ai lập hợp đồng cũng thêm được. */
 
 export const SALE_BAN_TOI_DA = 2;
 
 export interface NguoiBan {
   id: string;
   hoTen: string;
+  /** Sale hay PT — chỉ để hiển thị cạnh tên. */
+  nhom?: 'sale' | 'pt';
+}
+
+/**
+ * Nhân viên tư vấn chọn được: Sale và PT của danh mục lead, mỗi người một lần (người vừa là Sale vừa
+ * là PT tính là Sale).
+ */
+export function nguoiTuVanTuDanhMuc(
+  danhMuc?: { sale: readonly { id: string; hoTen: string }[]; hlv: readonly { id: string; hoTen: string }[] },
+): NguoiBan[] {
+  const ra = new Map<string, NguoiBan>();
+  for (const s of danhMuc?.sale ?? []) if (!ra.has(s.id)) ra.set(s.id, { id: s.id, hoTen: s.hoTen, nhom: 'sale' });
+  for (const s of danhMuc?.hlv ?? []) if (!ra.has(s.id)) ra.set(s.id, { id: s.id, hoTen: s.hoTen, nhom: 'pt' });
+  return [...ra.values()];
 }
 
 interface Props {
@@ -35,8 +50,11 @@ interface Props {
 export function SaleBanChon({ value, onChange, options, saleChinhId, tenDaBiet = [], error, disabled }: Props) {
   const t = useT();
   const uid = useId();
-  const ten = (id: string) =>
-    options.find((o) => o.id === id)?.hoTen ?? tenDaBiet.find((o) => o.id === id)?.hoTen ?? id;
+  const nhan = (o: NguoiBan) => (o.nhom === 'pt' ? `${o.hoTen} · PT` : o.hoTen);
+  const ten = (id: string) => {
+    const o = options.find((x) => x.id === id) ?? tenDaBiet.find((x) => x.id === id);
+    return o ? nhan(o) : id;
+  };
   const conChon = options.filter((o) => !value.includes(o.id));
   const coTheThem = value.length < SALE_BAN_TOI_DA && conChon.length > 0;
 
@@ -90,7 +108,7 @@ export function SaleBanChon({ value, onChange, options, saleChinhId, tenDaBiet =
               </option>
               {conChon.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.hoTen}
+                  {nhan(o)}
                 </option>
               ))}
             </select>
