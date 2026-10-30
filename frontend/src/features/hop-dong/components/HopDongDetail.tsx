@@ -1,6 +1,7 @@
 'use client';
 
-import { Ban, CheckCircle2, Pencil } from 'lucide-react';
+import { useState } from 'react';
+import { Ban, CheckCircle2, Pencil, UserCog } from 'lucide-react';
 import { Button, Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { PHUONG_THUC_KHOA } from '@/features/ban-hang-quay/types';
@@ -38,6 +39,7 @@ import { TrangThaiPill } from './TrangThaiPill';
 import { BienNhanNut, CongNoHopDong } from '@/features/tien';
 import { BoSungThoiHan } from '@/features/hoi-vien';
 import { DuyetGiamTayKhu } from './DuyetGiamTayKhu';
+import { SaleBanChon, type NguoiBan } from './SaleBanChon';
 
 /* Chi tiết hợp đồng + nút đi tiếp trong máy trạng thái.
 
@@ -61,6 +63,10 @@ interface Props {
   onThanhToan: (input: ThanhToanInput) => void;
   /** Nút "Xác nhận đã thanh toán". Bỏ trống = màn này không bày nút đó. */
   onXacNhanDaThanhToan?: () => void;
+  /** 31/10: danh sách Sale + PT để gán người bán. Bỏ trống = không cho đổi ở đây. */
+  saleOptions?: readonly NguoiBan[];
+  onGanNguoiBan?: (saleBanIds: string[]) => void;
+  ganNguoiBanPending?: boolean;
 }
 
 function Muc({ label, children }: { label: string; children: React.ReactNode }) {
@@ -85,6 +91,9 @@ export function HopDongDetail({
   onChuyen,
   onThanhToan,
   onXacNhanDaThanhToan,
+  saleOptions,
+  onGanNguoiBan,
+  ganNguoiBanPending,
 }: Props) {
   /* Nhóm Hợp đồng chưa chuyển i18n; `t` ở đây chỉ để đọc bảng nhãn phương
      thức thanh toán, vốn đã thành khoá cùng nhóm Quầy. */
@@ -148,10 +157,7 @@ export function HopDongDetail({
       <dl className="grid grid-cols-2 gap-3">
         <Muc label={t('chung.cauLacBo')}>{hopDong.locationName ?? '—'}</Muc>
         <Muc label={t('hopDong.nguoiLap')}>{hopDong.nguoiLapTen}</Muc>
-        {/* 30/10: sale bán (tối đa 2, chia đều doanh số). */}
-        {hopDong.saleBan && hopDong.saleBan.length > 0 ? (
-          <Muc label={t('hopDong.saleBan.nhan')}>{hopDong.saleBan.map((s) => s.hoTen).join(' · ')}</Muc>
-        ) : null}
+
         <Muc label={t('hopDong.ngayLap')}>{fmtDate(hopDong.ngayLap)}</Muc>
         <Muc label={t('hopDong.hieuLuc')}>
           {hopDong.ngayBatDau
@@ -171,6 +177,15 @@ export function HopDongDetail({
           <Muc label={t('hopDong.ngayKy')}>{fmtDate(hopDong.ngayKy)}</Muc>
         ) : null}
       </dl>
+
+      {/* 31/10: người bán (nhân viên tư vấn) — doanh số tính theo người gán ở đây, KHÔNG theo người lập
+          (admin, lễ tân lập hộ). Gán / đổi được ở mọi bước còn hiệu lực. */}
+      <NguoiBanKhu
+        hopDong={hopDong}
+        saleOptions={saleOptions}
+        onGan={onGanNguoiBan}
+        pending={ganNguoiBanPending}
+      />
 
       <Table>
         <thead>
@@ -447,6 +462,78 @@ function HieuLucDong({ dong: d }: { dong: HopDong['dong'][number] }) {
         tu: fmtDate(d.ngayBatDau),
         den: ketThuc ? fmtDate(ketThuc) : '—',
       })}
+    </div>
+  );
+}
+
+/** Khối "Nhân viên tư vấn" của chi tiết hợp đồng: xem, gán, đổi (31/10). */
+function NguoiBanKhu({
+  hopDong,
+  saleOptions,
+  onGan,
+  pending,
+}: {
+  hopDong: HopDong;
+  saleOptions?: readonly NguoiBan[];
+  onGan?: (saleBanIds: string[]) => void;
+  pending?: boolean;
+}) {
+  const t = useT();
+  const daGan = hopDong.saleBan ?? [];
+  const [dangSua, setDangSua] = useState(false);
+  const [chon, setChon] = useState<string[]>(daGan.map((s) => s.id));
+  const doiDuoc =
+    !!onGan && !!saleOptions && hopDong.trangThai !== 'da-huy' && hopDong.trangThai !== 'da-cham-dut';
+
+  if (dangSua && saleOptions && onGan) {
+    return (
+      <div className="space-y-2 rounded-control border border-line p-3">
+        <SaleBanChon value={chon} onChange={setChon} options={saleOptions} tenDaBiet={daGan} disabled={pending} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => setDangSua(false)}>
+            {t('action.huy')}
+          </Button>
+          <Button
+            size="sm"
+            disabled={pending || chon.length === 0}
+            onClick={() => {
+              onGan(chon);
+              setDangSua(false);
+            }}
+          >
+            {pending ? t('state.dangLuu') : t('action.luu')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-2 rounded-control px-3 py-2 text-sm',
+        daGan.length === 0 ? 'bg-pill-warn-bg text-pill-warn-fg' : 'bg-surface',
+      )}
+    >
+      <div className="min-w-0">
+        <span className="text-xs uppercase tracking-wide text-muted">{t('hopDong.saleBan.nhan')}</span>
+        <div className="font-medium">
+          {daGan.length > 0 ? daGan.map((s) => s.hoTen).join(' · ') : t('hopDong.saleBan.chuaGan')}
+        </div>
+      </div>
+      {doiDuoc ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setChon(daGan.map((s) => s.id));
+            setDangSua(true);
+          }}
+        >
+          <UserCog className="h-4 w-4" aria-hidden />
+          {daGan.length > 0 ? t('hopDong.saleBan.doi') : t('hopDong.saleBan.gan')}
+        </Button>
+      ) : null}
     </div>
   );
 }

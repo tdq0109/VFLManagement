@@ -216,6 +216,8 @@ class ContractDraftEditIT {
         item.setSaleType("new");
         req.setItems(new ArrayList<>(List.of(item)));
         req.setDiscountSource("none");
+        // 31/10: hợp đồng bắt buộc có người bán (người lập không tự động là người bán).
+        req.setSaleBanIds(List.of(String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF))));
         return req;
     }
 
@@ -241,6 +243,7 @@ class ContractDraftEditIT {
                     "DELETE FROM operation_requests WHERE tenant_id = " + TENANT,
                     "DELETE FROM contracts WHERE tenant_id = " + TENANT,
                     "DELETE FROM order_item_participants WHERE tenant_id = " + TENANT,
+                    "DELETE FROM sales_attributions WHERE tenant_id = " + TENANT,
                     "DELETE FROM order_items WHERE tenant_id = " + TENANT,
                     "DELETE FROM orders WHERE tenant_id = " + TENANT,
                     "DELETE FROM audit_logs WHERE tenant_id = " + TENANT)) {

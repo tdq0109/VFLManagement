@@ -738,6 +738,40 @@ public class HopDongCommandService {
         }
     }
 
+    /** Thân lệnh gán người bán: id nhân viên (Sale hoặc PT), tối đa {@value SaleBanHopDong#TOI_DA}. */
+    public record GanNguoiBan(List<String> saleBanIds) {}
+
+    /**
+     * Gán / đổi người bán (nhân viên tư vấn) của một hợp đồng ở MỌI bước còn hiệu lực — 31/10: hợp đồng
+     * do admin hoặc lễ tân lập hộ cần gán đúng người bán để doanh số tính cho họ.
+     *
+     * <p>Cùng luật với lúc lập: tối đa 2, chia đều, người phụ trách lead bắt buộc có mặt, phải có ít
+     * nhất một người. Quyền như lập hợp đồng tại CLB bán. Ghi nhật ký trước / sau vì việc này dời
+     * doanh số và hoa hồng giữa các nhân viên. Hợp đồng đã huỷ / chấm dứt thì không đổi.
+     */
+    @Transactional
+    public HopDongViews.HopDong ganNguoiBan(Long contractId, GanNguoiBan in) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Long tenantId = principal.getActiveTenantId();
+        Contract c = nap(contractId, principal);
+        Order o = c.getOrder();
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.TAO, o.getBranch().getId());
+        String wf = c.getWorkflowStatus();
+        if (ContractWorkflow.VOID.equals(wf) || ContractWorkflow.TERMINATED.equals(wf)) {
+            throw new StateConflictException("INVALID_TRANSITION",
+                    "Hợp đồng đã huỷ / chấm dứt, không đổi người bán được.");
+        }
+        List<Long> moi = saleBan.chuanHoa(tenantId, o, in == null ? null : in.saleBanIds());
+        List<String> truoc = saleBan.doc(tenantId, o.getId()).stream()
+                .map(HopDongViews.SaleBan::id).toList();
+        saleBan.xoa(tenantId, o.getId());
+        saleBan.ghi(tenantId, o.getId(), moi);
+        auditService.log("Contract", contractId, "ASSIGN_SELLERS",
+                Map.of("saleBanIds", truoc), Map.of("saleBanIds", moi.stream().map(String::valueOf).toList()),
+                o.getBranch().getId());
+        return queryService.detail(contractId);
+    }
+
     private Contract nap(Long contractId, TenantUserPrincipal principal) {
         Contract c = contractRepository
                 .findByTenantIdAndId(principal.getActiveTenantId(), contractId)

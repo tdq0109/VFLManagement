@@ -107,6 +107,16 @@ public class HopDongController {
     }
 
     /**
+     * PUT /api/v1/contracts/{id}/nguoi-ban — gán / đổi người bán (nhân viên tư vấn, tối đa 2) ở mọi bước
+     * còn hiệu lực. 31/10: người lập (admin, lễ tân) không phải người bán; doanh số tính theo người gán ở đây.
+     */
+    @PutMapping("/{id}/nguoi-ban")
+    public HopDongViews.HopDong ganNguoiBan(@PathVariable Long id,
+                                            @RequestBody HopDongCommandService.GanNguoiBan body) {
+        return commandService.ganNguoiBan(id, body);
+    }
+
+    /**
      * POST /api/v1/contracts/{id}/transition — một cửa cho mọi bước của tiến trình.
      *
      * <p>Quyền kiểm theo TỪNG lệnh tại CLB bán, không phải một quyền cho cả màn: chốt bán,

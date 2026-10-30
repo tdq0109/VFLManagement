@@ -19,6 +19,7 @@ import { HopDongTable } from './components/HopDongTable';
 import { useHopDongDetail, useHopDongList } from './hooks/useHopDong';
 import {
   useChuyenTrangThai,
+  useGanNguoiBan,
   useThanhToanHopDong,
   useXacNhanDaThanhToan,
   useUpdateHopDong,
@@ -97,7 +98,7 @@ export function HopDongScreen() {
   const dangSoanThao = panel.mode === 'edit';
   const khachHangChon = useKhachHangChon(debouncedHvSearch, dangSoanThao);
   const khuyenMaiChon = useKhuyenMaiDangChay(dangSoanThao);
-  /* 30/10: nhân viên tư vấn (Sale + PT) cho ô "Nhân viên tư vấn" khi sửa báo giá. */
+  /* 30/10: nhân viên tư vấn (Sale + PT) — sửa báo giá và gán người bán ở chi tiết (31/10). */
   const danhMucLead = useDanhMucLead(locationId);
   const saleOptions = useMemo(() => nguoiTuVanTuDanhMuc(danhMucLead.data), [danhMucLead.data]);
 
@@ -105,6 +106,7 @@ export function HopDongScreen() {
   const chuyenMut = useChuyenTrangThai();
   const thuMut = useThanhToanHopDong();
   const xacNhanMut = useXacNhanDaThanhToan();
+  const ganNguoiBanMut = useGanNguoiBan();
 
   const close = () => setPanel({ mode: 'closed' });
 
@@ -264,6 +266,9 @@ export function HopDongScreen() {
               onEdit={() => setPanel({ mode: 'edit', id: hd.id })}
               onChuyen={moXacNhan}
               onThanhToan={submitThanhToan}
+              saleOptions={saleOptions}
+              onGanNguoiBan={(ids) => ganNguoiBanMut.mutate({ id: hd.id, saleBanIds: ids })}
+              ganNguoiBanPending={ganNguoiBanMut.isPending}
               onXacNhanDaThanhToan={() => xacNhanMut.mutate({
                 id: hd.id,
                 /* Khoá ổn định theo hợp đồng: bấm lại sau khi mất mạng là cùng một lệnh, không

@@ -32,8 +32,10 @@ import java.util.Set;
  *   <li>Lead có sale phụ trách thì người đó phải là một trong các sale bán — người còn lại là
  *       sale đồng bán.</li>
  *   <li>Tỷ lệ chia tự tính theo số người: {@code 1 / n}. Ai lập hợp đồng cũng thêm được.</li>
- *   <li>Không gửi danh sách thì lấy sale phụ trách lead (nếu có) — hợp đồng cũ / client cũ vẫn ra
- *       đúng người như trước.</li>
+ *   <li>Không gửi danh sách thì lấy sale phụ trách lead — hợp đồng cũ / client cũ vẫn ra đúng người
+ *       như trước. Lead chưa có sale và không gửi ai → lỗi: <b>hợp đồng bắt buộc có người bán</b>
+ *       (31/10: người lập — admin, lễ tân — không phải người bán).</li>
+ *   <li>Gán / đổi người bán sau khi lập: {@code HopDongCommandService.ganNguoiBan}.</li>
  * </ul>
  *
  * <h2>Lưu ở đâu</h2>
@@ -71,7 +73,13 @@ public class SaleBanHopDong {
         Long saleLead = order.getLead() == null || order.getLead().getAssignedSale() == null
                 ? null : order.getLead().getAssignedSale().getId();
         if (ds.isEmpty()) {
-            return saleLead == null ? List.of() : List.of(saleLead);
+            /* 31/10: hợp đồng PHẢI có người bán. Người lập (admin, lễ tân) không tự động là người bán —
+               trước đây doanh số rơi về người lập khi lead chưa có sale. */
+            if (saleLead == null) {
+                throw new FieldValidationException("saleBanIds",
+                        "Chọn nhân viên tư vấn (người bán) cho hợp đồng — người lập hợp đồng không tự động là người bán.");
+            }
+            return List.of(saleLead);
         }
         if (ds.size() > TOI_DA) {
             throw new FieldValidationException("saleBanIds", "Hợp đồng ghi tối đa " + TOI_DA + " nhân viên tư vấn.");
