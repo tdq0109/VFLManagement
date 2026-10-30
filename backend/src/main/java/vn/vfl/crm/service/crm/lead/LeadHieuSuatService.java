@@ -50,8 +50,9 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.str;
  *       phải bằng chứng liên hệ.</li>
  *   <li><b>phanHoiTbPhut</b>: TB số phút từ lúc giao tới hoạt động gọi/nhắn/gặp đầu tiên SAU lúc
  *       giao. null = chưa lead nào được liên hệ.</li>
- *   <li><b>doanhSoDaThu</b>: phiếu thu đã xác nhận (thu − chi) có NGÀY THU trong kỳ, của hợp đồng
- *       gắn lead. Ghi cho sale đang phụ trách lead; lead không có sale thì ghi cho người lập hợp đồng.</li>
+ *   <li><b>doanhSoDaThu</b>: phiếu thu đã xác nhận (thu − chi) có NGÀY THU trong kỳ. Ghi cho NGƯỜI BÁN
+ *       được gán trên hợp đồng ({@code sales_attributions}); hợp đồng chưa gán thì cho sale phụ trách
+ *       lead. Không bao giờ cho người lập hợp đồng (31/10).</li>
  *   <li><b>soHopDong</b>: hợp đồng gắn lead (không huỷ) BÁN trong kỳ, ghi cho người như trên.</li>
  *   <li><b>Đồng bán (30/10)</b>: hợp đồng khai 2 sale bán ({@code sales_attributions}) thì doanh số chia
  *       đều theo số người, mỗi người được tính 1 hợp đồng, và người không giữ lead được cộng thêm 1
@@ -387,8 +388,11 @@ public class LeadHieuSuatService {
     /** Số tiền có dấu của một phiếu: thu (receipt) dương, hoàn (refund) âm — từ vựng của V0 / V25. */
     private static final String TIEN_CO_DAU = "case when p.direction = 'receipt' then p.amount else -p.amount end";
 
-    /** Người được ghi doanh số của một hợp đồng gắn lead (khi hợp đồng không khai sale bán). */
-    private static final String NGUOI_GHI_DOANH_SO = "coalesce(l.assigned_sale_id, u.employee_id)";
+    /**
+     * Người được ghi doanh số của một hợp đồng gắn lead khi hợp đồng chưa gán người bán: sale phụ
+     * trách lead. 31/10: KHÔNG lùi về người lập — admin / lễ tân lập hợp đồng không phải người bán.
+     */
+    private static final String NGUOI_GHI_DOANH_SO = "l.assigned_sale_id";
 
     /**
      * Ai được ghi một hợp đồng, và phần bao nhiêu — {@code (order_id, k, ty)}.
@@ -408,8 +412,9 @@ public class LeadHieuSuatService {
             + "  from ban b join nb on nb.order_id = b.order_id join orders o on o.id = b.order_id "
             + "  left join leads l on l.id = o.lead_id "
             + "union all select o.id, " + NGUOI_GHI_DOANH_SO + ", 1.0, false from orders o "
-            + "  join leads l on l.id = o.lead_id left join users u on u.id = o.created_by "
-            + "  where o.tenant_id = :t and not exists (select 1 from ban where ban.order_id = o.id)) ";
+            + "  join leads l on l.id = o.lead_id "
+            + "  where o.tenant_id = :t and l.assigned_sale_id is not null "
+            + "  and not exists (select 1 from ban where ban.order_id = o.id)) ";
 
     /**
      * Phễu cohort: khoá {@code k} = employee_id (từng người) hoặc 0 (cả đội, mỗi lead một lần).

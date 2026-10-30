@@ -196,6 +196,24 @@ export function useXacNhanDaThanhToan() {
   );
 }
 
+/** 31/10: gán / đổi người bán của hợp đồng — doanh số tính theo người được gán, không theo người lập. */
+export function useGanNguoiBan() {
+  const luu = useLuuVaLamMoi();
+  const baoLoi = useBaoLoiGhi();
+  const t = useT();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (vars: { id: string; saleBanIds: string[] }) =>
+        hopDongApi.ganNguoiBan(vars.id, vars.saleBanIds),
+      onSuccess: async (hd: HopDong) => {
+        await luu(hd);
+        toast.ok(t('hopDong.saleBan.daGan'));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
 /** Tạo PDF còn thiếu khi bấm "Xem hợp đồng". Chỉ làm mới chi tiết hợp đồng — không đụng
     tiền hay gói, nên không phát banHopDong. Lỗi do màn tự hiện cạnh nút. */
 export function useTaoTaiLieu() {

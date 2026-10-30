@@ -324,6 +324,11 @@ export const hopDongApi = {
     return api.put<HopDong>(`${BASE}/${id}`, sangDonHang(input));
   },
 
+  /** 31/10: gán / đổi người bán (nhân viên tư vấn, tối đa 2) ở mọi bước còn hiệu lực. */
+  ganNguoiBan(id: string, saleBanIds: string[]): Promise<HopDong> {
+    return api.put<HopDong>(`${BASE}/${id}/nguoi-ban`, { saleBanIds });
+  },
+
   /** Một cửa duy nhất cho MỌI bước của máy trạng thái. Backend kiểm lại bảng
       chuyển tiếp, cấp bậc, tách nhiệm và điều kiện thu đủ — frontend chỉ chặn
       sớm. Trùng trạng thái / sai điều kiện: trả 409 kèm ProblemDetails. */

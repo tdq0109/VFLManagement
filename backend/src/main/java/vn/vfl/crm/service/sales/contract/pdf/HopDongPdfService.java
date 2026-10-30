@@ -456,15 +456,17 @@ public class HopDongPdfService {
     }
 
     /**
-     * Ô "Nhân viên tư vấn": tên các sale bán của hợp đồng ("A · B"); hợp đồng chưa khai sale bán thì
-     * người lập như trước.
+     * Ô "Nhân viên tư vấn": tên các người bán đã gán ("A · B"); hợp đồng cũ chưa gán thì sale phụ trách
+     * lead. 31/10: không in người lập (admin / lễ tân lập hộ không phải người tư vấn) — thà để trống.
      */
     private String tenTuVan(Long tenantId, vn.vfl.crm.entity.sales.Order o) {
         var ds = saleBan.doc(tenantId, o.getId());
         if (!ds.isEmpty()) {
             return String.join(" · ", ds.stream().map(vn.vfl.crm.dto.sales.HopDongViews.SaleBan::hoTen).toList());
         }
-        return tenNguoi(o.getCreatedBy());
+        var sale = o.getLead() == null ? null : o.getLead().getAssignedSale();
+        if (sale == null) return null;
+        return sale.getDisplayName() != null ? sale.getDisplayName() : sale.getFullName();
     }
 
     private String tenNguoi(User u) {

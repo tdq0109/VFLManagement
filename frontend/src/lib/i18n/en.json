@@ -3837,5 +3837,10 @@
   "hopDong.saleBan.phuTrachLead": "lead owner",
   "hopDong.saleBan.go": "Remove {ten}",
   "hopDong.saleBan.them": "Add consultant",
-  "hopDong.saleBan.chon": "Choose consultant"
+  "hopDong.saleBan.chon": "Choose consultant",
+  "hopDong.saleBan.batBuoc": "Choose at least one consultant — whoever creates the contract is not automatically the seller.",
+  "hopDong.saleBan.chuaGan": "No seller assigned — revenue goes to the lead owner (if any)",
+  "hopDong.saleBan.gan": "Assign seller",
+  "hopDong.saleBan.doi": "Change seller",
+  "hopDong.saleBan.daGan": "Contract sellers updated."
 }

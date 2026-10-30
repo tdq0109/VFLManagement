@@ -317,7 +317,10 @@ export function HopDongForm({
   const thieuKhach = laKhachMoi
     ? khachMoi.hoTen.trim() === '' || khachMoi.soDienThoai.trim() === '' || khachMoi.nguonId === ''
     : khachHangId === '';
+  /* 31/10: hợp đồng bắt buộc có người bán — người lập (admin, lễ tân) không tự động là người bán. */
+  const thieuNguoiBan = !!saleOptions && saleBanIds.length === 0;
   const chanLuu =
+    thieuNguoiBan ||
     thieuKhach ||
     locationId === '' ||
     dong.length === 0 ||
@@ -627,7 +630,7 @@ export function HopDongForm({
           options={saleOptions}
           saleChinhId={saleChinh?.id}
           tenDaBiet={[...(defaultValue?.saleBan ?? []), ...(saleChinh ? [saleChinh] : [])]}
-          error={fieldErrors.saleBanIds}
+          error={fieldErrors.saleBanIds ?? (thieuNguoiBan ? t('hopDong.saleBan.batBuoc') : undefined)}
           disabled={submitting}
         />
       ) : null}

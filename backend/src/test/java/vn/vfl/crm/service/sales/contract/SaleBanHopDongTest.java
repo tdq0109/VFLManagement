@@ -38,9 +38,14 @@ class SaleBanHopDongTest {
     }
 
     @Test
-    @DisplayName("Lead chưa có sale và không gửi gì → không ghi sale bán")
-    void khongCoGi() {
-        assertThat(service.chuanHoa(1L, donCuaLead(null), List.of())).isEmpty();
+    @DisplayName("31/10: lead chưa có sale và không gán ai → lỗi, hợp đồng bắt buộc có người bán (không lùi về người lập)")
+    void batBuocCoNguoiBan() {
+        assertThatThrownBy(() -> service.chuanHoa(1L, donCuaLead(null), List.of()))
+                .isInstanceOf(FieldValidationException.class)
+                .hasMessageContaining("người lập hợp đồng không tự động là người bán");
+        Order khongLead = new Order();
+        assertThatThrownBy(() -> service.chuanHoa(1L, khongLead, null))
+                .isInstanceOf(FieldValidationException.class);
     }
 
     @Test
