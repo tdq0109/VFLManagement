@@ -288,6 +288,8 @@ class ContractNewCustomerIT {
         moi.setAddress("12 Lê Lợi");
         moi.setSourceId(String.valueOf(sourceId));
         req.setNewCustomer(moi);
+        // 31/10: hợp đồng bắt buộc có người bán (người lập không tự động là người bán).
+        req.setSaleBanIds(List.of(String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF))));
         return req;
     }
 
@@ -301,6 +303,7 @@ class ContractNewCustomerIT {
                     "DELETE FROM operation_requests WHERE tenant_id = " + TENANT,
                     "DELETE FROM contracts WHERE tenant_id = " + TENANT,
                     "DELETE FROM order_item_participants WHERE tenant_id = " + TENANT,
+                    "DELETE FROM sales_attributions WHERE tenant_id = " + TENANT,
                     "DELETE FROM order_items WHERE tenant_id = " + TENANT,
                     "DELETE FROM orders WHERE tenant_id = " + TENANT,
                     "DELETE FROM lead_activities WHERE tenant_id = " + TENANT,

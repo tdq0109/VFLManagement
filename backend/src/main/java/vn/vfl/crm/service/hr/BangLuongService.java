@@ -44,7 +44,8 @@ import java.util.Set;
  *       ngày nghỉ việc) − ngày nghỉ có lương − ngày nghỉ không lương.</li>
  *   <li><b>Hoa hồng bán</b>: doanh số đã xác minh × % theo chức vụ. Doanh số = phiếu thu đã xác
  *       nhận (thu − chi) có ngày thu trong tháng; hợp đồng có nhiều người bán (sales_attributions)
- *       thì chia đều, không có thì ghi cho sale phụ trách lead, rồi tới người lập hợp đồng.</li>
+ *       thì chia đều, không có thì ghi cho sale phụ trách lead (31/10: hợp đồng không lùi về người lập;
+ *       đơn bán quầy vẫn ghi cho người thu).</li>
  *   <li><b>Lương dạy lớp</b>: mỗi buổi lớp / SGT có người tham dự = đơn giá × hệ số thời lượng
  *       (60′ = 100%, 45′ = 80%, 30′ = 60%). Chưa có chấm công HLV nên chưa trừ đi muộn.</li>
  * </ul>
@@ -446,6 +447,9 @@ public class BangLuongService {
         return out;
     }
 
+    private static final String NGUOI_NHAN_KHI_CHUA_GAN =
+            "(case when o.channel = 'contract' then l.assigned_sale_id else coalesce(l.assigned_sale_id, u.employee_id) end)";
+
     /** employee_id → doanh số đã xác minh (VND) trong tháng. */
     Map<Long, Long> doanhSo(Long tenantId, YearMonth ym) {
         String sql = "with p as (select p.order_id, sum(case when p.direction = 'receipt' then p.amount else -p.amount end) as tien "
@@ -458,12 +462,14 @@ public class BangLuongService {
                 + "select a.employee_id, sum(p.tien / n.so) from p join a on a.order_id = p.order_id "
                 + "  join n on n.order_id = p.order_id group by a.employee_id "
                 + "union all "
-                + "select coalesce(l.assigned_sale_id, u.employee_id), sum(p.tien) from p "
+                /* 31/10: hợp đồng chưa gán người bán → sale phụ trách lead, KHÔNG lùi về người lập (admin,
+                   lễ tân lập hộ không phải người bán). Đơn bán quầy (POS) giữ như cũ: người bán là người thu. */
+                + "select " + NGUOI_NHAN_KHI_CHUA_GAN + ", sum(p.tien) from p "
                 + "  join orders o on o.id = p.order_id left join leads l on l.id = o.lead_id "
                 + "  left join users u on u.id = o.created_by "
                 + "  where not exists (select 1 from a where a.order_id = p.order_id) "
-                + "  and coalesce(l.assigned_sale_id, u.employee_id) is not null "
-                + "  group by coalesce(l.assigned_sale_id, u.employee_id)";
+                + "  and " + NGUOI_NHAN_KHI_CHUA_GAN + " is not null "
+                + "  group by " + NGUOI_NHAN_KHI_CHUA_GAN;
         Map<Long, Long> out = new HashMap<>();
         @SuppressWarnings("unchecked")
         List<Object[]> rows = em.createNativeQuery(sql).setParameter("t", tenantId)

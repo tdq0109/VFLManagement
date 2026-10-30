@@ -3837,5 +3837,10 @@
   "hopDong.saleBan.phuTrachLead": "phụ trách lead",
   "hopDong.saleBan.go": "Bỏ {ten}",
   "hopDong.saleBan.them": "Thêm người tư vấn",
-  "hopDong.saleBan.chon": "Chọn nhân viên tư vấn"
+  "hopDong.saleBan.chon": "Chọn nhân viên tư vấn",
+  "hopDong.saleBan.batBuoc": "Chọn ít nhất một nhân viên tư vấn — người lập hợp đồng không tự động là người bán.",
+  "hopDong.saleBan.chuaGan": "Chưa gán người bán — doanh số đang tính cho sale phụ trách lead (nếu có)",
+  "hopDong.saleBan.gan": "Gán người bán",
+  "hopDong.saleBan.doi": "Đổi người bán",
+  "hopDong.saleBan.daGan": "Đã cập nhật người bán của hợp đồng."
 }
