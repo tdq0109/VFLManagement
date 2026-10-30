@@ -150,7 +150,8 @@ public class HopDongQueryService {
                 .toList();
         List<HopDongViews.GoiDaCap> goiDaCap = goi.stream()
                 .map(m -> new HopDongViews.GoiDaCap(
-                        String.valueOf(m.getId()), m.getMembershipNo(), m.getStatus()))
+                        String.valueOf(m.getId()), m.getMembershipNo(), m.getStatus(),
+                        m.getActivationBlockCode(), m.getActivationBlockDetail()))
                 .toList();
 
         Customer khach = o == null ? null : o.getCustomer();
@@ -333,7 +334,14 @@ public class HopDongQueryService {
                 ngayVn(goiCuaDong.stream()
                         .map(vn.vfl.crm.entity.membership.Membership::getValidUntil)
                         .filter(java.util.Objects::nonNull)
-                        .max(OffsetDateTime::compareTo).orElse(null)));
+                        .max(OffsetDateTime::compareTo).orElse(null)),
+                duongHoacNull(i.getBonusMonths()),
+                duongHoacNull(i.getBonusSessions()),
+                i.getGiftDescription() == null || i.getGiftDescription().isBlank() ? null : i.getGiftDescription());
+    }
+
+    private static Integer duongHoacNull(Integer n) {
+        return n == null || n <= 0 ? null : n;
     }
 
     private static String ngayVn(OffsetDateTime t) {
@@ -377,7 +385,8 @@ public class HopDongQueryService {
                 d.getPromotion() == null ? null : String.valueOf(d.getPromotion().getId()),
                 d.getPromotionCodeSnapshot(),
                 d.getPromotionNameSnapshot(),
-                "percent".equals(d.getPromotionKindSnapshot()) ? "phan-tram" : "so-tien",
+                "percent".equals(d.getPromotionKindSnapshot()) ? "phan-tram"
+                        : "gift".equals(d.getPromotionKindSnapshot()) ? "tang-kem" : "so-tien",
                 d.getPromotionValueSnapshot() == null ? 0 : d.getPromotionValueSnapshot().doubleValue());
     }
 

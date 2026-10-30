@@ -112,12 +112,35 @@ public final class ContractPricing {
             Long id,
             String code,
             String name,
-            /** {@code percent} hoặc {@code amount} — từ vựng của schema, xem D-SPEC-03. */
+            /** {@code percent}, {@code amount} hoặc {@code gift} (V48, giảm 0) — từ vựng của schema, xem D-SPEC-03. */
             String kind,
             /** percent: 0..100 (20 = 20%). amount: số tiền VND. */
             BigDecimal value,
             /** id sản phẩm trong phạm vi; rỗng = mọi sản phẩm. */
-            List<Long> productIds) {
+            List<Long> productIds,
+            /** V48: tháng tặng thêm cho mỗi gói trong phạm vi (0 = không). */
+            int giftMonths,
+            /** V48: buổi PT tặng thêm cho mỗi gói PT trong phạm vi (0 = không). */
+            int giftSessions,
+            /** V48: vật phẩm tặng kèm, null = không. */
+            String giftItem) {
+
+        /** Chương trình chỉ giảm tiền, không kèm quà — dạng có từ trước V48. */
+        public Program(Long id, String code, String name, String kind, BigDecimal value,
+                       List<Long> productIds) {
+            this(id, code, name, kind, value, productIds, 0, 0, null);
+        }
+
+        /** Có quà tặng kèm nào không (tháng / buổi / vật phẩm). */
+        public boolean coQuaTang() {
+            return giftMonths > 0 || giftSessions > 0 || (giftItem != null && !giftItem.isBlank());
+        }
+
+        /** Sản phẩm có trong phạm vi chương trình không (phạm vi rỗng = mọi sản phẩm). */
+        public boolean apCho(Long productId) {
+            return productIds == null || productIds.isEmpty()
+                    || (productId != null && productIds.contains(productId));
+        }
     }
 
     /** Kết quả phân bổ cho một dòng. Tổng các dòng luôn khớp tổng hợp đồng. */

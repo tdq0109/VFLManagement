@@ -138,6 +138,10 @@ export interface DongHopDong {
   /** Hiệu lực thật của gói sinh từ dòng (yyyy-MM-dd) — chỉ có khi gói đã kích hoạt. */
   hieuLucTu?: string;
   hieuLucDen?: string;
+  /** V48 — quà của dòng: tháng tặng (đã gồm trong `soThang`), buổi PT tặng, vật phẩm / ghi chú quà. */
+  tangThang?: number;
+  tangBuoi?: number;
+  quaTang?: string;
 }
 
 export interface NguoiThamGiaHopDong {
@@ -159,7 +163,8 @@ export interface KhuyenMaiApDung {
   id?: string;
   ma: string;
   ten: string;
-  loaiGiam: 'phan-tram' | 'so-tien';
+  /** `tang-kem` (V48): chỉ tặng kèm, giaTri = 0 — quà nằm trên từng dòng (`tangThang`, `tangBuoi`, `quaTang`). */
+  loaiGiam: 'phan-tram' | 'so-tien' | 'tang-kem';
   giaTri: number;
 }
 
@@ -211,6 +216,10 @@ export interface GoiDaCap {
   id: string;
   maGoi: string;
   trangThai: string;
+  /** Mã vướng của lượt kích hoạt gần nhất (vd `DURATION_DEFINED`); trống khi không vướng. */
+  maVuong?: string | null;
+  /** Câu lý do đọc được đi kèm `maVuong`. */
+  lyDoVuong?: string | null;
 }
 
 /** Một bản PDF đã lưu. `loai` cũng là giá trị `?loai=` khi tải. */

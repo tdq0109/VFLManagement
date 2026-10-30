@@ -36,6 +36,7 @@ import { ThuTienForm } from './ThuTienForm';
 import { TrangThaiPill } from './TrangThaiPill';
 /* ĐIỂM MÓC ĐỢT C (giám sát): khu của c_tien và c_donhang — không xoá dòng import / thẻ gắn. */
 import { BienNhanNut, CongNoHopDong } from '@/features/tien';
+import { BoSungThoiHan } from '@/features/hoi-vien';
 import { DuyetGiamTayKhu } from './DuyetGiamTayKhu';
 
 /* Chi tiết hợp đồng + nút đi tiếp trong máy trạng thái.
@@ -187,6 +188,18 @@ export function HopDongDetail({
                     {t('hopDong.nguoiThamGia')}: {d.nguoiThamGia.map((n) => n.hoTen).join(', ')}
                   </div>
                 ) : null}
+                {/* V48: quà tặng kèm của dòng (từ chương trình khuyến mãi hoặc nhập tay). */}
+                {d.tangThang || d.tangBuoi || d.quaTang ? (
+                  <div className="mt-1 text-xs font-medium text-brand-ink">
+                    {[
+                      d.tangThang ? t('khuyenMai.qua.thang', { n: d.tangThang }) : null,
+                      d.tangBuoi ? t('khuyenMai.qua.buoi', { n: d.tangBuoi }) : null,
+                      d.quaTang ?? null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                ) : null}
               </Td>
               <Td align="right">{money(d.donGia)}</Td>
               <Td align="right">{d.soLuong}</Td>
@@ -306,7 +319,8 @@ export function HopDongDetail({
           <h3 className="text-sm font-bold text-ink">{t('hopDong.goiSinhRa')}</h3>
           <ul className="space-y-1 text-sm">
             {hopDong.goiDaCap!.map((g) => (
-              <li key={g.id} className="flex items-center justify-between gap-2">
+              <li key={g.id} className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
                 {/* Mang theo CẢ hoiVienId: màn Hội viên mở hồ sơ theo id hồ sơ, không tra
                     ngược được từ id gói. Bản cũ chỉ gửi `?goi=` nên màn chỉ hiện danh sách và
                     người dùng phải tự tìm lại hội viên rồi bấm sang tab Gói (F-03).
@@ -322,6 +336,22 @@ export function HopDongDetail({
                   {g.maGoi}
                 </a>
                 <Pill tone={g.trangThai === 'active' ? 'ok' : 'warn'}>{g.trangThai}</Pill>
+              </div>
+              {/* Phản hồi 30/10: gói vướng thì nói vì sao NGAY ở đây, và nếu vướng thời hạn thì cho sửa
+                  tại chỗ — trước đó phải sang màn Hội viên mới thấy lý do. Lưu xong thì chạy lại chính
+                  lệnh "Kích hoạt gói" của hợp đồng: nó kích hoạt gói và đóng hợp đồng cùng lúc. */}
+              {g.trangThai === 'pending' && g.lyDoVuong ? (
+                <div className="rounded-control bg-pill-warn-bg px-3 py-2 text-xs text-pill-warn-fg">
+                  <p>{t('hopDong.kichHoat.lyDo', { lyDo: g.lyDoVuong })}</p>
+                  {g.maVuong === 'DURATION_DEFINED' ? (
+                    <BoSungThoiHan
+                      goiId={g.id}
+                      dangThuLai={!!chuyenPending}
+                      onXong={() => onChuyen('da-kich-hoat')}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
               </li>
             ))}
           </ul>

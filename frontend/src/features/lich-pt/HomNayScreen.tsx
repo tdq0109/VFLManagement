@@ -191,6 +191,9 @@ function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: () => void }) {
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
             {t('lichPt.tt.hoan-thanh')}
           </Button>
+        ) : b.trangThai === 'checked_in' ? (
+          /* Phản hồi 30/10: buổi chưa hết giờ thì chưa ghi Hoàn thành được — nói giờ mở. */
+          <span className="text-xs text-muted">{t('lichPt.goiY.hoanThanhLuc', { gio: gio(b.ketThuc) })}</span>
         ) : null}
         <Button size="sm" variant="ghost" onClick={onMo}>
           {t('lichPt.chiTiet')}

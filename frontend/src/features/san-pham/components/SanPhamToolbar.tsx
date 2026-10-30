@@ -8,12 +8,15 @@ import { cn } from '@/lib/utils';
 import {
   LOAI_HINH_KHOA,
   LOAI_HINH_ORDER,
+  NHOM_PT_KHOA,
+  NHOM_PT_ORDER,
   SAN_PHAM_STATUS_KHOA,
   SAN_PHAM_STATUS_ORDER,
   SAP_XEP_ORDER,
   type BoLocSanPham,
   type CheDoXemSanPham,
   type LoaiHinhTap,
+  type LocNhomPt,
   type SanPhamStatus,
   type SapXepSanPham,
 } from '../types';
@@ -27,6 +30,28 @@ import {
 
    Nhóm sản phẩm KHÔNG nằm ở đây — nó là dải bấm phía trên, gộp vào đây nữa là
    hai chỗ cùng làm một việc. */
+
+/* Ô "Loại hình" gom hai trục (phản hồi 30/10: "mới lọc của MBS thôi"): loại hình tập của MBS và nhóm
+   gói PT. Giá trị trong ô là một chuỗi phẳng; tách lại thành `loaiHinh` / `nhomPt` khi đổi. "Mọi gói
+   PT" mang giá trị riêng để khỏi đụng `tat-ca` của ô khác. */
+const MOI_GOI_PT = 'pt-tat-ca';
+
+function laLoaiHinh(v: string): v is LoaiHinhTap {
+  return (LOAI_HINH_ORDER as string[]).includes(v);
+}
+
+function giaTriLoaiHinh(value: BoLocSanPham): string[] {
+  return [...value.loaiHinh, ...value.nhomPt.map((n) => (n === 'tat-ca' ? MOI_GOI_PT : n))];
+}
+
+function tachLoaiHinh(chon: string[]): Pick<BoLocSanPham, 'loaiHinh' | 'nhomPt'> {
+  return {
+    loaiHinh: chon.filter(laLoaiHinh),
+    nhomPt: chon
+      .filter((v) => !laLoaiHinh(v))
+      .map((v) => (v === MOI_GOI_PT ? 'tat-ca' : v) as LocNhomPt),
+  };
+}
 
 interface Props {
   value: BoLocSanPham;
@@ -60,6 +85,7 @@ export function SanPhamToolbar({
     value.loai.length > 0 ||
     value.trangThai.length > 0 ||
     value.loaiHinh.length > 0 ||
+    value.nhomPt.length > 0 ||
     value.locationIds.length > 0;
 
   return (
@@ -88,13 +114,17 @@ export function SanPhamToolbar({
         onChange={(trangThai) => onChange({ ...value, trangThai })}
       />
 
-      <MultiSelect<LoaiHinhTap>
+      <MultiSelect<string>
         nhan={t('sanPham.loaiHinh.nhan')}
         nhanTatCa={t('sanPham.loaiHinh.moiLoaiHinh')}
-        className="w-44"
-        muc={LOAI_HINH_ORDER.map((l) => ({ giaTri: l, nhan: t(LOAI_HINH_KHOA[l]) }))}
-        giaTri={value.loaiHinh}
-        onChange={(loaiHinh) => onChange({ ...value, loaiHinh })}
+        className="w-48"
+        muc={[
+          ...LOAI_HINH_ORDER.map((l) => ({ giaTri: l, nhan: t(LOAI_HINH_KHOA[l]), phu: 'MBS' })),
+          { giaTri: MOI_GOI_PT, nhan: t('sanPham.loaiHinh.moiGoiPt'), phu: 'PT' },
+          ...NHOM_PT_ORDER.map((n) => ({ giaTri: n, nhan: t(NHOM_PT_KHOA[n]), phu: 'PT' })),
+        ]}
+        giaTri={giaTriLoaiHinh(value)}
+        onChange={(chon) => onChange({ ...value, ...tachLoaiHinh(chon) })}
       />
 
       {locations.length > 1 ? (
@@ -127,7 +157,7 @@ export function SanPhamToolbar({
           size="sm"
           className="h-9"
           onClick={() =>
-            onChange({ search: '', loai: [], trangThai: [], loaiHinh: [], locationIds: [] })
+            onChange({ search: '', loai: [], trangThai: [], loaiHinh: [], nhomPt: [], locationIds: [] })
           }
         >
           <X className="h-3.5 w-3.5" aria-hidden />

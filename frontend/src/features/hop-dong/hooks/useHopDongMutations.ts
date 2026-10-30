@@ -78,6 +78,23 @@ export function useChuyenTrangThai() {
         hopDongApi.chuyenTrangThai(vars.id, vars.input),
       onSuccess: async (hd: HopDong, vars) => {
         await luu(hd);
+        /* Phản hồi 30/10 (HD-00006 / MEM-000003): lệnh "Kích hoạt gói" trả 200 cả khi gói vẫn vướng —
+           tiền đã thu thì không cuộn lại, nên backend không ném. Bản cũ vẫn báo "Kích hoạt gói: HD-…"
+           như thể đã xong, người bấm không biết vì sao gói vẫn pending. Còn gói vướng thì nói lý do. */
+        const vuong = vars.input.den === 'da-kich-hoat'
+          ? (hd.goiDaCap ?? []).find((g) => g.trangThai === 'pending')
+          : undefined;
+        if (vuong) {
+          toast(
+            t('hopDong.kichHoat.vanVuong', {
+              ma: vuong.maGoi,
+              lyDo: vuong.lyDoVuong ?? t('hopDong.xacNhan.chuaKichHoatKhongRo'),
+            }),
+            'bad',
+            10000,
+          );
+          return;
+        }
         toast.ok(
           t('hopDong.daChuyenBuoc', {
             hanhDong: t(HANH_DONG_KHOA[vars.input.den]),

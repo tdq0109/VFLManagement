@@ -23,6 +23,9 @@ interface Props {
   onChange: (dong: DongHopDong[]) => void;
   /** Lỗi ngày bắt đầu theo vị trí dòng (`items[i].requestedStartAt` của backend). */
   loiNgay?: Record<number, string>;
+  /** V48: tháng tặng của chương trình khuyến mãi đang chọn — cộng vào ngày kết thúc của gói trong phạm
+      vi, khớp đúng cách backend chụp xuống `order_items.bonus_months`. */
+  quaKm?: { tangThang: number; sanPhamIds?: string[] };
 }
 
 export function DongSanPham({
@@ -32,6 +35,7 @@ export function DongSanPham({
   khachHangOptions,
   onChange,
   loiNgay = {},
+  quaKm,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -72,17 +76,39 @@ export function DongSanPham({
 
   /* Thời hạn của dòng: dòng đã lưu mang sẵn (backend), dòng nháp chụp từ sản phẩm lúc thêm; backend
      cũ chưa trả thì tra lại sản phẩm đang bán. */
-  function thoiHan(d: DongHopDong): { soThang?: number; soNgay?: number } {
-    if (d.soThang || d.soNgay) return { soThang: d.soThang, soNgay: d.soNgay };
+  function thoiHanGoc(d: DongHopDong): { soThang?: number; soNgay?: number } {
+    /* Dòng đã lưu: `soThang` đã gồm tháng tặng cũ (`tangThang`) — trừ ra, vì tháng tặng được tính lại
+       theo chương trình đang chọn mỗi lần lưu. */
+    if (d.soThang || d.soNgay) {
+      const goc = (d.soThang ?? 0) - (d.tangThang ?? 0);
+      return { soThang: goc > 0 ? goc : undefined, soNgay: d.soNgay };
+    }
     const sp = sanPham.find((x) => x.id === d.sanPhamId);
     return { soThang: sp?.soThang || undefined, soNgay: sp?.thoiHanNgay || undefined };
   }
 
-  function nhanThoiHan(th: { soThang?: number; soNgay?: number }): string {
-    return [
+  /** Tháng tặng của chương trình cho dòng này (0 khi ngoài phạm vi hoặc không phải gói hội viên / PT). */
+  function thangTang(d: DongHopDong): number {
+    if (!quaKm || quaKm.tangThang <= 0) return 0;
+    const ds = quaKm.sanPhamIds;
+    if (ds && ds.length > 0 && !ds.includes(d.sanPhamId)) return 0;
+    const loai = sanPham.find((x) => x.id === d.sanPhamId)?.loai;
+    return loai === 'mbs' || loai === 'pt' ? quaKm.tangThang : 0;
+  }
+
+  function thoiHan(d: DongHopDong): { soThang?: number; soNgay?: number; tang?: number } {
+    const goc = thoiHanGoc(d);
+    const tang = thangTang(d);
+    if (tang <= 0) return goc;
+    return { soThang: (goc.soThang ?? 0) + tang, soNgay: goc.soNgay, tang };
+  }
+
+  function nhanThoiHan(th: { soThang?: number; soNgay?: number; tang?: number }): string {
+    const chinh = [
       th.soThang ? t('hopDong.dong.soThang', { so: th.soThang }) : null,
       th.soNgay ? t('hopDong.dong.soNgay', { so: th.soNgay }) : null,
     ].filter(Boolean).join(' + ');
+    return th.tang ? `${chinh} (${t('khuyenMai.qua.tang', { ds: t('khuyenMai.qua.thang', { n: th.tang }) })})` : chinh;
   }
 
   return (

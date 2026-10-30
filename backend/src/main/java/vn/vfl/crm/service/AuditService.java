@@ -1,6 +1,7 @@
 package vn.vfl.crm.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -100,15 +101,28 @@ public class AuditService {
         }
     }
 
+    /**
+     * Chuỗi / số / danh sách (không phải object) được bọc thành {@code {"value": ...}}.
+     *
+     * <p>Trước 30/10, mọi lời gọi truyền một CHUỖI (vd lý do vướng kích hoạt
+     * "MEM-000003: Chưa đủ điều kiện kích hoạt: DURATION_DEFINED") đều rơi vào nhánh lỗi
+     * đọc-thành-Map và bị ghi thành {@code {}} — nhật ký có dòng nhưng mất đúng phần cần đọc.
+     */
     @SuppressWarnings("unchecked")
     private String maskAndSerialize(Object obj) {
         if (obj == null) return null;
         try {
-            String json = objectMapper.writeValueAsString(obj);
-            Map<String, Object> map = objectMapper.readValue(json, Map.class);
+            JsonNode node = objectMapper.valueToTree(obj);
+            Map<String, Object> map;
+            if (node.isObject()) {
+                map = objectMapper.convertValue(node, Map.class);
+            } else {
+                map = new java.util.LinkedHashMap<>();
+                map.put("value", objectMapper.convertValue(node, Object.class));
+            }
             maskSensitive(map);
             return objectMapper.writeValueAsString(map);
-        } catch (JsonProcessingException e) {
+        } catch (JsonProcessingException | IllegalArgumentException e) {
             return "{}";
         }
     }

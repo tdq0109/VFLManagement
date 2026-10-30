@@ -267,6 +267,9 @@ public final class ContractPricingCalculator {
             return BigDecimal.ZERO.setScale(TIEN_SCALE);
         }
         return switch (program.kind()) {
+            /* V48: chương trình chỉ tặng kèm không giảm tiền. Quà (tháng / buổi / vật phẩm) được chụp
+               xuống dòng đơn ở OrderService, không đi qua bảng giá. */
+            case "gift" -> BigDecimal.ZERO.setScale(TIEN_SCALE);
             /* Phần trăm tính trên phần base THUỘC PHẠM VI chương trình, nhưng trần vẫn
                là trần của TOÀN hợp đồng — hai con số khác nhau, kiểm cả hai.
 

@@ -118,6 +118,7 @@ export function SanPhamScreen() {
       loai: boLoc.loai,
       trangThai: boLoc.trangThai,
       loaiHinh: boLoc.loaiHinh,
+      nhomPt: boLoc.nhomPt,
       locationIds: boLoc.locationIds,
       locationId,
       sort: sapXep,
@@ -128,6 +129,7 @@ export function SanPhamScreen() {
       boLoc.loai,
       boLoc.trangThai,
       boLoc.loaiHinh,
+      boLoc.nhomPt,
       boLoc.locationIds,
       locationId,
       sapXep,
@@ -238,6 +240,7 @@ export function SanPhamScreen() {
     boLoc.loai.length > 0 ||
     boLoc.trangThai.length > 0 ||
     boLoc.loaiHinh.length > 0 ||
+    boLoc.nhomPt.length > 0 ||
     boLoc.locationIds.length > 0;
 
   return (

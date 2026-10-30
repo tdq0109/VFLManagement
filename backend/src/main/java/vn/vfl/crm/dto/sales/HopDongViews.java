@@ -66,7 +66,13 @@ public final class HopDongViews {
              * Mỗi dòng một khoảng, vì mua cùng lúc nhiều gói thì mỗi gói một ngày bắt đầu / kết thúc.
              */
             String hieuLucTu,
-            String hieuLucDen) {
+            String hieuLucDen,
+            /** Tháng tặng của dòng ({@code order_items.bonus_months}, đã gồm trong {@code soThang}); null = 0. */
+            Integer tangThang,
+            /** Buổi PT tặng của dòng ({@code order_items.bonus_sessions}); null = 0. */
+            Integer tangBuoi,
+            /** Vật phẩm / ghi chú quà tặng của dòng ({@code order_items.gift_description}). */
+            String quaTang) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -232,8 +238,14 @@ public final class HopDongViews {
      *
      * <p>{@code trangThai} là trạng thái của GÓI (pending/active/…), không phải của hợp đồng —
      * hai thứ khác nhau, và việc gộp chúng chính là nhầm lẫn mà thiết kế muốn xoá.
+     *
+     * <p>{@code maVuong} / {@code lyDoVuong}: vướng mắc của lượt kích hoạt gần nhất (cột
+     * {@code activation_block_code/detail} của gói), null khi gói không vướng. Phản hồi 30/10: bấm
+     * "Kích hoạt gói" ở màn Hợp đồng mà gói vẫn pending, màn không nói vì sao — người dùng phải
+     * sang màn Hội viên mới thấy lý do.
      */
-    public record GoiDaCap(String id, String maGoi, String trangThai) {
+    public record GoiDaCap(String id, String maGoi, String trangThai,
+                           String maVuong, String lyDoVuong) {
     }
 
     /** Trang danh sách. Cùng khuôn {@code Paged<T>} mà frontend dùng ở các màn khác. */
