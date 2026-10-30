@@ -163,6 +163,7 @@ export function NguonGiamPanel({
           htmlFor={`${uid}-km`}
           required
           error={fieldErrors.khuyenMaiId}
+          hint={khuyenMai.length === 0 ? t('hopDong.nguonGiam.chuaCoChuongTrinh') : undefined}
         >
           <select
             id={`${uid}-km`}

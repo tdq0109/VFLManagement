@@ -11,7 +11,10 @@ import { ApiError } from '@/lib/api';
 import { keys } from '@/lib/query/keys';
 import type { Location } from '@/lib/api/types';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
+import { hasMinRole } from '@/lib/auth/permissions';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { TriangleAlert } from 'lucide-react';
+import { hopDongApi } from '../api';
 import type { DongHopDong, HopDong, HopDongInput, KhachMoiInput, KhuyenMaiApDung } from '../types';
 import { inputPreview, usePreviewGia } from '../hooks/usePreviewGia';
 import { useSanPhamBanDuoc } from '../hooks/useNguonChon';
@@ -182,6 +185,18 @@ export function HopDongForm({
      rời form — api.ts gửi newCustomer thay cho customerId. */
   const ID_KHACH_MOI = '__khach-moi__';
   const khachChoDong = laKhachMoi ? ID_KHACH_MOI : khachHangId;
+
+  /* Khách có sẵn đang có lead chưa đóng mà lập hợp đồng ở màn Hợp đồng: cảnh báo trước khi lưu.
+     Lưu thì backend gắn đơn vào lead đó (HopDongCommandService.tao); thu tiền xác nhận xong là lead
+     thành công và doanh thu tính cho lead. Đi từ màn Lead (khachCoDinh) hay sửa báo giá thì không hỏi. */
+  const traLead = choKhachMoi && !laKhachMoi && khachHangId !== '';
+  const leadDangMo = useQuery({
+    queryKey: keys.hopDong.leadDangMo(khachHangId, locationId),
+    queryFn: () => hopDongApi.leadDangMo(khachHangId, locationId || undefined),
+    enabled: traLead,
+    staleTime: 30_000,
+  });
+  const leadMo = traLead ? leadDangMo.data : null;
 
   const kmChon = khuyenMai.find((k) => k.id === gia.khuyenMaiId);
   const km = kmChon
@@ -480,6 +495,23 @@ export function HopDongForm({
               ))}
             </select>
           </FormField>
+
+          {leadMo ? (
+            <div
+              role="alert"
+              className="flex gap-2 rounded-control bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg"
+            >
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  {t('hopDong.leadDangMo.tieuDe', { giaiDoan: t(`lead.stage.${leadMo.giaiDoan}`) })}
+                  {leadMo.locationTen ? ` · ${leadMo.locationTen}` : ''}
+                  {leadMo.saleTen ? ` · ${t('hopDong.leadDangMo.sale', { ten: leadMo.saleTen })}` : ''}
+                </p>
+                <p className="text-xs">{t('hopDong.leadDangMo.moTa')}</p>
+              </div>
+            </div>
+          ) : null}
         </>
       )}
 
@@ -556,7 +588,15 @@ export function HopDongForm({
           coQuyenTaiClb(user, 'DISCOUNT_MANUAL', locationId)
           || coQuyenTaiClb(user, 'CONTRACT_DISCOUNT_MANUAL', locationId)
         }
-        duocApChuongTrinh={coQuyenTaiClb(user, 'PROMOTION_APPLY', locationId)}
+        /* Backend không kiểm riêng quyền áp chương trình: ai lập được hợp đồng là áp được. Mã SRS là
+           VOUCHER_APPLY (hồ sơ phiên đã suy từ ORDER_CREATE / CONTRACT_CREATE / SALES_WRITE, xem
+           MaQuyenSrs); PROMOTION_APPLY là mã cũ chỉ cấp tay cho vài vai trò, nên chỉ dựa vào nó thì
+           Quản lý / ADMIN chưa được cấp thấy ô khoá dù backend vẫn nhận. */
+        duocApChuongTrinh={
+          coQuyenTaiClb(user, 'PROMOTION_APPLY', locationId)
+          || coQuyenTaiClb(user, 'VOUCHER_APPLY', locationId)
+          || hasMinRole(user, 'manager')
+        }
         fieldErrors={fieldErrors}
         disabled={submitting}
       />

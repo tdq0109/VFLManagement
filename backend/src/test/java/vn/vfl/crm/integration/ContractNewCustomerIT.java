@@ -43,6 +43,7 @@ class ContractNewCustomerIT {
     @Autowired private TenantFixtures tenants;
     @Autowired private HopDongCommandService commandService;
     @Autowired private CustomerService customerService;
+    @Autowired private vn.vfl.crm.service.sales.contract.HopDongQueryService queryService;
 
     private CustomerScopeFixtures world;
     private long sourceId;
@@ -212,6 +213,37 @@ class ContractNewCustomerIT {
                     .as("lead nhận CLB bán — lead Won bắt buộc có CLB")
                     .isEqualTo(String.valueOf(world.branch1(TENANT)));
         }
+    }
+
+    @Test
+    @DisplayName("màn Hợp đồng: khách đang có lead chưa xong → báo lead đó, lưu không gửi leadId vẫn gắn đơn vào lead")
+    void khachCoLeadMoThiGanVaoLead() throws Exception {
+        var dau = commandService.tao(yeuCau("Khách Đang Chăm", "0944444444"), null);
+        long customerId = Long.parseLong(dau.customerId());
+        long leadId;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            leadId = mot(st, "SELECT id FROM leads WHERE customer_id = " + customerId);
+            st.executeUpdate("UPDATE leads SET stage = 'contacted' WHERE id = " + leadId);
+        }
+
+        var mo = queryService.leadDangMo(customerId, world.branch1(TENANT));
+        assertThat(mo).isNotNull();
+        assertThat(mo.id()).isEqualTo(String.valueOf(leadId));
+        assertThat(mo.giaiDoan()).isEqualTo("contacted");
+
+        CreateOrderRequest req = yeuCauChoKhach(customerId, 0);
+        req.setLeadId(null);
+        var hd = commandService.tao(req, null);
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT lead_id FROM orders WHERE id = (SELECT order_id FROM contracts WHERE id = "
+                    + hd.id() + ")"))
+                    .as("đơn gắn lead đang mở → thu tiền xác nhận là lead Thành công, doanh thu tính cho lead")
+                    .isEqualTo(String.valueOf(leadId));
+            // Lead đã đóng thì không còn gì để báo hay gắn.
+            st.executeUpdate("UPDATE leads SET stage = 'lost', closed_at = now(), lost_reason = 'test' WHERE id = " + leadId);
+        }
+        assertThat(queryService.leadDangMo(customerId, world.branch1(TENANT))).isNull();
     }
 
     @Test

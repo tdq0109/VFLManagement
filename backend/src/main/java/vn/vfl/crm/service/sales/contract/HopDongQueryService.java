@@ -96,6 +96,45 @@ public class HopDongQueryService {
                 trang.getTotalElements(), trang.getTotalPages());
     }
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
+    /**
+     * Lead chưa đóng của khách — màn Hợp đồng cảnh báo trước khi lưu (xem {@link HopDongViews.LeadDangMo}).
+     * Null khi khách không có lead nào đang mở. Quyền như lập hợp đồng tại CLB đang chọn.
+     */
+    @Transactional(readOnly = true)
+    public HopDongViews.LeadDangMo leadDangMo(Long customerId, Long branchId) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.TAO, branchId);
+        vn.vfl.crm.entity.customer.Lead l = timLeadDangMo(principal.getActiveTenantId(), customerId, branchId);
+        if (l == null) return null;
+        var sale = l.getAssignedSale();
+        return new HopDongViews.LeadDangMo(
+                String.valueOf(l.getId()),
+                l.getStage(),
+                l.getBranch() == null ? null : l.getBranch().getName(),
+                sale == null ? null : sale.getDisplayName() != null ? sale.getDisplayName() : sale.getFullName());
+    }
+
+    /**
+     * Lead chưa đóng (không phải won / lost) của khách, ưu tiên lead ở CLB bán rồi tới lead mới
+     * nhất. Màn Hợp đồng gắn đơn vào lead này khi lưu mà không chỉ định lead
+     * ({@link HopDongCommandService#tao}).
+     */
+    vn.vfl.crm.entity.customer.Lead timLeadDangMo(Long tenantId, Long customerId, Long branchId) {
+        if (customerId == null) return null;
+        return em.createQuery("select l from Lead l left join fetch l.branch left join fetch l.assignedSale "
+                        + "where l.tenant.id = :t and l.customer.id = :c and l.stage not in ('won', 'lost') "
+                        + "order by case when l.branch.id = :b then 0 else 1 end, l.id desc",
+                        vn.vfl.crm.entity.customer.Lead.class)
+                .setParameter("t", tenantId)
+                .setParameter("c", customerId)
+                .setParameter("b", branchId == null ? -1L : branchId)
+                .setMaxResults(1)
+                .getResultStream().findFirst().orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public HopDongViews.HopDong detail(Long id) {
         return dung(napDeDoc(id), TenantContext.getCurrentPrincipal());

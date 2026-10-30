@@ -239,6 +239,8 @@ export const keys = {
        một dòng sẽ huỷ lượt đang bay và KHÔNG bao giờ hiện lại con số của bộ input trước.
        Giá hợp đồng không phải thứ được phép hiện sai một nhịp. */
     previewGia: (input: object) => ['hop-dong', 'preview-gia', input] as const,
+    leadDangMo: (customerId: string, locationId: string) =>
+      ['hop-dong', 'lead-dang-mo', customerId, locationId] as const,
   },
   /* Đợt C (c_donhang) — duyệt giảm tay vượt hạn mức (ORD-01). */
   duyetGiam: {

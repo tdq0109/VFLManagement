@@ -8,6 +8,7 @@ import type {
   PhuLucHopDong,
   TaiLieuHopDong,
   ThanhToanInput,
+  LeadDangMoCuaKhach,
 } from './types';
 import type { KetQuaXacNhanThanhToan, PreviewGia, PreviewGiaInput } from './giaHopDong';
 
@@ -283,6 +284,13 @@ export const hopDongApi = {
    * thì request vẫn 200 và hợp đồng gắn vào nhầm người. Nên khi thiếu `customerId` thì dừng
    * lại thay vì đoán.
    */
+  /** Lead chưa đóng của khách; null khi không có (backend trả 204). */
+  async leadDangMo(customerId: string, locationId?: string): Promise<LeadDangMoCuaKhach | null> {
+    const q = new URLSearchParams({ customerId });
+    if (locationId) q.set('locationId', locationId);
+    return (await api.get<LeadDangMoCuaKhach | undefined>(`${BASE}/lead-dang-mo?${q}`)) ?? null;
+  },
+
   create(input: HopDongInput, phien?: string): Promise<HopDong> {
     /* POST /v1/contracts, KHÔNG phải /v1/orders.
     

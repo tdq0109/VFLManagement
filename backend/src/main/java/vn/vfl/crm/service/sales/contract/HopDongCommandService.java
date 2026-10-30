@@ -159,6 +159,15 @@ public class HopDongCommandService {
             taoKhachVaLeadMoi(req);
         }
         taoNguoiThamGiaMoi(req);
+        /* Khách đang có lead chưa đóng mà lập hợp đồng ở màn Hợp đồng (không đi từ màn Lead): gắn
+           đơn vào lead đó — màn đã cảnh báo trước. Phiếu thu dương đầu tiên được xác nhận thì lead
+           thành công (ContractPaymentConfirmationService / PaymentService → LeadService.markWon), và
+           doanh thu của lead là phiếu thu của đơn gắn nó (LeadHieuSuatService). Đặt SAU vân tay
+           chống lặp để bấm lại cùng khoá vẫn khớp. */
+        if (req.getLeadId() == null && req.getNewCustomer() == null) {
+            var mo = queryService.timLeadDangMo(tenantId, req.getCustomerId(), req.getBranchId());
+            if (mo != null) req.setLeadId(mo.getId());
+        }
 
         var orderRes = orderService.createOrder(req);
 
