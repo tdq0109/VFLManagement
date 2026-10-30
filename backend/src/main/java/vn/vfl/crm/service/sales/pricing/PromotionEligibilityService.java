@@ -104,7 +104,10 @@ public class PromotionEligibilityService {
                 .getResultList();
 
         return new Program(p.getId(), p.getCode(), p.getName(),
-                p.getDiscountKind(), p.getDiscountValue(), productIds);
+                p.getDiscountKind(), p.getDiscountValue(), productIds,
+                p.getGiftMonths() == null ? 0 : p.getGiftMonths(),
+                p.getGiftSessions() == null ? 0 : p.getGiftSessions(),
+                p.getGiftItem());
     }
 
     /** D10: phạm vi loại hợp đồng khai báo tường minh, gia hạn KHÔNG mặc định được áp. */

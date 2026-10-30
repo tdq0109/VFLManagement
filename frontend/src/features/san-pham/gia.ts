@@ -1,4 +1,5 @@
 import { toIsoDate } from '@/lib/format';
+import type { ThamSo } from '@/lib/i18n';
 import type { IsoDate, Vnd } from '@/lib/api/types';
 import {
   THUE_SUAT_MAC_DINH,
@@ -6,6 +7,7 @@ import {
   type GiaTheoKhuyenMai,
   type KhuyenMai,
   type KhuyenMaiStatus,
+  type QuaTangKem,
   type SanPham,
 } from './types';
 
@@ -26,6 +28,7 @@ import {
 /** Kiểm tra giá trị khuyến mãi hợp lệ theo loại giảm. Trả khoá i18n hoặc
     null. */
 export function kiemTraGiaTriGiam(loaiGiam: KhuyenMai['loaiGiam'], giaTri: number): string | null {
+  if (loaiGiam === 'tang-kem') return null;
   if (giaTri <= 0) return 'sanPham.loi.giamPhaiLonHon0';
   if (loaiGiam === 'phan-tram' && giaTri > 100) return 'sanPham.loi.phanTramQua100';
   return null;
@@ -33,11 +36,35 @@ export function kiemTraGiaTriGiam(loaiGiam: KhuyenMai['loaiGiam'], giaTri: numbe
 
 /** Giá sau khi áp khuyến mãi. Không bao giờ âm. */
 export function giaSauGiam(giaGoc: number, khuyenMai: Pick<KhuyenMai, 'loaiGiam' | 'giaTri'>): number {
+  if (khuyenMai.loaiGiam === 'tang-kem') return giaGoc;
   const giam =
     khuyenMai.loaiGiam === 'phan-tram'
       ? Math.round((giaGoc * khuyenMai.giaTri) / 100)
       : khuyenMai.giaTri;
   return Math.max(0, giaGoc - giam);
+}
+
+/** Chương trình có quà tặng kèm nào không. */
+export function coQuaTang(km: QuaTangKem): boolean {
+  return (km.tangThang ?? 0) > 0 || (km.tangBuoi ?? 0) > 0 || !!km.quaTang?.trim();
+}
+
+/** "Chỉ tặng kèm" phải tặng ít nhất một thứ. Trả khoá i18n hoặc null. */
+export function kiemTraQuaTang(km: Pick<KhuyenMai, 'loaiGiam'> & QuaTangKem): string | null {
+  if ((km.tangThang ?? 0) < 0 || (km.tangThang ?? 0) > 60) return 'khuyenMai.loi.tangThang';
+  if ((km.tangBuoi ?? 0) < 0 || (km.tangBuoi ?? 0) > 200) return 'khuyenMai.loi.tangBuoi';
+  if (km.loaiGiam === 'tang-kem' && !coQuaTang(km)) return 'khuyenMai.loi.chuaChonQua';
+  return null;
+}
+
+/** Tóm tắt quà để hiện trên bảng / ô chọn: "tặng 1 tháng, 2 buổi PT, 1 áo VFL". Chuỗi rỗng = không quà.
+    `t` truyền vào để hàm vẫn thuần. */
+export function moTaQuaTang(km: QuaTangKem, t: (k: string, v?: ThamSo) => string): string {
+  const phan: string[] = [];
+  if ((km.tangThang ?? 0) > 0) phan.push(t('khuyenMai.qua.thang', { n: km.tangThang! }));
+  if ((km.tangBuoi ?? 0) > 0) phan.push(t('khuyenMai.qua.buoi', { n: km.tangBuoi! }));
+  if (km.quaTang?.trim()) phan.push(km.quaTang.trim());
+  return phan.length === 0 ? '' : t('khuyenMai.qua.tang', { ds: phan.join(', ') });
 }
 
 /** Trạng thái hiển thị của khuyến mãi tại ngày `homNay` (mặc định: hôm nay).

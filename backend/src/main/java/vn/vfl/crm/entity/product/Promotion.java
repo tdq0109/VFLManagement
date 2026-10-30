@@ -11,7 +11,8 @@ import java.time.OffsetDateTime;
 /**
  * Chương trình khuyến mãi của màn Sản phẩm (bảng {@code promotions}).
  *
- * Giảm theo phần trăm (0–100) hoặc theo số tiền VND, chạy trong khoảng ngày
+ * Giảm theo phần trăm (0–100), theo số tiền VND, hoặc chỉ tặng kèm ({@code gift}, V48) — và mọi kiểu
+ * đều có thể kèm quà: tháng / buổi PT / vật phẩm. Chạy trong khoảng ngày
  * {@code startsOn..endsOn}. Không có dòng {@link PromotionProduct} nào nghĩa là
  * áp cho MỌI sản phẩm — đúng quy ước {@code sanPhamIds} rỗng của frontend.
  */
@@ -40,13 +41,25 @@ public class Promotion {
     @Column(name = "name", nullable = false, length = 150)
     private String name;
 
-    /** {@code percent} | {@code amount} — ck_promotions_kind (V6). */
+    /** {@code percent} | {@code amount} | {@code gift} — ck_promotions_kind (V6, V48). */
     @Column(name = "discount_kind", nullable = false, length = 20)
     private String discountKind;
 
     /** percent: 0–100 (20 = 20%). amount: số tiền VND. ck_promotions_value (V6). */
     @Column(name = "discount_value", nullable = false, precision = 18, scale = 4)
     private BigDecimal discountValue;
+
+    /** V48: tháng tặng thêm cho mỗi gói hội viên / PT trong phạm vi. 0 = không tặng. */
+    @Column(name = "gift_months", nullable = false)
+    private Integer giftMonths;
+
+    /** V48: buổi PT tặng thêm cho mỗi gói PT trong phạm vi. 0 = không tặng. */
+    @Column(name = "gift_sessions", nullable = false)
+    private Integer giftSessions;
+
+    /** V48: vật phẩm tặng kèm (chữ tự do). null = không tặng. */
+    @Column(name = "gift_item", length = 200)
+    private String giftItem;
 
     @Column(name = "starts_on", nullable = false)
     private LocalDate startsOn;
@@ -110,6 +123,8 @@ public class Promotion {
         createdAt = OffsetDateTime.now();
         updatedAt = OffsetDateTime.now();
         dongBoTrangThai();
+        if (giftMonths == null) giftMonths = 0;
+        if (giftSessions == null) giftSessions = 0;
         if (appliesNew == null) appliesNew = true;
         if (appliesRenew == null) appliesRenew = true;
         /* D10: "không mặc định áp Gia hạn". Mặc định FALSE là một quyết định, không phải một
@@ -138,6 +153,8 @@ public class Promotion {
     @PreUpdate
     protected void onUpdate() {
         updatedAt = OffsetDateTime.now();
+        if (giftMonths == null) giftMonths = 0;
+        if (giftSessions == null) giftSessions = 0;
         dongBoTrangThai();
     }
 }

@@ -289,6 +289,9 @@ public class SanPhamCommandService {
                 .name(k.ten)
                 .discountKind(k.kind)
                 .discountValue(k.giaTri)
+                .giftMonths(k.tangThang)
+                .giftSessions(k.tangBuoi)
+                .giftItem(k.quaTang)
                 .startsOn(k.tuNgay)
                 .endsOn(k.denNgay)
                 .isActive(k.kichHoat)
@@ -310,6 +313,9 @@ public class SanPhamCommandService {
         km.setName(k.ten);
         km.setDiscountKind(k.kind);
         km.setDiscountValue(k.giaTri);
+        km.setGiftMonths(k.tangThang);
+        km.setGiftSessions(k.tangBuoi);
+        km.setGiftItem(k.quaTang);
         km.setStartsOn(k.tuNgay);
         km.setEndsOn(k.denNgay);
         km.setIsActive(k.kichHoat);
@@ -583,6 +589,9 @@ public class SanPhamCommandService {
         LocalDate tuNgay;
         LocalDate denNgay;
         boolean kichHoat;
+        int tangThang;
+        int tangBuoi;
+        String quaTang;
         List<Long> productIds = List.of();
     }
 
@@ -602,14 +611,31 @@ public class SanPhamCommandService {
         else if (k.ten.length() > 150) errors.add("ten", "Tên tối đa 150 ký tự.");
 
         String loaiGiam = trimToNull(in.loaiGiam());
-        k.kind = "so-tien".equals(loaiGiam) ? "amount" : "phan-tram".equals(loaiGiam) ? "percent" : null;
-        if (k.kind == null) errors.add("loaiGiam", "Chọn kiểu giảm.");
+        k.kind = "so-tien".equals(loaiGiam) ? "amount"
+                : "phan-tram".equals(loaiGiam) ? "percent"
+                : "tang-kem".equals(loaiGiam) ? "gift" : null;
+        if (k.kind == null) errors.add("loaiGiam", "Chọn hình thức khuyến mãi.");
+
+        /* V48 — quà tặng kèm. Kiểu nào cũng kèm được; "chỉ tặng kèm" thì bắt buộc tặng ít nhất một thứ. */
+        k.tangThang = in.tangThang() == null ? 0 : in.tangThang();
+        k.tangBuoi = in.tangBuoi() == null ? 0 : in.tangBuoi();
+        k.quaTang = trimToNull(in.quaTang());
+        if (k.tangThang < 0 || k.tangThang > 60) errors.add("tangThang", "Tặng từ 0 đến 60 tháng.");
+        if (k.tangBuoi < 0 || k.tangBuoi > 200) errors.add("tangBuoi", "Tặng từ 0 đến 200 buổi.");
+        if (k.quaTang != null && k.quaTang.length() > 200) errors.add("quaTang", "Vật phẩm tối đa 200 ký tự.");
+        boolean coQua = k.tangThang > 0 || k.tangBuoi > 0 || k.quaTang != null;
+        if ("gift".equals(k.kind) && !coQua) {
+            errors.add("tangThang", "Chọn ít nhất một quà: tháng, buổi hoặc vật phẩm.");
+        }
 
         /* So sánh bằng BigDecimal, không qua double. Với `giaTri = 100.00000000000001` do một
            phép tính dấu phẩy động ở client, `giaTri > 100` kiểu double vẫn có thể cho false
            tuỳ cách làm tròn — và một chương trình giảm hơn 100% sẽ lọt xuống DB. */
         BigDecimal giaTri = in.giaTri();
-        if (giaTri == null || giaTri.signum() <= 0) {
+        if ("gift".equals(k.kind)) {
+            // Chỉ tặng kèm: không giảm tiền (ck_promotions_value của V48 đòi đúng 0).
+            giaTri = BigDecimal.ZERO;
+        } else if (giaTri == null || giaTri.signum() <= 0) {
             errors.add("giaTri", "Phải lớn hơn 0.");
             giaTri = BigDecimal.ZERO;
         } else if ("percent".equals(k.kind) && giaTri.compareTo(new BigDecimal("100")) > 0) {

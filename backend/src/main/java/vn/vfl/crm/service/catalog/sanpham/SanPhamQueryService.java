@@ -50,6 +50,9 @@ import static vn.vfl.crm.service.catalog.sanpham.SanPhamFlow.*;
 @Service
 public class SanPhamQueryService {
 
+    /** Giá trị lọc {@code nhomPt=tat-ca}: mọi sản phẩm loại PT, có nhóm hay chưa. */
+    static final String NHOM_PT_TAT_CA = "tat-ca";
+
     static final String READ = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_VIEW')";
 
     @PersistenceContext
@@ -88,8 +91,16 @@ public class SanPhamQueryService {
         for (SanPhamViews.SanPham sp : all) {
             if (!loai.isEmpty() && !loai.contains(sp.loai())) continue;
             if (!trangThai.isEmpty() && !trangThai.contains(sp.trangThai())) continue;
-            if (!loaiHinh.isEmpty() && (sp.loaiHinh() == null || !loaiHinh.contains(sp.loaiHinh()))) continue;
-            if (!nhomPt.isEmpty() && (sp.nhomPt() == null || !nhomPt.contains(sp.nhomPt()))) continue;
+            /* Ô "Loại hình" của màn gom CẢ loại hình MBS lẫn nhóm gói PT (phản hồi 30/10: "mới lọc của MBS
+               thôi") nên hai trục là HOẶC: chọn "Gym" + "PT 1 kèm 1" thì ra cả hai. Một sản phẩm không bao giờ
+               vừa có loaiHinh vừa có nhomPt, nên VÀ sẽ luôn rỗng. `tat-ca` = mọi gói PT, kể cả gói chưa
+               xếp nhóm. */
+            if (!loaiHinh.isEmpty() || !nhomPt.isEmpty()) {
+                boolean khopHinh = sp.loaiHinh() != null && loaiHinh.contains(sp.loaiHinh());
+                boolean khopPt = "pt".equals(sp.loai())
+                        && (nhomPt.contains(NHOM_PT_TAT_CA) || (sp.nhomPt() != null && nhomPt.contains(sp.nhomPt())));
+                if (!khopHinh && !khopPt) continue;
+            }
             if (!banTaiClb(sp, loc)) continue;
             if (!nhanChuaKhaiClb && (sp.locationIds() == null || sp.locationIds().isEmpty())) continue;
             if (!clbChon.isEmpty() && clbChon.stream().noneMatch(id -> banTaiClb(sp, id))) continue;
@@ -164,7 +175,8 @@ public class SanPhamQueryService {
         Long tenantId = TenantContext.getCurrentTenantId();
         StringBuilder sql = new StringBuilder(
                 "select k.id, k.code, k.name, k.discount_kind, k.discount_value, "
-                + "to_char(k.starts_on,'YYYY-MM-DD'), to_char(k.ends_on,'YYYY-MM-DD'), k.is_active "
+                + "to_char(k.starts_on,'YYYY-MM-DD'), to_char(k.ends_on,'YYYY-MM-DD'), k.is_active, "
+                + "k.gift_months, k.gift_sessions, k.gift_item "
                 + "from promotions k where k.tenant_id = :t");
         if (chiMotId != null) sql.append(" and k.id = :id");
         sql.append(" order by k.starts_on desc, k.id desc");
@@ -182,13 +194,21 @@ public class SanPhamQueryService {
             List<String> sp = sanPham.getOrDefault(id, List.of());
             ra.add(new SanPhamViews.KhuyenMai(
                     str(id), s(r[1]), s(r[2]),
-                    "percent".equals(s(r[3])) ? "phan-tram" : "so-tien",
+                    loaiGiamRa(s(r[3])),
                     dec(r[4]),
                     s(r[5]), s(r[6]),
                     sp.isEmpty() ? null : sp,
-                    Boolean.TRUE.equals(r[7])));
+                    Boolean.TRUE.equals(r[7]),
+                    r[8] == null ? 0 : ((Number) r[8]).intValue(),
+                    r[9] == null ? 0 : ((Number) r[9]).intValue(),
+                    s(r[10])));
         }
         return ra;
+    }
+
+    /** percent → phan-tram, amount → so-tien, gift → tang-kem (V48). */
+    static String loaiGiamRa(String kind) {
+        return "percent".equals(kind) ? "phan-tram" : "gift".equals(kind) ? "tang-kem" : "so-tien";
     }
 
     private Map<Long, List<String>> sanPhamCuaKm(Long tenantId, List<Long> kmIds) {

@@ -124,7 +124,7 @@ public final class SanPhamViews {
             String id,
             String ma,
             String ten,
-            /* phan-tram | so-tien */
+            /* phan-tram | so-tien | tang-kem (V48: chỉ tặng kèm, giaTri = 0) */
             String loaiGiam,
             /* BigDecimal: giá trị giảm ra khỏi hệ thống đúng như đã lưu, không qua double. */
             java.math.BigDecimal giaTri,
@@ -133,7 +133,11 @@ public final class SanPhamViews {
             String denNgay,
             /* Rỗng/bỏ trống = áp mọi sản phẩm. */
             List<String> sanPhamIds,
-            boolean kichHoat) {}
+            boolean kichHoat,
+            /* V48 — quà tặng kèm (mọi kiểu đều có thể kèm). 0 / null = không tặng. */
+            int tangThang,
+            int tangBuoi,
+            String quaTang) {}
 
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
 

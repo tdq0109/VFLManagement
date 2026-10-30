@@ -62,7 +62,7 @@ public final class SanPhamCommands {
     public record KhuyenMaiInput(
             String ma,
             String ten,
-            /* phan-tram | so-tien */
+            /* phan-tram | so-tien | tang-kem */
             String loaiGiam,
             /* BigDecimal, KHÔNG phải Double: đây là giá trị tiền hoặc phần trăm giảm, và
                double không biểu diễn chính xác được số thập phân thập cơ. Jackson đọc thẳng số
@@ -71,7 +71,11 @@ public final class SanPhamCommands {
             String tuNgay,
             String denNgay,
             List<String> sanPhamIds,
-            Boolean kichHoat) {}
+            Boolean kichHoat,
+            /* V48 — quà tặng kèm. Bỏ trống = 0 / không tặng. `tang-kem` phải tặng ít nhất một thứ. */
+            Integer tangThang,
+            Integer tangBuoi,
+            String quaTang) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiKichHoat(Boolean kichHoat) {}

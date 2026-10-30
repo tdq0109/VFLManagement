@@ -96,8 +96,6 @@ public class LichPtService {
 
     private static final int LICH_TOI_DA_NGAY = 42;
     private static final int THOI_LUONG_MAC_DINH = 60;
-    /** Hoàn thành sớm nhất trước giờ bắt đầu (HLV bấm xong ngay khi buổi vừa bắt đầu sớm). */
-    private static final int XONG_SOM_PHUT = 15;
 
     /**
      * Luật thời gian của buổi PT tại một CLB (bảng {@code pt_booking_policies}).
@@ -650,7 +648,10 @@ public class LichPtService {
         if (dat && daXacNhan && bayGio >= luat.moCheckInLuc(batDau) && bayGio <= luat.hetAnHanLuc(batDau)) {
             out.add("check-in");
         }
-        if ((dat || laHlv) && "checked_in".equals(tt) && bayGio >= batDau - XONG_SOM_PHUT * 60_000L) {
+        /* Phản hồi 30/10: buổi 60' mà mới vào vài phút đã bấm Hoàn thành được (trước đây mở từ 15' TRƯỚC
+           giờ bắt đầu). Nay chỉ mở khi buổi đã hết giờ (ends_at) — trừ buổi khi buổi tập thật sự xong.
+           Kết thúc sớm vì lý do đặc biệt thì Quản lý dùng override (có lý do + audit). */
+        if ((dat || laHlv) && "checked_in".equals(tt) && bayGio >= ketThuc) {
             out.add("hoan-thanh");
         }
         if ((dat || laHlv) && daXacNhan && bayGio > luat.hetAnHanLuc(batDau)) out.add("vang");
@@ -1159,7 +1160,12 @@ public class LichPtService {
                     ? "Khách chưa check-in — check-in trước rồi mới ghi Hoàn thành (sửa sai thì nhờ Quản lý override)."
                     : "Buổi không ở trạng thái đã check-in.");
         }
-        if (System.currentTimeMillis() < b.batDau - XONG_SOM_PHUT * 60_000L) throw ProblemException.conflict("Buổi chưa bắt đầu.");
+        /* Cùng luật với thaoTac(): chỉ ghi Hoàn thành khi buổi đã hết giờ. */
+        if (System.currentTimeMillis() < b.ketThuc) {
+            throw ProblemException.conflict("Buổi chưa kết thúc — ghi Hoàn thành được từ "
+                    + gio(b.ketThuc, zoneCua(n.tenantId, b.branch))
+                    + ". Kết thúc sớm vì lý do đặc biệt thì nhờ Quản lý override.");
+        }
         String ghi = in == null ? null : LeadFlow.trimToNull(in.ghiChu());
 
         if (!b.khongGioiHan && !b.daTru) tru(n, b, "Hoàn thành buổi PT");
