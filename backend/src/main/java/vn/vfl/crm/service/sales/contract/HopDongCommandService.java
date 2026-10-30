@@ -79,6 +79,8 @@ public class HopDongCommandService {
     /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu BN- theo mẫu biên nhận. */
     private final vn.vfl.crm.service.tien.PhieuThuGhi phieuThuGhi;
     private final vn.vfl.crm.service.tien.AnhBillPhieuThu anhBill;
+    /** 30/10: sale bán của hợp đồng (tối đa 2). */
+    private final SaleBanHopDong saleBan;
 
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
@@ -175,6 +177,10 @@ public class HopDongCommandService {
                 .findByTenantIdAndId(principal.getActiveTenantId(), orderRes.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order", orderRes.getId()));
 
+        /* 30/10: sale bán (tối đa 2, chia đều). Kiểm sau khi đơn đã gắn lead — lead có thể vừa được tạo
+           (khách mới) hoặc tự gắn (lead đang mở). Sai thì cả lệnh lùi. */
+        saleBan.ghi(tenantId, o.getId(), saleBan.chuanHoa(tenantId, o, req.getSaleBanIds()));
+
         Contract c = contractRepository.save(Contract.builder()
                 .tenant(o.getTenant())
                 .contractNo(soHopDong(principal.getActiveTenantId()))
@@ -252,7 +258,12 @@ public class HopDongCommandService {
         taoNguoiThamGiaMoi(req);
 
         Long orderId = o.getId();
+        /* 30/10: kiểm sale bán theo lead của đơn TRƯỚC khi thay dòng, rồi xoá bản cũ (khoá ngoại tới
+           order_items) và ghi lại cho dòng mới. */
+        List<Long> saleBanMoi = saleBan.chuanHoa(principal.getActiveTenantId(), o, req.getSaleBanIds());
+        saleBan.xoa(principal.getActiveTenantId(), orderId);
         orderService.thayDong(orderId, req);
+        saleBan.ghi(principal.getActiveTenantId(), orderId, saleBanMoi);
 
         // thayDong dọn persistence context: nạp lại chứ không dùng bản đã tách khỏi phiên.
         c = nap(contractId, principal);

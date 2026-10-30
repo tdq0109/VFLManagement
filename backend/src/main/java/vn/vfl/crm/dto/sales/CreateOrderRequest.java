@@ -89,6 +89,12 @@ public class CreateOrderRequest {
      * qua bộ tính khi nguồn cấp hợp đồng là `none`. Xem `OrderService.tinhGiamCapHopDong`.
      */
 
+    /**
+     * 30/10: sale bán của hợp đồng — tối đa 2 id nhân viên, chia đều doanh số. Lead có sale phụ trách
+     * thì người đó phải nằm trong danh sách. Bỏ trống = sale phụ trách lead. Xem {@code SaleBanHopDong}.
+     */
+    private List<String> saleBanIds;
+
     /** {@code none} | {@code program} | {@code manual}. */
     private String discountSource;
 

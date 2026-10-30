@@ -460,10 +460,12 @@ export function KetQuaTapThuForm({ lead, tapThu, onXong }: FormProps & { tapThu:
    chưa có CLB nhận CLB bán). Xác nhận thanh toán ở màn Hợp đồng tự chuyển lead sang Won. */
 function LapHopDongForm({
   lead,
+  danhMuc,
   onXong,
   onHuy,
 }: {
   lead: LeadChiTiet;
+  danhMuc?: DanhMucLead;
   onXong: (hopDong: HopDong) => void;
   onHuy: () => void;
 }) {
@@ -490,6 +492,9 @@ function LapHopDongForm({
         khuyenMai={khuyenMaiChon.data ?? []}
         locations={options}
         locationMacDinh={clb || undefined}
+        /* 30/10: sale bán — sale phụ trách lead đứng đầu, thêm được 1 sale đồng bán (chia đều). */
+        saleOptions={[...new Map((danhMuc?.sale ?? []).map((s) => [s.id, { id: s.id, hoTen: s.hoTen }])).values()]}
+        saleChinh={lead.saleId ? { id: lead.saleId, hoTen: lead.saleTen ?? lead.saleId } : undefined}
         fieldErrors={tao.error instanceof ApiError ? tao.error.fieldErrors : undefined}
         loiLuu={tao.error}
         submitting={tao.isPending}
@@ -574,7 +579,7 @@ function ThuTienNhanh({ lead, hopDong }: { lead: LeadChiTiet; hopDong: HopDongRu
 }
 
 /** `lapNgay`: mở thẳng form lập hợp đồng (nút "Lập hợp đồng ngay" — 30/10). */
-export function ChotForm({ lead, onXong, lapNgay }: FormProps & { lapNgay?: boolean }) {
+export function ChotForm({ lead, danhMuc, onXong, lapNgay }: FormProps & { lapNgay?: boolean }) {
   const t = useT();
   const chot = useChotDangKy();
   const ds = useHopDongChoChot(lead.id, true);
@@ -649,6 +654,7 @@ export function ChotForm({ lead, onXong, lapNgay }: FormProps & { lapNgay?: bool
       {dangLap ? (
         <LapHopDongForm
           lead={lead}
+          danhMuc={danhMuc}
           onHuy={() => setDangLap(false)}
           onXong={() => {
             /* Hợp đồng vừa lập là báo giá: phát hành, ký, thu và xác nhận ở màn Hợp đồng. Làm mới
