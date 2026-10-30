@@ -72,6 +72,8 @@ public class HopDongQueryService {
     private final PermissionEvaluator permissionEvaluator;
     /** ĐIỂM MÓC ĐỢT C — ORD-01 (c_donhang): tình trạng duyệt giảm tay cho nhãn / chặn nút Chốt bán. */
     private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
+    /** 30/10: sale bán của hợp đồng (tối đa 2). */
+    private final SaleBanHopDong saleBan;
 
     @Transactional(readOnly = true)
     public HopDongViews.Paged<HopDongViews.HopDong> list(int page, int pageSize, String search,
@@ -257,7 +259,8 @@ public class HopDongQueryService {
                         .map(d -> d.getSourceDiscount() == null ? BigDecimal.ZERO : d.getSourceDiscount())
                         .map(HopDongQueryService::vnd).reduce(0L, Long::sum) : null,
                 iso(c.getTerminatedAt()),
-                c.getTerminationReason());
+                c.getTerminationReason(),
+                o == null ? List.of() : saleBan.doc(c.getTenant().getId(), o.getId()));
     }
 
     /**

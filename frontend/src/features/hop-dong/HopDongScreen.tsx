@@ -24,6 +24,8 @@ import {
   useUpdateHopDong,
 } from './hooks/useHopDongMutations';
 import { useKhachHangChon, useKhuyenMaiDangChay } from './hooks/useNguonChon';
+import { useDanhMucLead } from '@/features/lead/hooks/useLead';
+import { nguoiTuVanTuDanhMuc } from './components/SaleBanChon';
 import { viSaoKhongChuyenDuoc } from './hop-dong';
 import { lyDoThanhChu } from './lyDo';
 import {
@@ -95,6 +97,9 @@ export function HopDongScreen() {
   const dangSoanThao = panel.mode === 'edit';
   const khachHangChon = useKhachHangChon(debouncedHvSearch, dangSoanThao);
   const khuyenMaiChon = useKhuyenMaiDangChay(dangSoanThao);
+  /* 30/10: nhân viên tư vấn (Sale + PT) cho ô "Nhân viên tư vấn" khi sửa báo giá. */
+  const danhMucLead = useDanhMucLead(locationId);
+  const saleOptions = useMemo(() => nguoiTuVanTuDanhMuc(danhMucLead.data), [danhMucLead.data]);
 
   const updateMut = useUpdateHopDong();
   const chuyenMut = useChuyenTrangThai();
@@ -236,6 +241,7 @@ export function HopDongScreen() {
               {...formProps}
               defaultValue={hd}
               locations={locationOptions}
+              saleOptions={saleOptions}
               fieldErrors={fieldErrorsOf(updateMut.error)}
               loiLuu={updateMut.error}
               submitting={updateMut.isPending}

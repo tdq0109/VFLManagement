@@ -22,6 +22,7 @@ import { LOAI_HOP_DONG, type LoaiHopDong } from '../giaHopDong';
 import { BangGiaBackend, BangPhanBoDong } from './BangGiaBackend';
 import { DongSanPham } from './DongSanPham';
 import { NguonGiamPanel, nguonCua, type ChonNguonGiam } from './NguonGiamPanel';
+import { SaleBanChon, type NguoiBan } from './SaleBanChon';
 
 /* Form lập / sửa báo giá. Chỉ dùng khi hợp đồng còn ở bước bao-gia, sau đó nó
    là chứng từ và chỉ đi theo máy trạng thái. Mọi danh sách do màn truyền vào. */
@@ -59,6 +60,10 @@ interface Props {
   khachCoDinh?: { id: string; hoTen: string; soDienThoai?: string | null };
   /** CLB chọn sẵn khi tạo (vd CLB của lead); bỏ trống = CLB đầu tiên trong danh sách. */
   locationMacDinh?: string;
+  /** 30/10: sale chọn được cho ô "Sale bán". Bỏ trống = form không hiện ô này. */
+  saleOptions?: readonly NguoiBan[];
+  /** Sale phụ trách lead — đứng đầu ô "Sale bán", không gỡ được. */
+  saleChinh?: NguoiBan;
   onSubmit: (input: HopDongInput) => void;
   onCancel: () => void;
 }
@@ -83,6 +88,8 @@ export function HopDongForm({
   submitLabel,
   khachCoDinh,
   locationMacDinh,
+  saleOptions,
+  saleChinh,
   onSubmit,
   onCancel,
 }: Props) {
@@ -93,7 +100,7 @@ export function HopDongForm({
   /* Những ô mà form THẬT SỰ dựng. Lỗi theo khoá khác các tên này không có chỗ hiện, nên gom
      xuống khối cảnh báo chung thay vì để rơi mất. */
   const O_CO_TREN_FORM = [
-    'hoiVienId', 'locationId', 'ngayBatDau', 'ghiChu',
+    'hoiVienId', 'locationId', 'ngayBatDau', 'ghiChu', 'saleBanIds',
     'newCustomer.fullName', 'newCustomer.phone', 'newCustomer.email', 'newCustomer.dateOfBirth',
     'newCustomer.sourceId', 'hoTen', 'soDienThoai', 'nguonId',
   ];
@@ -168,6 +175,14 @@ export function HopDongForm({
     return { ...dau, nguon: nguonCua(dau) };
   });
   const [ghiChu, setGhiChu] = useState(defaultValue?.ghiChu ?? '');
+  /* 30/10: sale bán — sửa báo giá giữ đúng danh sách đã ghi; lập mới bắt đầu bằng sale của lead. */
+  const [saleBanIds, setSaleBanIds] = useState<string[]>(() =>
+    defaultValue?.saleBan && defaultValue.saleBan.length > 0
+      ? defaultValue.saleBan.map((s) => s.id)
+      : saleChinh
+        ? [saleChinh.id]
+        : [],
+  );
 
   /* Nguồn khách cho lead của khách mới. Chỉ tải khi đang nhập khách mới. */
   const danhMuc = useQuery({
@@ -295,6 +310,7 @@ export function HopDongForm({
       manualReason: gia.apGiamTay ? gia.lyDoGiam?.trim() : undefined,
       quoteDigest: preview.data?.quoteDigest,
       ghiChu: ghiChu.trim() || undefined,
+      saleBanIds: saleOptions ? saleBanIds : undefined,
     });
   }
 
@@ -603,6 +619,18 @@ export function HopDongForm({
 
       {/* Ngày bắt đầu / kết thúc nằm ở TỪNG DÒNG sản phẩm (DongSanPham): khách mua cùng lúc hội viên +
           PT thường không bắt đầu cùng ngày, và mỗi dòng sinh một gói có hạn riêng. */}
+
+      {saleOptions ? (
+        <SaleBanChon
+          value={saleBanIds}
+          onChange={setSaleBanIds}
+          options={saleOptions}
+          saleChinhId={saleChinh?.id}
+          tenDaBiet={[...(defaultValue?.saleBan ?? []), ...(saleChinh ? [saleChinh] : [])]}
+          error={fieldErrors.saleBanIds}
+          disabled={submitting}
+        />
+      ) : null}
 
       <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`} error={fieldErrors.ghiChu}>
         <textarea

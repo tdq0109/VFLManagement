@@ -53,6 +53,9 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.str;
  *   <li><b>doanhSoDaThu</b>: phiếu thu đã xác nhận (thu − chi) có NGÀY THU trong kỳ, của hợp đồng
  *       gắn lead. Ghi cho sale đang phụ trách lead; lead không có sale thì ghi cho người lập hợp đồng.</li>
  *   <li><b>soHopDong</b>: hợp đồng gắn lead (không huỷ) BÁN trong kỳ, ghi cho người như trên.</li>
+ *   <li><b>Đồng bán (30/10)</b>: hợp đồng khai 2 sale bán ({@code sales_attributions}) thì doanh số chia
+ *       đều theo số người, mỗi người được tính 1 hợp đồng, và người không giữ lead được cộng thêm 1
+ *       vào cột Chốt. Số của cả đội vẫn đếm mỗi hợp đồng / lead một lần.</li>
  *   <li><b>chiTieu</b>: kpi_targets scope = employee, chỉ số {@value #METRIC}, cơ sở {@value #BASIS}.</li>
  *   <li><b>quaHanChamSoc</b>: lead đang mở của người đó có hẹn chăm sóc đã qua — số tại lúc gọi.</li>
  * </ul>
@@ -384,8 +387,29 @@ public class LeadHieuSuatService {
     /** Số tiền có dấu của một phiếu: thu (receipt) dương, hoàn (refund) âm — từ vựng của V0 / V25. */
     private static final String TIEN_CO_DAU = "case when p.direction = 'receipt' then p.amount else -p.amount end";
 
-    /** Người được ghi doanh số của một hợp đồng gắn lead. */
+    /** Người được ghi doanh số của một hợp đồng gắn lead (khi hợp đồng không khai sale bán). */
     private static final String NGUOI_GHI_DOANH_SO = "coalesce(l.assigned_sale_id, u.employee_id)";
+
+    /**
+     * Ai được ghi một hợp đồng, và phần bao nhiêu — {@code (order_id, k, ty)}.
+     *
+     * <p>30/10: hợp đồng ghi được tối đa 2 sale bán ({@code sales_attributions}, nhóm SALE). Có khai
+     * thì mỗi người một phần bằng nhau ({@code 1 / số người}); không khai (hợp đồng cũ) thì như trước:
+     * sale phụ trách lead, không có thì người lập — và chỉ hợp đồng gắn lead.
+     *
+     * <p>{@code dong_ban} = người này là sale bán nhưng KHÔNG phải sale phụ trách lead: được tính thêm
+     * 1 hợp đồng chốt (phễu chốt của lead chỉ tính cho người giữ lead).
+     */
+    private static final String NGUOI_CUA_DON = "ban as (select distinct oi.order_id, sa.employee_id from sales_attributions sa "
+            + "  join order_items oi on oi.id = sa.order_item_id where sa.tenant_id = :t and sa.credit_group = 'SALE'), "
+            + "nb as (select order_id, count(*) as so from ban group by order_id), "
+            + "nguoi as (select b.order_id, b.employee_id as k, 1.0 / nb.so as ty, "
+            + "  (l.assigned_sale_id is null or l.assigned_sale_id <> b.employee_id) as dong_ban "
+            + "  from ban b join nb on nb.order_id = b.order_id join orders o on o.id = b.order_id "
+            + "  left join leads l on l.id = o.lead_id "
+            + "union all select o.id, " + NGUOI_GHI_DOANH_SO + ", 1.0, false from orders o "
+            + "  join leads l on l.id = o.lead_id left join users u on u.id = o.created_by "
+            + "  where o.tenant_id = :t and not exists (select 1 from ban where ban.order_id = o.id)) ";
 
     /**
      * Phễu cohort: khoá {@code k} = employee_id (từng người) hoặc 0 (cả đội, mỗi lead một lần).
@@ -419,12 +443,10 @@ public class LeadHieuSuatService {
 
     /** employee_id → [doanh số đã thu trong kỳ]. */
     private Map<Long, Long> doanhSo(Long tenantId, List<Long> ids, Ky k) {
-        String sql = "select x.k, sum(x.tien) from (select " + NGUOI_GHI_DOANH_SO + " as k, "
-                + TIEN_CO_DAU + " as tien from payments p "
-                + "join orders o on o.id = p.order_id join leads l on l.id = o.lead_id "
-                + "left join users u on u.id = o.created_by "
+        String sql = "with " + NGUOI_CUA_DON + "select n.k, sum((" + TIEN_CO_DAU + ") * n.ty) from payments p "
+                + "join orders o on o.id = p.order_id join nguoi n on n.order_id = o.id "
                 + "where p.tenant_id = :t and p.status = 'confirmed' and o.status <> 'cancelled' "
-                + "and p.paid_at >= :tu and p.paid_at < :den) x where x.k in (:ids) group by x.k";
+                + "and p.paid_at >= :tu and p.paid_at < :den and n.k in (:ids) group by n.k";
         Map<Long, Long> out = new HashMap<>();
         for (Object[] r : rows(em.createNativeQuery(sql).setParameter("t", tenantId).setParameter("ids", ids)
                 .setParameter("tu", k.tu()).setParameter("den", k.den()))) {
@@ -433,13 +455,41 @@ public class LeadHieuSuatService {
         return out;
     }
 
-    /** employee_id → số hợp đồng gắn lead bán trong kỳ. */
+    /** employee_id → số hợp đồng bán trong kỳ mà người đó là sale bán (đồng bán: mỗi người 1). */
     private Map<Long, Long> soHopDong(Long tenantId, List<Long> ids, Ky k) {
-        String sql = "select x.k, count(*) from (select " + NGUOI_GHI_DOANH_SO + " as k from orders o "
-                + "join leads l on l.id = o.lead_id left join users u on u.id = o.created_by "
+        String sql = "with " + NGUOI_CUA_DON + "select n.k, count(distinct o.id) from orders o "
+                + "join nguoi n on n.order_id = o.id "
                 + "where o.tenant_id = :t and o.status <> 'cancelled' "
-                + "and coalesce(o.sold_at, o.created_at) >= :tu and coalesce(o.sold_at, o.created_at) < :den) x "
-                + "where x.k in (:ids) group by x.k";
+                + "and coalesce(o.sold_at, o.created_at) >= :tu and coalesce(o.sold_at, o.created_at) < :den "
+                + "and n.k in (:ids) group by n.k";
+        return demTheoNguoi(em.createNativeQuery(sql).setParameter("t", tenantId).setParameter("ids", ids)
+                .setParameter("tu", k.tu()).setParameter("den", k.den()));
+    }
+
+    /** Số hợp đồng bán trong kỳ của cả đội — mỗi hợp đồng một lần dù có hai sale bán. */
+    private long soHopDongDoi(Long tenantId, List<Long> ids, Ky k) {
+        String sql = "with " + NGUOI_CUA_DON + "select count(distinct o.id) from orders o "
+                + "join nguoi n on n.order_id = o.id "
+                + "where o.tenant_id = :t and o.status <> 'cancelled' "
+                + "and coalesce(o.sold_at, o.created_at) >= :tu and coalesce(o.sold_at, o.created_at) < :den "
+                + "and n.k in (:ids)";
+        Object r = em.createNativeQuery(sql).setParameter("t", tenantId).setParameter("ids", ids)
+                .setParameter("tu", k.tu()).setParameter("den", k.den()).getSingleResult();
+        return r == null ? 0 : ((Number) r).longValue();
+    }
+
+    /**
+     * employee_id → số hợp đồng ĐỒNG BÁN được chốt trong kỳ: người đó là sale bán nhưng không giữ lead.
+     * "Chốt" = có khoản thu dương đầu tiên được xác nhận trong kỳ — cùng mốc lead thành công.
+     * Cộng vào cột Chốt của người đó (phễu lead chỉ tính cho người phụ trách lead).
+     */
+    private Map<Long, Long> chotDongBan(Long tenantId, List<Long> ids, Ky k) {
+        String sql = "with " + NGUOI_CUA_DON + "select n.k, count(distinct o.id) from orders o "
+                + "join nguoi n on n.order_id = o.id and n.dong_ban "
+                + "join lateral (select min(p.confirmed_at) as luc from payments p where p.order_id = o.id "
+                + "  and p.status = 'confirmed' and p.direction = 'receipt' and p.amount > 0) c on true "
+                + "where o.tenant_id = :t and o.status <> 'cancelled' and c.luc >= :tu and c.luc < :den "
+                + "and n.k in (:ids) group by n.k";
         return demTheoNguoi(em.createNativeQuery(sql).setParameter("t", tenantId).setParameter("ids", ids)
                 .setParameter("tu", k.tu()).setParameter("den", k.den()));
     }
@@ -474,13 +524,15 @@ public class LeadHieuSuatService {
         for (Object[] r : pheuCohort(tenantId, ids, k, true)) pheu.put(((Number) r[0]).longValue(), r);
         Map<Long, Long> tien = doanhSo(tenantId, ids, k);
         Map<Long, Long> hd = soHopDong(tenantId, ids, k);
+        Map<Long, Long> dongBan = chotDongBan(tenantId, ids, k);
         Map<Long, Long> qh = quaHan(tenantId, ids);
         Map<Long, Long> ct = chiTieu(tenantId, ids, k);
         for (Long id : ids) {
             Object[] p = pheu.get(id);
             out.put(id, new ChiSo(
                     p == null ? 0 : num(p[1]), p == null ? 0 : num(p[2]), p == null ? 0 : num(p[3]),
-                    p == null ? 0 : num(p[4]), p == null ? 0 : num(p[5]), p == null ? 0 : num(p[6]),
+                    p == null ? 0 : num(p[4]), p == null ? 0 : num(p[5]),
+                    (p == null ? 0 : num(p[6])) + dongBan.getOrDefault(id, 0L),
                     p == null || p[7] == null ? null : num(p[7]),
                     tien.getOrDefault(id, 0L), hd.getOrDefault(id, 0L), ct.get(id), qh.getOrDefault(id, 0L)));
         }
@@ -492,11 +544,12 @@ public class LeadHieuSuatService {
         if (ids.isEmpty()) return ChiSo.RONG;
         List<Object[]> pheu = pheuCohort(tenantId, ids, k, false);
         Object[] p = pheu.isEmpty() ? null : pheu.getFirst();
-        long tien = 0, hd = 0, qh = 0, ct = 0;
+        long tien = 0, qh = 0, ct = 0;
+        /* Hợp đồng đồng bán ghi cho cả hai người — đội đếm mỗi hợp đồng MỘT lần. */
+        long hd = soHopDongDoi(tenantId, ids, k);
         boolean coChiTieu = false;
         for (ChiSo c : theoNguoi.values()) {
             tien += c.doanhSoDaThu();
-            hd += c.soHopDong();
             qh += c.quaHanChamSoc();
             if (c.chiTieu() != null) {
                 ct += c.chiTieu();
@@ -557,12 +610,11 @@ public class LeadHieuSuatService {
 
     /** Doanh số của một người theo tuần 1–7, 8–14, 15–21, 22–cuối tháng; chỉ các tuần đã bắt đầu. */
     private List<HieuSuatViews.DoanhSoTuan> theoTuan(Long tenantId, Long empId, Ky k) {
-        String sql = "select least(3, (cast(extract(day from p.paid_at at time zone '" + LeadFlow.MUI_GIO_MAC_DINH
-                + "') as integer) - 1) / 7) as tuan, sum(" + TIEN_CO_DAU + ") from payments p "
-                + "join orders o on o.id = p.order_id join leads l on l.id = o.lead_id "
-                + "left join users u on u.id = o.created_by "
+        String sql = "with " + NGUOI_CUA_DON + "select least(3, (cast(extract(day from p.paid_at at time zone '" + LeadFlow.MUI_GIO_MAC_DINH
+                + "') as integer) - 1) / 7) as tuan, sum((" + TIEN_CO_DAU + ") * n.ty) from payments p "
+                + "join orders o on o.id = p.order_id join nguoi n on n.order_id = o.id "
                 + "where p.tenant_id = :t and p.status = 'confirmed' and o.status <> 'cancelled' "
-                + "and p.paid_at >= :tu and p.paid_at < :den and " + NGUOI_GHI_DOANH_SO + " = :e group by 1";
+                + "and p.paid_at >= :tu and p.paid_at < :den and n.k = :e group by 1";
         long[] tien = new long[4];
         for (Object[] r : rows(em.createNativeQuery(sql).setParameter("t", tenantId).setParameter("e", empId)
                 .setParameter("tu", k.tu()).setParameter("den", k.den()))) {

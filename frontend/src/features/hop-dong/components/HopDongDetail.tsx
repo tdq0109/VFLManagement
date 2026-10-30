@@ -148,6 +148,10 @@ export function HopDongDetail({
       <dl className="grid grid-cols-2 gap-3">
         <Muc label={t('chung.cauLacBo')}>{hopDong.locationName ?? '—'}</Muc>
         <Muc label={t('hopDong.nguoiLap')}>{hopDong.nguoiLapTen}</Muc>
+        {/* 30/10: sale bán (tối đa 2, chia đều doanh số). */}
+        {hopDong.saleBan && hopDong.saleBan.length > 0 ? (
+          <Muc label={t('hopDong.saleBan.nhan')}>{hopDong.saleBan.map((s) => s.hoTen).join(' · ')}</Muc>
+        ) : null}
         <Muc label={t('hopDong.ngayLap')}>{fmtDate(hopDong.ngayLap)}</Muc>
         <Muc label={t('hopDong.hieuLuc')}>
           {hopDong.ngayBatDau
