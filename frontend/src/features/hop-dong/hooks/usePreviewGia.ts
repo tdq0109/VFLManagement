@@ -51,6 +51,8 @@ export function inputPreview(args: {
   lines: readonly PreviewGiaInput['lines'][number][];
   discountSource: PreviewGiaInput['discountSource'];
   promotionId?: string | null;
+  /** 31/10: nhiều chương trình — có phần tử thì promotionId lấy phần tử đầu. */
+  promotionIds?: readonly string[] | null;
   manualAmount?: string | null;
   manualReason?: string | null;
   /** Hợp đồng đang sửa (đợt C): backend cộng voucher đã tiêu cho đơn vào trần 30%. */
@@ -63,14 +65,18 @@ export function inputPreview(args: {
      được cùng KM, nên kiểm theo dữ liệu chứ không chỉ theo `discountSource`. */
   if (args.discountSource === 'manual' && !args.manualAmount) return null;
   if (args.manualAmount && !args.manualReason?.trim()) return null;
-  if (args.discountSource === 'program' && !args.promotionId) return null;
+  const promotionIds = args.promotionIds && args.promotionIds.length > 0
+    ? args.promotionIds
+    : args.promotionId ? [args.promotionId] : [];
+  if (args.discountSource === 'program' && promotionIds.length === 0) return null;
 
   return {
     branchId: args.branchId,
     contractType: args.contractType ?? 'new',
     lines: args.lines,
     discountSource: args.discountSource,
-    promotionId: args.promotionId ?? undefined,
+    promotionId: promotionIds[0],
+    promotionIds: promotionIds.length > 0 ? promotionIds : undefined,
     manualAmount: args.manualAmount ?? undefined,
     manualReason: args.manualReason ?? undefined,
     hopDongId: args.hopDongId ?? undefined,

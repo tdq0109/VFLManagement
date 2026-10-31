@@ -46,8 +46,10 @@ export interface PreviewGiaInput {
   contractType?: LoaiHopDong;
   lines: readonly DongPreviewInput[];
   discountSource: NguonGiam;
-  /** Bắt buộc khi discountSource = 'program'; tuỳ chọn với 'manual' (cộng dồn). */
+  /** Bắt buộc khi discountSource = 'program'; tuỳ chọn với 'manual' (cộng dồn). Luôn = phần tử đầu của promotionIds. */
   promotionId?: string;
+  /** 31/10: mọi chương trình đã chọn, theo thứ tự chọn — backend áp nối tiếp. */
+  promotionIds?: readonly string[];
   /** Bắt buộc khi discountSource = 'manual'; tuỳ chọn với 'program' (cộng dồn). */
   manualAmount?: TienChuoi;
   /** Bắt buộc khi có manualAmount. */
@@ -82,6 +84,19 @@ export interface DongPreviewKetQua {
   taxRate: string;
   taxAmount: TienChuoi;
   netAmount: TienChuoi;
+}
+
+/** Một chương trình trong preview (31/10). */
+export interface KhuyenMaiTinh {
+  promotionId: string;
+  promotionCode?: string;
+  promotionName?: string;
+  promotionKind?: string;
+  promotionValue?: string;
+  /** Phần còn lại của các dòng trong phạm vi lúc chương trình được áp. */
+  eligibleBase?: TienChuoi;
+  /** Số tiền chương trình này giảm. */
+  discount: TienChuoi;
 }
 
 export interface PreviewGia {
@@ -125,6 +140,9 @@ export interface PreviewGia {
 
   /** Lý do một chương trình không áp được, hoặc ghi chú tính toán. */
   notes?: readonly string[];
+
+  /** 31/10: từng chương trình đã áp, theo thứ tự áp (phần trăm trước) — số giảm của mỗi chương trình. */
+  promotions?: readonly KhuyenMaiTinh[];
 
   /* ── Đợt C (PAY-02, ORD-01) — backend cũ không trả, nên đều tuỳ chọn ── */
   /** Phần giảm của chương trình khuyến mại. */

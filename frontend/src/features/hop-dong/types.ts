@@ -250,8 +250,11 @@ export interface HopDong {
   nguoiLapTen: string;
   dong: DongHopDong[];
   khuyenMai?: KhuyenMaiApDung;
+  /** 31/10: mọi chương trình đã áp (khuyenMai = chương trình đầu, giữ cho chỗ đọc cũ). */
+  dsKhuyenMai?: KhuyenMaiApDung[];
   discountSource?: 'none' | 'program' | 'manual';
   promotionId?: string;
+  promotionIds?: string[];
   manualAmount?: string;
   manualReason?: string;
   quoteDigest?: string;
@@ -358,7 +361,10 @@ export interface HopDongInput {
   dong: DongHopDong[];
   khuyenMai?: KhuyenMaiApDung;
   discountSource?: 'none' | 'program' | 'manual';
+  /** Chương trình đầu tiên — giữ cho backend cũ. */
   promotionId?: string;
+  /** 31/10: mọi chương trình đã chọn, theo thứ tự chọn (áp nối tiếp). */
+  promotionIds?: string[];
   manualAmount?: string;
   manualReason?: string;
   quoteDigest?: string;

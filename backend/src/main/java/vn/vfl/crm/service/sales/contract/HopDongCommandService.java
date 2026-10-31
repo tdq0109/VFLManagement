@@ -901,7 +901,8 @@ public class HopDongCommandService {
               .append(':').append(moi.getSourceId());
         }
         sb.append('|').append(req.getDiscountSource())
-          .append('|').append(req.getPromotionId())
+          /* Nhiều KM (31/10): nối mọi id; một KM giữ đúng chuỗi cũ. */
+          .append('|').append(kmVanTay(req.getPromotionId(), req.getPromotionIds()))
           .append('|').append(req.getManualAmount());
         try {
             var md = java.security.MessageDigest.getInstance("SHA-256");
@@ -944,5 +945,10 @@ public class HopDongCommandService {
     private String soPhieuThu(Long tenantId) {
         paymentRepository.lockReceiptNo(tenantId);
         return soKeTiep(paymentRepository.findReceiptNosByTenant(tenantId), "PT-%05d");
+    }
+
+    private static String kmVanTay(String motId, List<String> nhieuId) {
+        List<String> ids = vn.vfl.crm.service.sales.pricing.PromotionEligibilityService.gopId(motId, nhieuId);
+        return ids.size() > 1 ? String.join(",", ids) : motId;
     }
 }

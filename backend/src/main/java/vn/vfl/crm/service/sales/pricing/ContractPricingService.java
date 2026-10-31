@@ -191,10 +191,11 @@ public class ContractPricingService {
 
         /* Đợt C: chương trình đi kèm được cả nguồn `manual` (cộng dồn). `none` kèm chương trình thì
            không đọc — bộ tính sẽ từ chối dữ liệu thừa đó. */
-        Program program = req.promotionId() != null && !req.promotionId().isBlank()
-                && source != DiscountSource.NONE
-                ? eligibility.doc(tenantId, req.promotionId(), branchId, contractType, OffsetDateTime.now())
-                : null;
+        /* 31/10: nhiều chương trình — promotionIds (theo thứ tự chọn), hoặc promotionId lẻ như cũ. */
+        List<String> idKm = PromotionEligibilityService.gopId(req.promotionId(), req.promotionIds());
+        List<Program> programs = !idKm.isEmpty() && source != DiscountSource.NONE
+                ? eligibility.docNhieu(tenantId, idKm, branchId, contractType, OffsetDateTime.now())
+                : List.of();
 
         /* promotionId và manualAmount truyền vào Ở DẠNG THÔ, đúng như client gửi.
 
@@ -210,14 +211,15 @@ public class ContractPricingService {
                 contractType,
                 lines,
                 source,
-                parseIdOrNull(req.promotionId()),
+                idKm.isEmpty() ? null : PromotionEligibilityService.soId(idKm).get(0),
                 tien(req.manualAmount(), "manualAmount", null),
                 req.manualReason(),
                 coQuyenGiamTay(principal, branchId),
-                false);
+                false,
+                PromotionEligibilityService.soId(idKm));
 
         Breakdown bd = ContractPricingCalculator
-                .tinhCongDon(pricingReq, program, voucherDaTieu(tenantId, req.hopDongId())).tong();
+                .tinhCongDon(pricingReq, programs, voucherDaTieu(tenantId, req.hopDongId())).tong();
         return dich(bd, versions, ghiChuSanPham);
     }
 
@@ -328,7 +330,14 @@ public class ContractPricingService {
                 money(bd.totalNet()),
                 lines,
                 bd.fingerprint(),
-                notes.isEmpty() ? null : List.copyOf(notes));
+                notes.isEmpty() ? null : List.copyOf(notes),
+                bd.khuyenMai().isEmpty() ? null : bd.khuyenMai().stream()
+                        .map(k -> new vn.vfl.crm.dto.sales.ContractPricingDtos.KhuyenMaiTinh(
+                                str(k.program().id()), k.program().code(), k.program().name(),
+                                k.program().kind(),
+                                k.program().value() == null ? null : k.program().value().toPlainString(),
+                                money(k.eligibleBase()), money(k.giam())))
+                        .toList());
     }
 
     private static String money(BigDecimal v) {

@@ -200,7 +200,8 @@ public class HopDongQueryService {
                 : memberRepository.findByTenantIdAndCustomerId(c.getTenant().getId(), khach.getId())
                         .map(m -> String.valueOf(m.getId())).orElse(null);
 
-        /* Đợt C: KM và giảm tay CỘNG DỒN — đơn có tới hai dòng (program, manual). Bản Optional cũ
+        /* Đợt C: KM và giảm tay CỘNG DỒN — đơn có nhiều dòng (mỗi chương trình một dòng program — 31/10 —
+           và một dòng manual). Bản Optional cũ
            ném lỗi khi có hai dòng, nên đọc danh sách. Quy ước khớp form sửa báo giá (c_donhang):
            khuyenMai / promotionId từ dòng program; manualAmount / manualReason từ dòng manual (kể
            cả khi có KM); discountSource = program nếu có, rồi manual, rồi none. */
@@ -260,7 +261,10 @@ public class HopDongQueryService {
                         .map(HopDongQueryService::vnd).reduce(0L, Long::sum) : null,
                 iso(c.getTerminatedAt()),
                 c.getTerminationReason(),
-                o == null ? List.of() : saleBan.doc(c.getTenant().getId(), o.getId()));
+                o == null ? List.of() : saleBan.doc(c.getTenant().getId(), o.getId()),
+                dsGiam.stream().filter(d -> "program".equals(d.getSource())).map(this::khuyenMai).toList(),
+                dsGiam.stream().filter(d -> "program".equals(d.getSource()) && d.getPromotion() != null)
+                        .map(d -> String.valueOf(d.getPromotion().getId())).toList());
     }
 
     /**

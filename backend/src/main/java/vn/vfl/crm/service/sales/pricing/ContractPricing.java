@@ -94,6 +94,9 @@ public final class ContractPricing {
      *                            thuộc về tầng gọi — nhưng nó từ chối nếu cờ là false, để
      *                            không có đường nào lập hợp đồng giảm tay mà bỏ qua kiểm quyền
      * @param mayApproveBelowFloor caller đã kiểm quyền duyệt bán dưới giá sàn chưa
+     * @param promotionIds    (31/10) MỌI chương trình áp cho hợp đồng, theo thứ tự người lập chọn.
+     *                        {@code promotionId} luôn là phần tử đầu (giữ cho chỗ đọc cũ); một chương
+     *                        trình thì danh sách đúng một phần tử
      */
     public record Request(
             Long branchId,
@@ -104,7 +107,40 @@ public final class ContractPricing {
             BigDecimal manualAmount,
             String manualReason,
             boolean mayDiscountManually,
-            boolean mayApproveBelowFloor) {
+            boolean mayApproveBelowFloor,
+            List<Long> promotionIds) {
+
+        public Request {
+            /* Hai trường nói cùng một chuyện — chuẩn hoá về một: danh sách không trùng, không null;
+               promotionId = phần tử đầu. Gửi mỗi promotionId (đường cũ) = danh sách một phần tử. */
+            java.util.LinkedHashSet<Long> ds = new java.util.LinkedHashSet<>();
+            if (promotionIds != null) {
+                promotionIds.stream().filter(java.util.Objects::nonNull).forEach(ds::add);
+            }
+            if (ds.isEmpty() && promotionId != null) ds.add(promotionId);
+            promotionIds = List.copyOf(ds);
+            promotionId = promotionIds.isEmpty() ? null : promotionIds.get(0);
+        }
+
+        /** Dạng một chương trình — trước 31/10. */
+        public Request(Long branchId, ContractType contractType, List<Line> lines, DiscountSource source,
+                       Long promotionId, BigDecimal manualAmount, String manualReason,
+                       boolean mayDiscountManually, boolean mayApproveBelowFloor) {
+            this(branchId, contractType, lines, source, promotionId, manualAmount, manualReason,
+                    mayDiscountManually, mayApproveBelowFloor, null);
+        }
+    }
+
+    /**
+     * Phần giảm của MỘT chương trình trong hợp đồng (31/10 — nhiều khuyến mãi, áp nối tiếp).
+     *
+     * @param program      chương trình
+     * @param giam         số tiền chương trình này giảm (0 với chương trình chỉ tặng kèm, hoặc không
+     *                     dòng nào thuộc phạm vi)
+     * @param eligibleBase phần còn lại của các dòng trong phạm vi lúc chương trình được áp — chương
+     *                     trình đầu là giá niêm yết, chương trình sau là phần đã trừ các chương trình trước
+     */
+    public record KhoanKm(Program program, BigDecimal giam, BigDecimal eligibleBase) {
     }
 
     /** Chương trình khuyến mãi ở dạng đã đọc ra khỏi DB, đủ để tính và để chụp snapshot. */
@@ -200,7 +236,13 @@ public final class ContractPricing {
             BigDecimal totalNet,
             List<LineBreakdown> lines,
             String fingerprint,
-            List<String> notes) {
+            List<String> notes,
+            /** 31/10: từng chương trình đã áp, theo thứ tự áp; rỗng khi không có chương trình. */
+            List<KhoanKm> khuyenMai) {
+
+        public Breakdown {
+            khuyenMai = khuyenMai == null ? List.of() : List.copyOf(khuyenMai);
+        }
     }
 
     /**
@@ -243,6 +285,9 @@ public final class ContractPricing {
          * không đếm giảm dòng hai lần. Cả hai dòng mang cùng vân tay của báo giá gộp.
          */
         public List<Breakdown> theoNguon() {
+            if (tong.khuyenMai().size() > 1) {
+                return theoNguonNhieuKm();
+            }
             if (!coKhuyenMai() || !coGiamTay()) {
                 return List.of(tong);
             }
@@ -253,13 +298,44 @@ public final class ContractPricing {
                     t.promotionId(), t.promotionCode(), t.promotionName(), t.promotionKind(),
                     t.promotionValue(), null,
                     t.lineDiscount(), giamKhuyenMai, giamKm, t.capAmount(), tyLe(giamKm, t.baseAmount()),
-                    t.totalGross(), t.totalTax(), t.totalNet(), t.lines(), t.fingerprint(), t.notes());
-            Breakdown tay = new Breakdown(
+                    t.totalGross(), t.totalTax(), t.totalNet(), t.lines(), t.fingerprint(), t.notes(),
+                    t.khuyenMai());
+            Breakdown tay = dongGiamTay(t);
+            return List.of(km, tay);
+        }
+
+        private Breakdown dongGiamTay(Breakdown t) {
+            return new Breakdown(
                     t.baseAmount(), t.eligibleBase(), DiscountSource.MANUAL,
                     null, null, null, null, null, t.manualReason(),
                     BigDecimal.ZERO.setScale(2), giamTay, giamTay, t.capAmount(), tyLe(giamTay, t.baseAmount()),
-                    t.totalGross(), t.totalTax(), t.totalNet(), t.lines(), t.fingerprint(), t.notes());
-            return List.of(km, tay);
+                    t.totalGross(), t.totalTax(), t.totalNet(), t.lines(), t.fingerprint(), t.notes(), List.of());
+        }
+
+        /**
+         * Nhiều chương trình (31/10): mỗi chương trình một dòng {@code program} (V52: duy nhất theo
+         * {@code (tenant, order, source, promotion)}). Phần giảm từng dòng (nếu có) nằm ở dòng chương
+         * trình ĐẦU — như bản một chương trình — để cộng mọi dòng ra đúng {@code tong.discountAmount},
+         * không đếm giảm dòng hai lần. Dòng giảm tay (nếu có) đứng cuối.
+         */
+        private List<Breakdown> theoNguonNhieuKm() {
+            Breakdown t = tong;
+            List<Breakdown> out = new java.util.ArrayList<>();
+            boolean dau = true;
+            for (KhoanKm k : t.khuyenMai()) {
+                Program p = k.program();
+                BigDecimal giamDong = dau ? t.lineDiscount() : BigDecimal.ZERO.setScale(2);
+                BigDecimal cong = giamDong.add(k.giam());
+                out.add(new Breakdown(
+                        t.baseAmount(), k.eligibleBase(), DiscountSource.PROGRAM,
+                        p.id(), p.code(), p.name(), p.kind(), p.value(), null,
+                        giamDong, k.giam(), cong, t.capAmount(), tyLe(cong, t.baseAmount()),
+                        t.totalGross(), t.totalTax(), t.totalNet(), t.lines(), t.fingerprint(), t.notes(),
+                        List.of(k)));
+                dau = false;
+            }
+            if (coGiamTay()) out.add(dongGiamTay(t));
+            return List.copyOf(out);
         }
 
         private static BigDecimal tyLe(BigDecimal giam, BigDecimal base) {

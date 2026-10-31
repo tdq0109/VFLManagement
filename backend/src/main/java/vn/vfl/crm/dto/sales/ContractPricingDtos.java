@@ -88,7 +88,13 @@ public final class ContractPricingDtos {
              * Đợt C: id hợp đồng đang sửa (bỏ trống khi lập mới). Có nó thì preview đọc được voucher đã
              * tiêu cho đơn — phần chiếm trần 30% (PAY-02) — để vân tay preview khớp lệnh lưu.
              */
-            String hopDongId) {
+            String hopDongId,
+
+            /**
+             * 31/10: NHIỀU chương trình, theo thứ tự chọn — áp nối tiếp. Có phần tử thì thay cho
+             * {@code promotionId}; bỏ trống thì đọc {@code promotionId} như cũ.
+             */
+            List<String> promotionIds) {
     }
 
     /**
@@ -191,6 +197,25 @@ public final class ContractPricingDtos {
             String quoteDigest,
 
             /** Lý do một chương trình không áp được, hoặc ghi chú tính toán. */
-            List<String> notes) {
+            List<String> notes,
+
+            /**
+             * 31/10: từng chương trình đã áp, THEO THỨ TỰ ÁP (phần trăm trước, rồi số tiền) — số giảm của
+             * mỗi chương trình tính trên phần còn lại sau các chương trình trước. Null khi không có.
+             */
+            List<KhuyenMaiTinh> promotions) {
+    }
+
+    /** Một chương trình trong preview: snapshot + số tiền nó giảm. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record KhuyenMaiTinh(
+            String promotionId,
+            String promotionCode,
+            String promotionName,
+            String promotionKind,
+            String promotionValue,
+            /** Phần còn lại của các dòng trong phạm vi lúc chương trình này được áp. */
+            String eligibleBase,
+            String discount) {
     }
 }

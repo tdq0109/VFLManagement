@@ -3879,5 +3879,8 @@
   "hopDong.nguonGiam.kieu.phan-tram": "Percent",
   "hopDong.nguonGiam.phanTram": "Discount percent",
   "hopDong.nguonGiam.quyDoi": "= {so} ₫ of total list price {goc} ₫",
-  "hopDong.nguonGiam.tuongDuong": "≈ {pt}% of total list price"
+  "hopDong.nguonGiam.tuongDuong": "≈ {pt}% of total list price",
+  "hopDong.nguonGiam.noiTiep": "You can pick several programs: they apply in sequence — percentages first, each on what remains after the previous one; then fixed amounts. Total discount is capped at 30%.",
+  "hopDong.nguonGiam.khongCoChuongTrinh": "No promotion applies to the selected products / club / contract type.",
+  "hopDong.nguonGiam.kmGiam": "Saves {so} ₫"
 }
