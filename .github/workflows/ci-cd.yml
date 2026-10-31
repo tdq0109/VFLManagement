@@ -141,6 +141,23 @@ jobs:
         run: sed -i 's/\r$//' mvnw && chmod +x mvnw
       - name: Integration test
         run: ./mvnw -B -ntp verify -Dcrm.test.db=true
+      - name: TẠM — test lỗi thành annotation
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          n = 0
+          for f in glob.glob('target/surefire-reports/TEST-*.xml'):
+              for tc in ET.parse(f).getroot().iter('testcase'):
+                  for k in ('failure', 'error'):
+                      e = tc.find(k)
+                      if e is None or n >= 40:
+                          continue
+                      n += 1
+                      txt = ((e.get('message') or '') + '\n' + (e.text or ''))[:3000]
+                      txt = txt.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                      print(f"::error title={tc.get('classname')}.{tc.get('name')}::{txt}")
+          PY
       - name: Lưu báo cáo test khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
