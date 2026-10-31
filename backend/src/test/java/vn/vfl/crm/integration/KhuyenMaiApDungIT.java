@@ -5,6 +5,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType;
 import vn.vfl.crm.service.sales.pricing.PromotionEligibilityService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
@@ -46,6 +49,7 @@ class KhuyenMaiApDungIT {
     @BeforeEach
     void prepare() throws Exception {
         world = new CustomerScopeFixtures(tenants);
+        tenants.enableAppRoleLogin();
         don();
         world.seedWorld(TENANT, "t995");
         b1 = world.branch1(TENANT);
@@ -71,12 +75,16 @@ class KhuyenMaiApDungIT {
 
     @AfterEach
     void cleanup() throws Exception {
+        SecurityContextHolder.clearContext();
         don();
     }
 
     @Test
     @DisplayName("Lọc theo sản phẩm, CLB, loại hợp đồng và hạn; chưa chọn sản phẩm thì rỗng")
     void locDungChuongTrinh() {
+        TenantUserPrincipal p = world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
         OffsetDateTime luc = OffsetDateTime.now();
         assertThat(eligibility.dsApDung(TENANT, b1, ContractType.NEW, Set.of(spA), luc))
                 .containsExactly(kmChung);
