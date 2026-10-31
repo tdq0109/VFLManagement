@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, type DatLichMacDinh } from './chung';
 import { loiCua, useCheckInPt, useDanhMucPt, useHoanThanhPt, useLichPt, useXacNhanPt } from './hooks';
 import type { BuoiPt, TrangThaiBuoi } from './types';
+import { CanhBaoTapThu } from './TapThuHoiVienScreen';
 
 /* (33–36) Buổi PT trong ngày — quầy lễ tân và HLV.
 
@@ -78,6 +79,9 @@ export function HomNayScreen() {
         }
       />
 
+      {/* 31/10 — cảnh báo hội viên chưa dùng buổi tập thử miễn phí F0 / FA chu kỳ này. */}
+      <CanhBaoTapThu locationId={locationId} />
+
       <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
         {LOC.map((k) => (
           <button
@@ -133,7 +137,9 @@ export function HomNayScreen() {
                   </Td>
                   <Td className="text-sm">
                     {b.laTapThu ? (
-                      <span className="text-alt">{t('lichPt.tapThu')}</span>
+                      <span className="text-alt">
+                        {b.loaiBuoi === 'fa' ? 'FA' : 'F0'} · {t(b.doiTuongThu === 'hoi-vien' ? 'lichPt.tapThuHv.dt.hoi-vien' : 'lichPt.tapThu')}
+                      </span>
                     ) : (
                       <>
                         <div className="whitespace-nowrap">{b.maGoi}</div>
