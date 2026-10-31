@@ -5,7 +5,7 @@ import { Button, FormField, MoneyInput, MultiSelect, NgayInput } from '@/compone
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { money } from '@/lib/format';
-import { giaGomVat } from '../gia';
+import { giaGomVat, NGAY_MOI_BUOI_PT } from '../gia';
 import {
   DICH_VU_VE_ORDER,
   LOAI_KHONG_HOP_DONG,
@@ -105,6 +105,8 @@ export function SanPhamForm({
   /* BR-51: MBS / PT mặc định cần hợp đồng; bán lẻ mặc định không. */
   const canHopDong = v.canHopDong ?? (laMbs || laPt);
   const veTheoBuoi = v.veCachTinh === 'theo-buoi';
+  /** Gói PT: hạn dùng = số buổi × 4 ngày (backend `HanDungGoi`). */
+  const hanDungPt = (v.soBuoi ?? 0) > 0 ? (v.soBuoi ?? 0) * NGAY_MOI_BUOI_PT : 0;
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -118,12 +120,12 @@ export function SanPhamForm({
          gửi kèm `soThang` là sinh ra thẻ hội viên đội lốt vé ngày. */
       loaiHinh: laMbs ? v.loaiHinh : undefined,
       nhomPt: laPt ? v.nhomPt : undefined,
-      /* Hạn dùng của gói hội viên và gói PT tính theo THÁNG (soThang → durationMonths); hợp đồng lấy
-         đúng số này làm mốc tự tính ngày kết thúc. Hai loại này không dùng hạn theo ngày nữa (gửi 0),
-         tránh cộng dồn tháng + ngày của bản cũ. Bán lẻ (vé ngày, combo…) vẫn tính theo ngày. */
-      soThang: laMbs || laPt ? v.soThang : undefined,
+      /* Hạn dùng: gói hội viên tính theo THÁNG (soThang → durationMonths); gói PT tính theo SỐ BUỔI —
+         mỗi buổi 4 ngày (backend tự ghi durationDays = số buổi × 4, không nhận tháng); bán lẻ (vé ngày,
+         combo…) theo ngày. Hợp đồng lấy đúng số này làm mốc tự tính ngày kết thúc. */
+      soThang: laMbs ? v.soThang : laPt ? 0 : undefined,
       soBuoi: laMbs || khongSinhGoi ? undefined : v.soBuoi,
-      thoiHanNgay: khongSinhGoi ? undefined : laMbs || laPt ? 0 : v.thoiHanNgay,
+      thoiHanNgay: khongSinhGoi ? undefined : laMbs ? 0 : laPt ? hanDungPt : v.thoiHanNgay,
       soNguoi: laMbs ? v.soNguoi : undefined,
       gioiHanMoiNguoi: v.gioiHanMoiNguoi,
       locationIds: v.locationIds && v.locationIds.length > 0 ? v.locationIds : undefined,
@@ -379,7 +381,15 @@ export function SanPhamForm({
             </FormField>
           )}
 
-          {laMbs || laPt ? (
+          {laPt ? (
+            <FormField label={t('sanPham.hanDung')} htmlFor={`${uid}-han-pt`} hint={t('sanPham.hanDungPtGoiY')}>
+              <p id={`${uid}-han-pt`} className="field flex items-center bg-surface text-muted">
+                {hanDungPt > 0
+                  ? t('sanPham.hanDungPtGiaTri', { buoi: v.soBuoi ?? 0, ngay: hanDungPt })
+                  : t('sanPham.hanDungPtChuaCo')}
+              </p>
+            </FormField>
+          ) : laMbs ? (
             <FormField
               label={t('sanPham.hanDungThang')}
               htmlFor={`${uid}-thang`}
