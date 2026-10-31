@@ -5,7 +5,7 @@
 #   ./deploy.sh rollback     quay về phiên bản chạy trước đó
 #   ./deploy.sh status       xem phiên bản đang chạy và trạng thái container
 #
-# Chạy trong thư mục chứa docker-compose.yml và .env (VPS hiện tại: /opt/vfl).
+# Chạy trong thư mục chứa docker-compose.yml và .env (VPS: /opt/vfl production, /opt/vfl-test bản test).
 # Script KHÔNG đụng tới database: migration production chạy tay bằng
 # tools/prod_migrate.ps1 TRƯỚC khi deploy bản code cần schema mới.
 set -euo pipefail
@@ -29,6 +29,7 @@ env_get() {
   line=$(grep -E "^[[:space:]]*$1=" "$ENV_FILE" | tail -n1 || true)
   line=${line#*=}
   line=${line%\"}; line=${line#\"}
+  line=${line%\'}; line=${line#\'}
   printf '%s' "$line"
 }
 
@@ -42,6 +43,10 @@ set_tag() {
 }
 
 FRONTEND_PORT=$(env_get FRONTEND_PORT); FRONTEND_PORT=${FRONTEND_PORT:-3000}
+# Tên hai dịch vụ backend + frontend trong docker-compose.yml (bản test: vfl-test-backend vfl-test-frontend).
+DEPLOY_SERVICES=$(env_get DEPLOY_SERVICES); DEPLOY_SERVICES=${DEPLOY_SERVICES:-backend frontend}
+# shellcheck disable=SC2206  # cố ý tách theo khoảng trắng
+SERVICES=($DEPLOY_SERVICES)
 HEALTH_TIMEOUT=$(env_get HEALTH_TIMEOUT); HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-240}
 CURRENT_TAG=$(env_get IMAGE_TAG)
 
@@ -68,8 +73,20 @@ up_with_tag() {
   docker compose up -d
 }
 
+# Tag đang chạy / bản trước của các bộ triển khai khác dùng chung ảnh trên máy này (PRUNE_KEEP_FROM =
+# danh sách thư mục, vd bản test giữ ảnh của /opt/vfl) — không dọn mất bản production cần để quay lui.
+tag_giu_them() {
+  local dir dirs
+  dirs=$(env_get PRUNE_KEEP_FROM)
+  for dir in $dirs; do
+    [ -f "$dir/.env" ] && grep -E '^[[:space:]]*IMAGE_TAG=' "$dir/.env" | tail -n1 | cut -d= -f2- | tr -d "\"'"
+    [ -f "$dir/.previous_tag" ] && cat "$dir/.previous_tag"
+  done
+  return 0
+}
+
 prune_images() {
-  local keep_a=$1 keep_b=$2 repo
+  local keep_a=$1 keep_b=$2 repo keep_more
   for var in BACKEND_IMAGE FRONTEND_IMAGE; do
     repo=$(env_get "$var")
     if [ -z "$repo" ]; then
@@ -79,8 +96,10 @@ prune_images() {
       esac
     fi
     # docker image ls sắp xếp mới → cũ; giữ tag đang chạy, tag trước đó và KEEP_OLD_IMAGES bản gần nhất.
+    keep_more=$(tag_giu_them | grep -v '^$' || true)
     docker image ls "$repo" --format '{{.Tag}}' \
-      | grep -vx -e "$keep_a" -e "$keep_b" -e '<none>' \
+      | grep -vx -e "$keep_a" -e "$keep_b" -e '<none>' -e legacy \
+      | { if [ -n "$keep_more" ]; then grep -vxF "$keep_more"; else cat; fi; } \
       | tail -n +"$((KEEP_OLD_IMAGES + 1))" \
       | while read -r t; do docker image rm "$repo:$t" >/dev/null 2>&1 || true; done \
       || true  # grep không còn dòng nào (chưa có ảnh cũ để dọn) trả mã 1 — không phải lỗi deploy
@@ -112,7 +131,7 @@ set_tag "$TARGET"
 # hoặc quay lui về bản cũ) thì không cần registry.
 co_san_tren_may() {
   local imgs img
-  imgs=$(docker compose config --images backend frontend 2>/dev/null) || return 1
+  imgs=$(docker compose config --images "${SERVICES[@]}" 2>/dev/null) || return 1
   [ -n "$imgs" ] || return 1
   for img in $imgs; do
     docker image inspect "$img" >/dev/null 2>&1 || return 1
@@ -120,7 +139,7 @@ co_san_tren_may() {
 }
 
 log "Kéo ảnh…"
-if ! docker compose pull backend frontend; then
+if ! docker compose pull "${SERVICES[@]}"; then
   if co_san_tren_may; then
     log "Không kéo được từ registry nhưng ảnh $TARGET có sẵn trên máy — dùng bản trên máy."
   else
@@ -143,7 +162,7 @@ if wait_healthy; then
 fi
 
 log "Phiên bản $TARGET KHÔNG lên được. Log gần nhất:"
-docker compose logs --tail=80 backend frontend || true
+docker compose logs --tail=80 "${SERVICES[@]}" || true
 
 if [ -n "$CURRENT_TAG" ] && [ "$CURRENT_TAG" != "$TARGET" ]; then
   log "Tự quay lui về $CURRENT_TAG…"

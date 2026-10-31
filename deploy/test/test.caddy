@@ -1,0 +1,8 @@
+# Site test — chép vào /opt/vfl/caddy-sites/test.caddy trên VPS (Caddyfile production đã import thư mục này),
+# rồi: cd /opt/vfl && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+test.vfl.vn {
+	encode zstd gzip
+	# Không cho máy tìm kiếm lập chỉ mục bản test.
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy vfl-test-frontend:3000
+}
