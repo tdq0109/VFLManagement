@@ -1416,7 +1416,7 @@
   "hopDong.nguonGiam.tieuDe": "Discount source",
   "hopDong.nguonGiam.khong": "No discount",
   "hopDong.nguonGiam.chuongTrinh": "Promotion programme",
-  "hopDong.nguonGiam.nhapTay": "Enter discount amount",
+  "hopDong.nguonGiam.nhapTay": "Manual discount",
   "hopDong.nguonGiam.chonChuongTrinh": "Select a programme",
   "hopDong.nguonGiam.chuaChon": "— Not selected —",
   "hopDong.nguonGiam.chuaCoChuongTrinh": "No promotion is running — create or enable one in Products → Promotions",
@@ -3871,5 +3871,13 @@
   "lichPt.tapThuHv.hetSuat": "The member has booked both F0 and FA this cycle. Next cycle after {ngay}.",
   "lead.sk.moTuTapThuHoiVien": "PT lead opened when booking an F0 / FA trial for a member",
   "lead.sk.huyTapThu": "Cancelled trial session {ma}",
-  "lead.sk.doiLichTapThu": "Rescheduled trial session {ma}"
+  "lead.sk.doiLichTapThu": "Rescheduled trial session {ma}",
+  "hopDong.nguonGiam.chuongTrinhApDung": "Promotions for the selected products ({so})",
+  "hopDong.nguonGiam.khongApDung": "— None —",
+  "hopDong.nguonGiam.kieuNhap": "Manual discount input",
+  "hopDong.nguonGiam.kieu.tien": "Amount",
+  "hopDong.nguonGiam.kieu.phan-tram": "Percent",
+  "hopDong.nguonGiam.phanTram": "Discount percent",
+  "hopDong.nguonGiam.quyDoi": "= {so} ₫ of total list price {goc} ₫",
+  "hopDong.nguonGiam.tuongDuong": "≈ {pt}% of total list price"
 }

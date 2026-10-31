@@ -243,6 +243,9 @@ export const keys = {
     previewGia: (input: object) => ['hop-dong', 'preview-gia', input] as const,
     leadDangMo: (customerId: string, locationId: string) =>
       ['hop-dong', 'lead-dang-mo', customerId, locationId] as const,
+    /* 31/10 — khuyến mãi áp được theo CLB + loại hợp đồng + sản phẩm đã chọn. */
+    khuyenMaiApDung: (locationId: string, loaiHopDong: string, sanPhamIds: readonly string[]) =>
+      ['hop-dong', 'khuyen-mai-ap-dung', locationId, loaiHopDong, sanPhamIds] as const,
   },
   /* Đợt C (c_donhang) — duyệt giảm tay vượt hạn mức (ORD-01). */
   duyetGiam: {

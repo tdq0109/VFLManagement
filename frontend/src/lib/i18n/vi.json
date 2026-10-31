@@ -1416,7 +1416,7 @@
   "hopDong.nguonGiam.tieuDe": "Nguồn giảm giá",
   "hopDong.nguonGiam.khong": "Không giảm",
   "hopDong.nguonGiam.chuongTrinh": "Chương trình khuyến mãi",
-  "hopDong.nguonGiam.nhapTay": "Nhập số tiền giảm",
+  "hopDong.nguonGiam.nhapTay": "Giảm tay",
   "hopDong.nguonGiam.chonChuongTrinh": "Chọn chương trình",
   "hopDong.nguonGiam.chuaChon": "— Chưa chọn —",
   "hopDong.nguonGiam.chuaCoChuongTrinh": "Chưa có chương trình nào đang chạy — tạo / bật ở Sản phẩm → Khuyến mãi",
@@ -3871,5 +3871,13 @@
   "lichPt.tapThuHv.hetSuat": "Hội viên đã đặt đủ F0 và FA chu kỳ này. Chu kỳ mới sau {ngay}.",
   "lead.sk.moTuTapThuHoiVien": "Mở lead PT khi đặt tập thử F0 / FA cho hội viên",
   "lead.sk.huyTapThu": "Huỷ buổi tập thử {ma}",
-  "lead.sk.doiLichTapThu": "Đổi lịch buổi tập thử {ma}"
+  "lead.sk.doiLichTapThu": "Đổi lịch buổi tập thử {ma}",
+  "hopDong.nguonGiam.chuongTrinhApDung": "Khuyến mãi áp dụng cho sản phẩm đã chọn ({so})",
+  "hopDong.nguonGiam.khongApDung": "— Không áp dụng —",
+  "hopDong.nguonGiam.kieuNhap": "Cách nhập giảm tay",
+  "hopDong.nguonGiam.kieu.tien": "Số tiền",
+  "hopDong.nguonGiam.kieu.phan-tram": "Theo %",
+  "hopDong.nguonGiam.phanTram": "Phần trăm giảm",
+  "hopDong.nguonGiam.quyDoi": "= {so} ₫ trên tổng giá niêm yết {goc} ₫",
+  "hopDong.nguonGiam.tuongDuong": "≈ {pt}% tổng giá niêm yết"
 }
