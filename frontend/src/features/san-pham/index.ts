@@ -30,6 +30,7 @@ export {
   coQuaTang,
   khuyenMaiDangChay,
   moTaQuaTang,
+  NGAY_MOI_BUOI_PT,
   soNgayConLai,
   thueSuatCua,
   tienThue,

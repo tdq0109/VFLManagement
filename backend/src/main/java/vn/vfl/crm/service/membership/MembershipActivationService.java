@@ -458,8 +458,9 @@ public class MembershipActivationService {
      * {@code validUntil} ({@code [validFrom, validUntil)}).
      *
      * <p>Duration comes from the product version as sold, plus the bonus months/days on the
-     * order line. A plan with no duration at all is refused rather than producing a window of
-     * zero length, which would be a package that expires the moment it opens.
+     * order line; a PT package runs 4 days per session, bonus sessions included ({@link HanDungGoi}).
+     * A plan with no duration at all is refused rather than producing a window of zero length,
+     * which would be a package that expires the moment it opens.
      */
     private OffsetDateTime computeValidUntil(Membership membership, OffsetDateTime validFrom) {
         OrderItem orderItem = membership.getOrderItem();
@@ -467,20 +468,13 @@ public class MembershipActivationService {
             throw new StateConflictException("PRODUCT_VERSION_MISSING",
                     "Gói không đọc được phiên bản sản phẩm nên không tính được hạn dùng");
         }
-        ProductVersion pv = orderItem.getProductVersion();
-
-        int months = pv.getDurationMonths() != null ? pv.getDurationMonths() : 0;
-        int days = pv.getDurationDays() != null ? pv.getDurationDays() : 0;
-        int bonusMonths = orderItem.getBonusMonths() != null ? orderItem.getBonusMonths() : 0;
-        int bonusDays = orderItem.getBonusDays() != null ? orderItem.getBonusDays() : 0;
-
-        if (months + days + bonusMonths + bonusDays <= 0) {
+        /* Gói PT: số buổi × 4 ngày (kể cả buổi tặng) — xem HanDungGoi. */
+        HanDungGoi.ThoiHan thoiHan = HanDungGoi.cuaDong(orderItem);
+        if (!thoiHan.coThoiHan()) {
             throw new FieldValidationException("durationMonths",
                     "Thời hạn gói không xác định (0 tháng, 0 ngày) nên không tính được hạn dùng");
         }
-
-        return validFrom.plusMonths(months).plusDays(days)
-                .plusMonths(bonusMonths).plusDays(bonusDays);
+        return thoiHan.ketThuc(validFrom);
     }
 
     // ═══════════════════════════════════════════════════════════════
