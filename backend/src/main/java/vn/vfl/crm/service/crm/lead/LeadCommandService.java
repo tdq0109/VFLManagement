@@ -1047,7 +1047,8 @@ public class LeadCommandService {
     /**
      * 31/10 — đặt F0 / FA cho hội viên thì theo dõi bán PT qua Lead: lấy lead đang mở nhu cầu PT của khách
      * tại CLB; chưa có thì mở lead "Bán thêm" nhu cầu PT. Sale phụ trách: sale của lead gần nhất của khách
-     * (ưu tiên cùng CLB), không có thì HLV của buổi (PT cũng là người bán được — quy ước 30/10).
+     * (ưu tiên cùng CLB), không có thì người đang chăm sóc khách tại CLB, không có nữa thì HLV của buổi (PT cũng
+     * là người bán được — quy ước 30/10).
      * Nguồn: nguồn của lead gần nhất, không có thì nguồn của khách, không có nữa thì "TỰ KIẾM" / nguồn đầu tiên.
      */
     @Transactional
@@ -1092,8 +1093,16 @@ public class LeadCommandService {
         em.flush();
         ghiStage(actor, lead, null, "new", AUTO_REASON, null, null);
         events.write(actor, lead, "stage", "lead.sk.moTuTapThuHoiVien", null, null);
-        Employee sale = truoc != null && truoc.getAssignedSale() != null ? truoc.getAssignedSale()
-                : hlvEmployeeId == null ? null : em.find(Employee.class, hlvEmployeeId);
+        Employee sale = truoc != null && truoc.getAssignedSale() != null ? truoc.getAssignedSale() : null;
+        if (sale == null) {
+            // Người đang chăm sóc khách tại CLB (sale của hội viên), không có thì HLV của buổi.
+            sale = em.createQuery("select a.employee from CustomerCareAssignment a where a.tenant.id = :t "
+                            + "and a.customerBranch.customer.id = :c and a.customerBranch.branch.id = :b "
+                            + "and (a.validUntil is null or a.validUntil > :luc) order by a.validFrom desc", Employee.class)
+                    .setParameter("t", actor.tenantId()).setParameter("c", customerId).setParameter("b", branchId)
+                    .setParameter("luc", now()).setMaxResults(1).getResultStream().findFirst().orElse(null);
+        }
+        if (sale == null && hlvEmployeeId != null) sale = em.find(Employee.class, hlvEmployeeId);
         if (sale != null) {
             giaoCho(actor, lead, sale, null);
             doiStage(actor, lead, LeadFlow.ASSIGNED, null);
@@ -1261,12 +1270,13 @@ public class LeadCommandService {
                 .getResultStream().findFirst().orElse(null);
         if (cb == null) return;
         OffsetDateTime luc = now();
+        /* ex_customer_care_period: một khách tại một CLB chỉ có MỘT phân công chăm sóc tại một thời điểm. Đang có
+           người phụ trách (kể cả người khác) thì giữ nguyên — thêm nữa là vỡ ràng buộc và hỏng cả lệnh giao lead. */
         long dangCo = em.createQuery("select count(a) from CustomerCareAssignment a where a.tenant.id = :t "
-                        + "and a.customerBranch.id = :cb and a.employee.id = :e "
-                        + "and a.validFrom <= :luc and (a.validUntil is null or a.validUntil > :luc)", Long.class)
+                        + "and a.customerBranch.id = :cb "
+                        + "and (a.validUntil is null or a.validUntil > :luc)", Long.class)
                 .setParameter("t", actor.tenantId())
                 .setParameter("cb", cb.getId())
-                .setParameter("e", sale.getId())
                 .setParameter("luc", luc)
                 .getSingleResult();
         if (dangCo > 0) return;
