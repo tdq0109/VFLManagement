@@ -290,6 +290,17 @@ class DotEPhiDichVuVeTraiNghiemIT {
                 null, null, null, null, null, null, null)).id();
         assertThat(loaiQuyenLoi(mbs)).isEqualTo("access,class");
         assertThat(loaiQuyenLoi(pt)).isEqualTo("pt");
+        // Gói PT: hạn dùng = số buổi × 4 ngày, bỏ qua tháng / ngày nhập tay (8 buổi → 32 ngày).
+        assertThat(thoiHan(pt)).isEqualTo("0/32");
+    }
+
+    @Test
+    @DisplayName("Gói PT không có số buổi → báo lỗi ở ô số buổi (hạn dùng tính theo buổi)")
+    void goiPtBatBuocSoBuoi() {
+        assertThatThrownBy(() -> sanPham.create(new SanPhamCommands.SanPhamInput("PT thiếu buổi", "pt", null,
+                4_000_000L, 0.08, null, "pt-1-1", 3, null, null, null, null, List.of(), null, null,
+                null, null, null, null, null, null, null)))
+                .isInstanceOf(ProblemException.class);
     }
 
     @Test
@@ -308,6 +319,15 @@ class DotEPhiDichVuVeTraiNghiemIT {
         assertThat(leads.ghiHoatDong(lead.id(), new LeadCommands.HoatDong("note", null, "Ghi chú", null))).isNotNull();
         assertThat(leads.ghiHoatDong(lead.id(), new LeadCommands.HoatDong("call", "wrong_number", "Sai số", null)))
                 .isNotNull();
+    }
+
+    private String thoiHan(String productId) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT duration_months || '/' || duration_days"
+                     + " FROM product_versions WHERE product_id = " + productId)) {
+            rs.next();
+            return rs.getString(1);
+        }
     }
 
     private String loaiQuyenLoi(String productId) throws Exception {

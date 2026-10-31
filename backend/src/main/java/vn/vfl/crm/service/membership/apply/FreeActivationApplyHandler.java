@@ -171,16 +171,13 @@ public class FreeActivationApplyHandler implements ChangeRequestApplyHandler {
             throw new StateConflictException("PRODUCT_VERSION_MISSING",
                     "Gói không đọc được phiên bản sản phẩm nên không tính được hạn dùng");
         }
-        int months = pv.getDurationMonths() != null ? pv.getDurationMonths() : 0;
-        int days = pv.getDurationDays() != null ? pv.getDurationDays() : 0;
-        int bonusMonths = item.getBonusMonths() != null ? item.getBonusMonths() : 0;
-        int bonusDays = item.getBonusDays() != null ? item.getBonusDays() : 0;
-        if (months + days + bonusMonths + bonusDays <= 0) {
+        vn.vfl.crm.service.membership.HanDungGoi.ThoiHan thoiHan =
+                vn.vfl.crm.service.membership.HanDungGoi.cuaDong(item);
+        if (!thoiHan.coThoiHan()) {
             throw new PolicyViolationException("DURATION_UNDEFINED",
                     "Thời hạn gói không xác định nên không tính được hạn dùng");
         }
-        return validFrom.plusMonths(months).plusDays(days)
-                .plusMonths(bonusMonths).plusDays(bonusDays);
+        return thoiHan.ketThuc(validFrom);
     }
 
     /**

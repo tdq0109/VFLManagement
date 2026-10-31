@@ -398,13 +398,10 @@ public class HopDongQueryService {
      * (bán lẻ…) → null cho cả hai, để màn lập hợp đồng không hiện ngày kết thúc cho dòng đó.
      */
     private static Integer thoiHan(OrderItem i, boolean thang) {
-        var pv = i.getProductVersion();
-        int m = (pv == null || pv.getDurationMonths() == null ? 0 : pv.getDurationMonths())
-                + (i.getBonusMonths() == null ? 0 : i.getBonusMonths());
-        int d = (pv == null || pv.getDurationDays() == null ? 0 : pv.getDurationDays())
-                + (i.getBonusDays() == null ? 0 : i.getBonusDays());
-        if (m + d <= 0) return null;
-        return thang ? m : d;
+        /* Gói PT: số ngày đã gồm buổi tặng × 4 (HanDungGoi). */
+        var th = vn.vfl.crm.service.membership.HanDungGoi.cuaDong(i);
+        if (!th.coThoiHan()) return null;
+        return thang ? th.thang() : th.ngay();
     }
 
     /** Bản PDF đã lưu — chỉ siêu dữ liệu, không kéo nội dung tệp. */

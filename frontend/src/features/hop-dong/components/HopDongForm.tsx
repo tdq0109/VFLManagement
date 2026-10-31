@@ -591,8 +591,8 @@ export function HopDongForm({
           onChange={setDong}
           loiNgay={loiNgay}
           quaKm={
-            gia.apKhuyenMai && kmChon?.tangThang
-              ? { tangThang: kmChon.tangThang, sanPhamIds: kmChon.sanPhamIds }
+            gia.apKhuyenMai && (kmChon?.tangThang || kmChon?.tangBuoi)
+              ? { tangThang: kmChon.tangThang, tangBuoi: kmChon.tangBuoi, sanPhamIds: kmChon.sanPhamIds }
               : undefined
           }
         />
