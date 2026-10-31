@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronUp, Pencil, TrendingUp, X } from 'lucide-react';
-import { MoneyInput, Table, Td, Th } from '@/components/ui';
+import { MoneyInput, Table, Td, Th, ThangInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import {
@@ -100,8 +100,7 @@ export function HieuSuatBanHang({
             <>
               <label className="flex items-center gap-1.5 text-xs text-muted">
                 {t('lead.hieuSuat.ky')}
-                <input
-                  type="month"
+                <ThangInput
                   value={ky}
                   onChange={(e) => e.target.value && onKy(e.target.value)}
                   className="field h-8 w-36 py-1 text-xs"

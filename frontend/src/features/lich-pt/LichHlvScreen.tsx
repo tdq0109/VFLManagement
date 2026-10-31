@@ -7,7 +7,7 @@ import { useSession } from '@/components/auth/SessionProvider';
 import { hasMinRole } from '@/lib/auth/permissions';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, QueryState } from '@/components/ui';
+import { Button, Card, QueryState, NgayInput } from '@/components/ui';
 import { addDays, fmtDate, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, mauBuoi, type DatLichMacDinh } from './chung';
@@ -108,8 +108,7 @@ export function LichHlvScreen() {
         <Button size="sm" variant="ghost" aria-label={t('lichPt.sau')} onClick={() => setMoc((d) => addDays(d, soNgay))}>
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
-        <input
-          type="date"
+        <NgayInput
           className="field h-9 w-auto py-1.5 text-sm"
           aria-label={t('lichPt.chonNgay')}
           value={toIsoDate(moc)}

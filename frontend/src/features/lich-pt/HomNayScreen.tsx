@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { BadgeCheck, CheckCircle2, Plus, UserCheck } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Card, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
 import { toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, type DatLichMacDinh } from './chung';
@@ -60,7 +60,7 @@ export function HomNayScreen() {
         moTa={t('lichPt.homNay.moTa')}
         phai={
           <>
-            <input type="date" className="field h-9 w-auto py-1.5 text-sm" aria-label={t('lichPt.chonNgay')} value={ngay} onChange={(e) => e.target.value && setNgay(e.target.value)} />
+            <NgayInput className="field h-9 w-auto py-1.5 text-sm" aria-label={t('lichPt.chonNgay')} value={ngay} onChange={(e) => e.target.value && setNgay(e.target.value)} />
             {laHlv ? (
               <label className="inline-flex items-center gap-2 text-sm text-ink">
                 <input type="checkbox" checked={cuaToi} onChange={(e) => setChiCuaToi(e.target.checked)} />

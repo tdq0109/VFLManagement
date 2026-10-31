@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { UserRoundPlus } from 'lucide-react';
-import { Button, FormField, QueryState } from '@/components/ui';
+import { Button, FormField, QueryState, NgayGioInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -77,7 +77,7 @@ export function MembershipAssignmentsPanel({
             </select>
           </FormField>
           <FormField label={t('membership.assignment.validFrom')} htmlFor="assignment-valid-from" error={fields.validFrom} required>
-            <input id="assignment-valid-from" type="datetime-local" className="field" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} />
+            <NgayGioInput id="assignment-valid-from" className="field" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} />
           </FormField>
           <FormField label={t('membership.assignment.reason')} htmlFor="assignment-reason" error={fields.reason} required>
             <textarea id="assignment-reason" className="field min-h-20" value={reason} onChange={(event) => setReason(event.target.value)} />

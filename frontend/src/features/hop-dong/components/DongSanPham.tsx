@@ -2,7 +2,7 @@
 
 import { Fragment, useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { Button, Table, Td, Th } from '@/components/ui';
+import { Button, Table, Td, Th, NgayInput } from '@/components/ui';
 import { NGAY_MOI_BUOI_PT, type SanPham } from '@/features/san-pham';
 import type { KhachHang } from '@/features/khach-hang/types';
 import { money } from '@/lib/format';
@@ -240,9 +240,8 @@ export function DongSanPham({
                     <div className="grid grid-cols-1 gap-2 rounded-control bg-brand-tint/50 p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                       <label className="space-y-1 text-xs" htmlFor={`${uid}-bd-${i}`}>
                         <span className="font-medium text-ink">{t('hopDong.dong.ngayBatDau')}</span>
-                        <input
+                        <NgayInput
                           id={`${uid}-bd-${i}`}
-                          type="date"
                           className="field"
                           value={d.ngayBatDau ?? ''}
                           aria-invalid={loiNgay[i] ? true : undefined}
@@ -254,9 +253,8 @@ export function DongSanPham({
                         {/* Ô ngày chỉ đọc (cùng định dạng với ô bắt đầu): hạn gói do backend tính theo thời
                             hạn của gói, không nhập tay được. */}
                         {ketThuc ? (
-                          <input
+                          <NgayInput
                             id={`${uid}-kt-${i}`}
-                            type="date"
                             readOnly
                             tabIndex={-1}
                             className="field bg-surface text-ink"
@@ -432,10 +430,9 @@ function NguoiMoiForm({
         </label>
         <label className="space-y-1 text-sm" htmlFor={`${uid}-ns`}>
           <span>{t('chung.ngaySinh')}</span>
-          <input
+          <NgayInput
             id={`${uid}-ns`}
             className="field"
-            type="date"
             value={ngaySinh}
             onChange={(e) => setNgaySinh(e.target.value)}
           />

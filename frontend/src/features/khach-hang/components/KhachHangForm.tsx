@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button, FormField } from '@/components/ui';
+import { Button, FormField, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import type { KhachHangInput } from '../types';
@@ -159,10 +159,9 @@ export function KhachHangForm({
           htmlFor={`${uid}-ns`}
           error={fieldErrors.dateOfBirth ?? fieldErrors.ngaySinh}
         >
-          <input
+          <NgayInput
             id={`${uid}-ns`}
             className="field"
-            type="date"
             value={v.ngaySinh ?? ''}
             onChange={(e) => set('ngaySinh', e.target.value)}
           />

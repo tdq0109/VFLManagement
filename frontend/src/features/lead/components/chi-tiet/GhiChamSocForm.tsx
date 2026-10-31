@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { MessageCircle, Phone, StickyNote, Users, type LucideIcon } from 'lucide-react';
-import { Button, FormField } from '@/components/ui';
+import { Button, FormField, NgayGioInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -158,8 +158,7 @@ export function GhiChamSocForm({
           {mo ? (
             <>
               <span className="text-xs text-muted">{t('lead.tl.henLai')}</span>
-              <input
-                type="datetime-local"
+              <NgayGioInput
                 aria-label={t('lead.tl.henLai')}
                 value={henLai}
                 onChange={(e) => setHenLai(e.target.value)}
@@ -257,9 +256,8 @@ export function GhiChamSocForm({
         <FormField label={t('lead.tl.henLai')} htmlFor="gcs-hl" error={loiHenLai}
           hint={t('lead.tl.henLaiBatBuoc')}>
           <div className="flex flex-wrap items-center gap-1.5">
-            <input
+            <NgayGioInput
               id="gcs-hl"
-              type="datetime-local"
               value={henLai}
               onChange={(e) => setHenLai(e.target.value)}
               className="field w-auto text-sm"

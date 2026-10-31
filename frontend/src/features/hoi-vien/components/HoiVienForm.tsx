@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button, FormField } from '@/components/ui';
+import { Button, FormField, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { GIOI_TINH_KHOA, GIOI_TINH_ORDER, type GioiTinh, type HoiVienInput } from '../types';
@@ -125,9 +125,8 @@ export function HoiVienForm({
         </FormField>
 
         <FormField label={t('chung.ngaySinh')} htmlFor={`${uid}-ns`} error={fieldErrors.ngaySinh}>
-          <input
+          <NgayInput
             id={`${uid}-ns`}
-            type="date"
             className="field"
             value={v.ngaySinh ?? ''}
             onChange={(e) => set('ngaySinh', e.target.value)}

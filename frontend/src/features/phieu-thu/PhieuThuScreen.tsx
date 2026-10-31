@@ -3,20 +3,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Pencil, Plus, Printer, Search, XCircle } from 'lucide-react';
-import {
-  Button,
-  Card,
-  Drawer,
-  FormField,
-  HopThoai,
-  MoneyInput,
-  Pill,
-  QueryState,
-  Table,
-  Td,
-  Th,
-  toast,
-} from '@/components/ui';
+import { Button, Card, Drawer, FormField, HopThoai, MoneyInput, Pill, QueryState, Table, Td, Th, toast, NgayInput } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -90,10 +77,10 @@ export function PhieuThuScreen() {
     <div className="space-y-4">
       <Card className="flex flex-wrap items-end gap-3">
         <FormField label={t('phieuThu.loc.tuNgay')} htmlFor="pt-tu">
-          <input id="pt-tu" type="date" className="field" value={tuNgay} onChange={(e) => setTuNgay(e.target.value)} />
+          <NgayInput id="pt-tu" className="field" value={tuNgay} onChange={(e) => setTuNgay(e.target.value)} />
         </FormField>
         <FormField label={t('phieuThu.loc.denNgay')} htmlFor="pt-den">
-          <input id="pt-den" type="date" className="field" value={denNgay} onChange={(e) => setDenNgay(e.target.value)} />
+          <NgayInput id="pt-den" className="field" value={denNgay} onChange={(e) => setDenNgay(e.target.value)} />
         </FormField>
         <FormField label={t('phieuThu.phuongThuc')} htmlFor="pt-pt">
           <select id="pt-pt" className="field" value={phuongThuc} onChange={(e) => setPhuongThuc(e.target.value)}>

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Search, UserCheck, UserPlus } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Card, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
 import { toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { LeadDetailDrawer } from '../components/LeadDetailDrawer';
@@ -67,8 +67,7 @@ export function LeTanScreen() {
         moTa={t('vanHanh.leTan.moTa')}
         phai={
           <>
-            <input
-              type="date"
+            <NgayInput
               className="field h-9 w-auto py-1.5 text-sm"
               aria-label={t('vanHanh.lich.chonNgay')}
               value={ngay}

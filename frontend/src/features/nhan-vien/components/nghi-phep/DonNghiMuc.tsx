@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Download, Search, X } from 'lucide-react';
-import { Button, Card, ConfirmDialog, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Card, ConfirmDialog, Pill, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useDonNghi } from '../../hooks/useNhanSu';
@@ -135,11 +135,11 @@ export function DonNghiMuc({ locationId }: { locationId?: string }) {
         </label>
         <label className="flex flex-[1_1_150px] flex-col gap-0.5">
           <span className="text-[11px] font-medium text-muted">{t('chung.tuNgay')}</span>
-          <input type="date" className="field h-9 py-1.5 text-sm" value={tuNgay} max={denNgay || undefined} onChange={(e) => setTuNgay(e.target.value)} />
+          <NgayInput className="field h-9 py-1.5 text-sm" value={tuNgay} max={denNgay || undefined} onChange={(e) => setTuNgay(e.target.value)} />
         </label>
         <label className="flex flex-[1_1_150px] flex-col gap-0.5">
           <span className="text-[11px] font-medium text-muted">{t('chung.denNgay')}</span>
-          <input type="date" className="field h-9 py-1.5 text-sm" value={denNgay} min={tuNgay || undefined} onChange={(e) => setDenNgay(e.target.value)} />
+          <NgayInput className="field h-9 py-1.5 text-sm" value={denNgay} min={tuNgay || undefined} onChange={(e) => setDenNgay(e.target.value)} />
         </label>
         {dangLoc ? (
           <Button variant="ghost" size="sm" className="h-9" onClick={xoaLoc}>

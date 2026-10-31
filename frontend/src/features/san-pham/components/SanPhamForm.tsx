@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button, FormField, MoneyInput, MultiSelect } from '@/components/ui';
+import { Button, FormField, MoneyInput, MultiSelect, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { money } from '@/lib/format';
@@ -507,9 +507,8 @@ export function SanPhamForm({
           error={fieldErrors.hieuLucTu}
           hint={t('sanPham.phienBan.apDungTuGoiY')}
         >
-          <input
+          <NgayInput
             id={`${uid}-hl`}
-            type="date"
             className="field"
             value={v.hieuLucTu ?? ''}
             onChange={(e) => set('hieuLucTu', e.target.value)}

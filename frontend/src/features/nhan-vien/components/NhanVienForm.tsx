@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { Button, FormField } from '@/components/ui';
+import { Button, FormField, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { THU, thuKhoa } from '../nhanSu';
@@ -199,9 +199,8 @@ export function NhanVienForm({
         </FormField>
 
         <FormField label={t('nhanVien.ngayVaoLam')} htmlFor={`${uid}-nvl`} error={fieldErrors.ngayVaoLam}>
-          <input
+          <NgayInput
             id={`${uid}-nvl`}
-            type="date"
             className="field"
             value={v.ngayVaoLam ?? ''}
             onChange={(e) => set('ngayVaoLam', e.target.value)}
@@ -241,9 +240,8 @@ export function NhanVienForm({
           </select>
         </FormField>
         <FormField label={t('chung.ngaySinh')} htmlFor={`${uid}-ns`} error={fieldErrors.ngaySinh}>
-          <input
+          <NgayInput
             id={`${uid}-ns`}
-            type="date"
             className="field"
             value={v.ngaySinh ?? ''}
             onChange={(e) => set('ngaySinh', e.target.value)}

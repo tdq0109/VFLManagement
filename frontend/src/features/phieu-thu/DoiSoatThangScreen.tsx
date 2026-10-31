@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, Lock, TriangleAlert } from 'lucide-react';
-import { Button, Card, FormField, HopThoai, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
+import { Button, Card, FormField, HopThoai, Pill, QueryState, Table, Td, Th, toast, ThangInput } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -64,7 +64,7 @@ export function DoiSoatThangScreen() {
     <div className="space-y-4">
       <Card className="flex flex-wrap items-end gap-3">
         <FormField label={t('doiSoatThang.ky')} htmlFor="dst-ky">
-          <input id="dst-ky" type="month" className="field" value={ky} onChange={(e) => setKy(e.target.value)} />
+          <ThangInput id="dst-ky" className="field" value={ky} onChange={(e) => setKy(e.target.value)} />
         </FormField>
         {b ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
