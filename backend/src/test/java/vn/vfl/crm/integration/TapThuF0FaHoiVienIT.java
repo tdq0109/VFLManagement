@@ -147,8 +147,11 @@ class TapThuF0FaHoiVienIT {
                 .filter(h -> h.khachId().equals(String.valueOf(hoiVien))).findFirst().orElseThrow().datDuoc())
                 .isEqualTo("f0");
         assertThat(datThu("f0", mai, 14).loaiBuoi()).isEqualTo("f0");
-        // Không mở lead thứ hai.
-        assertThat(so("SELECT count(*) FROM leads WHERE tenant_id = " + TENANT + " AND customer_id = " + hoiVien))
+        // Không mở lead PT thứ hai: mọi buổi thử gắn cùng một lead.
+        assertThat(so("SELECT count(DISTINCT lead_id) FROM bookings WHERE tenant_id = " + TENANT
+                + " AND customer_id = " + hoiVien + " AND is_trial")).isEqualTo(1);
+        assertThat(so("SELECT count(*) FROM leads l JOIN service_types st ON st.id = l.interested_service_id"
+                + " WHERE l.tenant_id = " + TENANT + " AND l.customer_id = " + hoiVien + " AND st.code = 'PT'"))
                 .isEqualTo(1);
     }
 
