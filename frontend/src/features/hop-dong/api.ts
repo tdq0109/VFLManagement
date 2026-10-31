@@ -160,7 +160,8 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
     /* Nguồn giảm đi thẳng lên backend; backend TÍNH LẠI rồi so quoteDigest. Con số tiền ở
        đây không được dùng làm nguồn — FE chỉ nói "người dùng đã chọn gì". */
     discountSource: input.discountSource ?? 'none',
-    promotionId: input.promotionId,
+    promotionId: input.promotionIds?.[0] ?? input.promotionId,
+    promotionIds: input.promotionIds && input.promotionIds.length > 0 ? input.promotionIds : undefined,
     manualAmount: input.manualAmount,
     manualReason: input.manualReason,
     quoteDigest: input.quoteDigest,
@@ -204,7 +205,7 @@ function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
     input.locationId ?? '',
     dong,
     input.discountSource ?? '',
-    input.promotionId ?? '',
+    (input.promotionIds && input.promotionIds.length > 0 ? input.promotionIds.join(',') : input.promotionId) ?? '',
     input.manualAmount ?? '',
   ].join('|');
 

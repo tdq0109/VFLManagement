@@ -101,6 +101,12 @@ public class CreateOrderRequest {
     /** Bắt buộc khi {@code discountSource = "program"}. Chuỗi thập phân. */
     private String promotionId;
 
+    /**
+     * 31/10: NHIỀU chương trình khuyến mãi, theo thứ tự chọn (áp nối tiếp, trần 30% trên tổng). Có phần
+     * tử thì thay cho {@code promotionId}; bỏ trống thì đọc {@code promotionId} như cũ.
+     */
+    private List<String> promotionIds;
+
     /** Bắt buộc khi {@code discountSource = "manual"}. Chuỗi thập phân. */
     private String manualAmount;
 

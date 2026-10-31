@@ -22,16 +22,17 @@ import { soTien } from '../giaHopDong';
    mà không ai phải nhớ sửa hai nơi.
 
    31/10 (phản hồi vận hành):
-   - Khuyến mãi: KHÔNG còn ô bật/tắt + danh sách mọi chương trình. Chọn sản phẩm xong, màn tự tải các chương
-     trình ÁP ĐƯỢC cho đúng CLB / loại hợp đồng / sản phẩm đó (`khuyenMai` do HopDongForm lọc sẵn); không có
-     chương trình nào thì không hiện khối khuyến mãi.
+   - Khuyến mãi: giữ ô tích "Chương trình khuyến mãi". Tích vào thì hiện các chương trình ÁP ĐƯỢC cho đúng
+     CLB / loại hợp đồng / sản phẩm đã chọn (`khuyenMai` do HopDongForm lọc sẵn) — chọn được NHIỀU chương
+     trình, áp nối tiếp (phần trăm trước, tính trên phần còn lại; rồi số tiền), trần 30% trên tổng.
    - Giảm tay: chọn nhập SỐ TIỀN hoặc THEO % giá niêm yết. Backend vẫn chỉ nhận số tiền — % được quy ra tiền
      (làm tròn đồng) trên tổng giá niêm yết, đúng nền mà hạn mức giảm tay (5% / 15%) và trần 30% dùng. */
 
 export interface ChonNguonGiam {
   /** Nguồn chính gửi backend — luôn suy bằng {@link nguonCua}, không đặt tay. */
   nguon: NguonGiam;
-  khuyenMaiId?: string;
+  /** Các chương trình đã chọn, theo thứ tự chọn (31/10 — nhiều khuyến mãi). */
+  khuyenMaiIds?: string[];
   soTienGiam?: string;
   lyDoGiam?: string;
   /** Ô "Khuyến mại" đang bật (có thể chưa chọn chương trình). */
@@ -68,9 +69,14 @@ export function soTienGiamTay(g: ChonNguonGiam, giaNiemYet: number): string | un
   return g.soTienGiam && Number(g.soTienGiam) > 0 ? g.soTienGiam : undefined;
 }
 
-/** Nguồn chính: có KM → 'program' (kèm giảm tay nếu bật), chỉ giảm tay → 'manual', còn lại 'none'. */
+/** Chương trình thật sự gửi backend: ô KM bật VÀ đã chọn ít nhất một. */
+export function kmDaChon(g: Pick<ChonNguonGiam, 'apKhuyenMai' | 'khuyenMaiIds'>): string[] {
+  return g.apKhuyenMai ? g.khuyenMaiIds ?? [] : [];
+}
+
+/** Nguồn chính: có KM đã chọn → 'program' (kèm giảm tay nếu bật), chỉ giảm tay → 'manual', còn lại 'none'. */
 export function nguonCua(g: Omit<ChonNguonGiam, 'nguon'>): NguonGiam {
-  if (g.apKhuyenMai) return 'program';
+  if (kmDaChon(g).length > 0) return 'program';
   if (g.apGiamTay) return 'manual';
   return 'none';
 }
@@ -164,7 +170,7 @@ export function NguonGiamPanel({
        nhìn thấy trên màn. */
     const sach = {
       ...moi,
-      khuyenMaiId: moi.apKhuyenMai ? moi.khuyenMaiId : undefined,
+      khuyenMaiIds: moi.apKhuyenMai ? moi.khuyenMaiIds : undefined,
       soTienGiam: moi.apGiamTay ? moi.soTienGiam : undefined,
       lyDoGiam: moi.apGiamTay ? moi.lyDoGiam : undefined,
       kieuGiamTay: moi.apGiamTay ? moi.kieuGiamTay : undefined,
@@ -180,6 +186,14 @@ export function NguonGiamPanel({
 
       <div className="flex flex-wrap gap-4">
         <HopChon
+          id={`${uid}-program`}
+          checked={!!gia.apKhuyenMai}
+          onChange={(v) => doi({ ...gia, apKhuyenMai: v })}
+          label={t('hopDong.nguonGiam.chuongTrinh')}
+          disabled={!duocApChuongTrinh}
+          hint={duocApChuongTrinh ? undefined : t('hopDong.nguonGiam.thieuQuyenApDung')}
+        />
+        <HopChon
           id={`${uid}-manual`}
           checked={!!gia.apGiamTay}
           onChange={(v) => doi({ ...gia, apGiamTay: v })}
@@ -189,40 +203,67 @@ export function NguonGiamPanel({
         />
       </div>
 
-      {/* 31/10: chỉ hiện khi có chương trình áp được cho sản phẩm đã chọn. */}
-      {khuyenMai.length > 0 ? (
+      {/* 31/10: tích "Chương trình khuyến mãi" thì hiện các chương trình áp được cho sản phẩm đã chọn — chọn
+          được nhiều, áp nối tiếp. */}
+      {gia.apKhuyenMai ? (
         <FormField
           label={t('hopDong.nguonGiam.chuongTrinhApDung', { so: khuyenMai.length })}
           htmlFor={`${uid}-km`}
-          error={fieldErrors.khuyenMaiId}
-          hint={duocApChuongTrinh ? undefined : t('hopDong.nguonGiam.thieuQuyenApDung')}
+          error={fieldErrors.khuyenMaiId ?? fieldErrors.promotionId}
+          hint={khuyenMai.length > 1 ? t('hopDong.nguonGiam.noiTiep') : undefined}
         >
-          <select
-            id={`${uid}-km`}
-            disabled={!duocApChuongTrinh}
-            className="w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink disabled:opacity-60"
-            value={gia.khuyenMaiId ?? ''}
-            onChange={(e) =>
-              doi({ ...gia, apKhuyenMai: e.target.value !== '', khuyenMaiId: e.target.value || undefined })
-            }
-          >
-            <option value="">{t('hopDong.nguonGiam.khongApDung')}</option>
-            {khuyenMai.map((km) => (
-              <option key={km.id} value={km.id}>
-                {moTaChuongTrinh(km, t)}
-              </option>
-            ))}
-          </select>
-          {(() => {
-            /* V48: chương trình có quà thì nói rõ quà sẽ vào hợp đồng thế nào. */
-            const chon = khuyenMai.find((k) => k.id === gia.khuyenMaiId);
-            const qua = chon ? moTaQuaTang(chon, t) : '';
-            return qua ? (
-              <p className="mt-1 rounded-control bg-brand-tint px-3 py-1.5 text-xs text-ink">
-                {qua} · {t('khuyenMai.qua.giaiThich')}
-              </p>
-            ) : null;
-          })()}
+          {khuyenMai.length === 0 ? (
+            <p id={`${uid}-km`} className="rounded-control border border-dashed border-line px-3 py-2 text-xs text-muted">
+              {t('hopDong.nguonGiam.khongCoChuongTrinh')}
+            </p>
+          ) : (
+            <ul id={`${uid}-km`} className="space-y-1.5">
+              {khuyenMai.map((km) => {
+                const chon = (gia.khuyenMaiIds ?? []).includes(km.id);
+                /* Số tiền chương trình này giảm — backend tính nối tiếp, frontend chỉ đọc lại. */
+                const tinh = preview?.promotions?.find((p) => p.promotionId === km.id);
+                const qua = chon ? moTaQuaTang(km, t) : '';
+                return (
+                  <li key={km.id}>
+                    <label
+                      className={cn(
+                        'flex cursor-pointer items-start gap-2 rounded-control border px-3 py-2 text-sm',
+                        chon ? 'border-brand bg-brand-tint' : 'border-line bg-surface',
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 accent-brand"
+                        checked={chon}
+                        disabled={!duocApChuongTrinh}
+                        onChange={(e) => {
+                          const cu = gia.khuyenMaiIds ?? [];
+                          doi({
+                            ...gia,
+                            khuyenMaiIds: e.target.checked ? [...cu, km.id] : cu.filter((x) => x !== km.id),
+                          });
+                        }}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="text-ink">{moTaChuongTrinh(km, t)}</span>
+                        {chon && tinh && soTien(tinh.discount) > 0 ? (
+                          <span className="block text-xs font-medium text-brand">
+                            {t('hopDong.nguonGiam.kmGiam', { so: dinhDang(soTien(tinh.discount)) })}
+                          </span>
+                        ) : null}
+                        {/* V48: chương trình có quà thì nói rõ quà sẽ vào hợp đồng thế nào. */}
+                        {qua ? (
+                          <span className="block text-xs text-ink">
+                            {qua} · {t('khuyenMai.qua.giaiThich')}
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </FormField>
       ) : null}
 

@@ -4,6 +4,7 @@ import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.Breakdown;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.KetQuaCongDon;
+import vn.vfl.crm.service.sales.pricing.ContractPricing.KhoanKm;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.Line;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.LineBreakdown;
 import vn.vfl.crm.service.sales.pricing.ContractPricing.Program;
@@ -104,7 +105,7 @@ public final class ContractPricingCalculator {
         List<String> notes = new ArrayList<>();
 
         // ── 1. Base và khoản giảm của từng dòng ──────────────────────────────────────────
-        DongDaTinh d = tinhDong(req, program);
+        DongDaTinh d = tinhDong(req, program == null ? List.of() : List.of(program));
         BigDecimal base = d.base();
         BigDecimal lineDiscount = d.lineDiscount();
         BigDecimal eligibleBase = d.eligibleBase();
@@ -130,7 +131,9 @@ public final class ContractPricingCalculator {
         BigDecimal cap = vnd(base.multiply(CAP_RATE));
         kiemTran(base, discount, discount, cap, null);
 
-        return ketQua(req, program, lines, base, eligibleBase, lineDiscount, sourceDiscount,
+        List<KhoanKm> km = req.source() == DiscountSource.PROGRAM && program != null
+                ? List.of(new KhoanKm(program, sourceDiscount, eligibleBase)) : List.of();
+        return ketQua(req, km, lines, base, eligibleBase, lineDiscount, sourceDiscount,
                 discount, cap, lineBases, lineDiscounts, notes,
                 req.source() == DiscountSource.MANUAL ? req.manualReason() : null, req.source(), "");
     }
@@ -157,23 +160,51 @@ public final class ContractPricingCalculator {
      * @param voucherDaTieu tổng giảm của các lượt voucher CHƯA ĐẢO đã tiêu cho đơn; null = 0
      */
     public static KetQuaCongDon tinhCongDon(Request req, Program program, BigDecimal voucherDaTieu) {
+        return tinhCongDon(req, program == null ? List.of() : List.of(program), voucherDaTieu);
+    }
+
+    /**
+     * Bản cộng dồn với NHIỀU chương trình khuyến mãi (31/10/2026).
+     *
+     * <h3>Áp nối tiếp</h3>
+     * Các chương trình phần trăm áp trước (theo thứ tự chọn), mỗi chương trình tính trên phần CÒN LẠI
+     * của các dòng thuộc phạm vi nó sau những chương trình đã áp: 10% rồi 5% trên 10.000.000 là
+     * 1.000.000 + 450.000, không phải 1.500.000. Sau đó tới chương trình số tiền cố định, mỗi chương
+     * trình không vượt phần còn lại trong phạm vi của nó. Chương trình chỉ tặng kèm giảm 0 đồng.
+     *
+     * <p>Trần 30% vẫn là trần của TỔNG (giảm dòng + mọi KM + voucher + giảm tay) — vượt là 409 như cũ.
+     * Một chương trình thì con số, ghi chú và vân tay trùng hệt bản trước 31/10.
+     *
+     * @param programs chương trình đã đọc và qua kiểm điều kiện, CÙNG thứ tự với
+     *                 {@code req.promotionIds()}
+     */
+    public static KetQuaCongDon tinhCongDon(Request req, List<Program> programs, BigDecimal voucherDaTieu) {
         Objects.requireNonNull(req, "request");
+        List<Program> dsKm = programs == null ? List.of()
+                : programs.stream().filter(Objects::nonNull).toList();
         List<Line> lines = req.lines();
         if (lines == null || lines.isEmpty()) {
             throw ProblemException.badRequest("Hợp đồng phải có ít nhất một dòng gói.");
         }
 
         List<String> notes = new ArrayList<>();
-        DongDaTinh d = tinhDong(req, program);
+        DongDaTinh d = tinhDong(req, dsKm);
 
         DiscountSource s = req.source() == null ? DiscountSource.NONE : req.source();
-        boolean coProgram = req.promotionId() != null;
+        boolean coProgram = !req.promotionIds().isEmpty();
         boolean coManual = req.manualAmount() != null && req.manualAmount().signum() != 0;
         kiemNguonCongDon(s, coProgram, coManual, req);
 
         // KM → voucher → giảm tay (PAY-02).
-        BigDecimal giamKm = coProgram ? giamChuongTrinh(program, d.eligibleBase(), notes)
-                : BigDecimal.ZERO.setScale(TIEN_SCALE);
+        List<KhoanKm> khoanKm = List.of();
+        if (coProgram) {
+            if (dsKm.size() != req.promotionIds().size()) {
+                throw ProblemException.badRequest("Chương trình khuyến mãi không áp dụng được.");
+            }
+            khoanKm = giamNoiTiep(dsKm, req.lines(), d.lineBases(), notes);
+        }
+        BigDecimal giamKm = vnd(khoanKm.stream().map(KhoanKm::giam)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
         BigDecimal giamVoucher = voucherDaTieu == null || voucherDaTieu.signum() <= 0
                 ? BigDecimal.ZERO.setScale(TIEN_SCALE) : vnd(voucherDaTieu);
         BigDecimal giamTay = coManual ? vnd(req.manualAmount()) : BigDecimal.ZERO.setScale(TIEN_SCALE);
@@ -187,7 +218,7 @@ public final class ContractPricingCalculator {
         DiscountSource nguon = coProgram ? DiscountSource.PROGRAM
                 : coManual ? DiscountSource.MANUAL : DiscountSource.NONE;
         String themVanTay = giamVoucher.signum() > 0 ? ";v=" + giamVoucher.toPlainString() : "";
-        Breakdown tong = ketQua(req, program, lines, d.base(), d.eligibleBase(), d.lineDiscount(),
+        Breakdown tong = ketQua(req, khoanKm, lines, d.base(), d.eligibleBase(), d.lineDiscount(),
                 sourceDiscount, discount, cap, d.lineBases(), d.lineDiscounts(), notes,
                 coManual ? req.manualReason() : null, nguon, themVanTay);
         return new KetQuaCongDon(tong, giamKm, giamVoucher, giamTay, chiuTran);
@@ -198,7 +229,7 @@ public final class ContractPricingCalculator {
                               List<BigDecimal> lineBases, List<BigDecimal> lineDiscounts) {
     }
 
-    private static DongDaTinh tinhDong(Request req, Program program) {
+    private static DongDaTinh tinhDong(Request req, List<Program> programs) {
         List<Line> lines = req.lines();
         ProblemException.Errors errors = new ProblemException.Errors();
 
@@ -248,13 +279,53 @@ public final class ContractPricingCalculator {
             lineBases.add(lineBase);
             lineDiscounts.add(giamDong);
 
-            if (program != null && trongPhamVi(program, l.productId())) {
+            /* Nhiều chương trình: base thuộc phạm vi của ÍT NHẤT một chương trình (mỗi dòng đếm một lần). */
+            final Long sp = l.productId();
+            if (programs.stream().anyMatch(p -> trongPhamVi(p, sp))) {
                 eligibleBase = eligibleBase.add(lineBase);
             }
         }
         errors.throwIfAny("Dòng hợp đồng chưa hợp lệ.");
 
         return new DongDaTinh(vnd(base), vnd(lineDiscount), vnd(eligibleBase), lineBases, lineDiscounts);
+    }
+
+    /**
+     * Áp các chương trình NỐI TIẾP (31/10): phần trăm trước, theo thứ tự chọn; rồi số tiền cố định;
+     * chương trình chỉ tặng kèm giảm 0. Mỗi chương trình tính trên phần còn lại của các dòng trong
+     * phạm vi nó; số nó giảm được trừ khỏi phần còn lại của từng dòng theo tỷ trọng (phanBo), để
+     * chương trình sau thấy đúng phần đã bị trừ trên chính các dòng của nó.
+     *
+     * <p>Một chương trình: phần còn lại ban đầu là base niêm yết nên kết quả trùng
+     * {@link #giamChuongTrinh} — gọi thẳng hàm đó để ghi chú cũng trùng.
+     *
+     * @return các khoản theo THỨ TỰ ÁP
+     */
+    private static List<KhoanKm> giamNoiTiep(List<Program> programs, List<Line> lines,
+                                             List<BigDecimal> lineBases, List<String> notes) {
+        List<Program> thuTu = new ArrayList<>();
+        programs.stream().filter(p -> "percent".equals(p.kind())).forEach(thuTu::add);
+        programs.stream().filter(p -> !"percent".equals(p.kind())).forEach(thuTu::add);
+
+        List<BigDecimal> conLai = new ArrayList<>(lineBases);
+        List<KhoanKm> out = new ArrayList<>(thuTu.size());
+        for (Program p : thuTu) {
+            List<BigDecimal> trongSo = new ArrayList<>(lines.size());
+            BigDecimal phamVi = BigDecimal.ZERO;
+            for (int i = 0; i < lines.size(); i++) {
+                BigDecimal w = trongPhamVi(p, lines.get(i).productId()) ? conLai.get(i) : BigDecimal.ZERO;
+                trongSo.add(w);
+                phamVi = phamVi.add(w);
+            }
+            phamVi = vnd(phamVi);
+            BigDecimal giam = giamChuongTrinh(p, phamVi, notes);
+            List<BigDecimal> tru = phanBo(giam, trongSo);
+            for (int i = 0; i < conLai.size(); i++) {
+                conLai.set(i, conLai.get(i).subtract(tru.get(i)));
+            }
+            out.add(new KhoanKm(p, giam, phamVi));
+        }
+        return List.copyOf(out);
     }
 
     /** Số giảm của chương trình trên phần base thuộc phạm vi của nó. */
@@ -329,7 +400,7 @@ public final class ContractPricingCalculator {
     }
 
     /** Bước 4: phân bổ khoản giảm cấp hợp đồng xuống dòng, tách thuế, dựng kết quả + vân tay. */
-    private static Breakdown ketQua(Request req, Program program, List<Line> lines,
+    private static Breakdown ketQua(Request req, List<KhoanKm> khoanKm, List<Line> lines,
                                     BigDecimal base, BigDecimal eligibleBase, BigDecimal lineDiscount,
                                     BigDecimal sourceDiscount, BigDecimal discount, BigDecimal cap,
                                     List<BigDecimal> lineBases, List<BigDecimal> lineDiscounts,
@@ -383,6 +454,7 @@ public final class ContractPricingCalculator {
         totalTax = totalTax.setScale(TIEN_SCALE, RoundingMode.UNNECESSARY);
         BigDecimal totalNet = totalGross.subtract(totalTax);
 
+        Program program = khoanKm.isEmpty() ? null : khoanKm.get(0).program();
         Breakdown bd = new Breakdown(
                 base, eligibleBase, nguon,
                 program == null ? null : program.id(),
@@ -393,7 +465,7 @@ public final class ContractPricingCalculator {
                 manualReason,
                 lineDiscount, sourceDiscount, discount, cap, effectiveRate,
                 totalGross, totalTax, totalNet,
-                List.copyOf(out), "", List.copyOf(notes));
+                List.copyOf(out), "", List.copyOf(notes), khoanKm);
 
         return new Breakdown(
                 bd.baseAmount(), bd.eligibleBase(), bd.source(), bd.promotionId(),
@@ -401,7 +473,7 @@ public final class ContractPricingCalculator {
                 bd.manualReason(), bd.lineDiscount(), bd.sourceDiscount(), bd.discountAmount(),
                 bd.capAmount(), bd.effectiveRate(), bd.totalGross(), bd.totalTax(), bd.totalNet(),
                 bd.lines(), themVanTay.isEmpty() ? fingerprint(req, bd) : bam(fingerprintInput(req, bd) + themVanTay),
-                bd.notes());
+                bd.notes(), bd.khuyenMai());
     }
 
     /**
@@ -561,7 +633,11 @@ public final class ContractPricingCalculator {
         sb.append("b=").append(req.branchId())
                 .append(";t=").append(req.contractType())
                 .append(";s=").append(req.source())
-                .append(";p=").append(req.promotionId())
+                /* Một chương trình: giữ đúng chuỗi cũ (preview cũ vẫn khớp). Nhiều: mọi id theo thứ tự. */
+                .append(";p=").append(req.promotionIds().size() > 1
+                        ? req.promotionIds().stream().map(String::valueOf)
+                                .collect(java.util.stream.Collectors.joining(","))
+                        : String.valueOf(req.promotionId()))
                 .append(";m=").append(req.manualAmount() == null ? "" : vnd(req.manualAmount()).toPlainString());
         for (Line l : req.lines()) {
             sb.append(";l=").append(l.productVersionId())

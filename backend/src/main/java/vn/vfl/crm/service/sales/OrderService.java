@@ -28,6 +28,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -192,7 +193,8 @@ public class OrderService {
         boolean dangChanSanPham = productReadiness.dangChan(tenantId);
         /* V48: vật phẩm tặng kèm của chương trình ghi MỘT lần cho cả hợp đồng — vào dòng đầu tiên
            trong phạm vi — không nhân theo số dòng. */
-        boolean daGhiVatPham = false;
+        /* Vật phẩm tặng: một lần cho cả hợp đồng MỖI chương trình (31/10 — nhiều KM). */
+        Set<Long> daGhiVatPham = new java.util.HashSet<>();
         int lineNo = 0;
         for (OrderItemRequest itemReq : req.getItems()) {
             lineNo++;
@@ -237,8 +239,12 @@ public class OrderService {
 
             /* V48 — quà của chương trình khuyến mãi, CHỤP xuống dòng đơn: sửa chương trình về sau
                không đổi hợp đồng đã lập. Cộng thêm vào phần tặng nhập tay của dòng (nếu có). */
-            QuaDong qua = quaChoDong(giamHopDong.program(), pv, !daGhiVatPham);
-            if (qua.vatPham() != null) daGhiVatPham = true;
+            QuaDong qua = QuaDong.KHONG;
+            for (var km : giamHopDong.programs()) {
+                QuaDong q = quaChoDong(km, pv, !daGhiVatPham.contains(km.id()));
+                if (q.vatPham() != null) daGhiVatPham.add(km.id());
+                qua = qua.cong(q);
+            }
             int tangThang = (itemReq.getBonusMonths() != null ? itemReq.getBonusMonths() : 0) + qua.thang();
             int tangBuoi = (itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0) + qua.buoi();
             String moTaQua = noiMoTa(itemReq.getGiftDescription(), qua.vatPham());
@@ -283,6 +289,11 @@ public class OrderService {
     /** Quà của chương trình rơi vào một dòng đơn. */
     record QuaDong(int thang, int buoi, String vatPham) {
         static final QuaDong KHONG = new QuaDong(0, 0, null);
+
+        /** Quà của nhiều chương trình trên cùng dòng CỘNG lại (31/10). */
+        QuaDong cong(QuaDong khac) {
+            return new QuaDong(thang + khac.thang, buoi + khac.buoi, noiMoTa(vatPham, khac.vatPham));
+        }
     }
 
     /** Loại sản phẩm nhận tháng tặng: gói có hạn dùng tính theo tháng. */
@@ -433,17 +444,18 @@ public class OrderService {
      */
     private record KhoanGiamHopDong(
             vn.vfl.crm.service.sales.pricing.ContractPricing.KetQuaCongDon ketQua,
-            vn.vfl.crm.entity.product.Promotion promotion,
-            /* V48: chương trình đã đọc (kèm quà tặng), null khi không dùng chương trình. */
-            vn.vfl.crm.service.sales.pricing.ContractPricing.Program program) {
+            /* Thực thể chương trình theo id — để ghi FK của từng dòng `program`. */
+            Map<Long, vn.vfl.crm.entity.product.Promotion> promotions,
+            /* V48 / 31/10: các chương trình đã đọc (kèm quà tặng), theo thứ tự chọn; rỗng khi không dùng. */
+            List<vn.vfl.crm.service.sales.pricing.ContractPricing.Program> programs) {
 
         static KhoanGiamHopDong khong() {
-            return new KhoanGiamHopDong(null, null, null);
+            return new KhoanGiamHopDong(null, Map.of(), List.of());
         }
 
-        /** Chương trình có quà tặng kèm (tháng / buổi / vật phẩm) không. */
-        boolean coQuaTang() {
-            return program != null && program.coQuaTang();
+        private vn.vfl.crm.service.sales.pricing.ContractPricing.Program program(Long id) {
+            return id == null ? null
+                    : programs.stream().filter(p -> id.equals(p.id())).findFirst().orElse(null);
         }
 
         BigDecimal phanBoCuaDong(int lineNo) {
@@ -478,12 +490,14 @@ public class OrderService {
                 /* V48: chương trình chỉ tặng kèm giảm 0 đồng nhưng VẪN ghi dòng `program` — đó là chỗ
                    hợp đồng nhớ đã dùng chương trình nào (màn sửa báo giá đọc lại khuyenMaiId từ đây;
                    thiếu nó thì lần sửa sau rơi mất chương trình và quà). */
-                boolean giuDongQua = laKm && coQuaTang();
+                var km = laKm ? program(breakdown.promotionId()) : null;
+                boolean giuDongQua = km != null && km.coQuaTang();
                 if ((breakdown.sourceDiscount() == null
                         || breakdown.sourceDiscount().signum() == 0) && !giuDongQua) {
                     continue;
                 }
-                service.chot(order, breakdown, null, laKm ? promotion : null, actorUserId);
+                service.chot(order, breakdown, null,
+                        laKm ? promotions.get(breakdown.promotionId()) : null, actorUserId);
             }
         }
     }
@@ -679,20 +693,22 @@ public class OrderService {
                 .from(req.getContractType());
         /* Đợt C (PAY-02): chương trình đi kèm được cả nguồn `manual` — đọc nó khi có promotionId
            và nguồn không phải `none` (`none` kèm dữ liệu bị bộ tính từ chối, không được lặng lẽ bỏ). */
-        boolean coChuongTrinh = req.getPromotionId() != null && !req.getPromotionId().isBlank()
+        /* 31/10: nhiều chương trình — promotionIds (theo thứ tự chọn), hoặc promotionId lẻ như cũ. */
+        List<String> idKm = vn.vfl.crm.service.sales.pricing.PromotionEligibilityService
+                .gopId(req.getPromotionId(), req.getPromotionIds());
+        boolean coChuongTrinh = !idKm.isEmpty()
                 && source != vn.vfl.crm.service.sales.pricing.ContractPricing.DiscountSource.NONE;
-        var program = coChuongTrinh
-                ? promotionEligibility.doc(tenantId, req.getPromotionId(), branchId,
-                        contractType,
-                        OffsetDateTime.now())
-                : null;
+        List<vn.vfl.crm.service.sales.pricing.ContractPricing.Program> programs = coChuongTrinh
+                ? promotionEligibility.docNhieu(tenantId, idKm, branchId, contractType, OffsetDateTime.now())
+                : List.of();
+        List<Long> soIdKm = vn.vfl.crm.service.sales.pricing.PromotionEligibilityService.soId(idKm);
 
         var pricingReq = new vn.vfl.crm.service.sales.pricing.ContractPricing.Request(
                 branchId,
                 contractType,
                 lines,
                 source,
-                req.getPromotionId() == null ? null : Long.valueOf(req.getPromotionId().trim()),
+                soIdKm.isEmpty() ? null : soIdKm.get(0),
                 req.getManualAmount() == null || req.getManualAmount().isBlank()
                         ? null : new BigDecimal(req.getManualAmount().trim()).setScale(2, RoundingMode.HALF_UP),
                 req.getManualReason(),
@@ -702,10 +718,11 @@ public class OrderService {
                 permissionEvaluator.hasPermission(principal,
                         vn.vfl.crm.security.authorization.MaQuyenSrs.DISCOUNT_MANUAL, branchId)
                         || permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
-                false);
+                false,
+                soIdKm);
 
         var ketQua = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
-                .tinhCongDon(pricingReq, program, voucherDaTieu);
+                .tinhCongDon(pricingReq, programs, voucherDaTieu);
         var breakdown = ketQua.tong();
 
         String digest = req.getQuoteDigest();
@@ -714,9 +731,12 @@ public class OrderService {
                     "Giá đã thay đổi so với lần xem trước. Xem lại bảng giá rồi lưu.");
         }
 
-        var promotionEntity = program == null ? null
-                : entityManagerPromotion(tenantId, program.id());
-        return new KhoanGiamHopDong(ketQua, promotionEntity, program);
+        Map<Long, vn.vfl.crm.entity.product.Promotion> promotionEntities = new java.util.HashMap<>();
+        for (var p : programs) {
+            var e = entityManagerPromotion(tenantId, p.id());
+            if (e != null) promotionEntities.put(p.id(), e);
+        }
+        return new KhoanGiamHopDong(ketQua, promotionEntities, programs);
     }
 
     private vn.vfl.crm.entity.product.Promotion entityManagerPromotion(Long tenantId, Long promotionId) {

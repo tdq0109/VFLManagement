@@ -132,6 +132,48 @@ class ContractDraftEditIT {
     }
 
     @Test
+    @DisplayName("31/10: hai khuyến mãi nối tiếp → hai dòng program (V52), sửa còn một thì còn một dòng")
+    void nhieuKhuyenMai() throws Exception {
+        long km10;
+        long km5;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            km10 = mot(st, "INSERT INTO promotions (tenant_id, code, name, discount_kind, discount_value, starts_on,"
+                    + " ends_on, applies_new, applies_renew) VALUES (" + TENANT + ", 'KM10', 'Giảm 10%', 'percent', 10,"
+                    + " current_date - 1, current_date + 30, true, true) RETURNING id");
+            km5 = mot(st, "INSERT INTO promotions (tenant_id, code, name, discount_kind, discount_value, starts_on,"
+                    + " ends_on, applies_new, applies_renew) VALUES (" + TENANT + ", 'KM5', 'Giảm 5%', 'percent', 5,"
+                    + " current_date - 1, current_date + 30, true, true) RETURNING id");
+        }
+        var tao = goiLe();
+        tao.setDiscountSource("program");
+        tao.setPromotionIds(List.of(String.valueOf(km10), String.valueOf(km5)));
+        var hd = commandService.tao(tao, null);
+        long id = Long.parseLong(hd.id());
+        assertThat(hd.promotionIds()).containsExactly(String.valueOf(km10), String.valueOf(km5));
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            String donId = chuoi(st, "SELECT order_id FROM contracts WHERE id = " + id);
+            // 1.000.000 × 10% = 100.000; còn 900.000 × 5% = 45.000
+            assertThat(chuoi(st, "SELECT string_agg(promotion_code_snapshot || ':' || source_discount, ','"
+                    + " ORDER BY id) FROM contract_discounts WHERE source = 'program' AND order_id = " + donId))
+                    .isEqualTo("KM10:100000.00,KM5:45000.00");
+            assertThat(chuoi(st, "SELECT sum(gross_amount) FROM order_items WHERE order_id = " + donId))
+                    .isEqualTo("855000.00");
+        }
+
+        var sua = goiLe();
+        sua.setDiscountSource("program");
+        sua.setPromotionIds(List.of(String.valueOf(km5)));
+        commandService.capNhat(id, sua);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            String donId = chuoi(st, "SELECT order_id FROM contracts WHERE id = " + id);
+            assertThat(chuoi(st, "SELECT string_agg(promotion_code_snapshot || ':' || source_discount, ',')"
+                    + " FROM contract_discounts WHERE order_id = " + donId))
+                    .isEqualTo("KM5:50000.00");
+        }
+    }
+
+    @Test
     @DisplayName("sau chốt bán: 409 INVALID_TRANSITION")
     void sauChotBan() {
         long id = Long.parseLong(commandService.tao(goiLe(), null).id());
@@ -246,6 +288,7 @@ class ContractDraftEditIT {
                     "DELETE FROM sales_attributions WHERE tenant_id = " + TENANT,
                     "DELETE FROM order_items WHERE tenant_id = " + TENANT,
                     "DELETE FROM orders WHERE tenant_id = " + TENANT,
+                    "DELETE FROM promotions WHERE tenant_id = " + TENANT,
                     "DELETE FROM audit_logs WHERE tenant_id = " + TENANT)) {
                 try {
                     st.executeUpdate(sql);

@@ -162,7 +162,9 @@ public final class LeadCommands {
             /* Fingerprint nhận từ lượt preview. Khác với giá trị server tính lại = preview đã
                cũ → 409, không dùng lại số tiền cũ. Bỏ trống = chưa preview, vẫn tính được. */
             String quoteDigest,
-            ThuTien thuTien) {}
+            ThuTien thuTien,
+            /* 31/10: nhiều chương trình (áp nối tiếp); có phần tử thì thay cho khuyenMaiId. */
+            List<String> khuyenMaiIds) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ChotDangKy(String hopDongId) {}

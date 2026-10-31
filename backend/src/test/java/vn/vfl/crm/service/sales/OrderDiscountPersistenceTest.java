@@ -384,9 +384,9 @@ class OrderDiscountPersistenceTest {
     @Test
     @DisplayName("chương trình khuyến mãi: eligibility được gọi, snapshot đi vào bản ghi")
     void chuongTrinhDuocKiemVaChup() {
-        given(promotionEligibility.doc(eq(TENANT), eq("5"), eq(BRANCH), any(), any()))
-                .willReturn(new ContractPricing.Program(
-                        5L, "KM20", "Giảm 20%", "percent", new BigDecimal("20"), List.of(5L)));
+        given(promotionEligibility.docNhieu(eq(TENANT), eq(List.of("5")), eq(BRANCH), any(), any()))
+                .willReturn(List.of(new ContractPricing.Program(
+                        5L, "KM20", "Giảm 20%", "percent", new BigDecimal("20"), List.of(5L))));
         vn.vfl.crm.entity.product.Promotion entity = new vn.vfl.crm.entity.product.Promotion();
         entity.setId(5L);
         Tenant t = new Tenant();
@@ -403,5 +403,39 @@ class OrderDiscountPersistenceTest {
         assertThat(bd.getValue().promotionCode()).isEqualTo("KM20");
         assertThat(bd.getValue().sourceDiscount())
                 .isEqualByComparingTo(new BigDecimal("4000000.00"));
+    }
+
+    @Test
+    @DisplayName("31/10: hai chương trình áp nối tiếp → hai dòng program, mỗi dòng đúng chương trình và số của nó")
+    void haiChuongTrinhHaiDong() {
+        given(promotionEligibility.docNhieu(eq(TENANT), eq(List.of("5", "6")), eq(BRANCH), any(), any()))
+                .willReturn(List.of(
+                        new ContractPricing.Program(5L, "KM10", "Giảm 10%", "percent", new BigDecimal("10"), List.of()),
+                        new ContractPricing.Program(6L, "KM5", "Giảm 5%", "percent", new BigDecimal("5"), List.of())));
+        Tenant t = new Tenant();
+        t.setId(TENANT);
+        vn.vfl.crm.entity.product.Promotion e5 = new vn.vfl.crm.entity.product.Promotion();
+        e5.setId(5L);
+        e5.setTenant(t);
+        vn.vfl.crm.entity.product.Promotion e6 = new vn.vfl.crm.entity.product.Promotion();
+        e6.setId(6L);
+        e6.setTenant(t);
+        given(promotionRepository.findById(5L)).willReturn(Optional.of(e5));
+        given(promotionRepository.findById(6L)).willReturn(Optional.of(e6));
+
+        CreateOrderRequest r = req("program", null, null, null);
+        r.setPromotionIds(List.of("5", "6"));
+        service.createOrder(r);
+
+        ArgumentCaptor<Breakdown> bd = ArgumentCaptor.forClass(Breakdown.class);
+        ArgumentCaptor<vn.vfl.crm.entity.product.Promotion> km =
+                ArgumentCaptor.forClass(vn.vfl.crm.entity.product.Promotion.class);
+        verify(contractDiscountService, org.mockito.Mockito.times(2))
+                .chot(any(), bd.capture(), any(), km.capture(), eq(USER));
+        assertThat(km.getAllValues()).containsExactly(e5, e6);
+        assertThat(bd.getAllValues()).extracting(Breakdown::promotionCode).containsExactly("KM10", "KM5");
+        // 20.000.000 × 10% = 2.000.000; còn 18.000.000 × 5% = 900.000
+        assertThat(bd.getAllValues().get(0).sourceDiscount()).isEqualByComparingTo(new BigDecimal("2000000.00"));
+        assertThat(bd.getAllValues().get(1).sourceDiscount()).isEqualByComparingTo(new BigDecimal("900000.00"));
     }
 }

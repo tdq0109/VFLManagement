@@ -36,6 +36,47 @@ public class PromotionEligibilityService {
     private EntityManager em;
 
     /**
+     * Gộp id chương trình từ hai trường của payload (31/10 — nhiều khuyến mãi): danh sách mới
+     * ({@code promotionIds}) và trường một id cũ ({@code promotionId}). Danh sách có phần tử thì
+     * dùng danh sách; không thì dùng id lẻ. Bỏ rỗng, bỏ trùng, giữ thứ tự chọn.
+     */
+    public static List<String> gopId(String motId, java.util.Collection<String> nhieuId) {
+        java.util.LinkedHashSet<String> ds = new java.util.LinkedHashSet<>();
+        if (nhieuId != null) {
+            for (String id : nhieuId) {
+                if (id != null && !id.isBlank()) ds.add(id.trim());
+            }
+        }
+        if (ds.isEmpty() && motId != null && !motId.isBlank()) ds.add(motId.trim());
+        return List.copyOf(ds);
+    }
+
+    /** Đọc và kiểm điều kiện TỪNG chương trình bằng {@link #doc}, cùng thứ tự với {@code ids}. */
+    @Transactional(readOnly = true)
+    public List<Program> docNhieu(Long tenantId, List<String> ids, Long branchId,
+                                  ContractType contractType, OffsetDateTime luc) {
+        List<Program> out = new java.util.ArrayList<>(ids.size());
+        for (String id : ids) {
+            out.add(doc(tenantId, id, branchId, contractType, luc));
+        }
+        return List.copyOf(out);
+    }
+
+    /** id dạng số của {@link #gopId}; id không phải số → 422 như {@link #doc}. */
+    public static List<Long> soId(List<String> ids) {
+        List<Long> out = new java.util.ArrayList<>(ids.size());
+        for (String id : ids) {
+            try {
+                out.add(Long.parseLong(id.trim()));
+            } catch (RuntimeException e) {
+                throw ProblemException.field(422, "Chương trình khuyến mãi không hợp lệ.",
+                        "khuyenMaiId", "Chọn một chương trình.");
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /**
      * Đọc chương trình và kiểm mọi điều kiện áp dụng.
      *
      * @param tenantId     tenant của người đang thao tác, lấy từ principal — KHÔNG từ payload
