@@ -5,7 +5,8 @@ import { ApiError } from '@/lib/api';
 import { useMotLuot } from '@/lib/query/motLuot';
 import { keys } from '@/lib/query/keys';
 import { lichPtApi } from './api';
-import type { BuoiPt, DatCauHinhInput, GoiParams, KhungTrongParams, LichParams } from './types';
+import { invalidateAffected } from '@/lib/query/keys';
+import type { BuoiPt, DatCauHinhInput, GoiParams, HoiVienTapThuParams, KhungTrongParams, LichParams } from './types';
 
 /* Truy vấn + lệnh ghi của cụm Lịch PT. Lệnh ghi xong làm mới cả tiền tố 'lich-pt' (lịch, buổi
    hôm nay, gói PT, lịch sử) và nhánh hội viên (số buổi còn lại hiện ở màn Hội viên). */
@@ -48,6 +49,16 @@ export function useGoiPt(params: GoiParams, enabled = true) {
   });
 }
 
+/** 31/10 — hội viên và suất F0 / FA chu kỳ 3 tháng; `chuaDung` = danh sách cảnh báo chưa dùng. */
+export function useHoiVienTapThu(params: HoiVienTapThuParams, enabled = true) {
+  return useQuery({
+    queryKey: keys.lichPt.tapThu(params),
+    queryFn: () => lichPtApi.hoiVienTapThu(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
 export function useLichSuGoi(entitlementId: string | null, participantId?: string) {
   return useQuery({
     queryKey: keys.lichPt.lichSu(entitlementId ?? '', participantId),
@@ -77,6 +88,8 @@ function useLenhPt<V>(goi: (v: V) => Promise<BuoiPt>, khoa: string) {
         await Promise.all([
           qc.invalidateQueries({ queryKey: keys.lichPt.all }),
           qc.invalidateQueries({ queryKey: keys.hoiVien.all }),
+          /* Buổi tập thử ghi sự kiện / đổi giai đoạn lead. */
+          b.laTapThu ? invalidateAffected(qc, 'leadThayDoi') : Promise.resolve(),
         ]);
         toast.ok(t(khoa, { ten: b.khachTen }));
       },
@@ -85,6 +98,7 @@ function useLenhPt<V>(goi: (v: V) => Promise<BuoiPt>, khoa: string) {
 }
 
 export const useDatLichPt = () => useLenhPt(lichPtApi.datLich, 'lichPt.tb.daDat');
+export const useDatTapThuPt = () => useLenhPt(lichPtApi.datTapThu, 'lichPt.tb.daDat');
 export const useXacNhanPt = () => useLenhPt((id: string) => lichPtApi.xacNhan(id), 'lichPt.tb.daXacNhan');
 export const useDoiLichPt = () =>
   useLenhPt((v: { id: string; input: Parameters<typeof lichPtApi.doiLich>[1] }) => lichPtApi.doiLich(v.id, v.input), 'lichPt.tb.daDoi');

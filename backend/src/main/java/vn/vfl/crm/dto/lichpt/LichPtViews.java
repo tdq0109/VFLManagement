@@ -74,7 +74,7 @@ public final class LichPtViews {
             String ketThuc,
             /* pending | confirmed | checked_in | completed | no_show | cancelled */
             String trangThai,
-            /* buổi tập thử PT của lead — chỉ hiển thị, thao tác ở màn Khách tiềm năng */
+            /* buổi tập thử PT F0 / FA (của lead hoặc hội viên) — 31/10: thao tác ngay ở Lịch PT, không trừ buổi */
             boolean laTapThu,
             String ghiChu,
             /* đã trừ buổi cho lượt hiện tại của booking */
@@ -90,7 +90,13 @@ public final class LichPtViews {
             /* sau mốc này không đổi lịch được nữa (trừ Quản lý) */
             String hanDoiLich,
             /* SRS v2.2 — loại hình tập luyện: goi (buổi trong gói) | tang (buổi tặng) | f0 | fa (tập thử) */
-            String loaiBuoi) {}
+            String loaiBuoi,
+            /* buổi tập thử: lead theo dõi bán (hội viên: lead "Bán thêm" nhu cầu PT) */
+            String leadId,
+            /* buổi tập thử: lead (khách tiềm năng) | hoi-vien */
+            String doiTuongThu,
+            /* mã buổi tập thử TRY-0001 */
+            String maThu) {}
 
     /** Khoảng thời gian trên lịch HLV: ca làm (trống) hoặc việc bận khác ngoài buổi PT. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -171,6 +177,41 @@ public final class LichPtViews {
     /** {@code loaiBuoi}: goi (buổi trong gói, mặc định) | tang (buổi tặng — trừ vào số buổi tặng của gói). */
     public record DatLich(String entitlementId, String participantId, String hlvId, String batDau,
                           Integer thoiLuongPhut, String locationId, String ghiChu, String loaiBuoi) {}
+
+    /**
+     * 31/10 — đặt buổi tập thử PT F0 / FA. {@code khachId}: hội viên (khách đang có gói); {@code leadId}: khách
+     * tiềm năng (lead đang mở) — hội viên cũng có thể kèm lead đang mở nhu cầu PT của mình. {@code loai}: f0 | fa.
+     */
+    public record DatTapThu(String khachId, String leadId, String loai, String hlvId, String batDau,
+                            Integer thoiLuongPhut, String locationId, String ghiChu) {}
+
+    /** Một buổi F0 / FA đã tính vào chu kỳ của hội viên. */
+    public record BuoiThuHoiVien(String bookingId, String trangThai, String batDau) {}
+
+    /**
+     * 31/10 — hội viên và suất F0 / FA của chu kỳ 3 tháng hiện tại. {@code datDuoc}: f0 | fa | null (đã đặt đủ).
+     * Màn cảnh báo lọc {@code datDuoc != null} = hội viên chưa dùng buổi tập thử miễn phí.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record HoiVienTapThu(
+            String khachId,
+            String khachTen,
+            String soDienThoai,
+            String maKhach,
+            String maHoiVien,
+            String locationId,
+            String locationTen,
+            /* chu kỳ thứ mấy (1 = 3 tháng đầu làm hội viên) */
+            int chuKy,
+            /* yyyy-MM-dd, ngày đầu và ngày cuối của chu kỳ */
+            String chuKyTu,
+            String chuKyDen,
+            int conNgay,
+            BuoiThuHoiVien f0,
+            BuoiThuHoiVien fa,
+            String datDuoc,
+            /* lead đang mở nhu cầu PT tại CLB (nếu có) */
+            String leadId) {}
 
     public record DoiLich(String batDau, Integer thoiLuongPhut, String hlvId, String lyDo) {}
 
