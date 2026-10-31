@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Button, FormField, MoneyInput, QueryState } from '@/components/ui';
+import { Button, FormField, MoneyInput, QueryState, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate, money } from '@/lib/format';
@@ -107,9 +107,8 @@ export function TabLuong({ nhanVienId }: { nhanVienId: string }) {
                   />
                 </FormField>
                 <FormField label={t('nhanSu.ds.apDungTu')} htmlFor={`${uid}-tu`} error={loi?.fieldError('tuNgay')}>
-                  <input
+                  <NgayInput
                     id={`${uid}-tu`}
-                    type="date"
                     className="field"
                     value={tuNgay}
                     onChange={(e) => setTuNgay(e.target.value)}

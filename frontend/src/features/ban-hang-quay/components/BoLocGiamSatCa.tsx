@@ -1,6 +1,7 @@
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { TRANG_THAI_CA_KHOA, type BoLocGiamSat, type TrangThaiCa } from '../types';
+import { NgayInput } from '@/components/ui';
 
 /* Bộ lọc màn Giám sát ca. Thuần trình bày: nhận giá trị + hàm đổi, không gọi API.
 
@@ -23,8 +24,7 @@ export function BoLocGiamSatCa({ value, onChange, clbOptions }: Props) {
     <div className="flex flex-wrap items-end gap-2">
       <label className="flex flex-col gap-1 text-xs text-muted">
         {t('chung.tuNgay')}
-        <input
-          type="date"
+        <NgayInput
           className="field w-40"
           value={value.tuNgay ?? ''}
           onChange={(e) => onChange({ ...value, tuNgay: e.target.value || undefined })}
@@ -33,8 +33,7 @@ export function BoLocGiamSatCa({ value, onChange, clbOptions }: Props) {
 
       <label className="flex flex-col gap-1 text-xs text-muted">
         {t('chung.denNgay')}
-        <input
-          type="date"
+        <NgayInput
           className="field w-40"
           value={value.denNgay ?? ''}
           onChange={(e) => onChange({ ...value, denNgay: e.target.value || undefined })}

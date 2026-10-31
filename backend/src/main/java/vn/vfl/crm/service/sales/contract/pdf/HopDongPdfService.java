@@ -335,7 +335,8 @@ public class HopDongPdfService {
                             : pv != null && pv.getProduct() != null ? pv.getProduct().getName() : "—",
                             i.getGiftDescription()),
                     thoiHan(pv == null ? null : pv.getDurationMonths(), pv == null ? null : pv.getDurationDays(),
-                            i.getBonusMonths(), i.getBonusDays(), i.getBonusSessions()),
+                            i.getBonusMonths(), i.getBonusDays(), i.getBonusSessions(),
+                            vn.vfl.crm.service.membership.HanDungGoi.ngayTuBuoiTang(i)),
                     i.getRequestedStartAt() == null ? null : i.getRequestedStartAt().atZoneSameInstant(tz).format(NGAY),
                     ngayKetThuc(i, tz),
                     nguoi,
@@ -544,15 +545,10 @@ public class HopDongPdfService {
      * hoặc dòng không có thời hạn → null: lúc in chưa biết ngày nào để cộng.
      */
     static String ngayKetThuc(OrderItem i, ZoneId tz) {
-        var pv = i.getProductVersion();
-        if (i.getRequestedStartAt() == null || pv == null) return null;
-        int thang = pv.getDurationMonths() == null ? 0 : pv.getDurationMonths();
-        int ngay = pv.getDurationDays() == null ? 0 : pv.getDurationDays();
-        int tangThang = i.getBonusMonths() == null ? 0 : i.getBonusMonths();
-        int tangNgay = i.getBonusDays() == null ? 0 : i.getBonusDays();
-        if (thang + ngay + tangThang + tangNgay <= 0) return null;
-        return i.getRequestedStartAt().plusMonths(thang).plusDays(ngay).plusMonths(tangThang).plusDays(tangNgay)
-                .atZoneSameInstant(tz).format(NGAY);
+        if (i.getRequestedStartAt() == null || i.getProductVersion() == null) return null;
+        var th = vn.vfl.crm.service.membership.HanDungGoi.cuaDong(i);
+        if (!th.coThoiHan()) return null;
+        return th.ketThuc(i.getRequestedStartAt()).atZoneSameInstant(tz).format(NGAY);
     }
 
     /** V48: vật phẩm tặng kèm (gift_description) in ngay dưới tên gói, để chứng từ ghi đủ quà đã hứa. */
@@ -561,6 +557,12 @@ public class HopDongPdfService {
     }
 
     static String thoiHan(Integer thang, Integer ngay, Integer tangThang, Integer tangNgay, Integer tangBuoi) {
+        return thoiHan(thang, ngay, tangThang, tangNgay, tangBuoi, 0);
+    }
+
+    /** {@code ngayTuBuoiTang}: gói PT — mỗi buổi tặng thêm 4 ngày hạn dùng, ghi kèm cho khách thấy. */
+    static String thoiHan(Integer thang, Integer ngay, Integer tangThang, Integer tangNgay, Integer tangBuoi,
+                          int ngayTuBuoiTang) {
         List<String> phan = new ArrayList<>();
         if (thang != null && thang > 0) phan.add(thang + " tháng");
         if (ngay != null && ngay > 0) phan.add(ngay + " ngày");
@@ -568,7 +570,9 @@ public class HopDongPdfService {
         List<String> tang = new ArrayList<>();
         if (tangThang != null && tangThang > 0) tang.add(tangThang + " tháng");
         if (tangNgay != null && tangNgay > 0) tang.add(tangNgay + " ngày");
-        if (tangBuoi != null && tangBuoi > 0) tang.add(tangBuoi + " buổi");
+        if (tangBuoi != null && tangBuoi > 0) {
+            tang.add(tangBuoi + " buổi" + (ngayTuBuoiTang > 0 ? " = +" + ngayTuBuoiTang + " ngày" : ""));
+        }
         return tang.isEmpty() ? chinh : chinh + " (tặng " + String.join(", ", tang) + ")";
     }
 

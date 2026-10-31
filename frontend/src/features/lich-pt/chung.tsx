@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Button, Drawer, FormField, HopThoai, Pill, type PillProps } from '@/components/ui';
+import { Button, Drawer, FormField, HopThoai, Pill, type PillProps, NgayGioInput } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime } from '@/lib/format';
@@ -458,7 +458,7 @@ export function DatLichDialog({
             </select>
           </FormField>
           <FormField label={t('lichPt.dat.batDau')} htmlFor="pt-bd" required>
-            <input id="pt-bd" type="datetime-local" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
+            <NgayGioInput id="pt-bd" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
           </FormField>
           <FormField label={t('lichPt.dat.thoiLuong')} htmlFor="pt-tl">
             <select id="pt-tl" className="field text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
@@ -670,7 +670,7 @@ function DoiLichForm({ b, danhMuc, onXong }: { b: BuoiPt; danhMuc?: DanhMucPt; o
   return (
     <KhungForm tieuDe={t('lichPt.tt.doi-lich')}>
       <div className="grid gap-2 sm:grid-cols-2">
-        <input type="datetime-local" aria-label={t('lichPt.dat.batDau')} className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} />
+        <NgayGioInput aria-label={t('lichPt.dat.batDau')} className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} />
         <select aria-label={t('lichPt.hlv')} className="field text-sm" value={hlvId} onChange={(e) => setHlvId(e.target.value)}>
           {hlv.map((h) => (
             <option key={h.id} value={h.id}>

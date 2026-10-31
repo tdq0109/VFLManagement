@@ -251,6 +251,12 @@ public class SanPhamCommandService {
         if (pv == null) {
             throw new ProblemException(409, "Gói không đọc được phiên bản sản phẩm.", null, "PRODUCT_VERSION_MISSING");
         }
+        if (vn.vfl.crm.service.membership.HanDungGoi.laGoiPt(pv)) {
+            throw new ProblemException(409, "Gói PT tính hạn dùng theo số buổi (mỗi buổi "
+                    + vn.vfl.crm.service.membership.HanDungGoi.NGAY_MOI_BUOI_PT
+                    + " ngày), không điền theo tháng. Khai số buổi của gói ở màn Sản phẩm.", null,
+                    "PT_DURATION_FROM_SESSIONS");
+        }
         int thang = pv.getDurationMonths() == null ? 0 : pv.getDurationMonths();
         int ngay = pv.getDurationDays() == null ? 0 : pv.getDurationDays();
         if (thang + ngay > 0) {
@@ -452,6 +458,16 @@ public class SanPhamCommandService {
             k.thoiHanNgay = 0;
             k.soBuoi = null;
             k.soNguoi = 1;
+        }
+        if (PT.equals(k.loai)) {
+            /* Gói PT: hạn dùng tính theo số buổi — mỗi buổi 4 ngày (HanDungGoi). Không nhận tháng/ngày
+               nhập tay, để hạn trên phiên bản giá luôn khớp số buổi bán ra. */
+            if (k.soBuoi == null) {
+                errors.add("soBuoi", "Nhập số buổi của gói PT — hạn dùng tính theo số buổi × "
+                        + vn.vfl.crm.service.membership.HanDungGoi.NGAY_MOI_BUOI_PT + " ngày.");
+            }
+            k.soThang = 0;
+            k.thoiHanNgay = vn.vfl.crm.service.membership.HanDungGoi.ngayTheoBuoi(k.soBuoi);
         }
         if (VE_TRAI_NGHIEM.equals(k.loai)) kiemVe(in, k, errors);
         if (PHI_DICH_VU.equals(k.loai) && trimToNull(in.phiDung()) != null) {
@@ -846,7 +862,7 @@ public class SanPhamCommandService {
     private Integer soBuoiHienTai(Long versionId) {
         Long tong = em.createQuery(
                         "select sum(b.totalUnits) from PlanBenefit b "
-                        + "where b.productVersion.id = :v and b.usageKind = 'sessions' and b.totalUnits is not null",
+                        + "where b.productVersion.id = :v and b.usageKind in ('pt', 'access') and b.totalUnits is not null",
                         Long.class)
                 .setParameter("v", versionId).getSingleResult();
         return tong == null || tong <= 0 ? null : tong.intValue();

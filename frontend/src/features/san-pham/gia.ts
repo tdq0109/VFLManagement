@@ -11,6 +11,13 @@ import {
   type SanPham,
 } from './types';
 
+/**
+ * Gói PT: mỗi buổi có hạn 4 ngày, nhân theo số buổi — cùng hằng số backend `HanDungGoi.NGAY_MOI_BUOI_PT`.
+ * Phần của gói nằm trong thời hạn phiên bản giá (`thoiHanNgay = số buổi × 4`, backend tự ghi); buổi PT
+ * tặng kèm của dòng hợp đồng cộng thêm `buổi tặng × 4` ngày.
+ */
+export const NGAY_MOI_BUOI_PT = 4;
+
 /* Quy tắc giá — hàm thuần, không import React. Tách khỏi component vì đây là
    chỗ tiền chạy qua. Backend vẫn phải kiểm lại.
 

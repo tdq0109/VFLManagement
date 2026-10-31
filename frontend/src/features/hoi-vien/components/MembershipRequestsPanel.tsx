@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Snowflake, Send, X } from 'lucide-react';
-import { Button, ConfirmDialog, Drawer, FormField, Pill, QueryState } from '@/components/ui';
+import { Button, ConfirmDialog, Drawer, FormField, Pill, QueryState, NgayGioInput, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate, fmtDateTime, money } from '@/lib/format';
@@ -192,10 +192,10 @@ export function MembershipRequestsPanel({
         {showFreeze ? (
           <div className="space-y-3 border-b border-line pb-4">
             <FormField label={t('chung.tuNgay')} htmlFor="freeze-from" error={freezeFields.freezeFrom} required>
-              <input id="freeze-from" type="date" min={homNay()} className="field" value={freezeFrom} onChange={(event) => { setFreezeFrom(event.target.value); setFreezeKey(newMembershipCommandKey('freeze')); }} />
+              <NgayInput id="freeze-from" min={homNay()} className="field" value={freezeFrom} onChange={(event) => { setFreezeFrom(event.target.value); setFreezeKey(newMembershipCommandKey('freeze')); }} />
             </FormField>
             <FormField label={t('dcGoi.baoLuu.denHetNgay')} htmlFor="freeze-to" error={freezeFields.freezeTo} hint={t('dcGoi.baoLuu.luat')} required>
-              <input id="freeze-to" type="date" min={freezeFrom || homNay()} className="field" value={freezeTo} onChange={(event) => { setFreezeTo(event.target.value); setFreezeKey(newMembershipCommandKey('freeze')); }} />
+              <NgayInput id="freeze-to" min={freezeFrom || homNay()} className="field" value={freezeTo} onChange={(event) => { setFreezeTo(event.target.value); setFreezeKey(newMembershipCommandKey('freeze')); }} />
             </FormField>
             <FormField label={t('membership.field.reason')} htmlFor="freeze-reason" error={freezeFields.reason} required>
               <textarea id="freeze-reason" className="field min-h-20" value={freezeReason} onChange={(event) => { setFreezeReason(event.target.value); setFreezeKey(newMembershipCommandKey('freeze')); }} />
@@ -257,7 +257,7 @@ export function MembershipRequestsPanel({
                 {(['extension', 'transfer', 'upgrade', 'cancellation', 'free_activation'] as const).map((value) => <option key={value} value={value}>{t(`membership.change.type.${value}`)}</option>)}
               </select>
             </FormField>
-            {changeType === 'extension' ? <FormField label={t('membership.change.proposedValidUntil')} htmlFor="change-valid-until" error={changeFields.proposedValidUntil} required><input id="change-valid-until" type="datetime-local" className="field" value={proposedValidUntil} onChange={(event) => { setProposedValidUntil(event.target.value); changePayloadChanged(); }} /></FormField> : null}
+            {changeType === 'extension' ? <FormField label={t('membership.change.proposedValidUntil')} htmlFor="change-valid-until" error={changeFields.proposedValidUntil} required><NgayGioInput id="change-valid-until" className="field" value={proposedValidUntil} onChange={(event) => { setProposedValidUntil(event.target.value); changePayloadChanged(); }} /></FormField> : null}
             {changeType === 'extension' ? (
               <FormField label={t('membership.giaHan.lyDo')} htmlFor="change-extension-reason" error={changeFields.extensionReason} hint={lyDoGiaHan === 'mua-them' ? t('membership.giaHan.coPhiGoiY') : t('membership.giaHan.mienPhiGoiY')} required>
                 <select id="change-extension-reason" className="field" value={lyDoGiaHan} onChange={(event) => { setLyDoGiaHan(event.target.value as LyDoGiaHan | ''); changePayloadChanged(); }}>
@@ -276,7 +276,7 @@ export function MembershipRequestsPanel({
               {nguoiNhanMoi ? <>
                 <FormField label={t('chung.hoTen')} htmlFor="change-moi-ten" error={changeFields['newRecipient.fullName']} required><input id="change-moi-ten" className="field" value={moiHoTen} onChange={(event) => { setMoiHoTen(event.target.value); changePayloadChanged(); }} /></FormField>
                 <FormField label={t('chung.dienThoai')} htmlFor="change-moi-sdt" error={changeFields['newRecipient.phone']}><input id="change-moi-sdt" className="field" inputMode="tel" value={moiSdt} onChange={(event) => { setMoiSdt(event.target.value); changePayloadChanged(); }} /></FormField>
-                <FormField label={t('chung.ngaySinh')} htmlFor="change-moi-ns"><input id="change-moi-ns" type="date" className="field" value={moiNgaySinh} onChange={(event) => { setMoiNgaySinh(event.target.value); changePayloadChanged(); }} /></FormField>
+                <FormField label={t('chung.ngaySinh')} htmlFor="change-moi-ns"><NgayInput id="change-moi-ns" className="field" value={moiNgaySinh} onChange={(event) => { setMoiNgaySinh(event.target.value); changePayloadChanged(); }} /></FormField>
               </> : <>
                 <FormField label={t('membership.change.findCustomer')} htmlFor="change-customer-search"><input id="change-customer-search" className="field" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} /></FormField>
                 <QueryState isLoading={customerOptions.isLoading} isError={customerOptions.isError} error={customerOptions.error} onRetry={() => customerOptions.refetch()}><FormField label={t('membership.change.newCustomer')} htmlFor="change-new-customer" error={changeFields.newCustomerId} required><select id="change-new-customer" className="field" value={newCustomerId} onChange={(event) => { setNewCustomerId(event.target.value); changePayloadChanged(); }}><option value="">{t('membership.change.chooseCustomer')}</option>{(customerOptions.data ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.customerCode} · {customer.fullName}</option>)}</select></FormField></QueryState>
@@ -294,10 +294,10 @@ export function MembershipRequestsPanel({
                 </select>
               </FormField>
               <FormField label={t('dcGoi.huy.ngayHieuLuc')} htmlFor="change-cancel-date" error={changeFields.effectiveAt} hint={t('dcGoi.huy.ngayHieuLucGoiY')} required>
-                <input id="change-cancel-date" type="date" min={homNay()} className="field" value={ngayHuy} onChange={(event) => { setNgayHuy(event.target.value); changePayloadChanged(); }} />
+                <NgayInput id="change-cancel-date" min={homNay()} className="field" value={ngayHuy} onChange={(event) => { setNgayHuy(event.target.value); changePayloadChanged(); }} />
               </FormField>
               <p className="text-xs text-muted">{t('dcGoi.huy.khongTuHoan')}</p>
-            </> : <FormField label={t('membership.change.effectiveAt')} htmlFor="change-effective"><input id="change-effective" type="datetime-local" className="field" value={effectiveAt} onChange={(event) => { setEffectiveAt(event.target.value); changePayloadChanged(); }} /></FormField>}
+            </> : <FormField label={t('membership.change.effectiveAt')} htmlFor="change-effective"><NgayGioInput id="change-effective" className="field" value={effectiveAt} onChange={(event) => { setEffectiveAt(event.target.value); changePayloadChanged(); }} /></FormField>}
             <FormField label={t('membership.field.reason')} htmlFor="change-reason" error={changeFields.reason} required><textarea id="change-reason" className="field min-h-20" value={reason} onChange={(event) => { setReason(event.target.value); changePayloadChanged(); }} /></FormField>
             {!hasVersion ? <p className="text-xs text-warn">{t('membership.change.missingVersion')}</p> : null}
             {changeAllowed && !changeAllowed.allowed ? <p className="text-xs text-warn">{lyDoKhongDuoc(t, changeAllowed.reason)}</p> : null}

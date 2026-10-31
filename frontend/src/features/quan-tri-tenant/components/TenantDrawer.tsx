@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, Eraser, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
-import { Button, ConfirmDialog, Drawer, FormField, HopThoai, MenuNut, QueryState } from '@/components/ui';
+import { Button, ConfirmDialog, Drawer, FormField, HopThoai, MenuNut, QueryState, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate, fmtDateTime, toIsoDate } from '@/lib/format';
@@ -301,7 +301,7 @@ function SuaHop({ tn, onDong }: { tn: TenantChiTiet; onDong: () => void }) {
             {dungThu ? (
               <FormField label={t('tenant.truong.dungThuDen')} htmlFor="st-den" error={loi?.fieldError('dungThuDen')}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <input id="st-den" type="date" className="field w-auto" value={den} onChange={(e) => setDen(e.target.value)} />
+                  <NgayInput id="st-den" className="field w-auto" value={den} onChange={(e) => setDen(e.target.value)} />
                   {[7, 30].map((n) => (
                     <button
                       key={n}

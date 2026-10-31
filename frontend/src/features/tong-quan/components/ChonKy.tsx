@@ -5,6 +5,7 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { kyHopLe } from '../tong-quan';
 import { MA_KY_KHOA, MA_KY_ORDER, type Ky, type MaKy } from '../types';
+import { NgayInput } from '@/components/ui';
 
 /* Chọn kỳ xem: bốn nút nhanh + hai ô ngày.
 
@@ -47,9 +48,8 @@ export function ChonKy({ ma, ky, onChonNhanh, onDoiKy }: Props) {
           <label htmlFor={`${uid}-tu`} className="sr-only">
             {t('chung.tuNgay')}
           </label>
-          <input
+          <NgayInput
             id={`${uid}-tu`}
-            type="date"
             className="field w-40"
             value={ky.tuNgay}
             onChange={(e) => onDoiKy({ ...ky, tuNgay: e.target.value })}
@@ -60,9 +60,8 @@ export function ChonKy({ ma, ky, onChonNhanh, onDoiKy }: Props) {
           <label htmlFor={`${uid}-den`} className="sr-only">
             {t('chung.denNgay')}
           </label>
-          <input
+          <NgayInput
             id={`${uid}-den`}
-            type="date"
             className="field w-40"
             value={ky.denNgay}
             onChange={(e) => onDoiKy({ ...ky, denNgay: e.target.value })}

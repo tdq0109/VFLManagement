@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -259,11 +259,15 @@ function ONhap({ o, giaTri, onChange }: { o: OHoSo; giaTri: string; onChange: (v
       <textarea id={id} rows={2} className="field resize-none" placeholder={goiY} value={giaTri} onChange={(e) => onChange(e.target.value)} />
     );
   }
+  /* 31/10: ngày luôn hiện dd/mm/yyyy, không theo ngôn ngữ trình duyệt. */
+  if (o.kieu === 'date') {
+    return <NgayInput id={id} className="field" value={giaTri} onChange={(e) => onChange(e.target.value)} />;
+  }
   return (
     <input
       id={id}
       className={cn('field', o.kieu === 'number' && 'tabular-nums')}
-      type={o.kieu === 'number' ? 'number' : o.kieu === 'date' ? 'date' : 'text'}
+      type={o.kieu === 'number' ? 'number' : 'text'}
       inputMode={o.kieu === 'number' ? 'numeric' : o.khoa === 'sdtKhanCap' ? 'tel' : undefined}
       placeholder={goiY}
       value={giaTri}

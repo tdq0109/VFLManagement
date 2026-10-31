@@ -201,15 +201,13 @@ public class MembershipEligibilityService {
             return condition(ConditionCode.DURATION_DEFINED, false,
                     "Không đọc được phiên bản sản phẩm của gói");
         }
-        var pv = orderItem.getProductVersion();
-        int months = pv.getDurationMonths() != null ? pv.getDurationMonths() : 0;
-        int days = pv.getDurationDays() != null ? pv.getDurationDays() : 0;
-        int bonusMonths = orderItem.getBonusMonths() != null ? orderItem.getBonusMonths() : 0;
-        int bonusDays = orderItem.getBonusDays() != null ? orderItem.getBonusDays() : 0;
-        boolean usable = (months + days + bonusMonths + bonusDays) > 0;
+        boolean usable = vn.vfl.crm.service.membership.HanDungGoi.cuaDong(orderItem).coThoiHan();
+        boolean pt = vn.vfl.crm.service.membership.HanDungGoi.laGoiPt(orderItem.getProductVersion());
         return condition(ConditionCode.DURATION_DEFINED, usable,
                 usable ? "Thời hạn gói hợp lệ"
-                       : "Thời hạn gói không xác định (0 tháng, 0 ngày) nên không tính được hạn dùng");
+                       : pt ? "Gói PT chưa khai số buổi nên không tính được hạn dùng (mỗi buổi 4 ngày) — "
+                              + "khai số buổi ở màn Sản phẩm"
+                            : "Thời hạn gói không xác định (0 tháng, 0 ngày) nên không tính được hạn dùng");
     }
 
     /**

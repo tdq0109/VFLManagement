@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { Search, Trash2 } from 'lucide-react';
-import { Button, Card, ConfirmDialog, FormField, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Card, ConfirmDialog, FormField, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -178,9 +178,8 @@ function SoCongBuO({ nhanVienId }: { nhanVienId: string }) {
                   </select>
                 </FormField>
                 <FormField label={t('nhanSu.nghi.cot.ngay')} htmlFor={`${id}-ngay`} error={loi('ngay')} required>
-                  <input
+                  <NgayInput
                     id={`${id}-ngay`}
-                    type="date"
                     className="field"
                     value={ngay}
                     onChange={(e) => setNgay(e.target.value)}

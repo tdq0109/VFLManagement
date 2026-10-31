@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, HopThoai, QueryState } from '@/components/ui';
+import { Button, HopThoai, QueryState, NgayInput } from '@/components/ui';
 import { addDays, fmtDate, toIsoDate } from '@/lib/format';
 import { gio } from './chung';
 import { useKhungTrong } from './hooks';
@@ -87,7 +87,7 @@ export function KhungTrongDialog({
           </label>
           <label className="text-xs text-muted">
             {t('lichPt.khung.tuNgay')}
-            <input type="date" className="field mt-1 h-9 py-1.5 text-sm" value={tu} onChange={(e) => e.target.value && setTu(e.target.value)} />
+            <NgayInput className="field mt-1 h-9 py-1.5 text-sm" value={tu} onChange={(e) => e.target.value && setTu(e.target.value)} />
           </label>
           <label className="text-xs text-muted">
             {t('lichPt.khung.thoiLuong')}

@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Button, FormField, MoneyInput } from '@/components/ui';
+import { Button, FormField, MoneyInput, NgayGioInput, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { money } from '@/lib/format';
@@ -163,7 +163,7 @@ export function LichHenForm({ lead, danhMuc, onXong }: FormProps) {
         <ChonClb id="lh-clb" clb={clb} setClb={setClb} options={options} loi={loiCua(dat.error, 'locationId')} />
         <div className="grid grid-cols-2 gap-2">
           <FormField label={t('lead.truong.gioHen')} htmlFor="lh-bd" required error={loiCua(dat.error, 'batDau')}>
-            <input id="lh-bd" type="datetime-local" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
+            <NgayGioInput id="lh-bd" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
           </FormField>
           <FormField label={t('lead.truong.thoiLuong')} htmlFor="lh-tl">
             <select id="lh-tl" className="field text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
@@ -227,7 +227,7 @@ export function CapNhatHenForm({
       <KhungForm tieuDe={tieuDe}>
         {ketQua === 'reschedule' ? (
           <FormField label={t('lead.truong.gioMoi')} htmlFor="ch-bd" required error={loiCua(cn2.error, 'batDauMoi')}>
-            <input id="ch-bd" type="datetime-local" className="field text-sm" value={batDauMoi} onChange={(e) => setBatDauMoi(e.target.value)} required />
+            <NgayGioInput id="ch-bd" className="field text-sm" value={batDauMoi} onChange={(e) => setBatDauMoi(e.target.value)} required />
           </FormField>
         ) : (
           <p className="text-xs text-muted">{t('lead.hanhDong.veChamSocGoiY')}</p>
@@ -277,7 +277,7 @@ export function DenClbForm({ lead, danhMuc, onXong }: FormProps) {
       <KhungForm tieuDe={lead.lichHen?.trangThai === 'scheduled' ? t('lead.hanhDong.daDen') : t('lead.hanhDong.walkIn')}>
         <ChonClb id="dc-clb" clb={clb} setClb={setClb} options={options} loi={loiCua(ghi.error, 'locationId')} />
         <FormField label={t('lead.truong.denLuc')} htmlFor="dc-luc">
-          <input id="dc-luc" type="datetime-local" className="field text-sm" value={denLuc} onChange={(e) => setDenLuc(e.target.value)} />
+          <NgayGioInput id="dc-luc" className="field text-sm" value={denLuc} onChange={(e) => setDenLuc(e.target.value)} />
         </FormField>
         <div className="grid grid-cols-2 gap-2">
           <FormField label={t('lead.truong.saleTiep')} htmlFor="dc-sale">
@@ -367,7 +367,7 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
         )}
         <div className="grid grid-cols-2 gap-2">
           <FormField label={t('lead.truong.gioTap')} htmlFor="tt-bd" required error={loiCua(dat.error, 'batDau')}>
-            <input id="tt-bd" type="datetime-local" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
+            <NgayGioInput id="tt-bd" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
           </FormField>
           <FormField label={t('lead.truong.hlv')} htmlFor="tt-hlv" required={loai === 'pt'} error={loiCua(dat.error, 'hlvId')}>
             <select id="tt-hlv" className="field text-sm" value={hlvId} onChange={(e) => setHlvId(e.target.value)} required={loai === 'pt'}>
@@ -807,7 +807,7 @@ export function ChuyenGiaiDoanForm({ lead, onXong }: FormProps) {
             <MoneyInput id="gd-gt" className="text-sm" value={giaTri} onValueChange={setGiaTri} />
           </FormField>
           <FormField label={t('lead.giaiDoan.ngay')} htmlFor="gd-ng" error={loiCua(chuyen.error, 'ngayDuKienChot')}>
-            <input id="gd-ng" type="date" className="field text-sm" value={ngay} onChange={(e) => setNgay(e.target.value)} />
+            <NgayInput id="gd-ng" className="field text-sm" value={ngay} onChange={(e) => setNgay(e.target.value)} />
           </FormField>
         </div>
         <FormField label={t('lead.truong.ghiChu')} htmlFor="gd-gc">

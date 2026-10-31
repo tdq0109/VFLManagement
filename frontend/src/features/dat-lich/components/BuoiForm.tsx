@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Button, FormField } from '@/components/ui';
+import { Button, FormField, NgayGioInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { fmtDate } from '@/lib/format';
@@ -151,9 +151,8 @@ export function BuoiForm({
 
       <div className="grid grid-cols-2 gap-3">
         <FormField label={t('datLich.batDau')} htmlFor={`${uid}-bd`} error={fieldErrors.batDau} required>
-          <input
+          <NgayGioInput
             id={`${uid}-bd`}
-            type="datetime-local"
             className="field"
             value={v.batDau}
             onChange={(e) => set('batDau', e.target.value)}
@@ -168,9 +167,8 @@ export function BuoiForm({
           error={fieldErrors.ketThuc ?? (loiGio ? t(loiGio) : undefined)}
           required
         >
-          <input
+          <NgayGioInput
             id={`${uid}-kt`}
-            type="datetime-local"
             className="field"
             value={v.ketThuc}
             onChange={(e) => set('ketThuc', e.target.value)}

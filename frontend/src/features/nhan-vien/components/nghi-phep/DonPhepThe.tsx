@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { Send } from 'lucide-react';
-import { Button, Card, FormField } from '@/components/ui';
+import { Button, Card, FormField, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { useSoDuNghi } from '../../hooks/useNhanSu';
@@ -111,9 +111,8 @@ export function DonPhepThe({ locationId }: { locationId?: string }) {
             </select>
           </FormField>
           <FormField label={t('chung.tuNgay')} htmlFor={`${id}-tu`} error={loi('tuNgay')} required>
-            <input
+            <NgayInput
               id={`${id}-tu`}
-              type="date"
               className="field"
               value={tuNgay}
               max={denNgay || undefined}
@@ -127,9 +126,8 @@ export function DonPhepThe({ locationId }: { locationId?: string }) {
             hint={so !== null ? t('nhanSu.chung.ngay', { so }) : undefined}
             required
           >
-            <input
+            <NgayInput
               id={`${id}-den`}
-              type="date"
               className="field"
               value={denNgay}
               min={tuNgay || undefined}

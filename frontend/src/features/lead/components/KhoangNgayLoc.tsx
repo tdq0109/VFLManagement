@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { addDays, monthBounds, toIsoDate } from '@/lib/format';
+import { NgayInput } from '@/components/ui';
 
 /* Lọc lead theo NGÀY TẠO: chọn nhanh (hôm nay, 7 ngày, 30 ngày, tháng này,
    tháng trước) hoặc tự nhập hai đầu. Hai đầu tính cả, theo ngày của máy người
@@ -101,8 +102,7 @@ export function KhoangNgayLoc({ tuNgay, denNgay, onChange }: Props) {
 
       {ma === 'tuy-chon' ? (
         <>
-          <input
-            type="date"
+          <NgayInput
             aria-label={t('lead.khoangNgay.tuNgay')}
             className="field h-9 w-[150px] py-1.5 text-sm"
             value={tuNgay ?? ''}
@@ -112,8 +112,7 @@ export function KhoangNgayLoc({ tuNgay, denNgay, onChange }: Props) {
           <span className="text-xs text-muted" aria-hidden>
             –
           </span>
-          <input
-            type="date"
+          <NgayInput
             aria-label={t('lead.khoangNgay.denNgay')}
             className="field h-9 w-[150px] py-1.5 text-sm"
             value={denNgay ?? ''}

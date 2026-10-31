@@ -2,8 +2,8 @@
 
 import { Fragment, useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { Button, Table, Td, Th } from '@/components/ui';
-import type { SanPham } from '@/features/san-pham';
+import { Button, Table, Td, Th, NgayInput } from '@/components/ui';
+import { NGAY_MOI_BUOI_PT, type SanPham } from '@/features/san-pham';
 import type { KhachHang } from '@/features/khach-hang/types';
 import { money } from '@/lib/format';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -23,9 +23,10 @@ interface Props {
   onChange: (dong: DongHopDong[]) => void;
   /** Lỗi ngày bắt đầu theo vị trí dòng (`items[i].requestedStartAt` của backend). */
   loiNgay?: Record<number, string>;
-  /** V48: tháng tặng của chương trình khuyến mãi đang chọn — cộng vào ngày kết thúc của gói trong phạm
-      vi, khớp đúng cách backend chụp xuống `order_items.bonus_months`. */
-  quaKm?: { tangThang: number; sanPhamIds?: string[] };
+  /** V48: tháng / buổi PT tặng của chương trình khuyến mãi đang chọn — cộng vào ngày kết thúc của gói
+      trong phạm vi, khớp đúng cách backend chụp xuống `order_items.bonus_months / bonus_sessions`
+      (gói PT: mỗi buổi tặng thêm 4 ngày hạn dùng). */
+  quaKm?: { tangThang?: number; tangBuoi?: number; sanPhamIds?: string[] };
 }
 
 export function DongSanPham({
@@ -76,39 +77,68 @@ export function DongSanPham({
 
   /* Thời hạn của dòng: dòng đã lưu mang sẵn (backend), dòng nháp chụp từ sản phẩm lúc thêm; backend
      cũ chưa trả thì tra lại sản phẩm đang bán. */
+  function laPt(d: DongHopDong): boolean {
+    return sanPham.find((x) => x.id === d.sanPhamId)?.loai === 'pt';
+  }
+
   function thoiHanGoc(d: DongHopDong): { soThang?: number; soNgay?: number } {
-    /* Dòng đã lưu: `soThang` đã gồm tháng tặng cũ (`tangThang`) — trừ ra, vì tháng tặng được tính lại
-       theo chương trình đang chọn mỗi lần lưu. */
+    /* Dòng đã lưu: `soThang` đã gồm tháng tặng cũ (`tangThang`), `soNgay` của gói PT đã gồm buổi tặng cũ
+       × 4 ngày — trừ ra, vì quà được tính lại theo chương trình đang chọn mỗi lần lưu. */
     if (d.soThang || d.soNgay) {
       const goc = (d.soThang ?? 0) - (d.tangThang ?? 0);
-      return { soThang: goc > 0 ? goc : undefined, soNgay: d.soNgay };
+      const ngay = (d.soNgay ?? 0) - (laPt(d) ? (d.tangBuoi ?? 0) * NGAY_MOI_BUOI_PT : 0);
+      return { soThang: goc > 0 ? goc : undefined, soNgay: ngay > 0 ? ngay : undefined };
     }
     const sp = sanPham.find((x) => x.id === d.sanPhamId);
     return { soThang: sp?.soThang || undefined, soNgay: sp?.thoiHanNgay || undefined };
   }
 
   /** Tháng tặng của chương trình cho dòng này (0 khi ngoài phạm vi hoặc không phải gói hội viên / PT). */
+  function trongPhamVi(d: DongHopDong): boolean {
+    const ds = quaKm?.sanPhamIds;
+    return !ds || ds.length === 0 || ds.includes(d.sanPhamId);
+  }
+
   function thangTang(d: DongHopDong): number {
-    if (!quaKm || quaKm.tangThang <= 0) return 0;
-    const ds = quaKm.sanPhamIds;
-    if (ds && ds.length > 0 && !ds.includes(d.sanPhamId)) return 0;
+    if (!quaKm || !quaKm.tangThang || quaKm.tangThang <= 0 || !trongPhamVi(d)) return 0;
     const loai = sanPham.find((x) => x.id === d.sanPhamId)?.loai;
     return loai === 'mbs' || loai === 'pt' ? quaKm.tangThang : 0;
   }
 
-  function thoiHan(d: DongHopDong): { soThang?: number; soNgay?: number; tang?: number } {
-    const goc = thoiHanGoc(d);
-    const tang = thangTang(d);
-    if (tang <= 0) return goc;
-    return { soThang: (goc.soThang ?? 0) + tang, soNgay: goc.soNgay, tang };
+  /** Buổi PT tặng của chương trình — chỉ gói PT; mỗi buổi thêm 4 ngày hạn dùng. */
+  function buoiTang(d: DongHopDong): number {
+    if (!quaKm || !quaKm.tangBuoi || quaKm.tangBuoi <= 0 || !trongPhamVi(d) || !laPt(d)) return 0;
+    return quaKm.tangBuoi;
   }
 
-  function nhanThoiHan(th: { soThang?: number; soNgay?: number; tang?: number }): string {
+  type ThoiHanDong = { soThang?: number; soNgay?: number; tang?: number; buoi?: number };
+
+  function thoiHan(d: DongHopDong): ThoiHanDong {
+    const goc = thoiHanGoc(d);
+    const tang = thangTang(d);
+    const buoi = buoiTang(d);
+    if (tang <= 0 && buoi <= 0) return goc;
+    const ngay = (goc.soNgay ?? 0) + buoi * NGAY_MOI_BUOI_PT;
+    return {
+      soThang: (goc.soThang ?? 0) + tang || undefined,
+      soNgay: ngay || undefined,
+      tang: tang || undefined,
+      buoi: buoi || undefined,
+    };
+  }
+
+  function nhanThoiHan(th: ThoiHanDong): string {
     const chinh = [
       th.soThang ? t('hopDong.dong.soThang', { so: th.soThang }) : null,
       th.soNgay ? t('hopDong.dong.soNgay', { so: th.soNgay }) : null,
     ].filter(Boolean).join(' + ');
-    return th.tang ? `${chinh} (${t('khuyenMai.qua.tang', { ds: t('khuyenMai.qua.thang', { n: th.tang }) })})` : chinh;
+    const qua = [
+      th.tang ? t('khuyenMai.qua.thang', { n: th.tang }) : null,
+      th.buoi
+        ? `${t('khuyenMai.qua.buoi', { n: th.buoi })} = +${t('hopDong.dong.soNgay', { so: th.buoi * NGAY_MOI_BUOI_PT })}`
+        : null,
+    ].filter(Boolean).join(', ');
+    return qua ? `${chinh} (${t('khuyenMai.qua.tang', { ds: qua })})` : chinh;
   }
 
   return (
@@ -210,9 +240,8 @@ export function DongSanPham({
                     <div className="grid grid-cols-1 gap-2 rounded-control bg-brand-tint/50 p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                       <label className="space-y-1 text-xs" htmlFor={`${uid}-bd-${i}`}>
                         <span className="font-medium text-ink">{t('hopDong.dong.ngayBatDau')}</span>
-                        <input
+                        <NgayInput
                           id={`${uid}-bd-${i}`}
-                          type="date"
                           className="field"
                           value={d.ngayBatDau ?? ''}
                           aria-invalid={loiNgay[i] ? true : undefined}
@@ -224,9 +253,8 @@ export function DongSanPham({
                         {/* Ô ngày chỉ đọc (cùng định dạng với ô bắt đầu): hạn gói do backend tính theo thời
                             hạn của gói, không nhập tay được. */}
                         {ketThuc ? (
-                          <input
+                          <NgayInput
                             id={`${uid}-kt-${i}`}
-                            type="date"
                             readOnly
                             tabIndex={-1}
                             className="field bg-surface text-ink"
@@ -402,10 +430,9 @@ function NguoiMoiForm({
         </label>
         <label className="space-y-1 text-sm" htmlFor={`${uid}-ns`}>
           <span>{t('chung.ngaySinh')}</span>
-          <input
+          <NgayInput
             id={`${uid}-ns`}
             className="field"
-            type="date"
             value={ngaySinh}
             onChange={(e) => setNgaySinh(e.target.value)}
           />

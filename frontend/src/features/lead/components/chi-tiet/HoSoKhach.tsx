@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { Button, ChonNhieuThe, FormField, MoneyInput, toast } from '@/components/ui';
+import { Button, ChonNhieuThe, FormField, MoneyInput, toast, NgayInput } from '@/components/ui';
 import { useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -548,11 +548,15 @@ function ONhap({
       <textarea id={id} rows={2} className="field resize-none" placeholder={ph} value={giaTri} onChange={(e) => onChange(e.target.value)} />
     );
   }
+  /* 31/10: ngày luôn hiện dd/mm/yyyy, không theo ngôn ngữ trình duyệt. */
+  if (o.kieu === 'date') {
+    return <NgayInput id={id} className="field" value={giaTri} onChange={(e) => onChange(e.target.value)} />;
+  }
   return (
     <input
       id={id}
       className={cn('field', o.kieu === 'number' && 'tabular-nums')}
-      type={o.kieu === 'number' ? 'number' : o.kieu === 'date' ? 'date' : 'text'}
+      type={o.kieu === 'number' ? 'number' : 'text'}
       inputMode={o.kieu === 'number' ? 'numeric' : o.khoa === 'sdtKhanCap' ? 'tel' : undefined}
       placeholder={ph}
       value={giaTri}

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
-import { Button, Card, FormField, QueryState } from '@/components/ui';
+import { Button, Card, FormField, QueryState, NgayInput } from '@/components/ui';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { api } from '@/lib/api';
@@ -62,7 +62,7 @@ export function BaoCaoNgayScreen() {
     <div className="space-y-4 print:space-y-2">
       <Card className="flex flex-wrap items-end gap-3 print:hidden">
         <FormField label={t('baoCaoNgay.ngay')} htmlFor="bcn-ngay">
-          <input id="bcn-ngay" type="date" className="field" value={ngay} onChange={(e) => setNgay(e.target.value)} />
+          <NgayInput id="bcn-ngay" className="field" value={ngay} onChange={(e) => setNgay(e.target.value)} />
         </FormField>
         <Button variant="ghost" onClick={() => window.print()}>
           <Printer className="h-4 w-4" aria-hidden />

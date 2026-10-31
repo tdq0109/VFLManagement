@@ -16,3 +16,4 @@ export { HopThoai } from './HopThoai';
 export { MenuNut, type MucMenu } from './MenuNut';
 export { toast, Toaster, type ToastItem, type ToastTone } from './Toast';
 export { ErrorBoundary } from './ErrorBoundary';
+export { NgayInput, NgayGioInput, ThangInput } from './NgayInput';
