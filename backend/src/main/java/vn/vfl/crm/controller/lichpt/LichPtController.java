@@ -71,6 +71,20 @@ public class LichPtController {
     }
 
     /** PTB-03: Chờ xác nhận → Đã xác nhận. */
+    /** 31/10 — đặt buổi tập thử PT F0 / FA cho hội viên hoặc khách tiềm năng. */
+    @PostMapping("/tap-thu")
+    public LichPtViews.BuoiPt datTapThu(@RequestBody LichPtViews.DatTapThu body) {
+        return lichPt.datTapThu(body);
+    }
+
+    /** 31/10 — hội viên và suất F0 / FA chu kỳ 3 tháng hiện tại; {@code chuaDung=true}: chỉ người còn suất chưa đặt. */
+    @GetMapping("/tap-thu/hoi-vien")
+    public List<LichPtViews.HoiVienTapThu> hoiVienTapThu(@RequestParam(required = false) String locationId,
+                                                          @RequestParam(required = false) String search,
+                                                          @RequestParam(required = false, defaultValue = "false") boolean chuaDung) {
+        return lichPt.hoiVienTapThu(locationId, search, chuaDung);
+    }
+
     @PostMapping("/buoi/{id}/xac-nhan")
     public LichPtViews.BuoiPt xacNhan(@PathVariable String id) {
         return lichPt.xacNhan(id);

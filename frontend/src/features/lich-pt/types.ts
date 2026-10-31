@@ -100,7 +100,7 @@ export interface BuoiPt {
   batDau: string;
   ketThuc: string;
   trangThai: TrangThaiBuoi;
-  /** Buổi tập thử PT của lead — chỉ hiển thị, thao tác ở màn Khách tiềm năng. */
+  /** Buổi tập thử PT F0 / FA (của lead hoặc hội viên) — thao tác ngay ở Lịch PT, không trừ buổi. */
   laTapThu: boolean;
   ghiChu?: string;
   daTruBuoi: boolean;
@@ -115,6 +115,55 @@ export interface BuoiPt {
   hanDoiLich?: string;
   /** SRS v2.2 — loại hình tập luyện: buổi trong gói / buổi tặng / tập thử F0 / FA. */
   loaiBuoi?: LoaiBuoi;
+  /** Buổi tập thử: lead theo dõi bán (hội viên: lead "Bán thêm" nhu cầu PT). */
+  leadId?: string;
+  /** Buổi tập thử của khách tiềm năng (lead) hay của hội viên. */
+  doiTuongThu?: 'lead' | 'hoi-vien';
+  /** Mã buổi tập thử TRY-0001. */
+  maThu?: string;
+}
+
+/** 31/10 — đặt F0 / FA: hội viên (khachId) hoặc khách tiềm năng (leadId). */
+export interface DatTapThuInput {
+  khachId?: string;
+  leadId?: string;
+  loai: 'f0' | 'fa';
+  hlvId: string;
+  batDau: string;
+  thoiLuongPhut?: number;
+  locationId?: string;
+  ghiChu?: string;
+}
+
+export interface BuoiThuHoiVien {
+  bookingId: string;
+  trangThai: TrangThaiBuoi;
+  batDau: string;
+}
+
+/** Hội viên và suất F0 / FA của chu kỳ 3 tháng hiện tại. `datDuoc` trống = đã đặt đủ F0 và FA. */
+export interface HoiVienTapThu {
+  khachId: string;
+  khachTen: string;
+  soDienThoai?: string;
+  maKhach?: string;
+  maHoiVien?: string;
+  locationId: string;
+  locationTen?: string;
+  chuKy: number;
+  chuKyTu: string;
+  chuKyDen: string;
+  conNgay: number;
+  f0?: BuoiThuHoiVien;
+  fa?: BuoiThuHoiVien;
+  datDuoc?: 'f0' | 'fa';
+  leadId?: string;
+}
+
+export interface HoiVienTapThuParams {
+  locationId?: string;
+  search?: string;
+  chuaDung?: boolean;
 }
 
 export type LoaiBuoi = 'goi' | 'tang' | 'f0' | 'fa';

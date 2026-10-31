@@ -98,6 +98,11 @@ public class LeadCommandService {
     private final HoSoKhachService hoSoKhach;
     private final TrialPassService trialPasses;
 
+    /* Luật F0 / FA (khách tiềm năng theo lead, hội viên theo chu kỳ 3 tháng). Field injection để không đổi
+       constructor đang dùng. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.lichpt.TapThuF0Fa f0Fa;
+
     public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
                               LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu,
                               LeadHoSoMoRong hoSoMoRong,
@@ -682,24 +687,27 @@ public class LeadCommandService {
                     .build());
         }
 
-        long daCo = em.createQuery("select count(b) from Booking b where b.lead.id = :l and b.isTrial = true "
-                        + "and b.trialSessionNo is not null", Long.class)
-                .setParameter("l", lead.getId()).getSingleResult();
-        Short soBuoi = daCo < 2 ? (short) (daCo + 1) : null; // CHECK: trial_session_no ∈ {1, 2}
-        /* SRS v2.2: loại hình F0 / FA = buổi thử thứ nhất / thứ hai của lead. Chọn F0 khi đã có F0 (hoặc FA
-           khi chưa có F0) là đặt sai thứ tự — báo rõ thay vì gắn nhãn sai. */
+        /* SRS v2.2: loại hình F0 / FA. Khách tiềm năng: buổi thử thứ nhất / thứ hai của lead (chọn sai thứ tự
+           thì báo rõ thay vì gắn nhãn sai). 31/10: buổi PT của khách ĐANG LÀ HỘI VIÊN tính theo chu kỳ 3 tháng
+           của khách (TapThuF0Fa) — mặc định F0, đã có F0 thì FA. */
         String lanThu = trimToNull(in.lanThu());
-        if (lanThu != null) {
-            short muon = switch (lanThu.toLowerCase()) {
-                case "f0" -> (short) 1;
-                case "fa" -> (short) 2;
-                default -> throw ProblemException.field(400, "Loại buổi thử không hợp lệ.", "lanThu", "Chọn F0 hoặc FA.");
-            };
-            if (soBuoi == null || soBuoi != muon) {
-                throw ProblemException.field(409, daCo >= 2 ? "Lead đã dùng đủ hai buổi thử F0 và FA."
-                                : muon == 1 ? "Lead đã có buổi F0 — buổi tiếp theo là FA." : "Lead chưa có buổi F0.",
-                        "lanThu", daCo >= 2 ? "Đã đủ F0 và FA." : muon == 1 ? "Chọn FA." : "Đặt F0 trước.");
+        Short soBuoi;
+        String loaiKhach = null;
+        OffsetDateTime mocHv = "pt".equals(loai) ? f0Fa.mocHoiVien(actor.tenantId(), lead.getCustomer().getId()) : null;
+        if (mocHv != null) {
+            String muon = lanThu;
+            if (muon == null) {
+                var ck = vn.vfl.crm.service.lichpt.TapThuF0Fa.chuKy(mocHv, batDau, LeadFlow.zone(clb));
+                boolean coF0 = f0Fa.buoiTrongKhoang(actor.tenantId(), lead.getCustomer().getId(), ck.tu(), ck.den(), 0L)
+                        .stream().anyMatch(x -> x.soBuoi() == 1);
+                muon = coF0 ? "fa" : "f0";
             }
+            var kq = f0Fa.kiemHoiVien(actor.tenantId(), lead.getCustomer().getId(), mocHv, muon, batDau,
+                    LeadFlow.zone(clb), 0L);
+            soBuoi = kq.soBuoi();
+            loaiKhach = kq.loaiKhach();
+        } else {
+            soBuoi = f0Fa.kiemLead(actor.tenantId(), lead.getId(), lanThu, 0L);
         }
 
         Booking booking = Booking.builder()
@@ -709,6 +717,7 @@ public class LeadCommandService {
                 .lead(lead)
                 .isTrial(true)
                 .trialSessionNo(soBuoi)
+                .trialCustomerType(loaiKhach)
                 .trialPassId(veId)
                 .status("confirmed")
                 .reservedUnits(0)
@@ -1029,6 +1038,113 @@ public class LeadCommandService {
             doiStage(actor, lead, LeadFlow.ASSIGNED, null);
         }
         return xong(actor, lead);
+    }
+
+    /* ════════════════════════ Lịch PT gọi (F0 / FA) ════════════════════════
+       Các hàm dưới đây KHÔNG tự kiểm quyền Lead: bên gọi (LichPtService) đã kiểm quyền đặt / điều phối
+       buổi PT tại CLB. Không gọi xong() — em.clear() sẽ xoá ngữ cảnh của giao dịch Lịch PT đang chạy. */
+
+    /**
+     * 31/10 — đặt F0 / FA cho hội viên thì theo dõi bán PT qua Lead: lấy lead đang mở nhu cầu PT của khách
+     * tại CLB; chưa có thì mở lead "Bán thêm" nhu cầu PT. Sale phụ trách: sale của lead gần nhất của khách
+     * (ưu tiên cùng CLB), không có thì HLV của buổi (PT cũng là người bán được — quy ước 30/10).
+     * Nguồn: nguồn của lead gần nhất, không có thì nguồn của khách, không có nữa thì "TỰ KIẾM" / nguồn đầu tiên.
+     */
+    @Transactional
+    public Lead leadPtChoHoiVien(long customerId, long branchId, Long hlvEmployeeId) {
+        LeadActorResolver.Actor actor = actors.current();
+        ServiceType pt = dichVuTapThu(actor, "pt");
+        Lead mo = query.findOpenLead(actor.tenantId(), customerId, branchId, pt.getId());
+        if (mo != null) return mo;
+
+        Customer khach = em.find(Customer.class, customerId);
+        Branch clb = em.find(Branch.class, branchId);
+        if (khach == null || !khach.getTenant().getId().equals(actor.tenantId())) {
+            throw ProblemException.notFound("Không tìm thấy khách.");
+        }
+        Lead truoc = em.createQuery("select l from Lead l left join l.branch br where l.tenant.id = :t "
+                        + "and l.customer.id = :c order by case when br.id = :b then 0 else 1 end, l.id desc", Lead.class)
+                .setParameter("t", actor.tenantId()).setParameter("c", customerId).setParameter("b", branchId)
+                .setMaxResults(1).getResultStream().findFirst().orElse(null);
+        LeadSource nguon = truoc != null ? truoc.getSource() : khach.getSource();
+        SourceDetail chiTiet = truoc != null ? truoc.getSourceDetail() : khach.getSourceDetail();
+        if (nguon == null) {
+            List<LeadSource> ds = em.createQuery("select s from LeadSource s where s.tenant.id = :t "
+                            + "and (s.isActive is null or s.isActive = true) order by case when upper(s.code) = 'TU_KIEM' then 0 else 1 end, s.id", LeadSource.class)
+                    .setParameter("t", actor.tenantId()).setMaxResults(1).getResultList();
+            if (ds.isEmpty()) throw ProblemException.conflict("Chưa khai báo nguồn khách để mở lead PT cho hội viên.");
+            nguon = ds.getFirst();
+            chiTiet = null;
+        }
+        ensureCustomerBranch(actor, khach, clb);
+        Lead lead = Lead.builder()
+                .tenant(actor.tenant())
+                .customer(khach)
+                .branch(clb)
+                .source(nguon)
+                .sourceDetail(chiTiet)
+                .interestedService(pt)
+                .needNote("Hội viên tập thử PT (F0 / FA) — mở từ Lịch PT")
+                .stage("new")
+                .opportunityType(LOAI_BAN_THEM)
+                .build();
+        em.persist(lead);
+        em.flush();
+        ghiStage(actor, lead, null, "new", AUTO_REASON, null, null);
+        events.write(actor, lead, "stage", "lead.sk.moTuTapThuHoiVien", null, null);
+        Employee sale = truoc != null && truoc.getAssignedSale() != null ? truoc.getAssignedSale()
+                : hlvEmployeeId == null ? null : em.find(Employee.class, hlvEmployeeId);
+        if (sale != null) {
+            giaoCho(actor, lead, sale, null);
+            doiStage(actor, lead, LeadFlow.ASSIGNED, null);
+        }
+        em.flush();
+        return lead;
+    }
+
+    /** Lịch PT vừa đặt buổi thử {@code ma} cho lead: ghi sự kiện, hẹn theo dõi lúc tập, đẩy lead tới Trải nghiệm. */
+    @Transactional
+    public void daDatTapThuTuLichPt(long leadId, String ma, String clbTen, OffsetDateTime batDau) {
+        LeadActorResolver.Actor actor = actors.current();
+        Lead lead = em.find(Lead.class, leadId, LockModeType.PESSIMISTIC_WRITE);
+        if (lead == null || !dangMo(lead.getStage())) return;
+        lead.setNextFollowUpAt(batDau);
+        events.write(actor, lead, "tap-thu", "lead.sk.datTapThu",
+                Map.<String, Object>of("ma", ma == null ? "" : ma, "clb", clbTen == null ? "" : clbTen), null);
+        tienToi(actor, lead, LeadFlow.TRIAL);
+        lead.setUpdatedAt(now());
+        em.flush();
+    }
+
+    /**
+     * Lịch PT vừa đổi trạng thái buổi thử: {@code completed} trừ vé trải nghiệm (nếu đặt bằng vé) và hẹn
+     * theo dõi sau 4 giờ; {@code no_show} / {@code cancelled} / {@code reschedule} ghi sự kiện lên lead.
+     */
+    @Transactional
+    public void tapThuDoiTuLichPt(long bookingId, String suKien) {
+        LeadActorResolver.Actor actor = actors.current();
+        em.flush();
+        Booking b = em.find(Booking.class, bookingId);
+        if (b == null || !Boolean.TRUE.equals(b.getIsTrial())) return;
+        em.refresh(b);
+        if ("completed".equals(suKien)) {
+            trialPasses.dungChoBuoiThu(b, b.getSession().getBranch().getId());
+        }
+        Lead lead = b.getLead();
+        if (lead == null || !dangMo(lead.getStage())) return;
+        String khoa = switch (suKien) {
+            case "completed" -> "lead.sk.ketQuaTapThu";
+            case "no_show" -> "lead.sk.vangTapThu";
+            case "cancelled" -> "lead.sk.huyTapThu";
+            case "reschedule" -> "lead.sk.doiLichTapThu";
+            default -> null;
+        };
+        if (khoa == null) return;
+        events.write(actor, lead, "tap-thu", khoa,
+                Map.<String, Object>of("ma", b.getTrialCode() == null ? "" : b.getTrialCode()), null);
+        if ("completed".equals(suKien) || "no_show".equals(suKien)) lead.setNextFollowUpAt(now().plusHours(4));
+        lead.setUpdatedAt(now());
+        em.flush();
     }
 
     /* ════════════════════════ Nội bộ ════════════════════════ */

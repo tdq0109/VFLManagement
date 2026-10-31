@@ -145,6 +145,14 @@ public class LichPtService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LichPtTuDong tuDong;
 
+    /* 31/10 — F0 / FA: luật suất tập thử và đồng bộ lead. Field injection như tuDong. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TapThuF0Fa f0Fa;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private vn.vfl.crm.service.crm.lead.LeadCommandService leadLenh;
+
     public LichPtService(PermissionEvaluator permissionEvaluator, AuditService auditService) {
         this.permissionEvaluator = permissionEvaluator;
         this.auditService = auditService;
@@ -625,12 +633,16 @@ public class LichPtService {
                     trangThai, laTapThu, (String) r[18],
                     Boolean.TRUE.equals(r[19]), conLai,
                     isoMs(r[23]), isoMs(r[24]),
-                    laTapThu ? List.of() : thaoTac(trangThai, batDau, ketThuc, bayGio, dat, laHlv,
+                    /* 31/10: buổi tập thử F0 / FA thao tác ngay ở Lịch PT như buổi trong gói (không trừ buổi). */
+                    thaoTac(trangThai, batDau, ketThuc, bayGio, dat, laHlv,
                             n.overrideDuoc(branch), luat, luat.hanDoi(batDau, cutoffGoi)),
-                    !laTapThu && cho ? isoMs(luat.hetAnHanLuc(batDau)) : null,
-                    !laTapThu && cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null,
+                    cho ? isoMs(luat.hetAnHanLuc(batDau)) : null,
+                    cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null,
                     laTapThu ? (r[27] != null && ((Number) r[27]).intValue() == 2 ? "fa" : "f0")
-                            : "tang".equals(r[26]) ? "tang" : "goi"));
+                            : "tang".equals(r[26]) ? "tang" : "goi",
+                    r[28] == null ? null : String.valueOf(lng(r[28])),
+                    laTapThu ? (r[29] != null ? "hoi-vien" : r[28] != null ? "lead" : null) : null,
+                    (String) r[30]));
         }
         return out;
     }
@@ -678,7 +690,7 @@ public class LichPtService {
                    cast(floor(extract(epoch from b.checked_in_at) * 1000) as bigint) as check_in_luc,
                    cast(floor(extract(epoch from b.completed_at) * 1000) as bigint) as xong_luc,
                    coalesce(m.cancel_cutoff_minutes_snapshot, 0) as cancel_cutoff,
-                   b.loai_buoi, b.trial_session_no
+                   b.loai_buoi, b.trial_session_no, b.lead_id, b.trial_customer_type, b.trial_code
               from bookings b
               join sessions s on s.id = b.session_id
               join customers c on c.id = b.customer_id
@@ -963,6 +975,220 @@ public class LichPtService {
         return motBuoi(n, booking);
     }
 
+    /* ════════════════════════ Tập thử PT F0 / FA (31/10) ════════════════════════ */
+
+    /**
+     * Đặt buổi tập thử PT F0 / FA từ Lịch PT.
+     *
+     * <ul>
+     *   <li><b>Hội viên</b> (khách đang có gói hiệu lực, mọi loại gói): 1 F0 + 1 FA mỗi chu kỳ 3 tháng
+     *       ({@link TapThuF0Fa}). Buổi gắn lead đang mở nhu cầu PT của khách tại CLB; chưa có thì tự mở lead
+     *       "Bán thêm" để theo dõi bán PT.</li>
+     *   <li><b>Khách tiềm năng</b>: chọn lead đang mở; mỗi lead một F0 rồi một FA như màn Lead.</li>
+     * </ul>
+     * Không gói nên không giữ / trừ buổi. Luật đặt (giờ CLB, trùng lịch, đặt trước, buổi / ngày, cần xác nhận)
+     * như buổi PT thường.
+     */
+    @Transactional
+    public LichPtViews.BuoiPt datTapThu(LichPtViews.DatTapThu in) {
+        Nguoi n = new Nguoi();
+        if (in == null) throw ProblemException.badRequest("Thiếu thông tin đặt buổi tập thử.");
+        if (f0Fa == null || leadLenh == null) throw ProblemException.conflict("Chức năng tập thử chưa sẵn sàng.");
+        String loai = LeadFlow.trimToNull(in.loai());
+        short muon = TapThuF0Fa.soCua(loai);
+        Long leadId = LeadFlow.parseIdOrNull(in.leadId());
+        Long khachId = LeadFlow.parseIdOrNull(in.khachId());
+        if (leadId == null && khachId == null) {
+            throw ProblemException.field(400, "Chọn hội viên hoặc khách tiềm năng.", "khachId",
+                    "Chọn hội viên hoặc khách tiềm năng.");
+        }
+        Object[] ld = leadId == null ? null : motDong(em.createNativeQuery(
+                        "select customer_id, branch_id, stage from leads where tenant_id = :t and id = :l")
+                .setParameter("t", n.tenantId).setParameter("l", leadId), "Không tìm thấy lead.");
+        long khach = khachId != null ? khachId : lng(ld[0]);
+        if (ld != null && lng(ld[0]) != khach) throw ProblemException.badRequest("Lead không thuộc khách này.");
+        Object[] kh = motDong(em.createNativeQuery("""
+                        select c.full_name,
+                               (select mb.home_branch_id from members mb where mb.tenant_id = c.tenant_id
+                                 and mb.customer_id = c.id order by mb.id limit 1)
+                          from customers c where c.tenant_id = :t and c.id = :c and c.archived_at is null
+                        """).setParameter("t", n.tenantId).setParameter("c", khach), "Không tìm thấy khách.");
+        String khachTen = (String) kh[0];
+
+        Long loc = LeadFlow.parseIdOrNull(in.locationId());
+        Long branchObj = loc != null ? loc : ld != null && ld[1] != null ? lng(ld[1]) : lng(kh[1]);
+        if (branchObj == null) throw ProblemException.field(400, "Chọn CLB.", "locationId", "Chọn CLB.");
+        long branch = branchObj;
+        if (!n.clbXem.containsKey(branch)) throw ProblemException.notFound("Không tìm thấy CLB.");
+        if (!n.datDuoc(branch)) throw new ProblemException(403, "Bạn không có quyền đặt lịch PT ở CLB này.");
+
+        ProblemException.Errors errors = new ProblemException.Errors();
+        ZoneId zone = zoneCua(n.tenantId, branch);
+        OffsetDateTime batDau = LeadFlow.parseTime(in.batDau(), "batDau", zone);
+        int thoiLuong = in.thoiLuongPhut() == null ? THOI_LUONG_MAC_DINH : in.thoiLuongPhut();
+        if (batDau == null) errors.add("batDau", "Chọn giờ tập.");
+        else if (batDau.isBefore(LeadFlow.now().minusMinutes(5))) errors.add("batDau", "Giờ tập đã qua.");
+        if (thoiLuong < 15 || thoiLuong > 240) errors.add("thoiLuongPhut", "Thời lượng từ 15 đến 240 phút.");
+        Long hlv = LeadFlow.parseIdOrNull(in.hlvId());
+        if (hlv == null) errors.add("hlvId", "Chọn HLV.");
+        errors.throwIfAny("Buổi tập thử chưa hợp lệ.");
+        OffsetDateTime ketThuc = batDau.plusMinutes(thoiLuong);
+
+        /* Suất: hội viên theo chu kỳ 3 tháng; khách tiềm năng theo lead. */
+        OffsetDateTime moc = f0Fa.mocHoiVien(n.tenantId, khach);
+        short so;
+        String loaiKhach = null;
+        boolean leadMo = ld != null && LeadFlow.dangMo((String) ld[2]);
+        if (moc != null) {
+            var kq = f0Fa.kiemHoiVien(n.tenantId, khach, moc, loai, batDau, zone, 0L);
+            so = kq.soBuoi();
+            loaiKhach = kq.loaiKhach();
+        } else {
+            if (ld == null) {
+                throw new ProblemException(409, "Khách không có gói hội viên đang hiệu lực — đặt F0 / FA theo lead "
+                        + "của khách (chọn ở mục Khách tiềm năng).", null, "NOT_ACTIVE_MEMBER");
+            }
+            if (!leadMo) throw ProblemException.conflict("Lead đã đóng, không đặt buổi tập thử được nữa.");
+            Short s2 = f0Fa.kiemLead(n.tenantId, leadId, loai, 0L);
+            so = s2 == null ? muon : s2;
+        }
+
+        kiemHlv(n.tenantId, hlv, branch);
+        kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
+        kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
+        kiemLuatDat(n, branch, khach, 0L, batDau, zone, 0L);
+
+        long leadDung = moc != null && !leadMo ? leadLenh.leadPtChoHoiVien(khach, branch, hlv).getId() : leadId;
+        em.flush();
+
+        Object st = em.createNativeQuery("""
+                        select id from service_types where tenant_id = :t and is_active
+                         order by case when upper(code) = 'PT' then 0 else 1 end, id limit 1
+                        """).setParameter("t", n.tenantId).getResultList().stream().findFirst().orElse(null);
+        if (st == null) throw ProblemException.conflict("Chưa khai báo loại dịch vụ PT.");
+
+        boolean canXacNhan = n.luat(branch).canXacNhan();
+        String trangThai = canXacNhan ? "pending" : "confirmed";
+        String nhan = so == 2 ? "FA" : "F0";
+        long session = taoBuoi(n, branch, lng(st), hlv, batDau, ketThuc, "Tập thử " + nhan + " · " + khachTen);
+        long booking = soMoi("bookings");
+        String ma = String.format("TRY-%04d", booking);
+        chay(em.createNativeQuery("""
+                        insert into bookings (id, tenant_id, session_id, customer_id, lead_id, is_trial, trial_session_no,
+                                              trial_customer_type, trial_code, status, reserved_units, consumption_cycle,
+                                              booked_at, confirmed_by, created_by, notes)
+                        values (:id, :t, :s, :c, :l, true, :so, nullif(cast(:lk as varchar), ''), :ma, :tt, 0, 1, now(),
+                                nullif(:xn, 0), :u, nullif(cast(:ghi as text), ''))
+                        """)
+                .setParameter("id", booking).setParameter("t", n.tenantId).setParameter("s", session)
+                .setParameter("c", khach).setParameter("l", leadDung).setParameter("so", so)
+                .setParameter("lk", loaiKhach == null ? "" : loaiKhach).setParameter("ma", ma).setParameter("tt", trangThai)
+                .setParameter("xn", canXacNhan ? 0L : n.userId).setParameter("u", n.userId)
+                .setParameter("ghi", chuoi(in.ghiChu())));
+        suKien(n, booking, "", trangThai, "Đặt buổi tập thử " + nhan + (loaiKhach != null ? " (hội viên)" : "")
+                + (canXacNhan ? " — chờ xác nhận" : ""), "status", 0, 0, null, null);
+        leadLenh.daDatTapThuTuLichPt(leadDung, ma, n.clbXem.get(branch), batDau);
+        return motBuoi(n, booking);
+    }
+
+    /**
+     * Hội viên (khách đang có gói hiệu lực) và suất F0 / FA của chu kỳ 3 tháng hiện tại. {@code chuaDung}:
+     * chỉ hội viên còn suất chưa đặt — danh sách cảnh báo "chưa dùng buổi tập thử miễn phí".
+     */
+    @Transactional(readOnly = true)
+    public List<LichPtViews.HoiVienTapThu> hoiVienTapThu(String locationId, String search, boolean chuaDung) {
+        Nguoi n = new Nguoi();
+        List<Long> clb = n.clbLoc(locationId);
+        if (f0Fa == null) return List.of();
+        String q = LeadFlow.trimToNull(search);
+        List<?> rows = em.createNativeQuery("""
+                        select distinct on (c.id) c.id, c.full_name, c.phone, c.customer_code, mb.member_code,
+                               coalesce(mb.home_branch_id, o.branch_id) as branch_id,
+                               cast(floor(extract(epoch from coalesce(mb.joined_at, m.valid_from)) * 1000) as bigint) as moc
+                          from membership_participants p
+                          join memberships m on m.tenant_id = p.tenant_id and m.id = p.membership_id
+                          join order_items oi on oi.tenant_id = m.tenant_id and oi.id = m.order_item_id
+                          join orders o on o.tenant_id = oi.tenant_id and o.id = oi.order_id
+                          join customers c on c.tenant_id = p.tenant_id and c.id = coalesce(p.customer_id, o.customer_id)
+                          left join members mb on mb.tenant_id = c.tenant_id and mb.customer_id = c.id
+                         where p.tenant_id = :t and m.status = 'active'
+                           and (p.valid_until is null or p.valid_until > now())
+                           and c.archived_at is null
+                           and coalesce(mb.home_branch_id, o.branch_id) in (:clb)
+                           and (cast(:q as text) = '' or c.full_name ilike :like or c.phone like :like
+                                or c.customer_code ilike :like or mb.member_code ilike :like)
+                         order by c.id, m.valid_from
+                        """)
+                .setParameter("t", n.tenantId).setParameter("clb", clb).setParameter("q", q == null ? "" : q)
+                .setParameter("like", q == null ? "%" : "%" + q.replace("%", "").replace("_", "") + "%")
+                .getResultList();
+        if (rows.isEmpty()) return List.of();
+        List<Long> ids = new ArrayList<>();
+        for (Object row : rows) ids.add(lng(((Object[]) row)[0]));
+
+        /* Buổi F0 / FA của các khách quanh hiện tại (một truy vấn), rồi chia theo chu kỳ của từng người. */
+        Map<Long, List<Object[]>> thu = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select b.customer_id, b.id, b.trial_session_no, b.status,
+                               cast(floor(extract(epoch from s.starts_at) * 1000) as bigint)
+                          from bookings b
+                          join sessions s on s.tenant_id = b.tenant_id and s.id = b.session_id
+                         where b.tenant_id = :t and b.customer_id in (:ids) and b.is_trial and s.session_kind = 'pt'
+                           and b.trial_session_no in (1, 2) and b.status not in ('cancelled', 'no_show')
+                           and s.starts_at >= now() - interval '4 months' and s.starts_at < now() + interval '4 months'
+                         order by s.starts_at, b.id
+                        """).setParameter("t", n.tenantId).setParameter("ids", ids).getResultList()) {
+            Object[] r = (Object[]) row;
+            thu.computeIfAbsent(lng(r[0]), k -> new ArrayList<>()).add(r);
+        }
+        Map<Long, Long> leadPt = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select l.customer_id, l.branch_id, max(l.id) from leads l
+                          join service_types st on st.id = l.interested_service_id and upper(st.code) = 'PT'
+                         where l.tenant_id = :t and l.customer_id in (:ids) and l.stage not in ('won', 'lost')
+                         group by l.customer_id, l.branch_id
+                        """).setParameter("t", n.tenantId).setParameter("ids", ids).getResultList()) {
+            Object[] r = (Object[]) row;
+            leadPt.put(lng(r[0]) * 1_000_003L + lng(r[1]), lng(r[2]));
+        }
+
+        Map<Long, ZoneId> zones = new LinkedHashMap<>();
+        OffsetDateTime bayGio = LeadFlow.now();
+        List<LichPtViews.HoiVienTapThu> out = new ArrayList<>();
+        for (Object row : rows) {
+            Object[] r = (Object[]) row;
+            long kh = lng(r[0]);
+            long br = lng(r[5]);
+            ZoneId zone = zones.computeIfAbsent(br, b -> zoneCua(n.tenantId, b));
+            OffsetDateTime moc = r[6] == null ? bayGio : Instant.ofEpochMilli(lng(r[6])).atZone(zone).toOffsetDateTime();
+            TapThuF0Fa.ChuKy ck = TapThuF0Fa.chuKy(moc, bayGio, zone);
+            LichPtViews.BuoiThuHoiVien f0 = null;
+            LichPtViews.BuoiThuHoiVien fa = null;
+            for (Object[] b : thu.getOrDefault(kh, List.of())) {
+                long bd = lng(b[4]);
+                if (bd < ck.tu().toInstant().toEpochMilli() || bd >= ck.den().toInstant().toEpochMilli()) continue;
+                var v = new LichPtViews.BuoiThuHoiVien(String.valueOf(lng(b[1])), (String) b[3], isoMs(bd));
+                if (((Number) b[2]).intValue() == 1 && f0 == null) f0 = v;
+                if (((Number) b[2]).intValue() == 2 && fa == null) fa = v;
+            }
+            String datDuoc = f0 == null ? "f0" : fa == null ? "fa" : null;
+            if (chuaDung && datDuoc == null) continue;
+            boolean dat = n.datDuoc(br);
+            Long lead = leadPt.get(kh * 1_000_003L + br);
+            out.add(new LichPtViews.HoiVienTapThu(
+                    String.valueOf(kh), (String) r[1], dat ? (String) r[2] : null, (String) r[3], (String) r[4],
+                    String.valueOf(br), n.clbXem.get(br), ck.so() + 1,
+                    ck.tu().atZoneSameInstant(zone).toLocalDate().toString(),
+                    ck.den().atZoneSameInstant(zone).toLocalDate().minusDays(1).toString(),
+                    (int) Math.max(0, ChronoUnit.DAYS.between(bayGio.atZoneSameInstant(zone).toLocalDate(),
+                            ck.den().atZoneSameInstant(zone).toLocalDate())),
+                    f0, fa, datDuoc, lead == null ? null : String.valueOf(lead)));
+            if (out.size() >= 300) break;
+        }
+        out.sort(Comparator.comparing(LichPtViews.HoiVienTapThu::khachTen, Comparator.nullsLast(String::compareTo)));
+        return out;
+    }
+
     /** Xác nhận lịch PT (PTB-03): {@code pending → confirmed}. Lễ tân, quản lý hoặc HLV của buổi. */
     @Transactional
     public LichPtViews.BuoiPt xacNhan(String bookingId) {
@@ -1025,6 +1251,15 @@ public class LichPtService {
         kiemGioMoCua(n.tenantId, b.branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, b.khach, b.branch, batDau, ketThuc, b.session, zone);
         kiemLuatDat(n, b.branch, b.khach, b.entitlement, batDau, zone, b.id);
+        /* F0 / FA của hội viên: giờ mới có thể rơi sang chu kỳ khác — kiểm lại suất (bỏ qua chính buổi này). */
+        if (b.laThu && b.loaiKhach != null && b.soThu != null && f0Fa != null) {
+            OffsetDateTime moc = f0Fa.mocHoiVien(n.tenantId, b.khach);
+            if (moc != null) {
+                var kq = f0Fa.kiemHoiVien(n.tenantId, b.khach, moc, b.soThu == 2 ? "fa" : "f0", batDau, zone, b.id);
+                chay(em.createNativeQuery("update bookings set trial_customer_type = :k where tenant_id = :t and id = :b")
+                        .setParameter("k", kq.loaiKhach()).setParameter("t", n.tenantId).setParameter("b", b.id));
+            }
+        }
         if (quaHan) lyDo = lyDo + " (quá hạn đổi lịch — Quản lý đổi)";
 
         // Huỷ buổi cũ TRƯỚC: trigger chống trùng sẽ thấy buổi cũ của chính HLV này nếu giờ mới chồng giờ cũ.
@@ -1035,6 +1270,7 @@ public class LichPtService {
         chay(em.createNativeQuery("update bookings set session_id = :s, updated_at = now() where tenant_id = :t and id = :b")
                 .setParameter("s", moi).setParameter("t", n.tenantId).setParameter("b", b.id));
         suKien(n, b.id, b.trangThai, b.trangThai, lyDo, "reschedule", b.session, moi, null, null);
+        dongBoLead(b, "reschedule");
         dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
@@ -1068,6 +1304,7 @@ public class LichPtService {
                 .setParameter("ly", lyDo).setParameter("t", n.tenantId).setParameter("s", b.session));
         suKien(n, b.id, b.trangThai, "cancelled", (muon ? "Huỷ muộn" + (tru ? " (đã trừ buổi)" : "") + ": " : "") + lyDo,
                 "status", 0, 0, null, null);
+        dongBoLead(b, "cancelled");
         dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
@@ -1178,6 +1415,7 @@ public class LichPtService {
                 .setParameter("ghi", chuoi(ghi)).setParameter("t", n.tenantId).setParameter("b", b.id));
         ketThucBuoi(n, b, "completed", "");
         suKien(n, b.id, b.trangThai, "completed", ghi == null ? "Hoàn thành" : ghi, "status", 0, 0, null, null);
+        dongBoLead(b, "completed");
         dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
@@ -1212,6 +1450,7 @@ public class LichPtService {
         ketThucBuoi(n, b, "completed", "no_show");
         suKien(n, b.id, b.trangThai, "no_show", "Vắng" + (tru ? " (đã trừ buổi)" : " (không trừ buổi)")
                 + (ghi == null ? "" : ": " + ghi), "status", 0, 0, null, null);
+        dongBoLead(b, "no_show");
         dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
@@ -1237,7 +1476,10 @@ public class LichPtService {
         if (tt.equals(b.trangThai) && "giu".equals(buoi)) {
             throw ProblemException.field(400, "Không có gì thay đổi.", "trangThai", "Chọn trạng thái khác hoặc trừ / hoàn buổi.");
         }
-        if (!"giu".equals(buoi) && b.khongGioiHan) throw ProblemException.conflict("Gói không giới hạn — không có buổi để trừ / hoàn.");
+        if (!"giu".equals(buoi) && b.khongGioiHan) {
+            throw ProblemException.conflict(b.laThu ? "Buổi tập thử F0 / FA không trừ / hoàn buổi — chọn \"Giữ nguyên\"."
+                    : "Gói không giới hạn — không có buổi để trừ / hoàn.");
+        }
         if ("tru".equals(buoi) && b.daTru) throw ProblemException.conflict("Lượt này đã trừ buổi rồi.");
         if ("hoan".equals(buoi) && !b.daTru) throw ProblemException.conflict("Lượt này chưa trừ buổi nên không có gì để hoàn.");
 
@@ -1282,6 +1524,7 @@ public class LichPtService {
         auditService.log("Booking", b.id, "PT_OVERRIDE",
                 Map.of("trangThai", b.trangThai, "daTruBuoi", b.daTru),
                 Map.of("trangThai", tt, "buoi", buoi, "lyDo", lyDo), b.branch);
+        dongBoLead(b, tt);
         dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
     }
@@ -1367,6 +1610,11 @@ public class LichPtService {
         String trangThai, khachTen;
         int moiBuoi, luot, cancelCutoffPhut;
         boolean khongGioiHan, truVang, truHuyMuon, daTru;
+        /* 31/10 — buổi tập thử F0 / FA: không gói, không trừ buổi (khongGioiHan = true). */
+        boolean laThu;
+        Long lead;
+        Short soThu;
+        String loaiKhach;
 
         boolean cho() {
             return "pending".equals(trangThai) || "confirmed".equals(trangThai);
@@ -1386,11 +1634,13 @@ public class LichPtService {
         b.session = lng(r[0]);
         b.branch = lng(r[1]);
         if (!n.clbXem.containsKey(b.branch)) throw ProblemException.notFound("Không tìm thấy buổi PT.");
-        if (Boolean.TRUE.equals(r[2]) || r[4] == null) {
-            throw ProblemException.conflict("Đây là buổi tập thử của lead — thao tác ở màn Khách tiềm năng.");
-        }
+        b.laThu = Boolean.TRUE.equals(r[2]);
+        if (!b.laThu && r[4] == null) throw ProblemException.conflict("Buổi PT không gắn gói.");
         b.khach = lng(r[3]);
-        b.entitlement = lng(r[4]);
+        b.entitlement = r[4] == null ? 0L : lng(r[4]);
+        b.lead = lng(r[20]);
+        b.soThu = r[21] == null ? null : ((Number) r[21]).shortValue();
+        b.loaiKhach = (String) r[22];
         b.trangThai = (String) r[5];
         b.luot = ((Number) r[6]).intValue();
         b.batDau = lng(r[7]);
@@ -1406,6 +1656,7 @@ public class LichPtService {
         b.hetHan = lng(r[17]);
         b.daTru = Boolean.TRUE.equals(r[18]);
         b.khachTen = (String) r[19];
+        if (b.laThu) b.khongGioiHan = true;
         return b;
     }
 
@@ -1426,7 +1677,7 @@ public class LichPtService {
                             where u.booking_id = b.id and u.entry_type = 'consume'
                               and u.booking_cycle = b.consumption_cycle
                               and not exists (select 1 from usage_ledger r where r.reverses_entry_id = u.id)) as da_tru,
-                   c.full_name
+                   c.full_name, b.lead_id, b.trial_session_no, b.trial_customer_type
               from bookings b
               join sessions s on s.id = b.session_id
               join customers c on c.id = b.customer_id
@@ -1608,6 +1859,13 @@ public class LichPtService {
                 .setParameter("t", n.tenantId).setParameter("e", b.entitlement)
                 .getResultList().stream().findFirst().orElse(null);
         if (m != null) tuDong.capNhatHetBuoi(n.tenantId, ((Number) m).longValue());
+    }
+
+    /** Buổi tập thử: báo Lead (sự kiện, hẹn theo dõi, trừ vé trải nghiệm khi hoàn thành). */
+    private void dongBoLead(Buoi b, String suKien) {
+        if (!b.laThu || leadLenh == null) return;
+        em.flush();
+        leadLenh.tapThuDoiTuLichPt(b.id, suKien);
     }
 
     private void ketThucBuoi(Nguoi n, Buoi b, String trangThai, String ketQua) {

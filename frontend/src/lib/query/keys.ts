@@ -230,6 +230,8 @@ export const keys = {
     goi: (params: object) => ['lich-pt', 'goi', params] as const,
     khungTrong: (params: object) => ['lich-pt', 'khung-trong', params] as const,
     lichSu: (entitlementId: string, participantId?: string) => ['lich-pt', 'lich-su', entitlementId, participantId ?? ''] as const,
+    /* 31/10 — hội viên và suất F0 / FA chu kỳ 3 tháng (cảnh báo chưa dùng). */
+    tapThu: (params: object) => ['lich-pt', 'tap-thu', params] as const,
   },
   hopDong: {
     all: ['hop-dong'] as const,

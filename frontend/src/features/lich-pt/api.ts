@@ -5,9 +5,12 @@ import type {
   DanhMucPt,
   DatCauHinhInput,
   DatLichInput,
+  DatTapThuInput,
   DoiLichInput,
   GoiParams,
   GoiPt,
+  HoiVienTapThu,
+  HoiVienTapThuParams,
   KetQuaKhungTrong,
   KhungTrongParams,
   LichParams,
@@ -34,6 +37,10 @@ export const lichPtApi = {
     api.get(`${BASE}/goi/${entitlementId}`, { query: { participantId } }),
 
   datLich: (input: DatLichInput): Promise<BuoiPt> => api.post(`${BASE}/buoi`, input),
+  /* 31/10 — tập thử F0 / FA cho hội viên (1 F0 + 1 FA mỗi chu kỳ 3 tháng) hoặc khách tiềm năng. */
+  datTapThu: (input: DatTapThuInput): Promise<BuoiPt> => api.post(`${BASE}/tap-thu`, input),
+  hoiVienTapThu: (p: HoiVienTapThuParams): Promise<HoiVienTapThu[]> =>
+    api.get(`${BASE}/tap-thu/hoi-vien`, { query: { locationId: p.locationId, search: p.search, chuaDung: p.chuaDung } }),
   xacNhan: (id: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/xac-nhan`),
   doiLich: (id: string, input: DoiLichInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/doi-lich`, input),
   huy: (id: string, ghiChu: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/huy`, { ghiChu }),
