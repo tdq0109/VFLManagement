@@ -114,3 +114,74 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # sau khi
 - `backend/src/main/resources/application.yml` vẫn mang **mật khẩu Supabase, JWT secret và khoá PII mặc định** (để chạy local không cần biến môi trường). Production ghi đè hết qua `.env`, nhưng các giá trị đó đã nằm trong git → **đổi mật khẩu DB trên Supabase** và dùng JWT secret mới ở production.
 - `backend/tools/dump/` chứa dữ liệu khách thật — đã nằm trong `.gitignore`, không được commit.
 - Không đặt `CRM_FLYWAY_ENABLED=true` ở production.
+
+## 5. Bản test — test.vfl.vn (nhánh develop)
+
+Chạy song song production trên cùng VPS, **tách hẳn dữ liệu**:
+
+| | Production | Bản test |
+|---|---|---|
+| Địa chỉ | https://erp.vfl.vn | https://test.vfl.vn |
+| Nhánh deploy | `main` | `develop` (CI job "Deploy bản test") |
+| Thư mục VPS | `/opt/vfl` (project compose `vfl`) | `/opt/vfl-test` (project compose `vfl-test`) |
+| Database | Supabase `qiqmbijuyrsxcxotfvmi` | Postgres 17 trong compose (`vfl-test-db`, volume `vfl-test_db-data`) |
+| Migration | chạy tay `tools/prod_migrate.ps1` | **tự chạy** khi backend test khởi động (Flyway) |
+| Khoá JWT | khoá production | khoá riêng — đăng nhập hai bên không dùng chéo |
+| Khoá CCCD (`APP_PII_KEY`) | khoá production | **cùng** khoá production (dữ liệu nhân viên chép từ production) |
+
+Luồng: PR vào `develop` → merge → CI build ảnh + deploy test → thử trên test.vfl.vn → PR `develop` → `main`
+(chạy migration lên Supabase trước) → production.
+
+Caddy của production phục vụ luôn test.vfl.vn: frontend test nối vào mạng `vfl_default` với tên
+`vfl-test-frontend`. Mọi dịch vụ test có tiền tố `vfl-test-` để không trùng tên DNS `frontend` / `backend`
+của production trên mạng đó.
+
+### 5.1 Cài lần đầu (một lần)
+
+1. **DNS:** bản ghi `A` `test.vfl.vn` → `103.90.227.243` (nếu dùng Cloudflare: tắt proxy — mây xám — để Caddy
+   tự xin chứng chỉ).
+2. **VPS** (user `vfl`):
+
+   ```bash
+   sudo mkdir -p /opt/vfl-test && sudo chown vfl:vfl /opt/vfl-test
+   ```
+
+   Chép `deploy/test/.env.example` lên thành `/opt/vfl-test/.env` (hoặc chờ lượt CI đầu chép `.env.example`
+   rồi `cp .env.example .env`), `chmod 600 .env`, điền:
+   - `TEST_DB_PASSWORD` = `openssl rand -hex 24`
+   - `APP_JWT_SECRET` = `openssl rand -base64 48` (KHÁC production)
+   - `APP_PII_KEY` = đúng giá trị trong `/opt/vfl/.env`
+3. **Caddy:** `cp /opt/vfl-test/test.caddy /opt/vfl/caddy-sites/test.caddy` rồi
+   `cd /opt/vfl && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
+4. **Deploy lần đầu:** merge một PR vào `develop` (hoặc Actions → CI/CD → Run workflow trên nhánh `develop`).
+   Backend test dựng schema V0 → mới nhất (lần đầu ~2–4 phút; deploy.sh chờ `HEALTH_TIMEOUT=420` giây).
+5. **Nạp dữ liệu cấu hình từ production:**
+
+   ```bash
+   cd /opt/vfl-test && ./nap-du-lieu-tu-production.sh
+   ```
+
+   Chép doanh nghiệp, CLB, tài khoản + phân quyền, sản phẩm + giá + quyền lợi, khuyến mãi, danh mục. **Không**
+   chép khách, lead, hợp đồng, tiền. Đăng nhập test.vfl.vn bằng đúng tài khoản / mật khẩu production.
+
+GitHub: dùng lại các secret `VPS_*` đang có; environment `test` tự tạo ở lượt chạy đầu (tuỳ chọn đặt
+Required reviewers). Biến tuỳ chọn `VPS_TEST_DIR` (mặc định `/opt/vfl-test`).
+
+### 5.2 Hằng ngày
+
+| Việc | Lệnh (trên VPS) |
+|---|---|
+| Xem phiên bản / sức khoẻ | `cd /opt/vfl-test && ./deploy.sh status` |
+| Quay lui bản test | `cd /opt/vfl-test && ./deploy.sh rollback` |
+| Làm sạch dữ liệu test, nạp lại cấu hình mới nhất của production | `cd /opt/vfl-test && ./nap-du-lieu-tu-production.sh` |
+| Log backend test | `cd /opt/vfl-test && docker compose logs -f --tail=200 vfl-test-backend` |
+| psql vào DB test | `cd /opt/vfl-test && docker compose exec vfl-test-db psql -U postgres vfl_test` |
+| DBeaver từ máy mình | SSH tunnel `vfl@103.90.227.243` → `localhost:55434`, DB `vfl_test`, user `postgres`, mật khẩu `TEST_DB_PASSWORD` |
+| Xoá hẳn bản test (cả DB) | `cd /opt/vfl-test && docker compose down -v` |
+
+- Một migration lỗi trên bản test: backend test không lên → deploy.sh tự quay lui ảnh, nhưng **DB test có thể đã
+  chạy nửa chừng**. Sửa migration bằng một V mới; muốn làm lại từ đầu thì `docker compose down -v` rồi deploy lại
+  + nạp dữ liệu.
+- Ảnh Docker dùng chung với production; `PRUNE_KEEP_FROM=/opt/vfl` trong `.env` test để bản test không dọn mất ảnh
+  production cần cho quay lui.
+- RAM: bản test giới hạn backend 1,5 GB, frontend 768 MB, DB 768 MB (VPS 15 GB, production backend 3 GB).
