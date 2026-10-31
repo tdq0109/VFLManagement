@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Search, UserPlus, XCircle } from 'lucide-react';
-import { Button, Card, Drawer, FormField, HopThoai, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
+import { Button, Card, Drawer, FormField, HopThoai, Pill, QueryState, Table, Td, Th, toast, NgayInput } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -272,10 +272,10 @@ function FormLop({ locationId, lop, onDong, onXong }: { locationId: string; lop:
           </FormField>
         </div>
         <FormField label={t('lopNhom.batDauLop')} htmlFor={`${uid}-bd`} required error={loi.batDau}>
-          <input id={`${uid}-bd`} type="date" className="field" value={f.batDau} onChange={(e) => doi('batDau', e.target.value)} />
+          <NgayInput id={`${uid}-bd`} className="field" value={f.batDau} onChange={(e) => doi('batDau', e.target.value)} />
         </FormField>
         <FormField label={t('lopNhom.ketThucLop')} htmlFor={`${uid}-kt`} required error={loi.ketThuc}>
-          <input id={`${uid}-kt`} type="date" className="field" value={f.ketThuc} onChange={(e) => doi('ketThuc', e.target.value)} />
+          <NgayInput id={`${uid}-kt`} className="field" value={f.ketThuc} onChange={(e) => doi('ketThuc', e.target.value)} />
         </FormField>
         <div className="md:col-span-2">
           <p className="mb-1.5 text-xs font-semibold text-muted">
@@ -605,7 +605,7 @@ function SuaBuoi({ buoi, locationId, onDong }: { buoi: BuoiLop; locationId: stri
     <HopThoai open onOpenChange={(m) => !m && onDong()} title={t('lopNhom.suaBuoi', { ten: buoi.ten })} description={fmtDateTime(buoi.batDau)}>
       <div className="grid gap-3 md:grid-cols-2">
         <FormField label={t('lopNhom.ngay')} htmlFor="sb-ngay" error={loi.batDau}>
-          <input id="sb-ngay" type="date" className="field" value={ngay} onChange={(e) => setNgay(e.target.value)} />
+          <NgayInput id="sb-ngay" className="field" value={ngay} onChange={(e) => setNgay(e.target.value)} />
         </FormField>
         <FormField label={t('lopNhom.gioBatDau')} htmlFor="sb-gio">
           <input id="sb-gio" type="time" className="field" value={gio} onChange={(e) => setGio(e.target.value)} />

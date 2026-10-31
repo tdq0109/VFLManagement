@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Card, QueryState, Table, Td, Th } from '@/components/ui';
+import { Card, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
 import { addDays, fmtDateTime, toIsoDate } from '@/lib/format';
 import { LeadDetailDrawer } from '../components/LeadDetailDrawer';
 import { StagePill } from '../components/NhanLead';
@@ -45,11 +45,11 @@ export function TapThuScreen() {
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex items-center gap-2 text-sm text-muted">
           {t('vanHanh.tu')}
-          <input type="date" className="field h-9 w-auto py-1.5 text-sm" value={tuNgay} onChange={(e) => e.target.value && setTuNgay(e.target.value)} />
+          <NgayInput className="field h-9 w-auto py-1.5 text-sm" value={tuNgay} onChange={(e) => e.target.value && setTuNgay(e.target.value)} />
         </label>
         <label className="inline-flex items-center gap-2 text-sm text-muted">
           {t('vanHanh.den')}
-          <input type="date" className="field h-9 w-auto py-1.5 text-sm" value={denNgay} onChange={(e) => e.target.value && setDenNgay(e.target.value)} />
+          <NgayInput className="field h-9 w-auto py-1.5 text-sm" value={denNgay} onChange={(e) => e.target.value && setDenNgay(e.target.value)} />
         </label>
         <select
           className="field h-9 w-auto py-1.5 text-sm"

@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, FormField } from '@/components/ui';
+import { Button, FormField, NgayInput } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import type { KhachHang } from '@/features/khach-hang/types';
 import type { KhuyenMai } from '@/features/san-pham';
@@ -399,10 +399,9 @@ export function HopDongForm({
               htmlFor={`${uid}-km-ns`}
               error={fieldErrors['newCustomer.dateOfBirth']}
             >
-              <input
+              <NgayInput
                 id={`${uid}-km-ns`}
                 className="field"
-                type="date"
                 value={khachMoi.ngaySinh ?? ''}
                 onChange={(e) => datKhachMoi('ngaySinh', e.target.value)}
               />

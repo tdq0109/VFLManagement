@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button, FormField, MoneyInput, MultiSelect } from '@/components/ui';
+import { Button, FormField, MoneyInput, MultiSelect, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { money } from '@/lib/format';
 import type { SanPham } from '@/features/san-pham';
@@ -190,12 +190,12 @@ export function DotVoucherForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label={t('chung.tuNgay')} htmlFor={`${uid}-tu`} required error={fieldErrors.tuNgay}>
-          <input id={`${uid}-tu`} type="date" className="field" value={v.tuNgay}
+          <NgayInput id={`${uid}-tu`} className="field" value={v.tuNgay}
             onChange={(e) => set('tuNgay', e.target.value)} />
         </FormField>
         <FormField label={t('chung.denNgay')} htmlFor={`${uid}-den`} required
           error={fieldErrors.denNgay ?? (ngaySai ? t('voucher.loi.ngayKetThucTruoc') : undefined)}>
-          <input id={`${uid}-den`} type="date" className="field" value={v.denNgay}
+          <NgayInput id={`${uid}-den`} className="field" value={v.denNgay}
             onChange={(e) => set('denNgay', e.target.value)} />
         </FormField>
       </div>

@@ -2,7 +2,7 @@
 
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Download, Search } from 'lucide-react';
-import { Button, Td } from '@/components/ui';
+import { Button, Td, ThangInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { moneyInput, parseVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -44,8 +44,7 @@ export function ThanhCongCu({ thang, onThang, tim, onTim, anThang, onXuat, coThe
       {anThang ? null : (
         <label className="flex items-center gap-1.5 text-sm text-muted">
           {t('nhanSu.chung.thang')}
-          <input
-            type="month"
+          <ThangInput
             value={thang}
             onChange={(e) => e.target.value && onThang(e.target.value)}
             className="field h-9 w-40 py-1.5 text-sm"

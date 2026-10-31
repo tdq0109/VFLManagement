@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { CalendarClock, Undo2, User, X } from 'lucide-react';
-import { Button, FormField, QueryState } from '@/components/ui';
+import { Button, FormField, QueryState, NgayGioInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -136,7 +136,7 @@ function ThemViec({ lead, nguoiLam }: { lead: LeadChiTiet; nguoiLam: NhanVienRut
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label={t('lead.viecLead.han')} htmlFor="viec-han" error={loiMay?.fieldError('hanLuc')}>
           <div className="flex gap-1.5">
-            <input id="viec-han" type="datetime-local" className="field flex-1" value={han} onChange={(e) => setHan(e.target.value)} />
+            <NgayGioInput id="viec-han" className="field flex-1" value={han} onChange={(e) => setHan(e.target.value)} />
             {!han ? (
               <Button size="sm" variant="ghost" className="h-10" onClick={() => setHan(mocGoiY(24 * 60))}>
                 {t('lead.viecLead.ngayMai')}

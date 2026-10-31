@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { AlertTriangle, CalendarPlus, Send, X } from 'lucide-react';
-import { Button, Card, FormField } from '@/components/ui';
+import { Button, Card, FormField, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -76,9 +76,8 @@ export function DangKyOffThe({ locationId }: { locationId?: string }) {
 
       <FormField label={t('nhanSu.nghi.off.ngay')} htmlFor={`${id}-ngay`} error={loiNgay}>
         <div className="flex gap-2">
-          <input
+          <NgayInput
             id={`${id}-ngay`}
-            type="date"
             className="field"
             value={ngayNhap}
             onChange={(e) => setNgayNhap(e.target.value)}

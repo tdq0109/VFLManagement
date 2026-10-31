@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button, FormField, MoneyInput, MultiSelect } from '@/components/ui';
+import { Button, FormField, MoneyInput, MultiSelect, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { money } from '@/lib/format';
 import { kiemTraGiaTriGiam, kiemTraKhoangNgay, kiemTraQuaTang } from '../gia';
@@ -206,9 +206,8 @@ export function KhuyenMaiForm({
 
       <div className="grid grid-cols-2 gap-3">
         <FormField label={t('chung.tuNgay')} htmlFor={`${uid}-tu`} error={fieldErrors.tuNgay} required>
-          <input
+          <NgayInput
             id={`${uid}-tu`}
-            type="date"
             className="field"
             value={v.tuNgay}
             onChange={(e) => set('tuNgay', e.target.value)}
@@ -222,9 +221,8 @@ export function KhuyenMaiForm({
           error={fieldErrors.denNgay ?? (loiNgay ? t(loiNgay) : undefined)}
           required
         >
-          <input
+          <NgayInput
             id={`${uid}-den`}
-            type="date"
             className="field"
             value={v.denNgay}
             onChange={(e) => set('denNgay', e.target.value)}
