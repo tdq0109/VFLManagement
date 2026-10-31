@@ -23,6 +23,13 @@ export interface NavItem {
   permissionTenantAny?: readonly string[];
   /** Ẩn với vai trò từ mức này trở lên (mục chỉ dành cho cấp dưới). */
   anTuRole?: Role;
+  /**
+   * Ẩn với ĐÚNG các vai trò này (so khớp vai trò của người dùng, không theo cấp bậc). Dùng để gọn
+   * menu của một vai trò cụ thể; quyền thật vẫn do backend quyết định.
+   */
+  anVoiVaiTro?: readonly Role[];
+  /** Đưa mục lên ĐẦU menu với các vai trò này — đó cũng là màn mở ra khi vào `/`. */
+  dauVoiVaiTro?: readonly Role[];
   /** Chỉ quản trị nền tảng (UserProfile.platformAdmin) mới thấy. */
   chiNenTang?: boolean;
   /** Mục con của một nhóm thả xuống trên menu (xem NHOM_NAV). Các mục cùng nhóm phải đứng liền nhau. */
@@ -81,6 +88,8 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.hieuSuatCuaToi',
     href: '/lead/cua-toi',
     anTuRole: 'manager',
+    /* 31/10: Lễ tân không chạy chỉ tiêu bán hàng — bỏ màn này khỏi menu của họ. */
+    anVoiVaiTro: ['reception'],
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
   },
   {
@@ -103,6 +112,8 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.taiTuc',
     href: '/tai-tuc',
+    /* 31/10: Lễ tân không làm tái tục — bỏ khỏi menu của họ. */
+    anVoiVaiTro: ['reception'],
     permissionAny: ['REPORT_SALES', 'LEAD_VIEW', 'LEAD_WORK', 'MEMBER_VIEW'],
   },
   {
@@ -159,6 +170,8 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.banHangQuay',
     href: '/ban-hang/quay',
+    /* 31/10: việc chính của Lễ tân — đứng đầu menu và là màn mở ra khi đăng nhập. */
+    dauVoiVaiTro: ['reception'],
     permissionAny: ['SHIFT_OPEN_CLOSE', 'SHIFT_RECONCILE', 'POS_OPERATE'],
   },
   /* Giám sát ca nhìn ca của người khác: người đối soát (SHIFT_RECONCILE) và người duyệt huỷ
@@ -265,13 +278,18 @@ export function visibleNav(
     ...quyenTenant,
     ...Object.values(user.branchPermissions ?? {}).flat(),
   ]);
-  return NAV.filter(
+  const vaiTro = user.role as Role;
+  const thay = NAV.filter(
     (item) =>
       (!item.chiNenTang || Boolean(user.platformAdmin)) &&
       (item.minRole === undefined || hasMinRole(user, item.minRole)) &&
       (item.anTuRole === undefined || !hasMinRole(user, item.anTuRole)) &&
+      (item.anVoiVaiTro === undefined || !item.anVoiVaiTro.includes(vaiTro)) &&
       (item.permissionAny === undefined || item.permissionAny.some((code) => permissions.has(code))) &&
       (item.permissionTenantAny === undefined ||
         item.permissionTenantAny.some((code) => quyenTenant.has(code))),
   );
+  /* Mục "lên đầu" của vai trò này đứng trước, giữ nguyên thứ tự còn lại. */
+  const dau = thay.filter((item) => item.dauVoiVaiTro?.includes(vaiTro));
+  return dau.length === 0 ? thay : [...dau, ...thay.filter((item) => !dau.includes(item))];
 }
