@@ -113,10 +113,13 @@ export function ViecCuaToiScreen({ viecBanDau = 'tat-ca' }: { viecBanDau?: ViecS
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <Link href={HREF_HIEU_SUAT_CUA_TOI} className="inline-flex items-center gap-1 text-sm text-muted hover:text-brand">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            {t('lead.cuaToi.tieuDe')}
-          </Link>
+          {/* 31/10: Lễ tân không có màn Hiệu suất của tôi — không hiện lối quay về đó. */}
+          {user.role !== 'reception' ? (
+            <Link href={HREF_HIEU_SUAT_CUA_TOI} className="inline-flex items-center gap-1 text-sm text-muted hover:text-brand">
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+              {t('lead.cuaToi.tieuDe')}
+            </Link>
+          ) : null}
           <h1 className="text-2xl font-bold text-ink">{t('lead.lamViec.tieuDe')}</h1>
         </div>
       </div>
