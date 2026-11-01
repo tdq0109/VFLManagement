@@ -77,6 +77,8 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.baoCaoNgay',
     href: '/bao-cao-ngay',
+    /* 01/11: Sale không chốt ngày — bỏ khỏi menu của họ. */
+    anVoiVaiTro: ['sale'],
     permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
   },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
@@ -112,8 +114,9 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.taiTuc',
     href: '/tai-tuc',
-    /* 31/10: Lễ tân không làm tái tục — bỏ khỏi menu của họ. */
-    anVoiVaiTro: ['reception'],
+    /* 31/10: Lễ tân không làm tái tục — bỏ khỏi menu của họ. 01/11: Sale xem gói của khách mình ở tab
+       "Gói sắp hết hạn" trong Màn làm việc (/tai-tuc tự chuyển Sale sang đó). */
+    anVoiVaiTro: ['reception', 'sale'],
     permissionAny: ['REPORT_SALES', 'LEAD_VIEW', 'LEAD_WORK', 'MEMBER_VIEW'],
   },
   {

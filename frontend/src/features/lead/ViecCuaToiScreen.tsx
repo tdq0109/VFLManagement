@@ -79,9 +79,9 @@ export function ViecCuaToiScreen({
   const coSapHetHan = user.role !== 'reception';
   const [phanChon, setPhan] = useState<PhanLamViec>(phanBanDau);
   const phan: PhanLamViec = coSapHetHan ? phanChon : 'lead';
-  /* Gói sắp hết hạn: Sale bán ở mọi CLB nên mặc định xem gộp mọi CLB, chọn riêng một CLB được. */
-  const [clbGoi, setClbGoi] = useState('');
-  const goiSapHet = useGoiSapHetHan(clbGoi || undefined, true, coSapHetHan);
+  /* Gói sắp hết hạn theo đúng CLB đang chọn trên thanh trên cùng — "Tất cả CLB" là xem gộp mọi CLB
+     (Sale bán ở mọi CLB, 01/11). */
+  const goiSapHet = useGoiSapHetHan(locationId, true, coSapHetHan);
   const [viec, setViec] = useState<ViecSale>(viecBanDau);
   const [boLoc, setBoLoc] = useState<BoLocLead>({ search: '' });
   const [sapXep, setSapXep] = useState<SapXepLead>(SAP_XEP_THEO_VIEC[viecBanDau]);
@@ -175,21 +175,6 @@ export function ViecCuaToiScreen({
         <BangGoiSapHetHan
           ds={goiSapHet}
           hienSale={false}
-          congCu={
-            <select
-              aria-label={t('lead.lamViec.sapHetHan.clb')}
-              className="field h-9 w-auto py-0 text-sm"
-              value={clbGoi}
-              onChange={(e) => setClbGoi(e.target.value)}
-            >
-              <option value="">{t('location.tatCa')}</option>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          }
         />
       ) : (
       <>
