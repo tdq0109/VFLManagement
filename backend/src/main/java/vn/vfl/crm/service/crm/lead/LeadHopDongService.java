@@ -153,10 +153,14 @@ public class LeadHopDongService {
     /** Lý do giảm ghi xuống dòng: snapshot chương trình hoặc lý do người nhập đã viết. */
     private static String lyDoDong(ContractPricing.Breakdown gia, ContractPricing.LineBreakdown lb) {
         if (lb.lineDiscount().signum() == 0 && lb.allocatedDiscount().signum() == 0) return null;
+        String maKm = gia.khuyenMai().size() > 1
+                ? String.join(" + ", gia.khuyenMai().stream().map(k -> k.program().code()).toList())
+                : gia.promotionCode();
         if (gia.promotionId() != null && gia.manualReason() != null) {
             // Đợt C: KM + giảm tay cộng dồn — ghi cả hai để dòng đơn tự giải thích được số giảm.
-            return "Chương trình " + gia.promotionCode() + " + giảm tay: " + gia.manualReason();
+            return "Chương trình " + maKm + " + giảm tay: " + gia.manualReason();
         }
+        if (gia.khuyenMai().size() > 1) return "Chương trình " + maKm;
         return switch (gia.source()) {
             case PROGRAM -> "Chương trình " + gia.promotionCode() + " — " + gia.promotionName();
             case MANUAL -> gia.manualReason();
@@ -293,27 +297,30 @@ public class LeadHopDongService {
 
         ContractPricing.DiscountSource nguon = nguonGiam(in);
         /* Đợt C (PAY-02): chương trình đi được cùng giảm tay — đọc khi có khuyenMaiId và nguồn khác none. */
-        boolean coChuongTrinh = in != null && trimToNull(in.khuyenMaiId()) != null
-                && nguon != ContractPricing.DiscountSource.NONE;
-        ContractPricing.Program program = coChuongTrinh
-                ? eligibility.doc(actor.tenantId(), in.khuyenMaiId(), branch.getId(),
+        List<String> idKm = in == null ? List.of()
+                : PromotionEligibilityService.gopId(in.khuyenMaiId(), in.khuyenMaiIds());
+        boolean coChuongTrinh = !idKm.isEmpty() && nguon != ContractPricing.DiscountSource.NONE;
+        List<ContractPricing.Program> programs = coChuongTrinh
+                ? eligibility.docNhieu(actor.tenantId(), idKm, branch.getId(),
                         giaHan ? ContractPricing.ContractType.RENEW : ContractPricing.ContractType.NEW,
                         now())
-                : null;
+                : List.of();
+        List<Long> soIdKm = programs.stream().map(ContractPricing.Program::id).toList();
 
         ContractPricing.Request pricingReq = new ContractPricing.Request(
                 branch.getId(),
                 giaHan ? ContractPricing.ContractType.RENEW : ContractPricing.ContractType.NEW,
                 pricingLines,
                 nguon,
-                program != null ? program.id() : null,
+                soIdKm.isEmpty() ? null : soIdKm.get(0),
                 in != null && in.soTienGiam() != null
                         ? BigDecimal.valueOf(in.soTienGiam()).setScale(2, RoundingMode.UNNECESSARY) : null,
                 in == null ? null : in.lyDoGiam(),
                 duocGiamTay,
-                false);
+                false,
+                soIdKm);
 
-        ContractPricing.KetQuaCongDon ketQua = ContractPricingCalculator.tinhCongDon(pricingReq, program, null);
+        ContractPricing.KetQuaCongDon ketQua = ContractPricingCalculator.tinhCongDon(pricingReq, programs, null);
         ContractPricing.Breakdown gia = ketQua.tong();
 
         /* Preview cũ thì không xác nhận bằng số cũ: tính lại rồi so dấu vân tay. */
@@ -371,7 +378,8 @@ public class LeadHopDongService {
             if (b.sourceDiscount() == null || b.sourceDiscount().signum() == 0) continue;
             boolean laKm = b.source() == ContractPricing.DiscountSource.PROGRAM;
             contractDiscountService.chot(order, b, null,
-                    laKm && program != null ? em.find(vn.vfl.crm.entity.product.Promotion.class, program.id()) : null,
+                    laKm && b.promotionId() != null
+                            ? em.find(vn.vfl.crm.entity.product.Promotion.class, b.promotionId()) : null,
                     actor.userId());
         }
         em.flush();

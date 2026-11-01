@@ -19,23 +19,64 @@ import { soTien } from '../giaHopDong';
 
    Trần 30% do BACKEND quyết định. Con số trần hiển thị ở đây lấy từ chính phản hồi preview
    (`capAmount`), không tự nhân 0,3 ở frontend — nếu chính sách đổi thì chỗ hiển thị đổi theo
-   mà không ai phải nhớ sửa hai nơi. */
+   mà không ai phải nhớ sửa hai nơi.
+
+   31/10 (phản hồi vận hành):
+   - Khuyến mãi: giữ ô tích "Chương trình khuyến mãi". Tích vào thì hiện các chương trình ÁP ĐƯỢC cho đúng
+     CLB / loại hợp đồng / sản phẩm đã chọn (`khuyenMai` do HopDongForm lọc sẵn) — chọn được NHIỀU chương
+     trình, áp nối tiếp (phần trăm trước, tính trên phần còn lại; rồi số tiền), trần 30% trên tổng.
+   - Giảm tay: chọn nhập SỐ TIỀN hoặc THEO % giá niêm yết. Backend vẫn chỉ nhận số tiền — % được quy ra tiền
+     (làm tròn đồng) trên tổng giá niêm yết, đúng nền mà hạn mức giảm tay (5% / 15%) và trần 30% dùng. */
 
 export interface ChonNguonGiam {
   /** Nguồn chính gửi backend — luôn suy bằng {@link nguonCua}, không đặt tay. */
   nguon: NguonGiam;
-  khuyenMaiId?: string;
+  /** Các chương trình đã chọn, theo thứ tự chọn (31/10 — nhiều khuyến mãi). */
+  khuyenMaiIds?: string[];
   soTienGiam?: string;
   lyDoGiam?: string;
   /** Ô "Khuyến mại" đang bật (có thể chưa chọn chương trình). */
   apKhuyenMai?: boolean;
   /** Ô "Giảm tay" đang bật (có thể chưa nhập số). */
   apGiamTay?: boolean;
+  /** 31/10 — cách nhập giảm tay: số tiền (mặc định) hoặc % giá niêm yết. */
+  kieuGiamTay?: KieuGiamTay;
+  /** % giảm khi `kieuGiamTay = 'phan-tram'` (chuỗi như người dùng gõ, vd "7,5"). */
+  phanTramGiam?: string;
 }
 
-/** Nguồn chính: có KM → 'program' (kèm giảm tay nếu bật), chỉ giảm tay → 'manual', còn lại 'none'. */
+export type KieuGiamTay = 'tien' | 'phan-tram';
+
+/** "7,5" / "7.5" → 7.5; rỗng / không phải số → undefined. */
+export function docPhanTram(v: string | undefined): number | undefined {
+  if (!v) return undefined;
+  const n = Number(v.replace(',', '.'));
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * Số tiền giảm tay gửi backend: kiểu số tiền → đúng số đã nhập; kiểu % → round(giá niêm yết × % / 100).
+ * Trả undefined khi chưa có số dương.
+ */
+export function soTienGiamTay(g: ChonNguonGiam, giaNiemYet: number): string | undefined {
+  if (!g.apGiamTay) return undefined;
+  if (g.kieuGiamTay === 'phan-tram') {
+    const pt = docPhanTram(g.phanTramGiam);
+    if (pt === undefined || pt <= 0 || giaNiemYet <= 0) return undefined;
+    const tien = Math.round((giaNiemYet * pt) / 100);
+    return tien > 0 ? String(tien) : undefined;
+  }
+  return g.soTienGiam && Number(g.soTienGiam) > 0 ? g.soTienGiam : undefined;
+}
+
+/** Chương trình thật sự gửi backend: ô KM bật VÀ đã chọn ít nhất một. */
+export function kmDaChon(g: Pick<ChonNguonGiam, 'apKhuyenMai' | 'khuyenMaiIds'>): string[] {
+  return g.apKhuyenMai ? g.khuyenMaiIds ?? [] : [];
+}
+
+/** Nguồn chính: có KM đã chọn → 'program' (kèm giảm tay nếu bật), chỉ giảm tay → 'manual', còn lại 'none'. */
 export function nguonCua(g: Omit<ChonNguonGiam, 'nguon'>): NguonGiam {
-  if (g.apKhuyenMai) return 'program';
+  if (kmDaChon(g).length > 0) return 'program';
   if (g.apGiamTay) return 'manual';
   return 'none';
 }
@@ -80,8 +121,10 @@ function moTaChuongTrinh(km: KhuyenMaiChon, t: (k: string, v?: ThamSo) => string
 interface Props {
   gia: ChonNguonGiam;
   onChange: (gia: ChonNguonGiam) => void;
-  /** Chương trình đang chạy, lấy từ API thật `/v1/khuyen-mai`. */
+  /** Chương trình ÁP ĐƯỢC cho các sản phẩm đã chọn (HopDongForm lọc theo `/v1/khuyen-mai/ap-dung`). Rỗng = ẩn khối. */
   khuyenMai: readonly KhuyenMaiChon[];
+  /** Tổng giá niêm yết các dòng (Σ giá niêm yết × số lượng) — nền quy đổi giảm tay theo %. */
+  giaNiemYet: number;
   /** Kết quả preview của backend; undefined khi chưa tính xong. */
   preview?: PreviewGia;
   /**
@@ -102,6 +145,7 @@ export function NguonGiamPanel({
   gia,
   onChange,
   khuyenMai,
+  giaNiemYet,
   preview,
   duocGiamTay,
   duocApChuongTrinh,
@@ -126,9 +170,11 @@ export function NguonGiamPanel({
        nhìn thấy trên màn. */
     const sach = {
       ...moi,
-      khuyenMaiId: moi.apKhuyenMai ? moi.khuyenMaiId : undefined,
+      khuyenMaiIds: moi.apKhuyenMai ? moi.khuyenMaiIds : undefined,
       soTienGiam: moi.apGiamTay ? moi.soTienGiam : undefined,
       lyDoGiam: moi.apGiamTay ? moi.lyDoGiam : undefined,
+      kieuGiamTay: moi.apGiamTay ? moi.kieuGiamTay : undefined,
+      phanTramGiam: moi.apGiamTay ? moi.phanTramGiam : undefined,
     };
     onChange({ ...sach, nguon: nguonCua(sach) });
   }
@@ -157,42 +203,135 @@ export function NguonGiamPanel({
         />
       </div>
 
+      {/* 31/10: tích "Chương trình khuyến mãi" thì hiện các chương trình áp được cho sản phẩm đã chọn — chọn
+          được nhiều, áp nối tiếp. */}
       {gia.apKhuyenMai ? (
         <FormField
-          label={t('hopDong.nguonGiam.chonChuongTrinh')}
+          label={t('hopDong.nguonGiam.chuongTrinhApDung', { so: khuyenMai.length })}
           htmlFor={`${uid}-km`}
-          required
-          error={fieldErrors.khuyenMaiId}
-          hint={khuyenMai.length === 0 ? t('hopDong.nguonGiam.chuaCoChuongTrinh') : undefined}
+          error={fieldErrors.khuyenMaiId ?? fieldErrors.promotionId}
+          hint={khuyenMai.length > 1 ? t('hopDong.nguonGiam.noiTiep') : undefined}
         >
-          <select
-            id={`${uid}-km`}
-            className="w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink"
-            value={gia.khuyenMaiId ?? ''}
-            onChange={(e) => doi({ ...gia, khuyenMaiId: e.target.value || undefined })}
-          >
-            <option value="">{t('hopDong.nguonGiam.chuaChon')}</option>
-            {khuyenMai.map((km) => (
-              <option key={km.id} value={km.id}>
-                {moTaChuongTrinh(km, t)}
-              </option>
-            ))}
-          </select>
-          {(() => {
-            /* V48: chương trình có quà thì nói rõ quà sẽ vào hợp đồng thế nào. */
-            const chon = khuyenMai.find((k) => k.id === gia.khuyenMaiId);
-            const qua = chon ? moTaQuaTang(chon, t) : '';
-            return qua ? (
-              <p className="mt-1 rounded-control bg-brand-tint px-3 py-1.5 text-xs text-ink">
-                {qua} · {t('khuyenMai.qua.giaiThich')}
-              </p>
-            ) : null;
-          })()}
+          {khuyenMai.length === 0 ? (
+            <p id={`${uid}-km`} className="rounded-control border border-dashed border-line px-3 py-2 text-xs text-muted">
+              {t('hopDong.nguonGiam.khongCoChuongTrinh')}
+            </p>
+          ) : (
+            <ul id={`${uid}-km`} className="space-y-1.5">
+              {khuyenMai.map((km) => {
+                const chon = (gia.khuyenMaiIds ?? []).includes(km.id);
+                /* Số tiền chương trình này giảm — backend tính nối tiếp, frontend chỉ đọc lại. */
+                const tinh = preview?.promotions?.find((p) => p.promotionId === km.id);
+                const qua = chon ? moTaQuaTang(km, t) : '';
+                return (
+                  <li key={km.id}>
+                    <label
+                      className={cn(
+                        'flex cursor-pointer items-start gap-2 rounded-control border px-3 py-2 text-sm',
+                        chon ? 'border-brand bg-brand-tint' : 'border-line bg-surface',
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 accent-brand"
+                        checked={chon}
+                        disabled={!duocApChuongTrinh}
+                        onChange={(e) => {
+                          const cu = gia.khuyenMaiIds ?? [];
+                          doi({
+                            ...gia,
+                            khuyenMaiIds: e.target.checked ? [...cu, km.id] : cu.filter((x) => x !== km.id),
+                          });
+                        }}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="text-ink">{moTaChuongTrinh(km, t)}</span>
+                        {chon && tinh && soTien(tinh.discount) > 0 ? (
+                          <span className="block text-xs font-medium text-brand">
+                            {t('hopDong.nguonGiam.kmGiam', { so: dinhDang(soTien(tinh.discount)) })}
+                          </span>
+                        ) : null}
+                        {/* V48: chương trình có quà thì nói rõ quà sẽ vào hợp đồng thế nào. */}
+                        {qua ? (
+                          <span className="block text-xs text-ink">
+                            {qua} · {t('khuyenMai.qua.giaiThich')}
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </FormField>
       ) : null}
 
       {gia.apGiamTay ? (
         <div className="space-y-3">
+          <div className="inline-flex rounded-control border border-line p-0.5" role="radiogroup"
+               aria-label={t('hopDong.nguonGiam.kieuNhap')}>
+            {(['tien', 'phan-tram'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={(gia.kieuGiamTay ?? 'tien') === k}
+                onClick={() => {
+                  if ((gia.kieuGiamTay ?? 'tien') === k) return;
+                  /* Đổi kiểu thì quy đổi số đang có sang kiểu mới để người bán không phải gõ lại. */
+                  const dang = Number(soTienGiamTay(gia, giaNiemYet) ?? 0);
+                  doi(k === 'phan-tram'
+                    ? { ...gia, kieuGiamTay: k, phanTramGiam: dang > 0 && giaNiemYet > 0
+                        ? String(Math.round((dang / giaNiemYet) * 1000) / 10) : undefined }
+                    : { ...gia, kieuGiamTay: k, soTienGiam: dang > 0 ? String(dang) : undefined });
+                }}
+                className={cn(
+                  'rounded-control px-3 py-1 text-xs font-medium',
+                  (gia.kieuGiamTay ?? 'tien') === k ? 'bg-brand text-white' : 'text-muted hover:text-ink',
+                )}
+              >
+                {t(`hopDong.nguonGiam.kieu.${k}`)}
+              </button>
+            ))}
+          </div>
+
+          {gia.kieuGiamTay === 'phan-tram' ? (
+            <FormField
+              label={t('hopDong.nguonGiam.phanTram')}
+              htmlFor={`${uid}-phan-tram`}
+              required
+              error={fieldErrors.manualAmount}
+              hint={hanMuc ? t('dcGiam.hanMucCuaBan', {
+                pt: phanTram(hanMuc.tyLe),
+                so: dinhDang(Math.floor(base * hanMuc.tyLe)),
+              }) : undefined}
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  id={`${uid}-phan-tram`}
+                  inputMode="decimal"
+                  className="field w-28 text-right tabular-nums"
+                  placeholder="0"
+                  value={gia.phanTramGiam ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/[^0-9.,]/g, '');
+                    const n = docPhanTram(v);
+                    doi({ ...gia, phanTramGiam: n !== undefined && n > 100 ? '100' : v || undefined });
+                  }}
+                />
+                <span className="text-sm text-muted">%</span>
+              </div>
+              {(() => {
+                const tien = Number(soTienGiamTay(gia, giaNiemYet) ?? 0);
+                return tien > 0 ? (
+                  <p className="mt-1 text-xs text-ink">
+                    {t('hopDong.nguonGiam.quyDoi', { so: dinhDang(tien), goc: dinhDang(giaNiemYet) })}
+                  </p>
+                ) : null;
+              })()}
+            </FormField>
+          ) : (
           <FormField
             label={t('hopDong.nguonGiam.soTien')}
             htmlFor={`${uid}-so-tien`}
@@ -214,7 +353,16 @@ export function NguonGiamPanel({
               value={Number(gia.soTienGiam ?? 0)}
               onValueChange={(v) => doi({ ...gia, soTienGiam: v > 0 ? String(v) : undefined })}
             />
+            {(() => {
+              const tien = Number(gia.soTienGiam ?? 0);
+              return tien > 0 && giaNiemYet > 0 ? (
+                <p className="mt-1 text-xs text-muted">
+                  {t('hopDong.nguonGiam.tuongDuong', { pt: phanTram(tien / giaNiemYet) })}
+                </p>
+              ) : null;
+            })()}
           </FormField>
+          )}
 
           {/* Lý do là BẮT BUỘC, không phải ghi chú tuỳ chọn: một khoản tiền giảm không có lý
               do là một khoản tiền không ai chịu trách nhiệm. Backend cũng từ chối nếu thiếu. */}

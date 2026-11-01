@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CalendarClock, Dumbbell, List, PhoneOff, Sparkles, TimerOff } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Dumbbell, Hourglass, List, PhoneOff, Sparkles, TimerOff, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { BangGoiSapHetHan } from '@/features/tai-tuc';
+import { useGoiSapHetHan } from '@/features/tai-tuc/hooks';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
 import { cn } from '@/lib/utils';
@@ -55,7 +57,16 @@ const SAP_XEP_THEO_VIEC: Record<ViecSale, SapXepLead> = {
   'tat-ca': 'henChamSocLuc',
 };
 
-export function ViecCuaToiScreen({ viecBanDau = 'tat-ca' }: { viecBanDau?: ViecSale }) {
+/** Hai phần của Màn làm việc (01/11): lead của tôi, và gói sắp hết hạn của khách tôi phụ trách. */
+type PhanLamViec = 'lead' | 'sap-het-han';
+
+export function ViecCuaToiScreen({
+  viecBanDau = 'tat-ca',
+  phanBanDau = 'lead',
+}: {
+  viecBanDau?: ViecSale;
+  phanBanDau?: PhanLamViec;
+}) {
   const t = useT();
   const now = useBayGio();
   const user = useSession();
@@ -64,6 +75,13 @@ export function ViecCuaToiScreen({ viecBanDau = 'tat-ca' }: { viecBanDau?: ViecS
   const { current: scope, options: locations } = useLocationScope();
   const locationId = scope === ALL_LOCATIONS ? undefined : scope;
 
+  /* Lễ tân không làm tái tục (31/10) — không có phần Gói sắp hết hạn. */
+  const coSapHetHan = user.role !== 'reception';
+  const [phanChon, setPhan] = useState<PhanLamViec>(phanBanDau);
+  const phan: PhanLamViec = coSapHetHan ? phanChon : 'lead';
+  /* Gói sắp hết hạn: Sale bán ở mọi CLB nên mặc định xem gộp mọi CLB, chọn riêng một CLB được. */
+  const [clbGoi, setClbGoi] = useState('');
+  const goiSapHet = useGoiSapHetHan(clbGoi || undefined, true, coSapHetHan);
   const [viec, setViec] = useState<ViecSale>(viecBanDau);
   const [boLoc, setBoLoc] = useState<BoLocLead>({ search: '' });
   const [sapXep, setSapXep] = useState<SapXepLead>(SAP_XEP_THEO_VIEC[viecBanDau]);
@@ -113,14 +131,68 @@ export function ViecCuaToiScreen({ viecBanDau = 'tat-ca' }: { viecBanDau?: ViecS
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <Link href={HREF_HIEU_SUAT_CUA_TOI} className="inline-flex items-center gap-1 text-sm text-muted hover:text-brand">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            {t('lead.cuaToi.tieuDe')}
-          </Link>
+          {/* 31/10: Lễ tân không có màn Hiệu suất của tôi — không hiện lối quay về đó. */}
+          {user.role !== 'reception' ? (
+            <Link href={HREF_HIEU_SUAT_CUA_TOI} className="inline-flex items-center gap-1 text-sm text-muted hover:text-brand">
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+              {t('lead.cuaToi.tieuDe')}
+            </Link>
+          ) : null}
           <h1 className="text-2xl font-bold text-ink">{t('lead.lamViec.tieuDe')}</h1>
         </div>
       </div>
 
+      {coSapHetHan ? (
+      <div role="tablist" aria-label={t('lead.lamViec.phan')} className="flex flex-wrap gap-1 border-b border-line">
+        {(
+          [
+            { k: 'lead', icon: Users, nhan: t('lead.lamViec.phan.lead'), so: undefined },
+            { k: 'sap-het-han', icon: Hourglass, nhan: t('lead.lamViec.phan.sapHetHan'), so: goiSapHet.data?.length },
+          ] as const
+        ).map(({ k, icon: Icon, nhan, so }) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={phan === k}
+            onClick={() => setPhan(k)}
+            className={cn(
+              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium',
+              phan === k ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden />
+            {nhan}
+            {so ? (
+              <span className="rounded-full bg-pill-warn-bg px-1.5 text-xs font-semibold tabular-nums text-warn">{so}</span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+      ) : null}
+
+      {phan === 'sap-het-han' ? (
+        <BangGoiSapHetHan
+          ds={goiSapHet}
+          hienSale={false}
+          congCu={
+            <select
+              aria-label={t('lead.lamViec.sapHetHan.clb')}
+              className="field h-9 w-auto py-0 text-sm"
+              value={clbGoi}
+              onChange={(e) => setClbGoi(e.target.value)}
+            >
+              <option value="">{t('location.tatCa')}</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          }
+        />
+      ) : (
+      <>
       <div role="tablist" aria-label={t('lead.lamViec.hangViec')} className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {VIEC_SALE.map((v) => {
           const Icon = ICON[v];
@@ -198,6 +270,8 @@ export function ViecCuaToiScreen({ viecBanDau = 'tat-ca' }: { viecBanDau?: ViecS
         onSelectedIds={() => undefined}
         onOpen={setActiveId}
       />
+      </>
+      )}
 
       <LeadDetailDrawer leadId={activeId} onClose={() => setActiveId(null)} danhMuc={danhMuc.data} onMoLead={setActiveId} />
 

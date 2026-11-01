@@ -616,7 +616,8 @@ public class NhanVienService {
         em.persist(TenantUserRole.builder().tenant(tenant).user(h.u()).role(role).build());
 
         Set<Long> clb = new LinkedHashSet<>();
-        if (allLocations) {
+        /* 01/11: Sale bán ở mọi CLB — vai trò Sale luôn được cấp tại mọi CLB đang hoạt động (toàn hệ thống). */
+        if (allLocations || "sale".equals(vaiTro)) {
             clb.addAll(activeBranchIds(tenantId));
         }
         clb.add(h.e().getHomeBranch().getId());

@@ -73,8 +73,13 @@ public class ContractDiscountService {
         String nguon = breakdown.source() == DiscountSource.PROGRAM ? "program" : "manual";
         /* Đọc DANH SÁCH rồi lọc theo nguồn: findByTenantIdAndOrderId kiểu Optional ném lỗi khi
            đơn đã có dòng của nguồn kia (KM + giảm tay). */
+        /* 31/10: một hợp đồng có thể có NHIỀU dòng `program` — mỗi chương trình một dòng (V52). Dòng
+           "đã có" của một chương trình là dòng cùng nguồn VÀ cùng chương trình. */
+        Long kmId = breakdown.source() == DiscountSource.PROGRAM ? breakdown.promotionId() : null;
         Optional<ContractDiscount> daCo = repository.findAllByTenantIdAndOrderIdOrderByIdAsc(tenantId, order.getId())
-                .stream().filter(d -> nguon.equals(d.getSource())).findFirst();
+                .stream().filter(d -> nguon.equals(d.getSource()))
+                .filter(d -> kmId == null || (d.getPromotion() != null && kmId.equals(d.getPromotion().getId())))
+                .findFirst();
         if (daCo.isPresent()) {
             ContractDiscount cu = daCo.get();
             /* Gọi lại cùng một lệnh: nếu ra đúng con số cũ thì đây là retry, trả lại bản cũ.
@@ -142,7 +147,7 @@ public class ContractDiscountService {
                 .filter(d -> "manual".equals(d.getSource())).findFirst();
     }
 
-    /** Mọi dòng giảm của đơn, theo thứ tự ghi (tối đa hai: program, manual). */
+    /** Mọi dòng giảm của đơn, theo thứ tự ghi: mỗi chương trình một dòng program, rồi dòng manual. */
     @Transactional(readOnly = true)
     public java.util.List<ContractDiscount> cuaDon(Long tenantId, Long orderId) {
         return repository.findAllByTenantIdAndOrderIdOrderByIdAsc(tenantId, orderId);

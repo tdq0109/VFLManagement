@@ -222,7 +222,13 @@
     <div class="tieu-de">A · XÁC NHẬN NỘI BỘ — SOẠN THẢO &amp; KIỂM TRA THÔNG TIN TRƯỚC PHÁT HÀNH</div>
     <table class="sigs">
       <tr>
-        <td class="o-ky"><div class="gach"></div></td>
+        <!-- 31/10: khách ký MỘT lần (ký số trên màn) — cùng chữ ký đó điền vào cả ô xác nhận thông tin
+             này lẫn ô ký kết ở mục B. Bản phát hành (chưa ký) vẫn để trống cả hai ô. -->
+        <td class="o-ky">
+          <img th:if="${chuKy != null and chuKy.anhChuKy() != null}" th:src="${chuKy.anhChuKy()}" alt="Chữ ký Hội viên"/>
+          <div class="da-xac-nhan" th:if="${chuKy != null and chuKy.anhChuKy() == null}">ĐÃ KÝ</div>
+          <div class="gach" th:if="${chuKy == null}"></div>
+        </td>
         <td class="o-ky">
           <th:block th:if="${hd.xacNhanNoiBo().tuVanLuc() != null}">
             <div class="da-xac-nhan">ĐÃ XÁC NHẬN</div>
@@ -239,7 +245,10 @@
         </td>
       </tr>
       <tr>
-        <td style="border-top: none; vertical-align: top;"><div class="vai">HỘI VIÊN — XÁC NHẬN THÔNG TIN</div></td>
+        <td style="border-top: none; vertical-align: top;">
+          <div class="vai">HỘI VIÊN — XÁC NHẬN THÔNG TIN</div>
+          <div class="luc" th:if="${chuKy != null}" th:text="${chuKy.hinhThuc()} + ' · ' + ${chuKy.luc()}"></div>
+        </td>
         <td style="border-top: none; vertical-align: top;">
           <div class="vai">NHÂN VIÊN TƯ VẤN</div>
           <div class="luc" th:text="${hd.xacNhanNoiBo().tuVanLuc()}"></div>

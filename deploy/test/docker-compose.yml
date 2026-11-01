@@ -1,0 +1,113 @@
+# Môi trường TEST trên VPS (test.vfl.vn) — chạy song song với production (/opt/vfl, erp.vfl.vn).
+#
+#   vfl-test-db        Postgres 17 riêng của bản test (KHÔNG phải Supabase)
+#   vfl-test-redis     phiên đăng nhập của bản test
+#   vfl-test-backend   Flyway BẬT: mỗi lần deploy tự chạy migration mới lên DB test
+#   vfl-test-frontend  Caddy của production (project `vfl`) gọi vào qua mạng vfl_default
+#
+# Thư mục trên VPS: /opt/vfl-test (docker-compose.yml, deploy.sh, .env, nap-du-lieu-tu-production.sh).
+# CI deploy nhánh develop vào đây; nhánh main vẫn deploy production như cũ.
+#
+# Mọi dịch vụ mang tiền tố vfl-test-: frontend nối thêm vào mạng vfl_default của production để Caddy
+# gọi tới, mà trên mạng đó tên dịch vụ cũng là tên DNS — đặt "frontend" / "backend" là Caddy và web
+# production sẽ chia tải nhầm sang bản test.
+
+name: vfl-test
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  vfl-test-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: vfl_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:?Thiếu TEST_DB_PASSWORD}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    # Chỉ mở trong máy: xem dữ liệu bằng DBeaver qua SSH tunnel (localhost:55434 trên VPS).
+    ports:
+      - "127.0.0.1:${TEST_DB_PORT:-55434}:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vfl_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: ${TEST_DB_MEM_LIMIT:-768m}
+    logging: *logging
+
+  vfl-test-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "300", "1", "--appendonly", "no"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+
+  vfl-test-backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/tdq0109/vflmanagement-backend}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
+    restart: unless-stopped
+    depends_on:
+      vfl-test-db:
+        condition: service_healthy
+      vfl-test-redis:
+        condition: service_healthy
+    environment:
+      CRM_DB_URL: jdbc:postgresql://vfl-test-db:5432/vfl_test
+      CRM_DB_USERNAME: postgres
+      CRM_DB_PASSWORD: ${TEST_DB_PASSWORD:?Thiếu TEST_DB_PASSWORD}
+      # Khác production: bản test TỰ migrate khi khởi động — thử migration ở đây trước khi chạy
+      # tools/prod_migrate.ps1 lên Supabase. Chạy bằng superuser postgres như CI (V0.1 tạo role crm_app).
+      CRM_FLYWAY_ENABLED: "true"
+      CRM_REDIS_HOST: vfl-test-redis
+      CRM_REDIS_PORT: "6379"
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Thiếu APP_JWT_SECRET}
+      APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://test.vfl.vn}
+      JAVA_TOOL_OPTIONS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -Djava.awt.headless=true -Duser.timezone=Asia/Ho_Chi_Minh}
+      LOGGING_LEVEL_VN_VFL_CRM: ${BACKEND_LOG_LEVEL:-INFO}
+      LOGGING_LEVEL_ORG_HIBERNATE_SQL: WARN
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: INFO
+      TZ: Asia/Ho_Chi_Minh
+    mem_limit: ${BACKEND_MEM_LIMIT:-1536m}
+    logging: *logging
+
+  vfl-test-frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/tdq0109/vflmanagement-frontend}:${IMAGE_TAG:?Thiếu IMAGE_TAG — chạy qua deploy.sh}
+    restart: unless-stopped
+    depends_on:
+      - vfl-test-backend
+    environment:
+      DOTNET_API_URL: http://vfl-test-backend:8080/api
+      TZ: Asia/Ho_Chi_Minh
+    # deploy.sh kiểm sức khoẻ qua cổng này (FRONTEND_PORT trong .env).
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3100}:3000"
+    networks:
+      - default
+      - production
+    mem_limit: ${FRONTEND_MEM_LIMIT:-768m}
+    logging: *logging
+
+networks:
+  # Mạng của project production (`vfl`): Caddy ở đó gọi vfl-test-frontend:3000 cho test.vfl.vn.
+  production:
+    name: ${PRODUCTION_NETWORK:-vfl_default}
+    external: true
+
+volumes:
+  db-data:
+  redis-data:

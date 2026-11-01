@@ -21,7 +21,7 @@ import { useSanPhamBanDuoc } from '../hooks/useNguonChon';
 import { LOAI_HOP_DONG, type LoaiHopDong } from '../giaHopDong';
 import { BangGiaBackend, BangPhanBoDong } from './BangGiaBackend';
 import { DongSanPham } from './DongSanPham';
-import { NguonGiamPanel, nguonCua, type ChonNguonGiam } from './NguonGiamPanel';
+import { NguonGiamPanel, kmDaChon, nguonCua, soTienGiamTay, type ChonNguonGiam } from './NguonGiamPanel';
 import { SaleBanChon, type NguoiBan } from './SaleBanChon';
 
 /* Form lập / sửa báo giá. Chỉ dùng khi hợp đồng còn ở bước bao-gia, sau đó nó
@@ -67,6 +67,9 @@ interface Props {
   onSubmit: (input: HopDongInput) => void;
   onCancel: () => void;
 }
+
+/** Danh sách rỗng ổn định (không tạo mảng mới mỗi lần render). */
+const KHONG_CO: readonly string[] = [];
 
 /** Khoá lỗi backend cho ngày bắt đầu của một dòng: `items[2].requestedStartAt`. */
 const LOI_NGAY_DONG = /^items\[(\d+)\]\.requestedStartAt$/;
@@ -163,11 +166,15 @@ export function HopDongForm({
   const [gia, setGia] = useState<ChonNguonGiam>(() => {
     /* Đợt C: hợp đồng có thể mang CẢ KM lẫn giảm tay — backend trả promotionId từ dòng program và
        manualAmount/manualReason từ dòng manual, kể cả khi discountSource = 'program'. */
-    const promotionId = defaultValue?.promotionId ?? defaultValue?.khuyenMai?.id;
+    /* 31/10: nhiều chương trình — promotionIds (backend mới), lùi về promotionId / khuyenMai.id (cũ). */
+    const motId = defaultValue?.promotionId ?? defaultValue?.khuyenMai?.id;
+    const promotionIds = defaultValue?.promotionIds && defaultValue.promotionIds.length > 0
+      ? defaultValue.promotionIds
+      : motId ? [motId] : [];
     const coGiamTay = !!defaultValue?.manualAmount && Number(defaultValue.manualAmount) > 0;
     const dau = {
-      apKhuyenMai: !!promotionId,
-      khuyenMaiId: promotionId,
+      apKhuyenMai: promotionIds.length > 0,
+      khuyenMaiIds: promotionIds,
       apGiamTay: coGiamTay,
       soTienGiam: coGiamTay ? defaultValue?.manualAmount : undefined,
       lyDoGiam: coGiamTay ? defaultValue?.manualReason : undefined,
@@ -213,11 +220,47 @@ export function HopDongForm({
   });
   const leadMo = traLead ? leadDangMo.data : null;
 
-  const kmChon = khuyenMai.find((k) => k.id === gia.khuyenMaiId);
-  const km = kmChon
-    ? apDung(kmChon)
-    : defaultValue?.khuyenMai?.id === gia.khuyenMaiId
-      ? defaultValue?.khuyenMai
+  /* 31/10 — chọn sản phẩm xong thì tự tải các chương trình ÁP ĐƯỢC (đúng CLB, loại hợp đồng, sản phẩm); panel
+     chỉ hiện các chương trình này, không có thì ẩn khối khuyến mãi. */
+  const sanPhamIds = useMemo(() => [...new Set(dong.map((d) => d.sanPhamId))].sort(), [dong]);
+  const kmApDungQ = useQuery({
+    queryKey: keys.hopDong.khuyenMaiApDung(locationId, loaiHopDong, sanPhamIds),
+    queryFn: () => hopDongApi.khuyenMaiApDung({ locationId: locationId || undefined, loaiHopDong, sanPhamIds }),
+    enabled: sanPhamIds.length > 0 && locationId !== '',
+    staleTime: 30_000,
+  });
+  const idKmApDung = sanPhamIds.length > 0 ? kmApDungQ.data : KHONG_CO;
+  const khuyenMaiApDung = useMemo(
+    () => (idKmApDung ? khuyenMai.filter((k) => idKmApDung.includes(k.id)) : []),
+    [khuyenMai, idKmApDung],
+  );
+  /* Đổi sản phẩm / CLB / loại hợp đồng mà chương trình đang chọn không còn áp được → bỏ chọn chương trình đó,
+     để không gửi lên một khoản giảm người dùng không còn thấy trong danh sách. Ô tích giữ nguyên. */
+  const idDangChon = gia.khuyenMaiIds ?? [];
+  if (idKmApDung !== undefined && idDangChon.some((id) => !idKmApDung.includes(id))) {
+    // Điều chỉnh state ngay lúc render (mẫu React cho state suy từ dữ liệu khác), không qua effect.
+    const moi = { ...gia, khuyenMaiIds: idDangChon.filter((id) => idKmApDung.includes(id)) };
+    setGia({ ...moi, nguon: nguonCua(moi) });
+  }
+  const idKmGui = kmDaChon(gia);
+
+  /* Nền quy đổi giảm tay theo %: tổng giá niêm yết (chưa VAT) × số lượng — cùng nền backend dùng cho hạn mức
+     giảm tay và trần 30% (ContractPricing.baseAmount). */
+  const giaNiemYet = dong.reduce((s, d) => s + d.giaNiemYet * d.soLuong, 0);
+  const soTienGiam = soTienGiamTay(gia, giaNiemYet);
+
+  /* Các chương trình đang chọn, đúng thứ tự chọn. Chương trình đã lưu mà không còn trong danh mục (sửa báo
+     giá cũ) thì lấy từ chính hợp đồng. */
+  const dsKmChon = idKmGui.flatMap((id) => {
+    const k = khuyenMai.find((x) => x.id === id);
+    return k ? [k] : [];
+  });
+  const kmDau = idKmGui[0];
+  const km = dsKmChon[0]
+    ? apDung(dsKmChon[0])
+    : kmDau
+      ? (defaultValue?.dsKhuyenMai ?? []).find((k) => k.id === kmDau)
+        ?? (defaultValue?.khuyenMai?.id === kmDau ? defaultValue.khuyenMai : undefined)
       : undefined;
 
   const previewInput = useMemo(() => {
@@ -235,14 +278,14 @@ export function HopDongForm({
       contractType: loaiHopDong,
       lines,
       discountSource: gia.nguon,
-      promotionId: gia.apKhuyenMai ? gia.khuyenMaiId : undefined,
-      manualAmount: gia.apGiamTay ? gia.soTienGiam : undefined,
+      promotionIds: kmDaChon(gia),
+      manualAmount: gia.apGiamTay ? soTienGiam : undefined,
       manualReason: gia.apGiamTay ? gia.lyDoGiam : undefined,
       /* Sửa báo giá: backend cộng voucher đã tiêu cho đơn vào trần, và vân tay preview phải khớp
          lệnh lưu (lệnh lưu cũng tính voucher). */
       hopDongId: defaultValue?.id,
     });
-  }, [dong, gia, locationId, loaiHopDong, sanPham, defaultValue?.id]);
+  }, [dong, gia, soTienGiam, locationId, loaiHopDong, sanPham, defaultValue?.id]);
   const preview = usePreviewGia(previewInput);
   /* Khai sau `preview` — nó đọc `preview.error`. */
   const loiPreview = preview.isError ? docLoi(preview.error) : [];
@@ -303,10 +346,11 @@ export function HopDongForm({
       locationId,
       loaiHopDong,
       dong,
-      khuyenMai: gia.apKhuyenMai ? km : undefined,
+      khuyenMai: km,
       discountSource: gia.nguon,
-      promotionId: gia.apKhuyenMai ? gia.khuyenMaiId : undefined,
-      manualAmount: gia.apGiamTay ? gia.soTienGiam : undefined,
+      promotionId: idKmGui[0],
+      promotionIds: idKmGui.length > 0 ? idKmGui : undefined,
+      manualAmount: gia.apGiamTay ? soTienGiam : undefined,
       manualReason: gia.apGiamTay ? gia.lyDoGiam?.trim() : undefined,
       quoteDigest: preview.data?.quoteDigest,
       ghiChu: ghiChu.trim() || undefined,
@@ -589,18 +633,17 @@ export function HopDongForm({
           khachHangOptions={dsKhachChoDong}
           onChange={setDong}
           loiNgay={loiNgay}
-          quaKm={
-            gia.apKhuyenMai && (kmChon?.tangThang || kmChon?.tangBuoi)
-              ? { tangThang: kmChon.tangThang, tangBuoi: kmChon.tangBuoi, sanPhamIds: kmChon.sanPhamIds }
-              : undefined
-          }
+          quaKm={dsKmChon
+            .filter((k) => k.tangThang || k.tangBuoi)
+            .map((k) => ({ tangThang: k.tangThang, tangBuoi: k.tangBuoi, sanPhamIds: k.sanPhamIds }))}
         />
       </div>
 
       <NguonGiamPanel
         gia={gia}
         onChange={setGia}
-        khuyenMai={khuyenMai}
+        khuyenMai={khuyenMaiApDung}
+        giaNiemYet={giaNiemYet}
         preview={preview.data}
         duocGiamTay={
           coQuyenTaiClb(user, 'DISCOUNT_MANUAL', locationId)

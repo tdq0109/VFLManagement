@@ -160,7 +160,8 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
     /* Nguồn giảm đi thẳng lên backend; backend TÍNH LẠI rồi so quoteDigest. Con số tiền ở
        đây không được dùng làm nguồn — FE chỉ nói "người dùng đã chọn gì". */
     discountSource: input.discountSource ?? 'none',
-    promotionId: input.promotionId,
+    promotionId: input.promotionIds?.[0] ?? input.promotionId,
+    promotionIds: input.promotionIds && input.promotionIds.length > 0 ? input.promotionIds : undefined,
     manualAmount: input.manualAmount,
     manualReason: input.manualReason,
     quoteDigest: input.quoteDigest,
@@ -204,7 +205,7 @@ function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
     input.locationId ?? '',
     dong,
     input.discountSource ?? '',
-    input.promotionId ?? '',
+    (input.promotionIds && input.promotionIds.length > 0 ? input.promotionIds.join(',') : input.promotionId) ?? '',
     input.manualAmount ?? '',
   ].join('|');
 
@@ -287,6 +288,18 @@ export const hopDongApi = {
    * lại thay vì đoán.
    */
   /** Lead chưa đóng của khách; null khi không có (backend trả 204). */
+  /**
+   * 31/10 — id các chương trình khuyến mãi ÁP ĐƯỢC cho hợp đồng đang soạn: đang chạy, đúng CLB bán, đúng loại
+   * hợp đồng, và (nếu chương trình giới hạn sản phẩm) có ít nhất một sản phẩm đã chọn nằm trong phạm vi.
+   */
+  async khuyenMaiApDung(p: { locationId?: string; loaiHopDong?: string; sanPhamIds: string[] }): Promise<string[]> {
+    const q = new URLSearchParams();
+    if (p.locationId) q.set('locationId', p.locationId);
+    if (p.loaiHopDong) q.set('loaiHopDong', p.loaiHopDong);
+    for (const id of p.sanPhamIds) q.append('sanPhamIds', id);
+    return (await api.get<string[] | undefined>(`/v1/khuyen-mai/ap-dung?${q}`)) ?? [];
+  },
+
   async leadDangMo(customerId: string, locationId?: string): Promise<LeadDangMoCuaKhach | null> {
     const q = new URLSearchParams({ customerId });
     if (locationId) q.set('locationId', locationId);

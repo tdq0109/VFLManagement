@@ -25,9 +25,11 @@ interface Props {
   loiNgay?: Record<number, string>;
   /** V48: tháng / buổi PT tặng của chương trình khuyến mãi đang chọn — cộng vào ngày kết thúc của gói
       trong phạm vi, khớp đúng cách backend chụp xuống `order_items.bonus_months / bonus_sessions`
-      (gói PT: mỗi buổi tặng thêm 4 ngày hạn dùng). */
-  quaKm?: { tangThang?: number; tangBuoi?: number; sanPhamIds?: string[] };
+      (gói PT: mỗi buổi tặng thêm 4 ngày hạn dùng). 31/10: nhiều chương trình — quà CỘNG lại theo dòng. */
+  quaKm?: readonly QuaKm[];
 }
+
+type QuaKm = { tangThang?: number; tangBuoi?: number; sanPhamIds?: string[] };
 
 export function DongSanPham({
   dong,
@@ -93,22 +95,25 @@ export function DongSanPham({
     return { soThang: sp?.soThang || undefined, soNgay: sp?.thoiHanNgay || undefined };
   }
 
-  /** Tháng tặng của chương trình cho dòng này (0 khi ngoài phạm vi hoặc không phải gói hội viên / PT). */
-  function trongPhamVi(d: DongHopDong): boolean {
-    const ds = quaKm?.sanPhamIds;
+  /** Dòng có thuộc phạm vi chương trình không (phạm vi rỗng = mọi sản phẩm). */
+  function trongPhamVi(q: QuaKm, d: DongHopDong): boolean {
+    const ds = q.sanPhamIds;
     return !ds || ds.length === 0 || ds.includes(d.sanPhamId);
   }
 
+  /** Tháng tặng của các chương trình cho dòng này (0 khi ngoài phạm vi hoặc không phải gói hội viên / PT). */
   function thangTang(d: DongHopDong): number {
-    if (!quaKm || !quaKm.tangThang || quaKm.tangThang <= 0 || !trongPhamVi(d)) return 0;
     const loai = sanPham.find((x) => x.id === d.sanPhamId)?.loai;
-    return loai === 'mbs' || loai === 'pt' ? quaKm.tangThang : 0;
+    if (loai !== 'mbs' && loai !== 'pt') return 0;
+    return (quaKm ?? []).reduce(
+      (s, q) => s + (q.tangThang && q.tangThang > 0 && trongPhamVi(q, d) ? q.tangThang : 0), 0);
   }
 
-  /** Buổi PT tặng của chương trình — chỉ gói PT; mỗi buổi thêm 4 ngày hạn dùng. */
+  /** Buổi PT tặng của các chương trình — chỉ gói PT; mỗi buổi thêm 4 ngày hạn dùng. */
   function buoiTang(d: DongHopDong): number {
-    if (!quaKm || !quaKm.tangBuoi || quaKm.tangBuoi <= 0 || !trongPhamVi(d) || !laPt(d)) return 0;
-    return quaKm.tangBuoi;
+    if (!laPt(d)) return 0;
+    return (quaKm ?? []).reduce(
+      (s, q) => s + (q.tangBuoi && q.tangBuoi > 0 && trongPhamVi(q, d) ? q.tangBuoi : 0), 0);
   }
 
   type ThoiHanDong = { soThang?: number; soNgay?: number; tang?: number; buoi?: number };

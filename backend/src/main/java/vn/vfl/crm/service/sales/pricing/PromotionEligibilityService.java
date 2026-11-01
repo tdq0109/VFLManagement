@@ -36,6 +36,47 @@ public class PromotionEligibilityService {
     private EntityManager em;
 
     /**
+     * Gộp id chương trình từ hai trường của payload (31/10 — nhiều khuyến mãi): danh sách mới
+     * ({@code promotionIds}) và trường một id cũ ({@code promotionId}). Danh sách có phần tử thì
+     * dùng danh sách; không thì dùng id lẻ. Bỏ rỗng, bỏ trùng, giữ thứ tự chọn.
+     */
+    public static List<String> gopId(String motId, java.util.Collection<String> nhieuId) {
+        java.util.LinkedHashSet<String> ds = new java.util.LinkedHashSet<>();
+        if (nhieuId != null) {
+            for (String id : nhieuId) {
+                if (id != null && !id.isBlank()) ds.add(id.trim());
+            }
+        }
+        if (ds.isEmpty() && motId != null && !motId.isBlank()) ds.add(motId.trim());
+        return List.copyOf(ds);
+    }
+
+    /** Đọc và kiểm điều kiện TỪNG chương trình bằng {@link #doc}, cùng thứ tự với {@code ids}. */
+    @Transactional(readOnly = true)
+    public List<Program> docNhieu(Long tenantId, List<String> ids, Long branchId,
+                                  ContractType contractType, OffsetDateTime luc) {
+        List<Program> out = new java.util.ArrayList<>(ids.size());
+        for (String id : ids) {
+            out.add(doc(tenantId, id, branchId, contractType, luc));
+        }
+        return List.copyOf(out);
+    }
+
+    /** id dạng số của {@link #gopId}; id không phải số → 422 như {@link #doc}. */
+    public static List<Long> soId(List<String> ids) {
+        List<Long> out = new java.util.ArrayList<>(ids.size());
+        for (String id : ids) {
+            try {
+                out.add(Long.parseLong(id.trim()));
+            } catch (RuntimeException e) {
+                throw ProblemException.field(422, "Chương trình khuyến mãi không hợp lệ.",
+                        "khuyenMaiId", "Chọn một chương trình.");
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /**
      * Đọc chương trình và kiểm mọi điều kiện áp dụng.
      *
      * @param tenantId     tenant của người đang thao tác, lấy từ principal — KHÔNG từ payload
@@ -108,6 +149,48 @@ public class PromotionEligibilityService {
                 p.getGiftMonths() == null ? 0 : p.getGiftMonths(),
                 p.getGiftSessions() == null ? 0 : p.getGiftSessions(),
                 p.getGiftItem());
+    }
+
+    /**
+     * 31/10 — các chương trình ÁP ĐƯỢC cho một hợp đồng đang soạn: cùng điều kiện như {@link #doc} (đang áp
+     * dụng, trong hạn theo giờ CLB, đúng loại hợp đồng, đúng CLB) cộng với phạm vi sản phẩm: chương trình
+     * không giới hạn sản phẩm, hoặc giới hạn mà có ÍT NHẤT một sản phẩm của hợp đồng nằm trong đó (giảm
+     * chỉ tính trên các dòng thuộc phạm vi — {@link ContractPricingCalculator}).
+     *
+     * <p>Màn lập hợp đồng dùng để chỉ hiện chương trình áp được sau khi chọn sản phẩm; không có thì ẩn.
+     * Lệnh preview / lưu vẫn kiểm lại bằng {@link #doc} — danh sách này không phải giấy phép.
+     *
+     * @return id chương trình, theo id tăng dần
+     */
+    @Transactional(readOnly = true)
+    public List<Long> dsApDung(Long tenantId, Long branchId, ContractType contractType,
+                               java.util.Collection<Long> productIds, OffsetDateTime luc) {
+        if (productIds == null || productIds.isEmpty()) return List.of();
+        LocalDate homNay = luc.atZoneSameInstant(muiGio(branchId)).toLocalDate();
+        List<Promotion> ds = em.createQuery(
+                        "select p from Promotion p where p.tenant.id = :t and p.isActive = true order by p.id",
+                        Promotion.class)
+                .setParameter("t", tenantId)
+                .getResultList();
+        List<Long> out = new java.util.ArrayList<>();
+        for (Promotion p : ds) {
+            if (p.getStartsOn() != null && homNay.isBefore(p.getStartsOn())) continue;
+            if (p.getEndsOn() != null && homNay.isAfter(p.getEndsOn())) continue;
+            boolean dungLoai = switch (contractType) {
+                case NEW -> Boolean.TRUE.equals(p.getAppliesNew());
+                case RENEW -> Boolean.TRUE.equals(p.getAppliesRenew());
+                case EXTENSION -> Boolean.TRUE.equals(p.getAppliesExtension());
+            };
+            if (!dungLoai || !apChoCLB(p.getId(), tenantId, branchId)) continue;
+            List<Long> phamVi = em.createQuery(
+                            "select pp.product.id from PromotionProduct pp "
+                                    + "where pp.promotion.id = :id and pp.tenant.id = :t", Long.class)
+                    .setParameter("id", p.getId())
+                    .setParameter("t", tenantId)
+                    .getResultList();
+            if (phamVi.isEmpty() || phamVi.stream().anyMatch(productIds::contains)) out.add(p.getId());
+        }
+        return out;
     }
 
     /** D10: phạm vi loại hợp đồng khai báo tường minh, gia hạn KHÔNG mặc định được áp. */

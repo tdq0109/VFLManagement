@@ -6,10 +6,11 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { taiTucApi } from './api';
 
-export function useGoiSapHetHan(locationId?: string) {
+export function useGoiSapHetHan(locationId?: string, cuaToi = false, enabled = true) {
   return useQuery({
-    queryKey: keys.taiTuc.list({ locationId }),
-    queryFn: () => taiTucApi.sapHetHan(locationId),
+    queryKey: keys.taiTuc.list({ locationId, cuaToi }),
+    queryFn: () => taiTucApi.sapHetHan(locationId, cuaToi),
+    enabled,
   });
 }
 

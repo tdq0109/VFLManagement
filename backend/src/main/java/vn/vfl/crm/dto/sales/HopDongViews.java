@@ -201,7 +201,7 @@ public final class HopDongViews {
              */
             String ngayBatDauDuKien,
             /**
-             * Từng nguồn giảm của đơn (đợt C: KM và giảm tay CỘNG DỒN — tối đa hai dòng
+             * Từng nguồn giảm của đơn (đợt C: KM và giảm tay CỘNG DỒN; 31/10: mỗi chương trình một dòng
              * {@code contract_discounts}). Rỗng khi không có giảm hoặc người xem không có quyền tiền.
              */
             List<NguonGiam> nguonGiam,
@@ -211,7 +211,13 @@ public final class HopDongViews {
             String ngayChamDut,
             String lyDoChamDut,
             /** 30/10: sale bán của hợp đồng (tối đa 2, chia đều doanh số); rỗng = hợp đồng chưa khai. */
-            List<SaleBan> saleBan) {
+            List<SaleBan> saleBan,
+            /**
+             * 31/10: MỌI chương trình đã áp (mỗi chương trình một dòng {@code program}), theo thứ tự ghi.
+             * {@code khuyenMai} / {@code promotionId} vẫn là chương trình đầu, cho chỗ đọc cũ.
+             */
+            List<KhuyenMaiApDung> dsKhuyenMai,
+            List<String> promotionIds) {
     }
 
     /** Một sale bán của hợp đồng ({@code sales_attributions}, nhóm SALE). */
