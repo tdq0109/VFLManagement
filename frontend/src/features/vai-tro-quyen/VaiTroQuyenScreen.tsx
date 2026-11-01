@@ -69,6 +69,16 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
   const bo = [...goc].filter((m) => !chon.has(m));
   const coDoi = them.length + bo.length > 0;
 
+  /* V53 — cờ "Làm việc ở mọi CLB": lưu ngay khi bấm, tách khỏi bộ thay đổi quyền chưa lưu bên dưới. */
+  const moiClb = useMutation({
+    mutationFn: (bat: boolean) => vaiTroQuyenApi.doiMoiClb(vaiTro.id, bat),
+    onSuccess: (moi, bat) => {
+      qc.setQueryData(keys.vaiTroQuyen.all, moi);
+      toast.ok(t(bat ? 'vaiTroQuyen.moiClb.daBat' : 'vaiTroQuyen.moiClb.daTat', { vaiTro: vaiTro.ten }));
+    },
+    onError: baoLoi,
+  });
+
   const luu = useMutation({
     mutationFn: () => vaiTroQuyenApi.sua(vaiTro.id, [...chon].sort()),
     onSuccess: (moi) => {
@@ -123,6 +133,20 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
           </Button>
         </div>
       </div>
+
+      <label className="flex items-start gap-3 rounded-control border border-line bg-brand-tint/40 px-3 py-2">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+          checked={!!vaiTro.moiClb}
+          disabled={moiClb.isPending}
+          onChange={(e) => moiClb.mutate(e.target.checked)}
+        />
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-ink">{t('vaiTroQuyen.moiClb')}</span>
+          <span className="block text-xs text-muted">{t('vaiTroQuyen.moiClb.moTa')}</span>
+        </span>
+      </label>
 
       <div className="flex flex-wrap items-center gap-3">
         <input

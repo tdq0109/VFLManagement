@@ -61,7 +61,11 @@ public final class NhanVienViews {
             /* 4 số cuối CCCD — chỉ trả khi người xem được xem thông tin bảo mật */
             String cccdCuoi4,
             /* người xem được xem / sửa lương + CCCD của người này */
-            boolean xemDuocBaoMat) {}
+            boolean xemDuocBaoMat,
+            /* V53 — phạm vi CLB: theo-vai-tro | moi-clb | clb-gan (ngoại lệ của riêng người này) */
+            String phamViClb,
+            /* V53 — vai trò hiện tại có bật "Làm việc ở mọi CLB" ở màn Vai trò & quyền không */
+            boolean vaiTroMoiClb) {}
 
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
 
@@ -111,7 +115,9 @@ public final class NhanVienViews {
             String cccd) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record DoiVaiTro(String vaiTro, Boolean allLocations) {}
+    public record DoiVaiTro(String vaiTro, Boolean allLocations,
+                            /* V53: theo-vai-tro | moi-clb | clb-gan; null = dùng allLocations như cũ */
+                            String phamViClb) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiTrangThai(String trangThai) {}

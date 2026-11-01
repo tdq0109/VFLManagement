@@ -11,6 +11,11 @@ export const vaiTroQuyenApi = {
     return api.get<BangQuyen>(BASE);
   },
 
+  /** V53 — bật / tắt "Làm việc ở mọi CLB" của vai trò; trả lại cả bảng đã cập nhật. */
+  doiMoiClb(vaiTroId: string, moiClb: boolean): Promise<BangQuyen> {
+    return api.put<BangQuyen>(`${BASE}/${vaiTroId}/moi-clb`, { moiClb });
+  },
+
   /** Thay TOÀN BỘ tập quyền của vai trò; trả lại cả bảng đã cập nhật. */
   sua(vaiTroId: string, quyen: string[]): Promise<BangQuyen> {
     return api.put<BangQuyen>(`${BASE}/${vaiTroId}`, { quyen });

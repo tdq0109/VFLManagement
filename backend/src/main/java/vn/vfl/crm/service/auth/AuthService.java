@@ -387,6 +387,20 @@ public class AuthService {
             roleCodes.add(br.getRole().getCode()); // merge branch roles into total roles
         }
 
+        /* V53 — "Làm việc ở mọi CLB" (cờ của vai trò ở màn Vai trò & quyền, hoặc ngoại lệ của nhân viên):
+           vai trò được bật coi như có tại MỌI CLB đang hoạt động. Mở rộng ngay ở đây — mọi kiểm quyền theo CLB
+           (PermissionEvaluator) và phạm vi CLB của màn đọc branchRoles — nên CLB mở thêm về sau tự có, tắt cờ là
+           hết hiệu lực từ lần làm mới phiên kế tiếp, không phải cấp / gỡ từng dòng user_branch_roles. */
+        Set<String> vaiTroTaiClb = new LinkedHashSet<>();
+        branchRoleMap.values().forEach(vaiTroTaiClb::addAll);
+        UserProfileService.PhamViMoiClb moiClb =
+                userProfileService.phamViMoiClb(tenantId, activeUser.getId(), vaiTroTaiClb);
+        if (moiClb.bat()) {
+            for (Long clb : moiClb.clb()) {
+                branchRoleMap.computeIfAbsent(clb, k -> new LinkedHashSet<>()).addAll(moiClb.vaiTro());
+            }
+        }
+
         // Resolve permissions from all roles
         Set<String> permissionCodes = new LinkedHashSet<>();
         if (!allRoleIds.isEmpty()) {
@@ -418,7 +432,8 @@ public class AuthService {
                 activeUser.getTenant().getCode(),
                 roleCodes,
                 permissionCodes,
-                branchRoleMap
+                branchRoleMap,
+                moiClb.bat()
         );
     }
 

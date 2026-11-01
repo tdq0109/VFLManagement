@@ -10,6 +10,8 @@ export interface VaiTro {
   quyen: string[];
   /** Vai trò ADMIN: luôn giữ ROLE_PERMISSION_MANAGE. */
   quanTri: boolean;
+  /** V53 — "Làm việc ở mọi CLB": người giữ vai trò này được tính có vai trò tại mọi CLB. */
+  moiClb?: boolean;
 }
 
 export interface Quyen {
