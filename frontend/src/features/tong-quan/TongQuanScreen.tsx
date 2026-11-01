@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Card, QueryState } from '@/components/ui';
+import { useSession } from '@/components/auth/SessionProvider';
+import { HREF_SAP_HET_HAN_CUA_TOI } from '@/features/tai-tuc/duongDan';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -74,6 +76,7 @@ export function TongQuanScreen() {
 
 function NoiDung({ data, ky }: { data: TongQuan; ky: Ky }) {
   const t = useT();
+  const user = useSession();
   const { tien, congNo, hoiVien, vaoCua, pheuLead, sapHetHan } = data;
 
   /* Điền 0 cho ngày không phát sinh trước khi vẽ; biểu đồ không tự vá dữ liệu. */
@@ -196,7 +199,11 @@ function NoiDung({ data, ky }: { data: TongQuan; ky: Ky }) {
             <Card className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-sm font-bold text-ink">{t('tongQuan.sapHetHan')}</h2>
-                <Link href="/tai-tuc" className="text-xs font-semibold text-brand hover:underline">
+                {/* Sale: mở thẳng tab Gói sắp hết hạn trong Màn làm việc (01/11). */}
+                <Link
+                  href={user.role === 'sale' ? HREF_SAP_HET_HAN_CUA_TOI : '/tai-tuc'}
+                  className="text-xs font-semibold text-brand hover:underline"
+                >
                   {t('tongQuan.xemTatCa')}
                 </Link>
               </div>
