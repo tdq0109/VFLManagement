@@ -64,13 +64,53 @@ public class UserProfileService {
         return dbRoles.stream().anyMatch(ALL_LOCATION_ROLES::contains);
     }
 
-    /** Có vai trò tại mọi CLB đang hoạt động của tenant (và tenant có ít nhất một CLB). */
-    private boolean coMoiClb(Long tenantId, java.util.Collection<Long> clbCuaToi) {
-        if (clbCuaToi == null || clbCuaToi.isEmpty()) return false;
-        List<Long> active = em.createQuery(
-                        "select b.id from Branch b where b.tenant.id = :t and b.isActive = true", Long.class)
+    /** Kết quả {@link #phamViMoiClb}: vai trò được mở ra mọi CLB, và các CLB đang hoạt động. */
+    public record PhamViMoiClb(Set<String> vaiTro, List<Long> clb) {
+        public boolean bat() {
+            return !vaiTro.isEmpty() && !clb.isEmpty();
+        }
+    }
+
+    /**
+     * V53 — "Làm việc ở mọi CLB". Trong các vai trò người dùng đang giữ tại CLB ({@code vaiTroTaiClb}), vai trò
+     * nào được mở ra MỌI CLB đang hoạt động:
+     * <ul>
+     *   <li>ngoại lệ của nhân viên {@code employees.all_branches_override = true} → mọi vai trò;</li>
+     *   <li>ngoại lệ {@code = false} → không vai trò nào;</li>
+     *   <li>không có ngoại lệ → các vai trò bật {@code app_roles.all_branches} (màn Vai trò &amp; quyền).</li>
+     * </ul>
+     * Gọi lúc dựng phiên (AuthService) — chưa có SecurityContext nên tự đặt ngữ cảnh tenant như {@link #enrich}.
+     */
+    @Transactional(readOnly = true)
+    public PhamViMoiClb phamViMoiClb(Long tenantId, Long userId, Set<String> vaiTroTaiClb) {
+        if (tenantId == null || userId == null || vaiTroTaiClb == null || vaiTroTaiClb.isEmpty()) {
+            return new PhamViMoiClb(Set.of(), List.of());
+        }
+        datNgetCanh(tenantId, userId);
+        /* Danh sách chứ không stream: dòng có thật nhưng cột NULL (theo vai trò) là phần tử null — findFirst() ném. */
+        List<?> dongNgoaiLe = em.createNativeQuery("""
+                        select e.all_branches_override from users u join employees e on e.id = u.employee_id
+                         where u.id = :u and u.tenant_id = :t""")
+                .setParameter("u", userId).setParameter("t", tenantId)
+                .getResultList();
+        Object ngoaiLe = dongNgoaiLe.isEmpty() ? null : dongNgoaiLe.get(0);
+        Set<String> vaiTro;
+        if (Boolean.TRUE.equals(ngoaiLe)) {
+            vaiTro = new java.util.LinkedHashSet<>(vaiTroTaiClb);
+        } else if (Boolean.FALSE.equals(ngoaiLe)) {
+            vaiTro = Set.of();
+        } else {
+            @SuppressWarnings("unchecked")
+            List<String> bat = em.createNativeQuery("""
+                            select code from app_roles where tenant_id = :t and all_branches and code in (:ma)""")
+                    .setParameter("t", tenantId).setParameter("ma", vaiTroTaiClb).getResultList();
+            vaiTro = new java.util.LinkedHashSet<>(bat);
+        }
+        if (vaiTro.isEmpty()) return new PhamViMoiClb(Set.of(), List.of());
+        List<Long> clb = em.createQuery(
+                        "select b.id from Branch b where b.tenant.id = :t and b.isActive = true order by b.id", Long.class)
                 .setParameter("t", tenantId).getResultList();
-        return !active.isEmpty() && clbCuaToi.containsAll(active);
+        return new PhamViMoiClb(Set.copyOf(vaiTro), List.copyOf(clb));
     }
 
     /** Dữ liệu CLB đưa vào hồ sơ phiên, gồm cả tài khoản nhận để frontend dựng VietQR. */
@@ -150,10 +190,9 @@ public class UserProfileService {
             email = principal.getLogin();
         }
 
-        /* "Toàn hệ thống": vai trò cấp điều hành, HOẶC có vai trò tại MỌI CLB đang hoạt động (01/11: Sale
-           bán ở mọi CLB — được chọn "Tất cả CLB" để xem gộp). Cùng định nghĩa với cờ allLocations của
-           màn Nhân viên (NhanVienService.hoSo). */
-        boolean all = isAllLocations(principal.getRoles()) || coMoiClb(tenantId, principal.getBranchRoles().keySet());
+        /* "Toàn hệ thống": vai trò cấp điều hành, HOẶC cờ "Làm việc ở mọi CLB" (V53 — của vai trò hoặc
+           ngoại lệ của nhân viên, tính lúc đăng nhập: TenantUserPrincipal.moiClb). */
+        boolean all = isAllLocations(principal.getRoles()) || principal.isMoiClb();
         List<Branch> branches;
         if (all) {
             branches = em.createQuery(

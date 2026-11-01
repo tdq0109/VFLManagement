@@ -34,8 +34,10 @@ export function mapBackendUserInfo(raw: BackendUserInfo): UserProfile {
     employeeId: raw.employeeId ?? undefined,
     role: vaiTroCaoNhat(raw.roles),
     locations: raw.locations ?? [],
+    /* Lấy cờ backend tính (vai trò điều hành HOẶC có vai trò tại mọi CLB — Sale bán ở mọi CLB, 01/11).
+       Backend cũ chưa trả thì lùi về suy theo vai trò như trước. */
     allLocations:
-      raw.roles?.includes('DIRECTOR') || raw.roles?.includes('ADMIN') || false,
+      raw.allLocations ?? (raw.roles?.includes('DIRECTOR') || raw.roles?.includes('ADMIN') || false),
     activeTenantId: raw.activeTenantId,
     activeTenantCode: raw.activeTenantCode,
     tenants: raw.tenants,

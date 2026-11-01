@@ -172,6 +172,34 @@ public class QuyenVaiTroService {
         return bang(tenantId);
     }
 
+    /**
+     * V53 — bật / tắt "Làm việc ở mọi CLB" của một vai trò. Người giữ vai trò này (ở CLB nào cũng vậy) được tính
+     * là có vai trò tại mọi CLB đang hoạt động và chọn được "Tất cả CLB"; ngoại lệ của từng nhân viên (màn Nhân
+     * viên) vẫn thắng. Có hiệu lực từ lần đăng nhập / làm mới phiên kế tiếp của từng người.
+     */
+    @Transactional
+    public QuyenVaiTroViews.BangQuyen doiMoiClb(Long vaiTroId, QuyenVaiTroViews.DoiMoiClb in) {
+        long tenantId = kiemQuyen().getActiveTenantId();
+        if (in == null || in.moiClb() == null) {
+            throw ProblemException.field(400, "Thiếu giá trị.", "moiClb", "Chọn bật hoặc tắt.");
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> vt = em.createNativeQuery(
+                        "select code, all_branches from app_roles where tenant_id = :t and id = :id")
+                .setParameter("t", tenantId).setParameter("id", vaiTroId).getResultList();
+        if (vt.isEmpty()) throw ProblemException.notFound("Không tìm thấy vai trò.");
+        String maVaiTro = (String) vt.getFirst()[0];
+        boolean cu = Boolean.TRUE.equals(vt.getFirst()[1]);
+        boolean moi = in.moiClb();
+        if (cu != moi) {
+            em.createNativeQuery("update app_roles set all_branches = :b, updated_at = now() where tenant_id = :t and id = :id")
+                    .setParameter("b", moi).setParameter("t", tenantId).setParameter("id", vaiTroId).executeUpdate();
+            auditService.log("AppRole", vaiTroId, "ROLE_ALL_BRANCHES_UPDATE",
+                    Map.of("vaiTro", maVaiTro, "moiClb", cu), Map.of("vaiTro", maVaiTro, "moiClb", moi));
+        }
+        return bang(tenantId);
+    }
+
     /* ─────────────── nội bộ ─────────────── */
 
     private TenantUserPrincipal kiemQuyen() {
@@ -211,7 +239,7 @@ public class QuyenVaiTroService {
     private QuyenVaiTroViews.BangQuyen bang(long tenantId) {
         @SuppressWarnings("unchecked")
         List<Object[]> vaiTro = em.createNativeQuery("""
-                        select r.id, r.code, r.name,
+                        select r.id, r.code, r.name, r.all_branches,
                                (select count(distinct u.user_id) from (
                                     select user_id from tenant_user_roles where tenant_id = r.tenant_id and role_id = r.id
                                     union select user_id from user_branch_roles where tenant_id = r.tenant_id and role_id = r.id
@@ -231,8 +259,8 @@ public class QuyenVaiTroService {
         for (Object[] r : vaiTro) {
             long id = ((Number) r[0]).longValue();
             dsVaiTro.add(new QuyenVaiTroViews.VaiTro(String.valueOf(id), (String) r[1], (String) r[2],
-                    ((Number) r[3]).intValue(), List.copyOf(quyenTheoVaiTro.getOrDefault(id, Set.of())),
-                    VAI_TRO_QUAN_TRI.equals(r[1])));
+                    ((Number) r[4]).intValue(), List.copyOf(quyenTheoVaiTro.getOrDefault(id, Set.of())),
+                    VAI_TRO_QUAN_TRI.equals(r[1]), Boolean.TRUE.equals(r[3])));
         }
         @SuppressWarnings("unchecked")
         List<Object[]> danhMuc = em.createNativeQuery("select code, description from permissions order by code")

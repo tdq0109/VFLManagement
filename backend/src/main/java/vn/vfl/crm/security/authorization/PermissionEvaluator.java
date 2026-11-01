@@ -139,6 +139,23 @@ public class PermissionEvaluator {
             }
         }
 
+        /* 1b. V53 — "Làm việc ở mọi CLB": thao tác KHÔNG gắn CLB (người dùng chọn "Tất cả CLB") được tính
+           theo các vai trò có mặt ở MỌI CLB trong phiên (đã mở rộng lúc đăng nhập). Không có cờ này thì vai trò
+           cấp CLB không bao giờ cho qua thao tác cấp công ty — giữ nguyên như trước. */
+        if (resourceBranchId == null && principal.isMoiClb() && branchRoles != null && !branchRoles.isEmpty()) {
+            Set<String> oMoiClb = null;
+            for (Set<String> vaiTro : branchRoles.values()) {
+                if (oMoiClb == null) oMoiClb = new HashSet<>(vaiTro);
+                else oMoiClb.retainAll(vaiTro);
+            }
+            for (String roleCode : oMoiClb) {
+                if (roleToPermissions.getOrDefault(roleCode, Set.of()).contains(permissionCode)) {
+                    log.debug("Permission '{}' granted via all-branch role '{}' (no branch)", permissionCode, roleCode);
+                    return true;
+                }
+            }
+        }
+
         // 2. Check branch-level roles for the specific branch
         if (resourceBranchId != null && branchRoles != null) {
             Set<String> rolesAtBranch = branchRoles.getOrDefault(resourceBranchId, Set.of());

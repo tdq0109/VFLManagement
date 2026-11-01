@@ -91,6 +91,13 @@ public class Employee {
     @Column(name = "default_off_dow")
     private Short defaultOffDow;
 
+    /**
+     * V53 — ngoại lệ "Làm việc ở mọi CLB" của riêng người này: true = mọi CLB, false = chỉ CLB đã gán,
+     * null = theo cờ của vai trò (app_roles.all_branches). Áp lúc đăng nhập (AuthService).
+     */
+    @Column(name = "all_branches_override")
+    private Boolean allBranchesOverride;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

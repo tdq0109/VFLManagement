@@ -56,6 +56,7 @@ public class JwtTokenProvider {
         claims.put("roles", List.copyOf(principal.getRoles()));
         claims.put("permissions", List.copyOf(principal.getPermissions()));
         claims.put("branchRoles", principal.getBranchRoles());
+        if (principal.isMoiClb()) claims.put("moiClb", true);
 
         // Tenant list for frontend context switching
         List<Map<String, Object>> tenantList = principal.getTenants().stream()

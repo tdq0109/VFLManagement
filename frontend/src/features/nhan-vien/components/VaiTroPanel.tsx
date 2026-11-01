@@ -13,7 +13,7 @@ import {
   type Role,
 } from '@/lib/auth/permissions';
 import type { UserProfile } from '@/lib/auth/types';
-import type { DoiVaiTroInput, NhanVien } from '../types';
+import { PHAM_VI_CLB, type DoiVaiTroInput, type NhanVien, type PhamViClb } from '../types';
 
 /* Khối gán vai trò, nơi phân quyền 3 chiều hiện ra thành giao diện: danh sách
    chọn chỉ chứa vai trò thấp hơn hẳn người đang thao tác; không thao tác được
@@ -33,7 +33,9 @@ export function VaiTroPanel({ nhanVien, actor, fieldErrors = {}, submitting, onS
   const t = useT();
   const uid = useId();
   const [vaiTro, setVaiTro] = useState<Role>(nhanVien.vaiTro as Role);
-  const [allLocations, setAllLocations] = useState(nhanVien.allLocations);
+  /* V53: phạm vi CLB — theo cờ "Làm việc ở mọi CLB" của vai trò (màn Vai trò & quyền), hoặc ngoại lệ. */
+  const phamViGoc: PhamViClb = nhanVien.phamViClb ?? 'theo-vai-tro';
+  const [phamVi, setPhamVi] = useState<PhamViClb>(phamViGoc);
 
   /* actor.id là id TÀI KHOẢN (số, hợp đồng /auth/*), nhanVien.id là id nhân viên — so với
      taiKhoanId (chuỗi) sau khi đổi actor.id sang chuỗi. So thẳng số với chuỗi luôn cho false,
@@ -60,7 +62,7 @@ export function VaiTroPanel({ nhanVien, actor, fieldErrors = {}, submitting, onS
     );
   }
 
-  const daDoi = vaiTro !== nhanVien.vaiTro || allLocations !== nhanVien.allLocations;
+  const daDoi = vaiTro !== nhanVien.vaiTro || phamVi !== phamViGoc;
 
   return (
     <div className="space-y-3 rounded-control border border-line p-3">
@@ -79,30 +81,35 @@ export function VaiTroPanel({ nhanVien, actor, fieldErrors = {}, submitting, onS
         </select>
       </FormField>
 
-      <label
-        className={`flex items-center gap-2 text-sm ${duocGanAllClub ? 'text-ink' : 'text-muted'}`}
+      <FormField
+        label={t('nhanVien.phamViClb')}
+        htmlFor={`${uid}-pv`}
+        error={fieldErrors.phamViClb ?? fieldErrors.allLocations}
+        hint={duocGanAllClub ? t('nhanVien.phamViClb.goiY') : t('nhanVien.chiGiamDocGanCo')}
       >
-        {/* `.field` có w-full nên KHÔNG dùng cho checkbox — bản cũ đã phải vá tay 20 chỗ vì lỗi này */}
-        <input
-          type="checkbox"
-          className="h-4 w-4 rounded border-line accent-brand"
-          checked={allLocations}
+        <select
+          id={`${uid}-pv`}
+          className="field"
+          value={phamVi}
           disabled={!duocGanAllClub}
-          onChange={(e) => setAllLocations(e.target.checked)}
-        />
-        {t('nhanVien.toanHeThongMoiClb')}
-      </label>
-      {!duocGanAllClub ? (
-        <p className="text-xs text-muted">{t('nhanVien.chiGiamDocGanCo')}</p>
-      ) : null}
-      {fieldErrors.allLocations ? (
-        <p className="text-xs text-bad">{fieldErrors.allLocations}</p>
-      ) : null}
+          onChange={(e) => setPhamVi(e.target.value as PhamViClb)}
+        >
+          {PHAM_VI_CLB.map((p) => (
+            <option key={p} value={p}>
+              {p === 'theo-vai-tro'
+                ? t('nhanVien.phamViClb.theo-vai-tro', {
+                    hienTai: t(nhanVien.vaiTroMoiClb ? 'nhanVien.phamViClb.moiClbNgan' : 'nhanVien.phamViClb.clbGanNgan'),
+                  })
+                : t(`nhanVien.phamViClb.${p}`)}
+            </option>
+          ))}
+        </select>
+      </FormField>
 
       <Button
         size="sm"
         disabled={!daDoi || submitting}
-        onClick={() => onSubmit({ vaiTro, allLocations })}
+        onClick={() => onSubmit({ vaiTro, phamViClb: phamVi })}
       >
         {submitting ? t('state.dangLuu') : t('nhanVien.luuVaiTro')}
       </Button>
