@@ -161,6 +161,17 @@ class DotFIT {
             assertThat(d.leadId()).isNotNull();
             assertThat(d.conNgay()).isBetween(9, 11);
         });
+
+        // 01/11 — tab "Gói sắp hết hạn" của Sale: chỉ gói của khách mình phụ trách, ở mọi CLB.
+        assertThat(sapHetHan.danhSach(null, true)).as("Lead tái tục chưa giao cho mình").isEmpty();
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("UPDATE leads SET assigned_sale_id = "
+                    + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_ADMIN)
+                    + " WHERE tenant_id = " + TENANT + " AND source_membership_id = " + goi);
+        }
+        assertThat(sapHetHan.danhSach(null, true)).singleElement()
+                .satisfies(d -> assertThat(d.membershipId()).isEqualTo(String.valueOf(goi)));
     }
 
     @Test
