@@ -32,8 +32,10 @@ public class TaiTucController {
     }
 
     @GetMapping("/sap-het-han")
-    public List<GoiSapHetHanService.Dong> sapHetHan(@RequestParam(required = false) Long locationId) {
-        return baoCao.danhSach(locationId);
+    public List<GoiSapHetHanService.Dong> sapHetHan(@RequestParam(required = false) Long locationId,
+                                                    /* 01/11: tab "Gói sắp hết hạn" của Sale — chỉ khách mình phụ trách. */
+                                                    @RequestParam(defaultValue = "false") boolean cuaToi) {
+        return baoCao.danhSach(locationId, cuaToi);
     }
 
     @PostMapping("/quet")

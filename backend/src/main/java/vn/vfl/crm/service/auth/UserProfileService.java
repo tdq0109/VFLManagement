@@ -64,6 +64,15 @@ public class UserProfileService {
         return dbRoles.stream().anyMatch(ALL_LOCATION_ROLES::contains);
     }
 
+    /** Có vai trò tại mọi CLB đang hoạt động của tenant (và tenant có ít nhất một CLB). */
+    private boolean coMoiClb(Long tenantId, java.util.Collection<Long> clbCuaToi) {
+        if (clbCuaToi == null || clbCuaToi.isEmpty()) return false;
+        List<Long> active = em.createQuery(
+                        "select b.id from Branch b where b.tenant.id = :t and b.isActive = true", Long.class)
+                .setParameter("t", tenantId).getResultList();
+        return !active.isEmpty() && clbCuaToi.containsAll(active);
+    }
+
     /** Dữ liệu CLB đưa vào hồ sơ phiên, gồm cả tài khoản nhận để frontend dựng VietQR. */
     static TokenResponse.LocationSummary locationSummary(Branch branch) {
         TokenResponse.ReceivingAccount receivingAccount = branch.getBankBin() == null ? null
@@ -141,7 +150,10 @@ public class UserProfileService {
             email = principal.getLogin();
         }
 
-        boolean all = isAllLocations(principal.getRoles());
+        /* "Toàn hệ thống": vai trò cấp điều hành, HOẶC có vai trò tại MỌI CLB đang hoạt động (01/11: Sale
+           bán ở mọi CLB — được chọn "Tất cả CLB" để xem gộp). Cùng định nghĩa với cờ allLocations của
+           màn Nhân viên (NhanVienService.hoSo). */
+        boolean all = isAllLocations(principal.getRoles()) || coMoiClb(tenantId, principal.getBranchRoles().keySet());
         List<Branch> branches;
         if (all) {
             branches = em.createQuery(
