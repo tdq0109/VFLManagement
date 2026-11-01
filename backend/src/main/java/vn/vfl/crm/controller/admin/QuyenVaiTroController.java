@@ -28,6 +28,13 @@ public class QuyenVaiTroController {
         return service.xem();
     }
 
+    /** V53 — bật / tắt "Làm việc ở mọi CLB" của vai trò. Cùng quyền với sửa quyền (ROLE_PERMISSION_MANAGE). */
+    @PutMapping("/{vaiTroId}/moi-clb")
+    public QuyenVaiTroViews.BangQuyen doiMoiClb(@PathVariable Long vaiTroId,
+                                                @RequestBody QuyenVaiTroViews.DoiMoiClb in) {
+        return service.doiMoiClb(vaiTroId, in);
+    }
+
     @PutMapping("/{vaiTroId}")
     public QuyenVaiTroViews.BangQuyen sua(@PathVariable Long vaiTroId, @RequestBody QuyenVaiTroViews.SuaQuyen in) {
         return service.sua(vaiTroId, in);

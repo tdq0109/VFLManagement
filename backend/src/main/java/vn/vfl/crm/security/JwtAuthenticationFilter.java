@@ -85,7 +85,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     tenantId, tenantCode,
                     roles != null ? new LinkedHashSet<>(roles) : Set.of(),
                     permissions != null ? new LinkedHashSet<>(permissions) : Set.of(),
-                    readBranchRoles(claims.get("branchRoles"))
+                    readBranchRoles(claims.get("branchRoles")),
+                    Boolean.TRUE.equals(claims.get("moiClb", Boolean.class))
             );
 
             UsernamePasswordAuthenticationToken authentication =

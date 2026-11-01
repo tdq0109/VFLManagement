@@ -32,6 +32,13 @@ public class TenantUserPrincipal implements UserDetails {
     private final Set<String> permissions;
     private final Map<Long, Set<String>> branchRoles; // branchId → role codes
 
+    /**
+     * V53 — "Làm việc ở mọi CLB" (cờ của vai trò hoặc ngoại lệ của nhân viên). Khi bật, {@link #branchRoles}
+     * đã được mở rộng ra mọi CLB đang hoạt động lúc đăng nhập; cờ này cho biết thêm: thao tác KHÔNG gắn CLB
+     * (chọn "Tất cả CLB") được tính theo các vai trò có ở mọi CLB — xem PermissionEvaluator.
+     */
+    private final boolean moiClb;
+
     private final Collection<? extends GrantedAuthority> authorities;
 
     public TenantUserPrincipal(Long userId, String login, String passwordHash, boolean active,
@@ -39,6 +46,15 @@ public class TenantUserPrincipal implements UserDetails {
                                 Long activeTenantId, String activeTenantCode,
                                 Set<String> roles, Set<String> permissions,
                                 Map<Long, Set<String>> branchRoles) {
+        this(userId, login, passwordHash, active, tenants, activeTenantId, activeTenantCode, roles, permissions,
+                branchRoles, false);
+    }
+
+    public TenantUserPrincipal(Long userId, String login, String passwordHash, boolean active,
+                                List<TenantInfo> tenants,
+                                Long activeTenantId, String activeTenantCode,
+                                Set<String> roles, Set<String> permissions,
+                                Map<Long, Set<String>> branchRoles, boolean moiClb) {
         this.userId = userId;
         this.login = login;
         this.passwordHash = passwordHash;
@@ -49,6 +65,7 @@ public class TenantUserPrincipal implements UserDetails {
         this.roles = roles;
         this.permissions = permissions;
         this.branchRoles = branchRoles;
+        this.moiClb = moiClb;
 
         // Build Spring Security authorities: ROLE_xxx + permission codes
         Set<GrantedAuthority> auths = new LinkedHashSet<>();

@@ -65,6 +65,8 @@ export interface BackendUserInfo {
   permissions?: string[];
   branchPermissions?: Record<string, string[]>;
   /** Danh sách CLB kèm tài khoản nhận để các màn thu tiền dựng VietQR. */
+  /** Toàn hệ thống (UserProfileService.enrich): vai trò điều hành, hoặc có vai trò tại mọi CLB đang hoạt động. */
+  allLocations?: boolean;
   locations?: Location[];
   fullName?: string;
   email?: string;

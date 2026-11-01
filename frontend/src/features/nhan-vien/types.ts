@@ -92,8 +92,12 @@ export interface NhanVien {
   vaiTro: string;
   locationId: string;
   locationName?: string;
-  /** Cờ toàn hệ thống — chỉ Giám đốc / CEO gán được. */
+  /** Cờ toàn hệ thống (đã tính: vai trò điều hành, cờ "mọi CLB" của vai trò, hoặc ngoại lệ của người này). */
   allLocations: boolean;
+  /** V53 — ngoại lệ phạm vi CLB của riêng người này. Backend cũ không trả = theo vai trò. */
+  phamViClb?: PhamViClb;
+  /** V53 — vai trò hiện tại có bật "Làm việc ở mọi CLB" ở màn Vai trò & quyền. */
+  vaiTroMoiClb?: boolean;
   trangThai: NhanVienStatus;
   ngayVaoLam: IsoDate;
   ghiChu?: string;
@@ -155,8 +159,14 @@ export interface NhanVienInput {
 /** Dữ liệu đổi vai trò — chiều 1 + chiều 3 của phân quyền. */
 export interface DoiVaiTroInput {
   vaiTro: Role;
-  allLocations: boolean;
+  /** Giữ cho backend cũ; backend mới ưu tiên `phamViClb`. */
+  allLocations?: boolean;
+  phamViClb?: PhamViClb;
 }
+
+/** V53 — phạm vi CLB của một nhân viên: theo cờ của vai trò, hoặc ngoại lệ mọi CLB / chỉ CLB được gán. */
+export type PhamViClb = 'theo-vai-tro' | 'moi-clb' | 'clb-gan';
+export const PHAM_VI_CLB: readonly PhamViClb[] = ['theo-vai-tro', 'moi-clb', 'clb-gan'];
 
 /** Thay toàn bộ vị trí đang giữ bằng danh sách này. */
 export interface DoiViTriInput {

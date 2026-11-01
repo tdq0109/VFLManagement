@@ -483,11 +483,27 @@ public class NhanVienService {
             throw new ProblemException(403, "Không gán được vai trò ngang hoặc cao hơn mình.",
                     Map.of("vaiTro", List.of("Vượt quá cấp bậc của bạn.")));
         }
-        boolean all = in.allLocations() != null ? in.allLocations() : h.allLocations();
-        if (all != h.allLocations() && c.rank() < RANK.get("director")) {
-            throw new ProblemException(403, "Chỉ Giám đốc / Tổng giám đốc gán được cờ toàn hệ thống.",
-                    Map.of("allLocations", List.of("Vượt quá cấp bậc của bạn.")));
+        /* V53 — ngoại lệ phạm vi CLB của người này. phamViClb (theo-vai-tro | moi-clb | clb-gan) là đường mới;
+           client cũ chỉ gửi allLocations → khác hiện trạng thì thành ngoại lệ, giống thì giữ nguyên. */
+        Boolean ngoaiLeCu = h.e().getAllBranchesOverride();
+        Boolean ngoaiLe = ngoaiLeCu;
+        String pv = in.phamViClb() == null ? null : in.phamViClb().trim();
+        if (pv != null && !pv.isEmpty()) {
+            ngoaiLe = switch (pv) {
+                case "theo-vai-tro" -> null;
+                case "moi-clb" -> Boolean.TRUE;
+                case "clb-gan" -> Boolean.FALSE;
+                default -> throw ProblemException.field(400, "Phạm vi CLB lạ.", "phamViClb", "Giá trị lạ.");
+            };
+        } else if (in.allLocations() != null && in.allLocations() != h.allLocations()) {
+            ngoaiLe = in.allLocations();
         }
+        if (!java.util.Objects.equals(ngoaiLe, ngoaiLeCu) && c.rank() < RANK.get("director")) {
+            throw new ProblemException(403, "Chỉ Giám đốc / Tổng giám đốc đổi được phạm vi CLB của nhân viên.",
+                    Map.of("phamViClb", List.of("Vượt quá cấp bậc của bạn.")));
+        }
+        h.e().setAllBranchesOverride(ngoaiLe);
+        boolean all = Boolean.TRUE.equals(ngoaiLe);
 
         HoSo coTaiKhoan = h;
         if (h.u() == null) {
@@ -505,8 +521,9 @@ public class NhanVienService {
         }
         String truoc = h.vaiTro() + (h.allLocations() ? " (toàn hệ thống)" : "");
         datChucVu(c.tenantId(), coTaiKhoan, vaiTro, all);
-        audit.log("Employee", h.e().getId(), "CHANGE_ROLE", Map.of("vaiTro", truoc),
-                Map.of("vaiTro", vaiTro, "allLocations", all), h.e().getHomeBranch().getId());
+        audit.log("Employee", h.e().getId(), "CHANGE_ROLE",
+                Map.of("vaiTro", truoc, "phamViClb", phamVi(ngoaiLeCu)),
+                Map.of("vaiTro", vaiTro, "phamViClb", phamVi(ngoaiLe)), h.e().getHomeBranch().getId());
         return view(c, tai(c, id));
     }
 
@@ -616,8 +633,10 @@ public class NhanVienService {
         em.persist(TenantUserRole.builder().tenant(tenant).user(h.u()).role(role).build());
 
         Set<Long> clb = new LinkedHashSet<>();
-        /* 01/11: Sale bán ở mọi CLB — vai trò Sale luôn được cấp tại mọi CLB đang hoạt động (toàn hệ thống). */
-        if (allLocations || "sale".equals(vaiTro)) {
+        /* V53: "mọi CLB" của vai trò thường không cấp thành dòng user_branch_roles nữa — cờ của vai trò /
+           ngoại lệ của nhân viên mở rộng phạm vi lúc đăng nhập, để tắt cờ là thu hồi được. Vai trò điều hành
+           (ADMIN / DIRECTOR) vẫn cấp ở mọi CLB như trước. */
+        if (allLocations && UserProfileService.ALL_LOCATION_ROLES.contains(code)) {
             clb.addAll(activeBranchIds(tenantId));
         }
         clb.add(h.e().getHomeBranch().getId());
@@ -676,17 +695,30 @@ public class NhanVienService {
             viTri.computeIfAbsent(j.getEmployee().getId(), k -> new ArrayList<>()).add(j);
         }
         Set<Long> active = activeBranchIds(tenantId);
+        Set<String> vaiTroMoiClb = vaiTroMoiClb(tenantId);
 
         List<HoSo> out = new ArrayList<>(employees.size());
         for (Employee e : employees) {
             User u = users.get(e.getId());
             Set<String> rc = u == null ? Set.of() : roles.getOrDefault(u.getId(), Set.of());
             Set<Long> rb = u == null ? Set.of() : roleBranches.getOrDefault(u.getId(), Set.of());
-            boolean all = UserProfileService.isAllLocations(rc) || (!active.isEmpty() && rb.containsAll(active)
-                    && active.size() > 1);
+            /* V53: toàn hệ thống = vai trò điều hành, hoặc ngoại lệ của người này, hoặc (không có ngoại lệ)
+               vai trò bật "Làm việc ở mọi CLB" / đã được cấp ở mọi CLB từ trước. */
+            Boolean ngoaiLe = e.getAllBranchesOverride();
+            boolean all = UserProfileService.isAllLocations(rc) || (ngoaiLe != null ? ngoaiLe
+                    : rc.stream().anyMatch(vaiTroMoiClb::contains)
+                      || (!active.isEmpty() && rb.containsAll(active) && active.size() > 1));
             out.add(new HoSo(e, u, rc, rb, viTri.getOrDefault(e.getId(), List.of()), all));
         }
         return out;
+    }
+
+    /** V53 — mã vai trò đang bật "Làm việc ở mọi CLB" (màn Vai trò & quyền). */
+    private Set<String> vaiTroMoiClb(Long tenantId) {
+        @SuppressWarnings("unchecked")
+        List<String> ds = em.createNativeQuery("select code from app_roles where tenant_id = :t and all_branches")
+                .setParameter("t", tenantId).getResultList();
+        return new HashSet<>(ds);
     }
 
     private Set<Long> activeBranchIds(Long tenantId) {
@@ -911,6 +943,13 @@ public class NhanVienService {
                 e.getDefaultOffDow() == null ? null : e.getDefaultOffDow().intValue(),
                 h.u() != null,
                 cccd == null || cccd.length() < 4 ? null : cccd.substring(cccd.length() - 4),
-                baoMat);
+                baoMat,
+                phamVi(e.getAllBranchesOverride()),
+                h.u() != null && vaiTroMoiClb(c.tenantId()).contains(FE_TO_DB.get(h.vaiTro())));
+    }
+
+    /** V53 — ngoại lệ phạm vi CLB → từ vựng frontend. */
+    private static String phamVi(Boolean ngoaiLe) {
+        return ngoaiLe == null ? "theo-vai-tro" : ngoaiLe ? "moi-clb" : "clb-gan";
     }
 }
