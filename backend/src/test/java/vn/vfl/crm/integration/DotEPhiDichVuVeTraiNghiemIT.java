@@ -295,6 +295,31 @@ class DotEPhiDichVuVeTraiNghiemIT {
     }
 
     @Test
+    @DisplayName("Gói nhiều người có chính sách quota ngay khi tạo: Family → per_person, PT 1 kèm 2 → shared (lỗi thu tiền 02/11)")
+    void goiNhieuNguoiCoQuota() throws Exception {
+        String family = sanPham.create(new SanPhamCommands.SanPhamInput("Family 2 người 12 tháng", "mbs", null,
+                9_000_000L, 0.08, "gym", null, 12, null, null, 2, null, List.of(), null, null,
+                null, null, null, null, null, null, null)).id();
+        String pt2 = sanPham.create(new SanPhamCommands.SanPhamInput("PT 1 kèm 2 - 12 buổi", "pt", null,
+                6_000_000L, 0.08, null, "pt-1-2", null, null, 12, 2, null, List.of(), null, null,
+                null, null, null, null, null, null, null)).id();
+        String le = sanPham.create(new SanPhamCommands.SanPhamInput("Gym 1 người 1 tháng", "mbs", null,
+                500_000L, 0.08, "gym", null, 1, null, null, 1, null, List.of(), null, null,
+                null, null, null, null, null, null, null)).id();
+        assertThat(quota(family)).isEqualTo("per_person");
+        assertThat(quota(pt2)).isEqualTo("shared");
+        assertThat(quota(le)).as("gói một người không cần chính sách quota").isNull();
+    }
+
+    private String quota(String productId) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT quota_policy FROM product_versions WHERE product_id = " + productId)) {
+            rs.next();
+            return rs.getString(1);
+        }
+    }
+
+    @Test
     @DisplayName("Gói PT không có số buổi → báo lỗi ở ô số buổi (hạn dùng tính theo buổi)")
     void goiPtBatBuocSoBuoi() {
         assertThatThrownBy(() -> sanPham.create(new SanPhamCommands.SanPhamInput("PT thiếu buổi", "pt", null,
