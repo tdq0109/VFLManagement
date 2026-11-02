@@ -729,7 +729,8 @@ public class SanPhamCommandService {
            cửa được (V43 sửa dữ liệu cũ). */
         if (MBS.equals(k.loai)) {
             String mode = k.trainingMode == null ? "gym_class" : k.trainingMode;
-            String scope = k.soNguoi > 1 ? "per_participant" : "shared";
+            /* ck_plan_benefits_2 chỉ nhận shared | per_person — "per_participant" làm hỏng mọi lần tạo gói Family từ màn này. */
+            String scope = k.soNguoi > 1 ? "per_person" : "shared";
             if (!"class".equals(mode)) quyenLoi(tenant, v, "GYM", "Gym", "access", scope, null);
             if (!"gym".equals(mode)) quyenLoi(tenant, v, "CLASS", "Lớp nhóm", "class", scope, null);
         } else if (PT.equals(k.loai)) {
