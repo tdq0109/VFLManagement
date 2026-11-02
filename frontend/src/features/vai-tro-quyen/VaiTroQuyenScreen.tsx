@@ -8,6 +8,7 @@ import { keys } from '@/lib/query/keys';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { cn } from '@/lib/utils';
 import { vaiTroQuyenApi } from './api';
+import { KhoiManHinh } from './KhoiManHinh';
 import type { BangQuyen, VaiTro } from './types';
 
 /* Vai trò & quyền (SYS-03): chọn một vai trò, bật / tắt từng mã quyền, lưu là thay toàn bộ tập quyền.
@@ -63,6 +64,8 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
   const [chon, setChon] = useState<Set<string>>(() => new Set(vaiTro.quyen));
   const [tim, setTim] = useState('');
   const [chiDangBat, setChiDangBat] = useState(false);
+  /* V54 — hai phần của một vai trò: mã quyền, và màn hình hiện trên menu. */
+  const [phan, setPhan] = useState<'quyen' | 'man-hinh'>('quyen');
 
   const goc = useMemo(() => new Set(vaiTro.quyen), [vaiTro.quyen]);
   const them = [...chon].filter((m) => !goc.has(m));
@@ -121,6 +124,7 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
             {t('vaiTroQuyen.anhHuong', { so: vaiTro.soTaiKhoan })}
           </p>
         </div>
+        {phan === 'quyen' ? (
         <div className="flex flex-wrap items-center gap-2">
           {coDoi ? (
             <Pill tone="warn">{t('vaiTroQuyen.chuaLuu', { them: them.length, bo: bo.length })}</Pill>
@@ -132,8 +136,36 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
             {luu.isPending ? t('state.dangLuu') : t('vaiTroQuyen.luu')}
           </Button>
         </div>
+        ) : null}
       </div>
 
+      <div role="tablist" className="flex gap-1 border-b border-line">
+        {(['quyen', 'man-hinh'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={phan === k}
+            onClick={() => setPhan(k)}
+            className={cn(
+              '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
+              phan === k ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
+            )}
+          >
+            {t(`vaiTroQuyen.phan.${k}`)}
+            {k === 'man-hinh' && (vaiTro.anManHinh?.length ?? 0) > 0 ? (
+              <span className="ml-1.5 text-xs text-muted">
+                {t('vaiTroQuyen.manHinh.demAn', { so: vaiTro.anManHinh?.length ?? 0 })}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {phan === 'man-hinh' ? (
+        <KhoiManHinh key={`${vaiTro.id}-${(vaiTro.anManHinh ?? []).join(',')}-${vaiTro.manMoDau ?? ''}`} vaiTro={vaiTro} />
+      ) : (
+      <>
       <label className="flex items-start gap-3 rounded-control border border-line bg-brand-tint/40 px-3 py-2">
         <input
           type="checkbox"
@@ -205,6 +237,8 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
           );
         })}
       </div>
+      </>
+      )}
     </Card>
   );
 }

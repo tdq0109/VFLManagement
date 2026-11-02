@@ -113,6 +113,46 @@ public class UserProfileService {
         return new PhamViMoiClb(Set.copyOf(vaiTro), List.copyOf(clb));
     }
 
+    /** V54 — màn ẩn và màn mở đầu của người dùng, gộp từ các vai trò đang giữ. */
+    public record ManHinh(List<String> an, String moDau) {
+    }
+
+    /**
+     * V54 — bật / tắt màn hình theo vai trò (màn Vai trò &amp; quyền). Người giữ nhiều vai trò: màn bị ẩn chỉ khi
+     * MỌI vai trò đều ẩn nó (hiện là cộng dồn, như quyền). Màn mở đầu: của vai trò cao nhất có khai, theo
+     * {@link #ROLE_MAP}. Lớp hiển thị — quyền thật vẫn do mã quyền.
+     */
+    ManHinh manHinh(Long tenantId, java.util.Collection<String> roleCodes) {
+        if (roleCodes == null || roleCodes.isEmpty()) return new ManHinh(List.of(), null);
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = em.createNativeQuery("""
+                        select code, array_to_string(hidden_screens, E'\\n'), home_screen
+                          from app_roles where tenant_id = :t and code in (:ma)""")
+                .setParameter("t", tenantId).setParameter("ma", roleCodes).getResultList();
+        if (rows.isEmpty()) return new ManHinh(List.of(), null);
+        Set<String> an = null;
+        Map<String, String> moDauTheoVaiTro = new java.util.HashMap<>();
+        for (Object[] r : rows) {
+            Set<String> cua = new java.util.LinkedHashSet<>();
+            String s = (String) r[1];
+            if (s != null && !s.isBlank()) {
+                for (String x : s.split("\n")) if (!x.isBlank()) cua.add(x.trim());
+            }
+            if (an == null) an = cua;
+            else an.retainAll(cua);
+            if (r[2] != null && !((String) r[2]).isBlank()) moDauTheoVaiTro.put((String) r[0], ((String) r[2]).trim());
+        }
+        String moDau = null;
+        for (Map.Entry<String, String> e : ROLE_MAP) {
+            if (moDauTheoVaiTro.containsKey(e.getKey())) {
+                moDau = moDauTheoVaiTro.get(e.getKey());
+                break;
+            }
+        }
+        if (moDau == null && !moDauTheoVaiTro.isEmpty()) moDau = moDauTheoVaiTro.values().iterator().next();
+        return new ManHinh(List.copyOf(an), moDau);
+    }
+
     /** Dữ liệu CLB đưa vào hồ sơ phiên, gồm cả tài khoản nhận để frontend dựng VietQR. */
     static TokenResponse.LocationSummary locationSummary(Branch branch) {
         TokenResponse.ReceivingAccount receivingAccount = branch.getBankBin() == null ? null
@@ -226,6 +266,10 @@ public class UserProfileService {
         info.setEmail(email);
         info.setRole(feRole(principal.getRoles()));
         info.setAllLocations(all);
+        /* V54 — màn ẩn / màn mở đầu theo vai trò (lớp hiển thị). */
+        ManHinh mh = manHinh(tenantId, principal.getRoles());
+        info.setAnManHinh(mh.an());
+        info.setManMoDau(mh.moDau());
         info.setLocations(branches.stream().map(UserProfileService::locationSummary).toList());
         return info;
     }

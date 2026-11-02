@@ -11,6 +11,11 @@ export const vaiTroQuyenApi = {
     return api.get<BangQuyen>(BASE);
   },
 
+  /** V54 — màn ẩn và màn mở đầu của vai trò (thay toàn bộ); trả lại cả bảng đã cập nhật. */
+  doiManHinh(vaiTroId: string, anManHinh: string[], manMoDau: string | null): Promise<BangQuyen> {
+    return api.put<BangQuyen>(`${BASE}/${vaiTroId}/man-hinh`, { anManHinh, manMoDau });
+  },
+
   /** V53 — bật / tắt "Làm việc ở mọi CLB" của vai trò; trả lại cả bảng đã cập nhật. */
   doiMoiClb(vaiTroId: string, moiClb: boolean): Promise<BangQuyen> {
     return api.put<BangQuyen>(`${BASE}/${vaiTroId}/moi-clb`, { moiClb });

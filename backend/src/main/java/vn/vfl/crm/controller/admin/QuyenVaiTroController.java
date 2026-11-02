@@ -28,6 +28,13 @@ public class QuyenVaiTroController {
         return service.xem();
     }
 
+    /** V54 — bật / tắt màn hình (mục menu) và màn mở đầu của vai trò. Quyền ROLE_PERMISSION_MANAGE. */
+    @PutMapping("/{vaiTroId}/man-hinh")
+    public QuyenVaiTroViews.BangQuyen doiManHinh(@PathVariable Long vaiTroId,
+                                                 @RequestBody QuyenVaiTroViews.DoiManHinh in) {
+        return service.doiManHinh(vaiTroId, in);
+    }
+
     /** V53 — bật / tắt "Làm việc ở mọi CLB" của vai trò. Cùng quyền với sửa quyền (ROLE_PERMISSION_MANAGE). */
     @PutMapping("/{vaiTroId}/moi-clb")
     public QuyenVaiTroViews.BangQuyen doiMoiClb(@PathVariable Long vaiTroId,
