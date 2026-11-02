@@ -97,6 +97,7 @@ public class SanPhamCommandService {
                 .durationMonths(k.soThang)
                 .durationDays(k.thoiHanNgay)
                 .maxParticipants(k.soNguoi)
+                .quotaPolicy(chinhSachQuota(k))
                 .purchaseLimitPerCustomer(k.gioiHanMoiNguoi)
                 .activationPaymentRatio(BigDecimal.ONE)
                 .cancelCutoffMinutes(0)
@@ -148,6 +149,7 @@ public class SanPhamCommandService {
                     .durationMonths(k.soThang)
                     .durationDays(k.thoiHanNgay)
                     .maxParticipants(k.soNguoi)
+                    .quotaPolicy(chinhSachQuota(k))
                     .purchaseLimitPerCustomer(k.gioiHanMoiNguoi)
                     /* Chép nguyên phần thiết lập không nằm trên màn Sản phẩm. */
                     .activationPaymentRatio(v.getActivationPaymentRatio())
@@ -168,6 +170,8 @@ public class SanPhamCommandService {
             ganClb(tenant, moi, k.branches);
             ganQuyenLoi(tenant, moi, k);
         } else {
+            /* Phiên bản đang bán thiếu chính sách quota (lập trước 02/11) thì bổ sung khi lưu lại. */
+            if (v.getQuotaPolicy() == null) v.setQuotaPolicy(chinhSachQuota(k));
             xoaClb(tenant.getId(), v.getId());
             ganClb(tenant, v, k.branches);
             /* Phạm vi CLB không thuộc về giá: bản Nháp đang chờ cũng nhận phạm vi mới. */
@@ -829,6 +833,17 @@ public class SanPhamCommandService {
             }
         }
         return String.format("SP%04d", max + 1);
+    }
+
+    /**
+     * D13 — gói nhiều người phải nói rõ quỹ quyền lợi dùng chung hay riêng (MembershipGrantService từ chối cấp
+     * gói nếu thiếu — lỗi thu tiền gói Family 02/11/2026). Màn Sản phẩm không có ô riêng cho việc này nên suy
+     * cùng quy tắc với {@link #ganQuyenLoi}: hội viên nhiều người → mỗi người một quyền lợi ({@code per_person});
+     * PT 1 kèm N và hàng khác → dùng chung số buổi ({@code shared}). Gói một người: không cần (null).
+     */
+    private static String chinhSachQuota(Kiem k) {
+        if (k.soNguoi <= 1) return null;
+        return MBS.equals(k.loai) ? "per_person" : "shared";
     }
 
     /** Các trường thuộc về giá — đổi một trong số này là sinh version mới. */
