@@ -12,6 +12,10 @@ export interface VaiTro {
   quanTri: boolean;
   /** V53 — "Làm việc ở mọi CLB": người giữ vai trò này được tính có vai trò tại mọi CLB. */
   moiClb?: boolean;
+  /** V54 — href các màn ẩn với vai trò này. */
+  anManHinh?: string[];
+  /** V54 — màn mở ra khi đăng nhập; null = màn đầu tiên trên menu. */
+  manMoDau?: string | null;
 }
 
 export interface Quyen {

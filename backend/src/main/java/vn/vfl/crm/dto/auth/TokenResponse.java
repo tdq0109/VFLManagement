@@ -69,6 +69,11 @@ public class TokenResponse {
          */
         private Boolean allLocations;
 
+        /** V54 — đường dẫn màn (href menu) ẩn với người này, gộp từ các vai trò (màn Vai trò &amp; quyền). */
+        private List<String> anManHinh;
+        /** V54 — màn mở ra khi đăng nhập / vào '/'; null = màn đầu tiên trên menu. */
+        private String manMoDau;
+
         /* ----- Doanh nghiệp đang đăng nhập ----- */
         private String tenantName;
         /** Doanh nghiệp dùng thử (dải nhắc trên đầu màn). */

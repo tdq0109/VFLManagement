@@ -23,13 +23,6 @@ export interface NavItem {
   permissionTenantAny?: readonly string[];
   /** Ẩn với vai trò từ mức này trở lên (mục chỉ dành cho cấp dưới). */
   anTuRole?: Role;
-  /**
-   * Ẩn với ĐÚNG các vai trò này (so khớp vai trò của người dùng, không theo cấp bậc). Dùng để gọn
-   * menu của một vai trò cụ thể; quyền thật vẫn do backend quyết định.
-   */
-  anVoiVaiTro?: readonly Role[];
-  /** Đưa mục lên ĐẦU menu với các vai trò này — đó cũng là màn mở ra khi vào `/`. */
-  dauVoiVaiTro?: readonly Role[];
   /** Chỉ quản trị nền tảng (UserProfile.platformAdmin) mới thấy. */
   chiNenTang?: boolean;
   /** Mục con của một nhóm thả xuống trên menu (xem NHOM_NAV). Các mục cùng nhóm phải đứng liền nhau. */
@@ -77,8 +70,6 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.baoCaoNgay',
     href: '/bao-cao-ngay',
-    /* 01/11: Sale không chốt ngày — bỏ khỏi menu của họ. */
-    anVoiVaiTro: ['sale'],
     permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
   },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
@@ -90,8 +81,6 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.hieuSuatCuaToi',
     href: '/lead/cua-toi',
     anTuRole: 'manager',
-    /* 31/10: Lễ tân không chạy chỉ tiêu bán hàng — bỏ màn này khỏi menu của họ. */
-    anVoiVaiTro: ['reception'],
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
   },
   {
@@ -114,9 +103,6 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.taiTuc',
     href: '/tai-tuc',
-    /* 31/10: Lễ tân không làm tái tục — bỏ khỏi menu của họ. 01/11: Sale xem gói của khách mình ở tab
-       "Gói sắp hết hạn" trong Màn làm việc (/tai-tuc tự chuyển Sale sang đó). */
-    anVoiVaiTro: ['reception', 'sale'],
     permissionAny: ['REPORT_SALES', 'LEAD_VIEW', 'LEAD_WORK', 'MEMBER_VIEW'],
   },
   {
@@ -173,8 +159,6 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.banHangQuay',
     href: '/ban-hang/quay',
-    /* 31/10: việc chính của Lễ tân — đứng đầu menu và là màn mở ra khi đăng nhập. */
-    dauVoiVaiTro: ['reception'],
     permissionAny: ['SHIFT_OPEN_CLOSE', 'SHIFT_RECONCILE', 'POS_OPERATE'],
   },
   /* Giám sát ca nhìn ca của người khác: người đối soát (SHIFT_RECONCILE) và người duyệt huỷ
@@ -261,9 +245,7 @@ export const TRANG_MAC_DINH = manMacDinh(NAV_HREFS);
 
 /** Màn mở khi vào `/` cho ĐÚNG người này: màn đã nối API đầu tiên mà họ thấy trong menu.
     Không màn nào thì rơi về mặc định chung — màn đích tự hiện trạng thái thiếu quyền. */
-export function trangMacDinhCua(
-  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions' | 'platformAdmin'>,
-): string {
+export function trangMacDinhCua(user: NguoiXemMenu): string {
   const thay = visibleNav(user).map((item) => item.href);
   return thay.length > 0 ? manMacDinhTrong(thay) ?? TRANG_MAC_DINH : TRANG_MAC_DINH;
 }
@@ -273,26 +255,49 @@ export function trangMacDinhCua(
    và khách hàng gọi API thật nên phải giữ điều kiện quyền — ẩn mục menu không
    phải cơ chế bảo vệ, nhưng hiện một mục mà mọi lời gọi đều 403 cũng không phải
    trải nghiệm đúng. Backend vẫn là nơi quyết định mọi mutation. */
-export function visibleNav(
-  user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions' | 'platformAdmin'>,
-): NavItem[] {
+export function visibleNav(user: NguoiXemMenu): NavItem[] {
   const quyenTenant = new Set(user.permissions ?? []);
   const permissions = new Set([
     ...quyenTenant,
     ...Object.values(user.branchPermissions ?? {}).flat(),
   ]);
-  const vaiTro = user.role as Role;
+  /* V54 — màn Admin tắt cho vai trò của người này (màn Vai trò & quyền), gộp sẵn ở backend. */
+  const an = new Set(user.anManHinh ?? []);
   const thay = NAV.filter(
     (item) =>
+      !an.has(item.href) &&
       (!item.chiNenTang || Boolean(user.platformAdmin)) &&
       (item.minRole === undefined || hasMinRole(user, item.minRole)) &&
       (item.anTuRole === undefined || !hasMinRole(user, item.anTuRole)) &&
-      (item.anVoiVaiTro === undefined || !item.anVoiVaiTro.includes(vaiTro)) &&
       (item.permissionAny === undefined || item.permissionAny.some((code) => permissions.has(code))) &&
       (item.permissionTenantAny === undefined ||
         item.permissionTenantAny.some((code) => quyenTenant.has(code))),
   );
-  /* Mục "lên đầu" của vai trò này đứng trước, giữ nguyên thứ tự còn lại. */
-  const dau = thay.filter((item) => item.dauVoiVaiTro?.includes(vaiTro));
-  return dau.length === 0 ? thay : [...dau, ...thay.filter((item) => !dau.includes(item))];
+  /* V54 — màn mở đầu của vai trò đứng đầu menu; đó cũng là màn mở ra khi vào `/` (trangMacDinhCua). */
+  const dau = thay.find((item) => item.href === user.manMoDau);
+  return dau ? [dau, ...thay.filter((item) => item !== dau)] : thay;
 }
+
+/** Những gì của người dùng mà việc lọc menu cần. */
+export type NguoiXemMenu = Pick<
+  UserProfile,
+  'role' | 'permissions' | 'branchPermissions' | 'platformAdmin' | 'anManHinh' | 'manMoDau'
+>;
+
+/** Mục menu ứng với một đường dẫn: mục có href khớp DÀI NHẤT (/lead/cua-toi/lam-viec không thuộc /lead/cua-toi). */
+export function mucCuaDuongDan(pathname: string): NavItem | undefined {
+  return NAV.filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+}
+
+/**
+ * V54 — đường dẫn đang mở thuộc một màn Admin đã TẮT cho vai trò của người này. Gõ thẳng URL hay bấm link cũ
+ * cũng không vào được — AppShell hiện thông báo thay cho màn. Lớp hiển thị; quyền thật vẫn ở backend.
+ */
+export function manDaTat(user: Pick<UserProfile, 'anManHinh'>, pathname: string): boolean {
+  const muc = mucCuaDuongDan(pathname);
+  return !!muc && (user.anManHinh ?? []).includes(muc.href);
+}
+
+/** Danh mục màn Admin bật / tắt được ở màn Vai trò & quyền (mọi mục menu, trừ mục riêng của nền tảng). */
+export const MAN_CAU_HINH: readonly NavItem[] = NAV.filter((item) => !item.chiNenTang);

@@ -34,6 +34,10 @@ export interface UserProfile {
   trialEndsAt?: string | null;
   /** Quản trị nền tảng — thấy màn Quản trị doanh nghiệp. */
   platformAdmin?: boolean;
+  /** V54 — href các màn Admin tắt cho vai trò của người này (màn Vai trò & quyền). */
+  anManHinh?: string[];
+  /** V54 — màn mở ra khi đăng nhập; không có = màn đầu tiên trên menu. */
+  manMoDau?: string;
 }
 
 export interface TenantSummary {
@@ -67,6 +71,9 @@ export interface BackendUserInfo {
   /** Danh sách CLB kèm tài khoản nhận để các màn thu tiền dựng VietQR. */
   /** Toàn hệ thống (UserProfileService.enrich): vai trò điều hành, hoặc có vai trò tại mọi CLB đang hoạt động. */
   allLocations?: boolean;
+  /** V54 — màn tắt theo vai trò và màn mở đầu. */
+  anManHinh?: string[];
+  manMoDau?: string | null;
   locations?: Location[];
   fullName?: string;
   email?: string;
