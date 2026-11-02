@@ -200,6 +200,74 @@ public class QuyenVaiTroService {
         return bang(tenantId);
     }
 
+    /** V54 — màn không được ẩn với vai trò quản trị: chính màn này (ẩn đi là tự khoá khỏi chỗ bật lại). */
+    static final String MAN_VAI_TRO_QUYEN = "/vai-tro-quyen";
+    private static final java.util.regex.Pattern DUONG_DAN = java.util.regex.Pattern.compile("^/[a-z0-9\\-/]{1,99}$");
+
+    /**
+     * V54 — đặt màn ẩn và màn mở đầu của một vai trò. Đường dẫn là href của mục menu (frontend giữ danh mục
+     * màn); ở đây chỉ kiểm hình dạng. Lớp hiển thị — không đổi quyền. Có hiệu lực khi người dùng tải lại trang.
+     */
+    @Transactional
+    public QuyenVaiTroViews.BangQuyen doiManHinh(Long vaiTroId, QuyenVaiTroViews.DoiManHinh in) {
+        long tenantId = kiemQuyen().getActiveTenantId();
+        @SuppressWarnings("unchecked")
+        List<Object[]> vt = em.createNativeQuery("""
+                        select code, array_to_string(hidden_screens, E'\\n'), home_screen
+                          from app_roles where tenant_id = :t and id = :id""")
+                .setParameter("t", tenantId).setParameter("id", vaiTroId).getResultList();
+        if (vt.isEmpty()) throw ProblemException.notFound("Không tìm thấy vai trò.");
+        String maVaiTro = (String) vt.getFirst()[0];
+
+        Set<String> an = new TreeSet<>();
+        if (in != null && in.anManHinh() != null) {
+            for (String m : in.anManHinh()) {
+                if (m == null || m.isBlank()) continue;
+                String x = m.trim();
+                if (!DUONG_DAN.matcher(x).matches()) {
+                    throw ProblemException.field(400, "Đường dẫn màn không hợp lệ: " + x, "anManHinh", "Giá trị lạ.");
+                }
+                an.add(x);
+            }
+        }
+        if (an.size() > 100) {
+            throw ProblemException.field(400, "Quá nhiều màn.", "anManHinh", "Tối đa 100 màn.");
+        }
+        if (VAI_TRO_QUAN_TRI.equals(maVaiTro) && an.contains(MAN_VAI_TRO_QUYEN)) {
+            throw new ProblemException(409, "Vai trò ADMIN phải giữ màn Vai trò & quyền.", null, "SELF_LOCKOUT");
+        }
+        String moDau = in == null || in.manMoDau() == null || in.manMoDau().isBlank() ? null : in.manMoDau().trim();
+        if (moDau != null && !DUONG_DAN.matcher(moDau).matches()) {
+            throw ProblemException.field(400, "Màn mở đầu không hợp lệ.", "manMoDau", "Giá trị lạ.");
+        }
+        if (moDau != null && an.contains(moDau)) {
+            throw ProblemException.field(400, "Màn mở đầu đang bị ẩn.", "manMoDau", "Chọn một màn đang hiện.");
+        }
+
+        Set<String> cu = new TreeSet<>();
+        String s = (String) vt.getFirst()[1];
+        if (s != null) for (String x : s.split("\n")) if (!x.isBlank()) cu.add(x);
+        String moDauCu = (String) vt.getFirst()[2];
+        if (cu.equals(an) && java.util.Objects.equals(moDauCu, moDau)) return bang(tenantId);
+
+        em.createNativeQuery("""
+                        update app_roles set hidden_screens = cast(:an as text[]), home_screen = :md, updated_at = now()
+                         where tenant_id = :t and id = :id""")
+                .setParameter("an", "{" + String.join(",", an.stream().map(x -> "\"" + x + "\"").toList()) + "}")
+                .setParameter("md", moDau)
+                .setParameter("t", tenantId).setParameter("id", vaiTroId).executeUpdate();
+        Map<String, Object> truoc = new LinkedHashMap<>();
+        truoc.put("vaiTro", maVaiTro);
+        truoc.put("anManHinh", List.copyOf(cu));
+        truoc.put("manMoDau", moDauCu);
+        Map<String, Object> sau = new LinkedHashMap<>();
+        sau.put("vaiTro", maVaiTro);
+        sau.put("anManHinh", List.copyOf(an));
+        sau.put("manMoDau", moDau);
+        auditService.log("AppRole", vaiTroId, "ROLE_SCREENS_UPDATE", truoc, sau);
+        return bang(tenantId);
+    }
+
     /* ─────────────── nội bộ ─────────────── */
 
     private TenantUserPrincipal kiemQuyen() {
@@ -240,6 +308,7 @@ public class QuyenVaiTroService {
         @SuppressWarnings("unchecked")
         List<Object[]> vaiTro = em.createNativeQuery("""
                         select r.id, r.code, r.name, r.all_branches,
+                               array_to_string(r.hidden_screens, E'\\n') as an_man_hinh, r.home_screen,
                                (select count(distinct u.user_id) from (
                                     select user_id from tenant_user_roles where tenant_id = r.tenant_id and role_id = r.id
                                     union select user_id from user_branch_roles where tenant_id = r.tenant_id and role_id = r.id
@@ -259,8 +328,11 @@ public class QuyenVaiTroService {
         for (Object[] r : vaiTro) {
             long id = ((Number) r[0]).longValue();
             dsVaiTro.add(new QuyenVaiTroViews.VaiTro(String.valueOf(id), (String) r[1], (String) r[2],
-                    ((Number) r[4]).intValue(), List.copyOf(quyenTheoVaiTro.getOrDefault(id, Set.of())),
-                    VAI_TRO_QUAN_TRI.equals(r[1]), Boolean.TRUE.equals(r[3])));
+                    ((Number) r[6]).intValue(), List.copyOf(quyenTheoVaiTro.getOrDefault(id, Set.of())),
+                    VAI_TRO_QUAN_TRI.equals(r[1]), Boolean.TRUE.equals(r[3]),
+                    r[4] == null || ((String) r[4]).isBlank() ? List.of()
+                            : java.util.Arrays.stream(((String) r[4]).split("\n")).filter(x -> !x.isBlank()).toList(),
+                    (String) r[5]));
         }
         @SuppressWarnings("unchecked")
         List<Object[]> danhMuc = em.createNativeQuery("select code, description from permissions order by code")

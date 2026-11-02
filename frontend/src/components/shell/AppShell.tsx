@@ -11,7 +11,7 @@ import { DaiDuLieuMau } from './DaiDuLieuMau';
 import { useT } from './NgonNguProvider';
 import { Topbar } from './Topbar';
 import type { NavItem, NhomNav } from './navigation';
-import { dongNav, visibleNav } from './navigation';
+import { dongNav, manDaTat, visibleNav } from './navigation';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const user = useSession();
@@ -115,7 +115,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <DaiDuLieuMau />
 
-        <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+        <main className="min-h-0 flex-1 overflow-auto">
+          {/* V54 — màn Admin đã tắt cho vai trò này: không mở được kể cả gõ thẳng đường dẫn. */}
+          {manDaTat(user, pathname) ? (
+            <div className="p-6">
+              <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted shadow-card">
+                <p className="font-semibold text-ink">{t('manHinh.daTat.tieuDe')}</p>
+                <p className="mt-1">{t('manHinh.daTat.moTa')}</p>
+              </div>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );

@@ -199,9 +199,9 @@ function NoiDung({ data, ky }: { data: TongQuan; ky: Ky }) {
             <Card className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-sm font-bold text-ink">{t('tongQuan.sapHetHan')}</h2>
-                {/* Sale: mở thẳng tab Gói sắp hết hạn trong Màn làm việc (01/11). */}
+                {/* Màn Gói sắp hết hạn bị tắt cho vai trò này (V54, vd Sale): mở tab trong Màn làm việc. */}
                 <Link
-                  href={user.role === 'sale' ? HREF_SAP_HET_HAN_CUA_TOI : '/tai-tuc'}
+                  href={(user.anManHinh ?? []).includes('/tai-tuc') ? HREF_SAP_HET_HAN_CUA_TOI : '/tai-tuc'}
                   className="text-xs font-semibold text-brand hover:underline"
                 >
                   {t('tongQuan.xemTatCa')}

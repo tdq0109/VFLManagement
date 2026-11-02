@@ -132,7 +132,8 @@ export function ViecCuaToiScreen({
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           {/* 31/10: Lễ tân không có màn Hiệu suất của tôi — không hiện lối quay về đó. */}
-          {user.role !== 'reception' ? (
+          {/* Màn Hiệu suất của tôi bị tắt cho vai trò này (V54) thì không hiện lối quay về đó. */}
+          {!(user.anManHinh ?? []).includes(HREF_HIEU_SUAT_CUA_TOI) ? (
             <Link href={HREF_HIEU_SUAT_CUA_TOI} className="inline-flex items-center gap-1 text-sm text-muted hover:text-brand">
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
               {t('lead.cuaToi.tieuDe')}

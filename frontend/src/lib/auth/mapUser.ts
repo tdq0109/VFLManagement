@@ -50,5 +50,7 @@ export function mapBackendUserInfo(raw: BackendUserInfo): UserProfile {
     tenantTrial: raw.tenantTrial,
     trialEndsAt: raw.trialEndsAt,
     platformAdmin: raw.platformAdmin,
+    anManHinh: raw.anManHinh ?? [],
+    manMoDau: raw.manMoDau ?? undefined,
   };
 }
