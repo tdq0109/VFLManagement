@@ -39,6 +39,12 @@ public class TenantUserPrincipal implements UserDetails {
      */
     private final boolean moiClb;
 
+    /**
+     * V55 — quyền riêng của tài khoản ({@code user_permissions}), ngoài quyền của vai trò. Đã có sẵn trong
+     * {@link #permissions}; tách riêng để PermissionEvaluator biết nó áp ở mọi CLB tài khoản làm việc.
+     */
+    private final Set<String> quyenRieng;
+
     private final Collection<? extends GrantedAuthority> authorities;
 
     public TenantUserPrincipal(Long userId, String login, String passwordHash, boolean active,
@@ -55,6 +61,15 @@ public class TenantUserPrincipal implements UserDetails {
                                 Long activeTenantId, String activeTenantCode,
                                 Set<String> roles, Set<String> permissions,
                                 Map<Long, Set<String>> branchRoles, boolean moiClb) {
+        this(userId, login, passwordHash, active, tenants, activeTenantId, activeTenantCode, roles, permissions,
+                branchRoles, moiClb, Set.of());
+    }
+
+    public TenantUserPrincipal(Long userId, String login, String passwordHash, boolean active,
+                                List<TenantInfo> tenants,
+                                Long activeTenantId, String activeTenantCode,
+                                Set<String> roles, Set<String> permissions,
+                                Map<Long, Set<String>> branchRoles, boolean moiClb, Set<String> quyenRieng) {
         this.userId = userId;
         this.login = login;
         this.passwordHash = passwordHash;
@@ -66,6 +81,7 @@ public class TenantUserPrincipal implements UserDetails {
         this.permissions = permissions;
         this.branchRoles = branchRoles;
         this.moiClb = moiClb;
+        this.quyenRieng = quyenRieng == null ? Set.of() : Set.copyOf(quyenRieng);
 
         // Build Spring Security authorities: ROLE_xxx + permission codes
         Set<GrantedAuthority> auths = new LinkedHashSet<>();

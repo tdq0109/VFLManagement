@@ -68,3 +68,19 @@ export interface DoiVaiTroTaiKhoanInput {
   vaiTroTenantIds: string[];
   vaiTroClb: GanVaiTroClb[];
 }
+
+/** V55 — một mã quyền trong danh mục. */
+export interface MaQuyen {
+  ma: string;
+  moTa: string | null;
+  nhom: string;
+}
+
+/** V55 — quyền riêng (cộng thêm ngoài vai trò) của một tài khoản. */
+export interface QuyenRiengTaiKhoan {
+  daCap: string[];
+  /** Mã tài khoản đã có qua vai trò — màn đánh dấu "đã có", khỏi cấp trùng. */
+  quaVaiTro: string[];
+  khaDung: MaQuyen[];
+  nhom: string[];
+}

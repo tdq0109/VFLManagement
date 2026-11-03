@@ -75,6 +75,14 @@ public final class TaiKhoanViews {
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {
     }
 
+    /**
+     * V55 — quyền riêng của một tài khoản: {@code daCap} là mã đã cấp riêng; {@code quaVaiTro} là mã tài khoản
+     * đã có qua vai trò (để màn đánh dấu "đã có", khỏi cấp trùng); {@code khaDung} là danh mục mã quyền.
+     */
+    public record QuyenRieng(List<String> daCap, List<String> quaVaiTro,
+                             List<QuyenVaiTroViews.Quyen> khaDung, List<String> nhom) {
+    }
+
     // ═══════════════════════════════════════════════════════════════
     // Chiều gửi lên
     // ═══════════════════════════════════════════════════════════════
@@ -114,5 +122,9 @@ public final class TaiKhoanViews {
     }
 
     public record DoiTrangThai(@NotNull(message = "Thiếu trạng thái") Boolean dangHoatDong) {
+    }
+
+    /** V55 — đặt lại toàn bộ quyền riêng của tài khoản. Danh sách rỗng = gỡ hết. */
+    public record DoiQuyenRieng(List<String> quyen) {
     }
 }

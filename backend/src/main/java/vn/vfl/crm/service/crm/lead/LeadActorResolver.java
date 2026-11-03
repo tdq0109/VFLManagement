@@ -45,7 +45,7 @@ public class LeadActorResolver {
      * không bao giờ làm điều kiện này thành true.
      */
     private static final Set<String> QUYEN_LEAD = Set.of(
-            "CRM_READ", "CRM_WRITE", "LEAD_VIEW", "LEAD_CREATE", "LEAD_ASSIGN", "LEAD_VIEW_ASSIGNED");
+            "CRM_READ", "CRM_WRITE", "LEAD_VIEW", "LEAD_CREATE", "LEAD_ASSIGN", "LEAD_VIEW_ASSIGNED", "LEAD_VIEW_ALL");
 
     /**
      * Các mã cho thấy MỌI lead của CLB (người điều phối). Không có {@code LEAD_CREATE}: tạo lead
@@ -53,7 +53,9 @@ public class LeadActorResolver {
      * người khác. Không có {@code LEAD_VIEW_ASSIGNED}: đó chính là tầm "chỉ lead của mình".
      */
     private static final Set<String> QUYEN_XEM_CA_CLB = Set.of(
-            "CRM_READ", "CRM_WRITE", "LEAD_VIEW", "LEAD_ASSIGN");
+            "CRM_READ", "CRM_WRITE", "LEAD_VIEW", "LEAD_ASSIGN",
+            /* V55 — "Xem mọi lead của tất cả sale": cấp được cho riêng một tài khoản (màn Tài khoản) hoặc cho vai trò. */
+            "LEAD_VIEW_ALL");
 
     @PersistenceContext
     private EntityManager em;
