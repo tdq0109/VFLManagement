@@ -502,6 +502,8 @@
   "hopDong.sucChuaGoi": "Selected {daChon}/{toiDa} people",
   "hopDong.nguoiMua": "Buyer",
   "hopDong.themNguoi": "Add a person to the package…",
+  "hopDong.themNguoiCoSan": "Add an existing customer — type name, phone or code…",
+  "hopDong.khongThayNguoi": "No customer found. For someone without a profile, use \"New person\".",
   "hopDong.themNguoiVaoGoi": "Add a person to {ten}",
   "hopDong.xoaNguoi": "Remove {ten} from the package",
   "hopDong.nguoiThamGia": "Participants",
