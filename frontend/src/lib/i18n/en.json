@@ -1201,6 +1201,7 @@
   "lead.ketQuaTapThu.hai-long": "Satisfied",
   "lead.ketQuaTapThu.can-nhac": "Considering",
   "lead.ketQuaTapThu.khong-phu-hop": "Not a fit",
+  "lead.hopDong.moManHopDong": "Open in Contracts (issue, sign, collect)",
   "lead.hopDong.daThu": "Paid {tien} · receipt {phieu}",
   "lead.hopDong.khacClb": "Different club — cannot link",
   "lead.hopDong.chuaThu": "No receipt yet",
