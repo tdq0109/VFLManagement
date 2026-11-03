@@ -105,6 +105,16 @@
     table.ky-mau img { max-height: 17mm; max-width: 55mm; }
     table.ky-noi-bo th { font-size: 9.5pt; }
     .ghi-ro { font-weight: normal; font-style: italic; font-size: 8pt; }
+    /* Mẫu HLV có thêm 4 cam kết: nén khoảng cách để trang 1 vẫn vừa một tờ. */
+    .trang-mau.pt table.dau-mau .lockup img { width: 44mm; height: 16.2mm; }
+    .trang-mau.pt h1.tieu-de-mau { margin: 0 0 1mm 0; }
+    .trang-mau.pt .clb-mau { line-height: 1.35; }
+    .trang-mau.pt .muc-mau { margin: 2mm 0 0.8mm 8mm; }
+    .trang-mau.pt table.o-mau td { padding: 0.8mm 2mm; }
+    .trang-mau.pt .dk-mau.cam-ket { font-size: 7.6pt; line-height: 1.3; }
+    .trang-mau.pt table.ky-mau { margin-top: 1.8mm; }
+    .trang-mau.pt table.ky-mau th { padding: 0.9mm 1mm; }
+    .trang-mau.pt table.ky-mau tr.o-ky-mau td { height: 15mm; }
     .ten-ky { font-size: 8.5pt; }
     .dau-nuoc {
       position: fixed; top: 120mm; left: 0; width: 100%;
@@ -129,7 +139,8 @@
 <!-- ═══ Trang 1 — mẫu giấy The A (03/11) ═══
      Hợp đồng hội viên / Hợp đồng huấn luyện viên theo đúng bố cục mẫu giấy; chi tiết thanh toán và điều khoản
      nằm ở phụ lục đính kèm (các trang sau). Logo mờ làm nền bằng background-image: ảnh nền luôn vẽ DƯỚI chữ. -->
-<div class="trang-mau" th:style="${chuChim != null} ? 'background-image: url(' + ${chuChim} + ');' : ''">
+<div th:class="${hd.laMauPt()} ? 'trang-mau pt' : 'trang-mau'"
+     th:style="${chuChim != null} ? 'background-image: url(' + ${chuChim} + ');' : ''">
   <table class="dau-mau">
     <tr>
       <td class="lockup">

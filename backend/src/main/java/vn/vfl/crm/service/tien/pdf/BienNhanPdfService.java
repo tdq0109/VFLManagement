@@ -92,24 +92,24 @@ public class BienNhanPdfService {
         StringBuilder h = new StringBuilder(8192);
         h.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head>")
                 .append("<meta charset=\"UTF-8\"/><title>").append(e("Biên nhận " + bn.soBienNhan())).append("</title>")
-                .append("<style>@page{size:A5;margin:9mm 10mm} body{font-family:'").append(PhongChuHopDong.HO_PHONG)
+                .append("<style>@page{size:A5;margin:8mm 10mm} body{font-family:'").append(PhongChuHopDong.HO_PHONG)
                 .append("';font-size:10pt;color:#000}")
                 .append(".nen{background-repeat:no-repeat;background-position:14mm 40mm;background-size:100mm 99mm}")
                 .append("table{width:100%;border-collapse:collapse} td{vertical-align:top}")
                 .append(".dau td{vertical-align:middle} .dau img{width:46mm;height:16.9mm}")
                 .append(".so-bn{text-align:right;font-size:11pt} .so-bn b{font-size:12.5pt}")
-                .append("h1{font-size:21pt;text-align:center;margin:3mm 0 0}")
+                .append("h1{font-size:19pt;text-align:center;margin:1.5mm 0 0}")
                 .append(".en{text-align:center;font-size:12.5pt;margin:0}")
-                .append(".ngay{text-align:center;font-size:10.5pt;margin:1mm 0 3mm}")
-                .append(".dong td{padding:0.9mm 0;font-size:10pt} .dong td.n{width:47%} .dong td.n b{font-size:10pt}")
+                .append(".ngay{text-align:center;font-size:10.5pt;margin:0.5mm 0 2mm}")
+                .append(".dong td{padding:0.5mm 0;font-size:10pt} .dong td.n{width:47%} .dong td.n b{font-size:10pt}")
                 .append(".ht td{padding:0.8mm 0;font-size:9.5pt;vertical-align:middle} .ht .nhan{width:27%}")
                 .append(".o{display:inline-block;width:3.6mm;height:3.6mm;border:0.9pt solid #000;margin-right:1.4mm;vertical-align:-0.8mm}")
                 .append(".o.x{background:#1aa8e0;border-color:#1aa8e0}")
-                .append(".tien{margin-top:2.5mm} .tien td{border:0.8pt solid #000;padding:1.2mm 2mm;font-size:10pt}")
+                .append(".tien{margin-top:2mm} .tien td{border:0.8pt solid #000;padding:0.7mm 2mm;font-size:9.5pt}")
                 .append(".tien td.so{text-align:right;width:52%;vertical-align:bottom} .tien tr.tong td{font-weight:700}")
                 .append(".nho{font-size:8pt;color:#333} .giua{text-align:center}")
                 .append(".sao{border:1.5pt solid #b00;color:#b00;font-weight:700;text-align:center;padding:1mm;margin:1.5mm 0;letter-spacing:2pt}")
-                .append(".ky td{text-align:center;font-weight:700;padding-top:4mm;width:50%} .huy{color:#b00;font-weight:700}")
+                .append(".ky td{text-align:center;font-weight:700;padding-top:2.5mm;width:50%} .huy{color:#b00;font-weight:700}")
                 .append("</style></head><body>");
 
         h.append("<div class=\"nen\"").append(chuChim == null ? "" : " style=\"background-image:url(" + chuChim + ")\"")
@@ -171,12 +171,12 @@ public class BienNhanPdfService {
                 .append(thue.isEmpty() ? "" : " (" + thue + ")").append(". Phiếu thu ").append(e(bn.soPhieuThu()))
                 .append(".</p>");
 
-        h.append("<p style=\"margin:3mm 0 0;font-size:9pt\">* Lưu ý: Các khoản thanh toán sẽ không được hoàn trả / Payment non - Refundable</p>");
+        h.append("<p style=\"margin:2mm 0 0;font-size:8.5pt\">* Lưu ý: Các khoản thanh toán sẽ không được hoàn trả / Payment non - Refundable</p>");
         h.append("<table class=\"ky\"><tr><td>Nhân viên thu ngân</td><td>Chữ kí khách hàng</td></tr>")
-                .append("<tr><td style=\"padding-top:14mm;font-weight:400\">").append(e(bn.nguoiThuTen()))
+                .append("<tr><td style=\"padding-top:11mm;font-weight:400\">").append(e(bn.nguoiThuTen()))
                 .append("</td><td></td></tr></table>");
 
-        h.append("<p class=\"nho giua\" style=\"margin-top:4mm\">Biên nhận nội bộ, không thay thế hoá đơn GTGT.");
+        h.append("<p class=\"nho giua\" style=\"margin-top:2mm\">Biên nhận nội bộ, không thay thế hoá đơn GTGT.");
         if (bn.banSao()) {
             h.append(" BẢN SAO — in lần ").append(bn.soLanIn()).append(", lúc ").append(e(gio(bn.lanInCuoiLuc())));
         }
