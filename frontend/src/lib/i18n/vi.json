@@ -3785,7 +3785,7 @@
   "lopNhom.tt.ngung": "Đã ngừng",
   "lopNhom.hocVien": "Học viên ({so})",
   "lopNhom.dangKyHoiVien": "Đăng ký hội viên",
-  "lopNhom.dangKyMoTa": "Chỉ hội viên có gói hội viên đang hiệu lực tại CLB. Còn {con} chỗ.",
+  "lopNhom.dangKyMoTa": "Chỉ hội viên có gói Class hoặc Gym + Class đang hiệu lực tại CLB (gói chỉ Gym và gói PT không đăng ký được). Còn {con} chỗ.",
   "lopNhom.daDay": "Lớp đã đủ",
   "lopNhom.chuaCoHocVien": "Chưa có hội viên đăng ký.",
   "lopNhom.dangKyLuc": "Đăng ký {luc} · {nguoi}",

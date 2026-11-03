@@ -35,8 +35,9 @@ import java.util.TreeSet;
  *       đầu / kết thúc khoá, lịch tuần (thứ + giờ + thời lượng, lưu RRULE {@code FREQ=WEEKLY;BYDAY=..}).</li>
  *   <li>Mỗi buổi cụ thể = một {@code sessions} {@code group_class} sinh từ lịch tuần, sửa / huỷ riêng được.</li>
  *   <li>Đăng ký = {@code class_registrations}: hội viên đăng ký theo LỚP (cả khoá). Điều kiện: có gói hội viên
- *       ({@code product_type = membership}) đang hiệu lực dùng được tại CLB của lớp; không trừ lượt; không
- *       vượt sĩ số tối đa. Gói PT có được tính là gói hội viên hay không còn chờ khách hàng trả lời (RV-Q108).</li>
+ *       ({@code product_type = membership}) đang hiệu lực dùng được tại CLB của lớp và có quyền lợi lớp nhóm
+ *       (loại hình class / gym_class — gói chỉ Gym không đăng ký được); không trừ lượt; không vượt sĩ số tối
+ *       đa. Gói PT không phải gói hội viên, không dùng để đăng ký lớp (RV-Q108, trả lời 03/11/2026).</li>
  * </ul>
  * Không trùng HLV / studio / giờ với buổi khác (lớp, PT, hẹn tư vấn) — BR-102, ROOM_OR_INSTRUCTOR_CONFLICT.
  */
@@ -637,7 +638,8 @@ public class LopNhomService {
 
     /* ════════════════════════ Đăng ký ════════════════════════ */
 
-    private static final String SQL_GOI_HOP_LE = """
+    /* Gói hội viên (gym / class / gym_class) đang hiệu lực tại CLB — chưa xét có quyền học lớp hay không. */
+    private static final String SQL_GOI_CON_HAN = """
             select distinct on (c.id) c.id, c.full_name, c.phone, c.customer_code, m.id, m.membership_no, pr.name,
                    cast(floor(extract(epoch from m.valid_until) * 1000) as bigint)
               from memberships m
@@ -651,6 +653,14 @@ public class LopNhomService {
                and (m.valid_until is null or m.valid_until > now())
                and (o.branch_id = :b or exists (select 1 from membership_branch_access mba
                                                  where mba.membership_id = m.id and mba.branch_id = :b))
+            """;
+
+    /* RV-Q108: chỉ gói có quyền lợi lớp nhóm (usage_kind 'class' — loại hình class / gym_class) mới đăng ký
+       lớp được; gói chỉ Gym chỉ có 'access'. Gói PT không phải gói hội viên nên đã bị loại ở trên. */
+    private static final String SQL_GOI_HOP_LE = SQL_GOI_CON_HAN + """
+               and exists (select 1 from membership_entitlements e
+                            where e.tenant_id = m.tenant_id and e.membership_id = m.id and e.usage_kind = 'class'
+                              and (e.participant_id is null or e.participant_id = mp.id))
             """;
 
     /** Hội viên đủ điều kiện đăng ký lớp ở CLB (tìm theo tên / SĐT / mã). */
@@ -683,7 +693,7 @@ public class LopNhomService {
         return docDangKy(n, ma, null);
     }
 
-    /** Đăng ký hội viên vào lớp: gói hội viên đang hiệu lực tại CLB; còn chỗ; lớp chưa kết thúc / chưa ngừng. */
+    /** Đăng ký hội viên vào lớp: gói hội viên có lớp nhóm đang hiệu lực tại CLB; còn chỗ; lớp chưa kết thúc / chưa ngừng. */
     @Transactional
     public LopNhomViews.DangKy taoDangKy(String lopId, LopNhomViews.TaoDangKy in) {
         Nguoi n = Nguoi.hienTai();
@@ -708,8 +718,11 @@ public class LopNhomService {
         List<Object[]> goi = em.createNativeQuery(SQL_GOI_HOP_LE + " and c.id = :c order by c.id, m.valid_until desc nulls first")
                 .setParameter("t", n.t()).setParameter("b", b).setParameter("c", khach).getResultList();
         if (goi.isEmpty()) {
-            throw ProblemException.field(409, "Không đủ điều kiện (NOT_ELIGIBLE).", "khachId",
-                    "Khách không có gói hội viên đang hiệu lực dùng được tại CLB này.");
+            boolean chiGym = !em.createNativeQuery(SQL_GOI_CON_HAN + " and c.id = :c")
+                    .setParameter("t", n.t()).setParameter("b", b).setParameter("c", khach).getResultList().isEmpty();
+            throw ProblemException.field(409, "Không đủ điều kiện (NOT_ELIGIBLE).", "khachId", chiGym
+                    ? "Gói hội viên của khách chỉ có Gym, không gồm lớp nhóm."
+                    : "Khách không có gói hội viên đang hiệu lực dùng được tại CLB này.");
         }
         if (l.soDangKy() >= l.siSoToiDa()) {
             throw ProblemException.conflict("Lớp đã đủ " + l.siSoToiDa() + " học viên (CLASS_FULL).");
