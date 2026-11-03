@@ -5,11 +5,11 @@
 -- 1. user_permissions — quyền CỘNG THÊM cho riêng một tài khoản, ngoài quyền của vai trò (màn Tài khoản).
 --    Áp lúc đăng nhập / làm mới phiên: có hiệu lực tại mọi CLB tài khoản được vào và ở "Tất cả CLB".
 -- 2. LEAD_VIEW_ALL — "Xem mọi lead của tất cả sale": mở màn Lead (toàn bộ lead, mọi sale) cho người
---    không phải Quản lý; cũng mở rộng tầm xem lead ra cả CLB. Cấp sẵn ADMIN / DIRECTOR / MANAGER.
--- 3. LEAD_SOURCE_MANAGE — sửa danh mục nguồn lead. Trước đây gắn cứng ADMIN / DIRECTOR / MANAGER; cấp
---    sẵn đúng ba vai trò đó để không ai mất quyền, từ nay bật / tắt ở màn Vai trò & quyền.
--- 4. Bỏ bước "kế toán xác minh": mọi vai trò được THU tiền (PAYMENT_COLLECT) được xác nhận luôn
---    (PAYMENT_CONFIRM) — phiếu thu xác nhận ngay, đủ tiền thì hợp đồng tự phát hành (chờ khách ký).
+--    không phải Quản lý; cũng mở rộng tầm xem lead ra cả CLB.
+-- 3. LEAD_SOURCE_MANAGE — sửa danh mục nguồn lead. Trước đây gắn cứng ADMIN / DIRECTOR / MANAGER; từ nay bật /
+--    tắt ở màn Vai trò & quyền. tools/v55_cap_quyen.sql cấp lại đúng ba vai trò đó để không ai mất quyền.
+-- 4. Bỏ bước "kế toán xác minh": tools/v55_cap_quyen.sql cấp PAYMENT_CONFIRM cho mọi vai trò được THU tiền
+--    (PAYMENT_COLLECT) — phiếu thu xác nhận ngay, đủ tiền thì hợp đồng tự phát hành (chờ khách ký).
 --    Cuối tháng kế toán đối soát (PAY-23). Rút lại = gỡ PAYMENT_CONFIRM ở màn Vai trò & quyền.
 -- Chạy lại được.
 -- =============================================================================
@@ -59,16 +59,5 @@ INSERT INTO permissions (code, description, created_at, updated_at) VALUES
   ('LEAD_SOURCE_MANAGE', 'Sửa danh mục nguồn lead: thêm, đổi tên, ẩn nguồn và nguồn chi tiết.', now(), now())
 ON CONFLICT (code) DO NOTHING;
 
-INSERT INTO app_role_permissions (tenant_id, role_id, permission_id)
-SELECT r.tenant_id, r.id, p.id
-  FROM app_roles r JOIN permissions p ON p.code IN ('LEAD_VIEW_ALL', 'LEAD_SOURCE_MANAGE')
- WHERE r.code IN ('ADMIN', 'DIRECTOR', 'MANAGER')
-ON CONFLICT (tenant_id, role_id, permission_id) DO NOTHING;
-
--- 4. Người thu tiền xác nhận luôn --------------------------------------------------
-INSERT INTO app_role_permissions (tenant_id, role_id, permission_id)
-SELECT x.tenant_id, x.role_id, pc.id
-  FROM app_role_permissions x
-  JOIN permissions thu ON thu.id = x.permission_id AND thu.code = 'PAYMENT_COLLECT'
-  JOIN permissions pc ON pc.code = 'PAYMENT_CONFIRM'
-ON CONFLICT (tenant_id, role_id, permission_id) DO NOTHING;
+-- Cấp quyền cho vai trò (LEAD_VIEW_ALL / LEAD_SOURCE_MANAGE cho ADMIN, DIRECTOR, MANAGER; PAYMENT_CONFIRM cho
+-- vai trò thu tiền) là DỮ LIỆU: tools/v55_cap_quyen.sql, chạy có chủ ý sau migration này.
