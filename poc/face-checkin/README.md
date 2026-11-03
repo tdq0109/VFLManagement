@@ -43,8 +43,8 @@ Khi đăng ký nhập "ID khách trong ERP". Nhận ra xong, POC gọi
 Cách này không cần `ERP_URL` / `ERP_TOKEN`: dịch vụ chỉ trả lời "đây là khách nào", màn check-in
 ghi lượt bằng phiên của lễ tân như khi quét QR.
 
-1. Chạy dịch vụ này (`chay.cmd`, cổng 8100). Mặc định nhận CORS từ `http://localhost:3000` và
-   `http://localhost:3010`; cổng khác thì đặt `CORS_ORIGINS`.
+1. Chạy dịch vụ này (`chay.cmd`, cổng 8100). Mặc định nhận CORS từ `http://localhost:3000`,
+   `http://localhost:3010`, `https://test.vfl.vn` và `https://erp.vfl.vn`; địa chỉ khác thì đặt `CORS_ORIGINS`.
 2. Thêm `NEXT_PUBLIC_FACE_URL=http://localhost:8100` vào `frontend/.env.local`, rồi chạy lại frontend.
    Không đặt biến này thì màn check-in giữ nguyên như cũ.
 3. Mở màn Check-in, chọn một CLB cụ thể. **Đăng ký khuôn mặt**: chọn hội viên trong danh sách (gõ

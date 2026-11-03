@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils';
 import { khoaChongLap } from './api';
 import { QuetKhuonMat } from './components/QuetKhuonMat';
 import { QuetQr } from './components/QuetQr';
-import { FACE_URL } from './khuonMat';
 import { useHoSoVaoCua, useLuotHomNay, useNgoaiLe, useTimKhach, useVaoCua } from './hooks';
 import type { GoiKhach, HoSoVaoCua, KetQuaVaoCua, KhachTim, LocLuot, Luot, QuyenVaoCua } from './types';
 
@@ -147,18 +146,16 @@ function Quay({ locationId }: { locationId: string }) {
           ) : null}
         </Card>
 
-        {FACE_URL ? (
-          <QuetKhuonMat
-            locationId={locationId}
-            onNhanRa={(id) => {
-              setKhachId(id);
-              setLuotTuVao((n) => (n ?? 0) + 1);
-              setKetQuaTim(null);
-              setKhongThay(false);
-              setQ('');
-            }}
-          />
-        ) : null}
+        <QuetKhuonMat
+          locationId={locationId}
+          onNhanRa={(id) => {
+            setKhachId(id);
+            setLuotTuVao((n) => (n ?? 0) + 1);
+            setKetQuaTim(null);
+            setKhongThay(false);
+            setQ('');
+          }}
+        />
 
         <LuotHomNay
           locationId={locationId}

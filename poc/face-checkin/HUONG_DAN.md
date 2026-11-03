@@ -47,6 +47,20 @@ Không có dòng này thì màn Check-in giữ nguyên như cũ, không có ph�
 Lần đầu bật camera, trình duyệt hỏi quyền camera: chọn **Cho phép**. Webcam chỉ dùng được trên
 `localhost` hoặc `https`.
 
+### Dùng trên test.vfl.vn / erp.vfl.vn (từ 03/11)
+
+Khung **Nhận diện khuôn mặt (chạy thử)** luôn hiện trên màn Check-in. Nếu máy đang mở trang chưa chạy
+dịch vụ, khung sẽ báo "Máy này chưa chạy dịch vụ nhận diện" và các nút bị khoá.
+
+1. Trên máy quầy, cài dịch vụ như mục 1 (chỉ phần **Dịch vụ nhận diện**; không cần backend hay
+   frontend local) rồi chạy `chay.cmd`.
+2. Mở https://test.vfl.vn/check-in bằng Chrome hoặc Edge, chọn một CLB cụ thể, rồi bấm **Thử lại** trên
+   khung.
+3. Nếu trình duyệt hỏi quyền truy cập thiết bị trong mạng cục bộ, chọn **Cho phép**.
+
+Lượt vào cửa được ghi vào hệ thống đang mở (test hoặc chính thức). Dữ liệu khuôn mặt nằm trên chính
+máy quầy (`poc/face-checkin/data/kho.db`), không lên server.
+
 ## 3. Kịch bản test
 
 Lượt vào cửa và số buổi bị trừ là **thật** trên DB đang chạy — nên dùng khách thử.
@@ -82,7 +96,7 @@ poc\face-checkin\chay.cmd
 | `NGUONG_THAT` | (tắt) | Bật chặn ảnh giả. Chỉ đặt sau khi đo điểm người thật và ảnh điện thoại trên đúng camera này |
 | `GIU_YEN_GIAY` | 1.0 | Phải nhìn bao lâu mới tính |
 | `CHO_CHECK_IN_LAI_GIAY` | 60 | Nhận ra lại cùng người trong khoảng này thì không ghi thêm lượt |
-| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:3010` | Địa chỉ frontend được gọi dịch vụ |
+| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:3010,https://test.vfl.vn,https://erp.vfl.vn` | Địa chỉ frontend được gọi dịch vụ |
 
 Toàn bộ ngưỡng và giải thích nằm ở `app/cau_hinh.py`.
 

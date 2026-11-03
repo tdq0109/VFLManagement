@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 
 /* Nối màn check-in với dịch vụ nhận diện khuôn mặt của POC (poc/face-checkin) để chạy thử tại quầy.
 
-   Chỉ bật khi đặt NEXT_PUBLIC_FACE_URL; không đặt thì màn check-in giữ nguyên như cũ. Dịch vụ chạy
-   trên chính máy quầy (127.0.0.1, không đăng nhập) nên trình duyệt gọi thẳng, không qua backend.
-   Dịch vụ chỉ trả lời "đây là khách nào"; ghi lượt vẫn đi đúng luồng tự vào của màn quầy. */
+   Dịch vụ chạy trên chính máy quầy (127.0.0.1, không đăng nhập) nên trình duyệt gọi thẳng, không qua
+   backend. Dịch vụ chỉ trả lời "đây là khách nào"; ghi lượt vẫn đi đúng luồng tự vào của màn quầy.
 
-export const FACE_URL = (process.env.NEXT_PUBLIC_FACE_URL ?? '').replace(/\/$/, '');
+   03/11: khung khuôn mặt LUÔN hiện trên màn check-in (kể cả bản build CI — NEXT_PUBLIC_* gắn cứng lúc
+   build nên trước đây ảnh Docker không bao giờ có). Không đặt NEXT_PUBLIC_FACE_URL thì gọi cổng mặc định
+   của POC trên máy quầy; máy chưa chạy dịch vụ thì khung báo cách bật, không tắt hẳn. */
+
+export const FACE_URL = (process.env.NEXT_PUBLIC_FACE_URL || 'http://localhost:8100').replace(/\/$/, '');
 
 export const NHIP_KHUNG_MS = 120;
 export const SO_ANH_DANG_KY = 5;
@@ -67,6 +70,20 @@ async function goi<T>(duong: string, init?: { method: string; body?: unknown }):
     throw new LoiKhuonMat(typeof d === 'string' ? d : (d?.thongBao ?? `HTTP ${r.status}`), d?.soDo ?? []);
   }
   return j as T;
+}
+
+/** Dịch vụ nhận diện trên máy này có chạy không — hỏi nhanh, không treo màn khi máy chưa cài. */
+export async function dichVuChay(): Promise<boolean> {
+  const ngat = new AbortController();
+  const hen = setTimeout(() => ngat.abort(), 2500);
+  try {
+    const r = await fetch(`${FACE_URL}/api/trang-thai`, { signal: ngat.signal });
+    return r.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(hen);
+  }
 }
 
 export const khuonMatApi = {
