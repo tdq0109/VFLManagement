@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiosk check-in</title>
+<style>
+  :root { --nen:#0f1115; --the:#1a1d24; --chu:#e8eaf0; --mo:#9aa0ad; --xanh:#22c55e; --do:#ef4444; --vang:#f59e0b; --nhan:#3b82f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui, "Segoe UI", sans-serif; background:var(--nen); color:var(--chu); }
+  header { display:flex; gap:8px; padding:12px 16px; align-items:center; border-bottom:1px solid #262a33; }
+  header h1 { font-size:18px; margin:0 auto 0 0; }
+  header button { background:var(--the); color:var(--chu); border:1px solid #2c313c; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  header button.chon { border-color:var(--nhan); color:#fff; }
+  main { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:16px; padding:16px; max-width:1200px; margin:auto; }
+  @media (max-width:820px){ main { grid-template-columns:1fr; } }
+  .khung { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:4/3; }
+  video, canvas.phu { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); object-fit:cover; }
+  .the { background:var(--the); border-radius:12px; padding:16px; }
+  .thong-diep { font-size:26px; font-weight:600; min-height:72px; display:flex; align-items:center; }
+  .ket-qua { margin-top:12px; padding:14px; border-radius:10px; display:none; }
+  .ket-qua.ok { display:block; background:#14532d; }
+  .ket-qua.loi { display:block; background:#7f1d1d; }
+  button.lon { width:100%; padding:14px; font-size:18px; border:0; border-radius:10px; background:var(--nhan); color:#fff; cursor:pointer; }
+  button.lon:disabled { opacity:.5; cursor:default; }
+  label { display:block; font-size:13px; color:var(--mo); margin:10px 0 4px; }
+  input[type=text] { width:100%; padding:10px; border-radius:8px; border:1px solid #2c313c; background:#11141a; color:var(--chu); }
+  .dong-y { display:flex; gap:8px; align-items:flex-start; font-size:13px; color:var(--chu); margin:12px 0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:12px; }
+  td, th { padding:6px 4px; border-bottom:1px solid #262a33; text-align:left; }
+  td button { background:none; border:0; color:var(--do); cursor:pointer; }
+  pre { font-size:12px; color:var(--mo); white-space:pre-wrap; margin:8px 0 0; }
+  .an { display:none; }
+  .ghi-chu { font-size:12px; color:var(--mo); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Check-in khuôn mặt <span class="ghi-chu">POC</span></h1>
+  <button id="tab-checkin" class="chon">Check-in</button>
+  <button id="tab-dangky">Đăng ký</button>
+  <button id="tab-debug">Số đo</button>
+</header>
+<main>
+  <div>
+    <div class="khung">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="phu" class="phu"></canvas>
+    </div>
+    <p class="ghi-chu" id="trang-thai">Đang mở camera…</p>
+  </div>
+
+  <section id="khu-checkin" class="the">
+    <div class="thong-diep" id="thong-diep">Nhìn vào camera để check-in</div>
+    <div class="ket-qua" id="ket-qua"></div>
+    <pre id="so-do" class="an"></pre>
+  </section>
+
+  <section id="khu-dangky" class="the an">
+    <label for="ma">Mã hội viên</label><input type="text" id="ma" placeholder="HV-0001">
+    <label for="ho-ten">Họ tên</label><input type="text" id="ho-ten">
+    <label for="khach-id">ID khách trong ERP (để gọi check-in thật — có thể bỏ trống)</label><input type="text" id="khach-id">
+    <label class="dong-y"><input type="checkbox" id="dong-y">
+      <span>Khách đồng ý cho CLB xử lý dữ liệu khuôn mặt (dữ liệu sinh trắc học — dữ liệu cá nhân nhạy cảm)
+      để check-in. Chỉ lưu vector số, không lưu ảnh; khách rút đồng ý bất cứ lúc nào thì xoá.</span></label>
+    <button class="lon" id="chup">Chụp 5 ảnh &amp; đăng ký</button>
+    <div class="ket-qua" id="kq-dangky"></div>
+    <table><thead><tr><th>Mã</th><th>Họ tên</th><th>ERP</th><th></th></tr></thead><tbody id="ds"></tbody></table>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const video = $("video"), phu = $("phu");
+const may = document.createElement("canvas");
+let luot = 0; // mỗi lần quét có số riêng; tăng số là vòng quét đang chạy tự dừng
+const cho = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function moCamera() {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" }, audio: false });
+    video.srcObject = s;
+    await video.play();
+    const tt = await (await fetch("/api/trang-thai")).json();
+    $("trang-thai").textContent = `Camera sẵn sàng · ${tt.soHoiVien} hội viên đã đăng ký · ERP: ${tt.erp ? "đã nối" : "chưa nối (chỉ hiện kết quả)"} · chống ảnh giả: ${tt.nguong.that === null ? "chỉ đo, chưa chặn" : "chặn dưới " + tt.nguong.that}${tt.thuThachQuay ? " · có bước quay đầu" : ""}`;
+    quetLienTuc();
+  } catch (e) {
+    $("trang-thai").textContent = "Không mở được camera: " + e.message + " — mở trang bằng http://localhost và cho phép camera.";
+    $("chup").disabled = true;
+  }
+}
+
+function chupKhung() {
+  may.width = video.videoWidth; may.height = video.videoHeight;
+  may.getContext("2d").drawImage(video, 0, 0); // khung KHÔNG lật — server tính hướng trên ảnh thật
+  return may.toDataURL("image/jpeg", 0.85);
+}
+
+function veHop(hop, mau) {
+  phu.width = video.videoWidth; phu.height = video.videoHeight;
+  const g = phu.getContext("2d");
+  g.clearRect(0, 0, phu.width, phu.height);
+  if (!hop) return;
+  g.strokeStyle = mau; g.lineWidth = 4;
+  g.strokeRect(hop[0], hop[1], hop[2], hop[3]);
+}
+
+const LY_DO = { "khong-nhan-ra": "Chưa nhận ra", "nghi-gia-mao": "Nghi giả mạo", "het-gio": "Hết giờ" };
+
+// Trả về true khi có kết quả để khách đọc, false khi vòng quét đã bị dừng.
+async function motPhien(cua) {
+  const phien = await (await fetch("/api/phien", { method: "POST" })).json();
+  $("thong-diep").textContent = phien.thongDiep;
+  while (cua === luot) {
+    const r = await fetch(`/api/phien/${phien.id}/khung`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ anh: chupKhung() }),
+    });
+    if (!r.ok) throw new Error("Lỗi máy chủ: " + r.status);
+    const k = await r.json();
+    if (cua !== luot) return false;
+    if (k.thongDiep) $("thong-diep").textContent = k.thongDiep;
+    veHop(k.hop, k.buoc === "that-bai" ? "#ef4444" : k.buoc === "xong" ? "#22c55e" : "#3b82f6");
+    if (k.doCheck) $("so-do").textContent = JSON.stringify(k.doCheck, null, 1);
+    if (k.buoc === "xong") {
+      let erp = "";
+      if (k.erp) erp = `<br>ERP: <b>${esc(k.erp.ketQua)}</b>${k.erp.lyDo ? " — " + esc(k.erp.lyDo) : ""}${k.erp.conLai != null ? ` · còn ${k.erp.conLai} lượt` : ""}`;
+      const lapLai = k.lapLai ? `<br><span class="ghi-chu">Kết quả lượt vừa rồi — không tính thêm lượt.</span>` : "";
+      $("ket-qua").innerHTML = `✅ <b>${esc(k.hoiVien.hoTen)}</b> (${esc(k.hoiVien.ma)})${erp}${lapLai}`;
+      $("ket-qua").className = "ket-qua " + (k.erp && k.erp.ketQua !== "cho-vao" ? "loi" : "ok");
+      return true;
+    }
+    if (k.buoc === "that-bai") {
+      $("ket-qua").innerHTML = `⛔ ${LY_DO[k.lyDo] || k.lyDo}`;
+      $("ket-qua").className = "ket-qua loi";
+      return true;
+    }
+    await cho(120);
+  }
+  return false;
+}
+
+// Kiosk quét liên tục, khách không phải bấm gì: đứng nhìn camera là check-in.
+async function quetLienTuc() {
+  if (!video.srcObject) return;
+  const cua = ++luot;
+  while (cua === luot) {
+    try {
+      const coKetQua = await motPhien(cua);
+      if (coKetQua) await cho(3000); // giữ kết quả trên màn hình cho khách đọc
+    } catch (e) {
+      $("thong-diep").textContent = e.message;
+      await cho(1000);
+    }
+    if (cua === luot) $("ket-qua").className = "ket-qua";
+  }
+}
+
+async function taiDanhSach() {
+  const ds = await (await fetch("/api/hoi-vien")).json();
+  $("ds").innerHTML = ds.map((h) =>
+    `<tr><td>${esc(h.ma)}</td><td>${esc(h.hoTen)}</td><td>${esc(h.khachIdErp)}</td><td><button data-ma="${esc(h.ma)}">Xoá</button></td></tr>`).join("");
+}
+
+async function dangKy() {
+  const kq = $("kq-dangky");
+  if (!$("dong-y").checked) { kq.textContent = "Cần khách đồng ý trước khi chụp."; kq.className = "ket-qua loi"; return; }
+  $("chup").disabled = true;
+  const anh = [];
+  for (let i = 0; i < 5; i++) {
+    kq.textContent = `Nhìn thẳng vào camera… ${i + 1}/5`; kq.className = "ket-qua ok";
+    await new Promise((ok) => setTimeout(ok, 400));
+    anh.push(chupKhung());
+  }
+  const r = await fetch("/api/dang-ky", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ma: $("ma").value, hoTen: $("ho-ten").value, khachIdErp: $("khach-id").value || null, dongY: true, anh }),
+  });
+  const j = await r.json();
+  const chiTiet = r.ok ? j : j.detail;
+  const thongBao = r.ok ? `Đã đăng ký ${j.ma} (${j.soMau} ảnh đạt).`
+    : (typeof chiTiet === "string" ? chiTiet : chiTiet.thongBao ?? JSON.stringify(chiTiet));
+  // Số đo từng ảnh — để chỉnh ngưỡng chống giả trên đúng camera này.
+  const soDo = (chiTiet && chiTiet.soDo || []).map((s) => s.diemThat === undefined ? `#${s.anh}: không thấy mặt`
+    : `#${s.anh}: thật ${s.diemThat >= 0 ? "+" : ""}${s.diemThat} · hướng ${s.huong} · mặt ${s.mat} · sáng ${s.doSang}`).join("\n");
+  kq.innerHTML = `${esc(thongBao)}${soDo ? `<pre>${esc(soDo)}</pre>` : ""}`;
+  kq.className = "ket-qua " + (r.ok ? "ok" : "loi");
+  if (r.ok) taiDanhSach();
+  $("chup").disabled = false;
+}
+
+function moTab(ten) {
+  $("khu-checkin").classList.toggle("an", ten !== "checkin");
+  $("khu-dangky").classList.toggle("an", ten !== "dangky");
+  $("tab-checkin").classList.toggle("chon", ten === "checkin");
+  $("tab-dangky").classList.toggle("chon", ten === "dangky");
+  if (ten === "dangky") { luot++; veHop(null); taiDanhSach(); } else quetLienTuc();
+}
+
+$("tab-checkin").onclick = () => moTab("checkin");
+$("tab-dangky").onclick = () => moTab("dangky");
+$("tab-debug").onclick = () => $("so-do").classList.toggle("an");
+$("chup").onclick = dangKy;
+$("ds").onclick = async (e) => {
+  const ma = e.target.dataset.ma;
+  if (ma && confirm(`Xoá dữ liệu khuôn mặt của ${ma}?`)) { await fetch(`/api/hoi-vien/${encodeURIComponent(ma)}`, { method: "DELETE" }); taiDanhSach(); }
+};
+moCamera();
+</script>
+</body>
+</html>
