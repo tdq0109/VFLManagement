@@ -47,7 +47,10 @@ public final class SanPhamCommands {
             String veTinhTu,
             Integer veHanDung,
             /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han | bỏ trống (phí khác). V37. */
-            String phiDung) {}
+            String phiDung,
+            /* 03/11 — đặt cọc / trả góp: % tối thiểu phải thu để phát hành, ký và kích hoạt gói
+               (product_versions.activation_payment_ratio). Bỏ trống = giữ nguyên (gói mới: 100%). */
+            Integer thuToiThieuPhanTram) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiTrangThai(String trangThai) {}

@@ -206,7 +206,13 @@ class CheckInQuayIT {
         assertThat(tuChoi(saiClb)).isEqualTo("WRONG_CLUB");
         assertThat(tuChoi(choKichHoat)).isEqualTo("PACKAGE_NOT_ACTIVATED");
         assertThat(tuChoi(hetHan)).isEqualTo("PACKAGE_EXPIRED");
-        assertThat(tuChoi(no)).isEqualTo("PAYMENT_OVERDUE");
+        /* 03/11: kỳ trả góp quá hạn chỉ cảnh báo — quyền vẫn hợp lệ, kèm cảnh báo cho lễ tân. */
+        CheckInQuayViews.HoSo hsNo = quay.hoSo(no, b1);
+        assertThat(hsNo.quyenDeXuat()).isNotNull();
+        assertThat(hsNo.quyen()).anySatisfy(q -> {
+            assertThat(q.hopLe()).isTrue();
+            assertThat(q.canhBao()).contains("quá hạn");
+        });
         assertThat(tuChoi(chan)).isEqualTo("ACCESS_RESTRICTED");
         assertThat(tuChoi(trang)).isEqualTo("NO_VALID_ENTITLEMENT");
 

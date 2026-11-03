@@ -14,7 +14,7 @@ import type { TaiKhoanNhanTien } from '@/lib/api/types';
 import { BienNhanNut } from '@/features/tien';
 import { useCongNoHopDong } from '@/features/tien/hooks/useTien';
 import { ChonAnhBill, OSoBienNhan, useKiemSoBienNhan } from '@/features/phieu-thu/components';
-import { conPhaiThu } from '../hop-dong';
+import { coTheThuTien, conPhaiThu } from '../hop-dong';
 import { lyDoThanhChu } from '../lyDo';
 import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
 
@@ -203,7 +203,7 @@ export function ThuTienForm({
 
 /** Vì sao chưa ghi phiếu được. Số tiền không được vượt dư nợ hợp đồng. */
 function viSaoKhongThu(trangThai: HopDong['trangThai'], soTien: number, con: number): LyDoChan | null {
-  if (trangThai !== 'cho-thu-tien') return { khoa: 'hopDong.chanThu.saiBuoc' };
+  if (!coTheThuTien({ trangThai })) return { khoa: 'hopDong.chanThu.saiBuoc' };
   if (!Number.isFinite(soTien) || soTien <= 0) return { khoa: 'hopDong.chanThu.soTienPhaiLonHon0' };
   if (con <= 0) return { khoa: 'hopDong.chanThu.daThuDu' };
   if (soTien > con) {

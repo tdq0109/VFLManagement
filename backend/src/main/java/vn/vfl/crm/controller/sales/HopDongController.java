@@ -150,6 +150,16 @@ public class HopDongController {
     }
 
     /**
+     * PUT /api/v1/contracts/{id}/lich-tra-gop — 03/11: lưu lịch kỳ góp (thay toàn bộ; rỗng = bỏ lịch). Tổng
+     * các kỳ = tổng hợp đồng, hạn trả tăng dần. Quyền chốt bán tại CLB bán.
+     */
+    @PutMapping("/{id}/lich-tra-gop")
+    public HopDongViews.HopDong luuLichTraGop(@PathVariable Long id,
+                                              @RequestBody HopDongViews.LuuLichTraGop body) {
+        return commandService.luuLichTraGop(id, body);
+    }
+
+    /**
      * GET /api/v1/contracts/{id}/document — bản PDF đã lưu.
      *
      * <p>{@code loai}: {@code phat-hanh} (in lúc phát hành) | {@code da-ky} (in lúc ký); bỏ

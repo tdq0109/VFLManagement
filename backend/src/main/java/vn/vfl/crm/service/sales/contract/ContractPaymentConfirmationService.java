@@ -90,6 +90,11 @@ public class ContractPaymentConfirmationService {
     /** ĐIỂM MÓC ĐỢT C — sự kiện "khoản thu đã xác nhận" (biên nhận PAY-08). Trường, không qua constructor. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
+    /** 03/11 — ngưỡng phát hành theo % thu tối thiểu của gói. Trường, không qua constructor: unit test tự dựng
+        service (null = thu đủ như trước). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TraGopHopDong traGop;
+
     /** In bản phát hành khi thu đủ (TC-18). Trường, không qua constructor: unit test tự dựng service. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.sales.contract.pdf.HopDongPdfService pdfService;
@@ -210,7 +215,11 @@ public class ContractPaymentConfirmationService {
 
         /* Đã hoàn tất rồi thì trả lại kết quả cũ thay vì cấp gói lần hai. Đây là đường retry
            hay gặp nhất: mạng chập chờn sau khi server đã commit, người dùng bấm lại. */
-        if (ContractWorkflow.COMPLETED.equals(contract.getWorkflowStatus())) {
+        /* 03/11 — đặt cọc / trả góp: hợp đồng đã kích hoạt vẫn nhận phiếu thu cho các kỳ còn lại. Không còn phiếu
+           chờ thì đây đúng là lượt bấm lại — trả kết quả cũ; còn phiếu chờ thì xác nhận chúng (bước 1) rồi trả. */
+        boolean daHoanTatTruoc = ContractWorkflow.COMPLETED.equals(contract.getWorkflowStatus());
+        if (daHoanTatTruoc && paymentRepository.findByOrderId(order.getId()).stream()
+                .noneMatch(p -> "pending".equals(p.getStatus()) && "receipt".equals(p.getDirection()))) {
             return ketQua(contract, order, true, true);
         }
         if (ContractWorkflow.VOID.equals(contract.getWorkflowStatus())) {
@@ -259,11 +268,21 @@ public class ContractPaymentConfirmationService {
                     .ifPresent(p -> leadService.markWon(order.getLead(), order.getId(), p.getId()));
         }
 
-        // ── 3. Thu đủ chưa? ──────────────────────────────────────────────────────
+        if (daHoanTatTruoc) {
+            contract.setUpdatedBy(principal.getUserId());
+            contractRepository.save(contract);
+            auditService.log("Contract", contract.getId(), "CONFIRM_PAYMENT_INSTALLMENT", null,
+                    "daThu=" + tongDaThu(order.getId()).toPlainString());
+            return ketQua(contract, order, true, false);
+        }
+
+        // ── 3. Thu đủ ngưỡng chưa? ───────────────────────────────────────────────
+        /* 03/11 — đặt cọc / trả góp: ngưỡng = Σ dòng × "% thu tối thiểu" của gói (mặc định 100% = thu đủ). */
         BigDecimal tong = tongHopDong(order.getId());
         BigDecimal daThu = tongDaThu(order.getId());
+        BigDecimal nguong = traGop == null ? tong : traGop.nguongPhatHanh(tenantId, order.getId()).min(tong);
 
-        if (daThu.compareTo(tong) < 0) {
+        if (daThu.compareTo(nguong) < 0) {
             /* Thu một phần: tiền đã vào sổ, lead đã Won, nhưng gói CHƯA cấp. Cấp quyền lợi khi
                mới thu một phần là trao hàng trước khi có tiền.
 
