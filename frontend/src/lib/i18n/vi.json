@@ -502,6 +502,8 @@
   "hopDong.sucChuaGoi": "Đã chọn {daChon}/{toiDa} người",
   "hopDong.nguoiMua": "Người mua",
   "hopDong.themNguoi": "Thêm người vào gói…",
+  "hopDong.themNguoiCoSan": "Thêm người đã có hồ sơ — gõ tên, SĐT hoặc mã khách…",
+  "hopDong.khongThayNguoi": "Không tìm thấy khách nào. Người chưa có hồ sơ thì bấm \"Người mới\".",
   "hopDong.themNguoiVaoGoi": "Thêm người vào gói {ten}",
   "hopDong.xoaNguoi": "Xóa {ten} khỏi gói",
   "hopDong.nguoiThamGia": "Người tham gia",
