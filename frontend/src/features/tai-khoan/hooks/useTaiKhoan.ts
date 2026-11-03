@@ -35,3 +35,11 @@ export function useVaiTroKhaDung(batBuoc = true) {
     enabled: batBuoc,
   });
 }
+
+/** V55 — quyền riêng của một tài khoản. */
+export function useQuyenRiengTaiKhoan(id: string) {
+  return useQuery({
+    queryKey: keys.taiKhoan.quyenRieng(id),
+    queryFn: () => taiKhoanApi.quyenRieng(id),
+  });
+}

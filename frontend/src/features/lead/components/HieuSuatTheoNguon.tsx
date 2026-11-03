@@ -3,7 +3,9 @@
 import { Fragment, useId, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, ListTree, Settings2 } from 'lucide-react';
 import { Table, Td, Th } from '@/components/ui';
+import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { duocSuaNguonLead } from '@/lib/auth/capabilities';
 import { cn } from '@/lib/utils';
 import { phanTram, tiLe, trieu } from '../hieuSuat';
 import { useHieuSuatTheoNguon } from '../hooks/useLead';
@@ -29,6 +31,8 @@ export function HieuSuatTheoNguon({ ky, locationId }: Props) {
   const uid = useId();
   const [moRong, setMoRong] = useState(false);
   const [moDanhMuc, setMoDanhMuc] = useState(false);
+  /* V55: nút sửa danh mục chỉ cho người có LEAD_SOURCE_MANAGE. */
+  const suaNguon = duocSuaNguonLead(useSession());
   const [moNguon, setMoNguon] = useState<Record<string, boolean>>({});
   const q = useHieuSuatTheoNguon({ ky, locationId }, moRong);
   const d = q.data;
@@ -48,6 +52,7 @@ export function HieuSuatTheoNguon({ ky, locationId }: Props) {
           <span className="text-xs text-muted">{t('lead.nguonBc.moTa', { ky: thangNhan(ky) })}</span>
         </div>
         <div className="flex items-center gap-2">
+          {suaNguon ? (
           <button
             type="button"
             onClick={() => setMoDanhMuc(true)}
@@ -56,6 +61,7 @@ export function HieuSuatTheoNguon({ ky, locationId }: Props) {
             <Settings2 className="h-3.5 w-3.5" aria-hidden />
             {t('lead.nguonQl.tieuDe')}
           </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setMoRong((m) => !m)}

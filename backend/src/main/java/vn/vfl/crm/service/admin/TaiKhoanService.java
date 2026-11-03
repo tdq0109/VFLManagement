@@ -8,6 +8,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.admin.QuyenVaiTroViews;
 import vn.vfl.crm.dto.admin.TaiKhoanViews;
 import vn.vfl.crm.entity.platform.AppRole;
 import vn.vfl.crm.entity.platform.Branch;
@@ -92,6 +93,9 @@ public class TaiKhoanService {
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
     private final vn.vfl.crm.service.auth.PhienDangNhap phienDangNhap;
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
 
     // ═══════════════════════════════════════════════════════════════
     // Đọc
@@ -294,6 +298,102 @@ public class TaiKhoanService {
         phienDangNhap.thuHoiTatCa(user.getId(), null);
 
         auditService.log("User", id, "RESET_PASSWORD", null, body);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // V55 — quyền riêng từng tài khoản
+    // ═══════════════════════════════════════════════════════════════
+
+    @Transactional(readOnly = true)
+    public TaiKhoanViews.QuyenRieng quyenRieng(Long id) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        permissionEvaluator.requirePermission(principal, PERM_VIEW, null);
+        Long tenantId = principal.getActiveTenantId();
+        timTrongTenant(tenantId, id);
+        return dungQuyenRieng(tenantId, id);
+    }
+
+    /**
+     * Đặt lại quyền riêng của một tài khoản (cộng thêm ngoài vai trò). Cùng cửa với đổi vai trò
+     * ({@code ACCOUNT_ROLE_ASSIGN}), không tự cấp cho mình. Có hiệu lực từ lần đăng nhập / làm mới phiên kế tiếp.
+     */
+    @Transactional
+    public TaiKhoanViews.QuyenRieng doiQuyenRieng(Long id, TaiKhoanViews.DoiQuyenRieng body) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        permissionEvaluator.requirePermission(principal, PERM_ROLE_ASSIGN, null);
+        Long tenantId = principal.getActiveTenantId();
+        if (id.equals(principal.getUserId())) {
+            throw new StateConflictException("SELF_ROLE_CHANGE",
+                    "Không tự cấp quyền cho chính mình. Nhờ một tài khoản khác có quyền "
+                            + "ACCOUNT_ROLE_ASSIGN thực hiện.");
+        }
+        timTrongTenant(tenantId, id);
+
+        java.util.Set<String> ma = new java.util.TreeSet<>();
+        if (body != null && body.quyen() != null) {
+            for (String m : body.quyen()) {
+                if (m != null && !m.isBlank()) ma.add(m.trim());
+            }
+        }
+        Map<String, Long> idQuyen = new java.util.HashMap<>();
+        if (!ma.isEmpty()) {
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = em.createNativeQuery("select code, id from permissions where code in (:ma)")
+                    .setParameter("ma", ma).getResultList();
+            for (Object[] r : rows) idQuyen.put((String) r[0], ((Number) r[1]).longValue());
+            java.util.Set<String> la = new java.util.TreeSet<>(ma);
+            la.removeAll(idQuyen.keySet());
+            if (!la.isEmpty()) {
+                throw new FieldValidationException("quyen", "Mã quyền không tồn tại: " + String.join(", ", la));
+            }
+        }
+
+        List<String> truoc = daCapRieng(tenantId, id);
+        em.createNativeQuery("delete from user_permissions where tenant_id = :t and user_id = :u")
+                .setParameter("t", tenantId).setParameter("u", id).executeUpdate();
+        for (Long pid : idQuyen.values()) {
+            em.createNativeQuery("""
+                            insert into user_permissions (tenant_id, user_id, permission_id, granted_by)
+                            values (:t, :u, :p, :by)""")
+                    .setParameter("t", tenantId).setParameter("u", id).setParameter("p", pid)
+                    .setParameter("by", principal.getUserId()).executeUpdate();
+        }
+        auditService.log("User", id, "ASSIGN_PERMISSIONS",
+                Map.of("quyen", truoc), Map.of("quyen", List.copyOf(ma)));
+        return dungQuyenRieng(tenantId, id);
+    }
+
+    private List<String> daCapRieng(Long tenantId, Long userId) {
+        @SuppressWarnings("unchecked")
+        List<String> ma = em.createNativeQuery("""
+                        select p.code from user_permissions up join permissions p on p.id = up.permission_id
+                         where up.tenant_id = :t and up.user_id = :u order by p.code""")
+                .setParameter("t", tenantId).setParameter("u", userId).getResultList();
+        return List.copyOf(ma);
+    }
+
+    private TaiKhoanViews.QuyenRieng dungQuyenRieng(Long tenantId, Long userId) {
+        @SuppressWarnings("unchecked")
+        List<String> quaVaiTro = em.createNativeQuery("""
+                        select distinct p.code from permissions p
+                          join app_role_permissions rp on rp.permission_id = p.id and rp.tenant_id = :t
+                         where rp.role_id in (select role_id from tenant_user_roles where tenant_id = :t and user_id = :u
+                                              union
+                                              select role_id from user_branch_roles where tenant_id = :t and user_id = :u)
+                         order by p.code""")
+                .setParameter("t", tenantId).setParameter("u", userId).getResultList();
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = em.createNativeQuery("select code, description from permissions order by code")
+                .getResultList();
+        List<QuyenVaiTroViews.Quyen> khaDung = new ArrayList<>(rows.size());
+        java.util.Set<String> nhom = new java.util.LinkedHashSet<>();
+        for (Object[] r : rows) {
+            String n = QuyenVaiTroService.nhomCua((String) r[0]);
+            khaDung.add(new QuyenVaiTroViews.Quyen((String) r[0], (String) r[1], n));
+            nhom.add(n);
+        }
+        return new TaiKhoanViews.QuyenRieng(daCapRieng(tenantId, userId), List.copyOf(quaVaiTro),
+                khaDung, List.copyOf(nhom));
     }
 
     // ═══════════════════════════════════════════════════════════════

@@ -228,6 +228,7 @@ public class CustomerScopeFixtures {
                     "DELETE FROM customer_care_assignments WHERE tenant_id = " + tenantId,
                     "DELETE FROM customer_branches WHERE tenant_id = " + tenantId,
                     "DELETE FROM customers WHERE tenant_id = " + tenantId,
+                    "DELETE FROM user_permissions WHERE tenant_id = " + tenantId,
                     "DELETE FROM user_branch_roles WHERE tenant_id = " + tenantId,
                     "DELETE FROM tenant_user_roles WHERE tenant_id = " + tenantId,
                     "DELETE FROM app_role_permissions WHERE tenant_id = " + tenantId,

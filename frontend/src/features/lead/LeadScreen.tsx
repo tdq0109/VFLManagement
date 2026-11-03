@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { duocXemMoiLead } from '@/lib/auth/capabilities';
 import { hasMinRole } from '@/lib/auth/permissions';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
@@ -44,14 +45,15 @@ const KANBAN_SIZE = 300;
     Backend vẫn là nơi chặn thật. */
 export function LeadScreen() {
   const user = useSession();
-  const laQuanLy = hasMinRole(user, 'manager');
+  /* V55: ngoài Quản lý, người có LEAD_VIEW_ALL ("xem mọi lead của tất cả sale") cũng vào được. */
+  const xemDuoc = duocXemMoiLead(user);
   const router = useRouter();
 
   useEffect(() => {
-    if (!laQuanLy) router.replace(HREF_VIEC_CUA_TOI);
-  }, [laQuanLy, router]);
+    if (!xemDuoc) router.replace(HREF_VIEC_CUA_TOI);
+  }, [xemDuoc, router]);
 
-  return laQuanLy ? <LeadQuanLyScreen /> : null;
+  return xemDuoc ? <LeadQuanLyScreen /> : null;
 }
 
 function LeadQuanLyScreen() {

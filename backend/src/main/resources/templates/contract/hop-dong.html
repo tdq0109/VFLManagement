@@ -39,7 +39,9 @@
     .xanh { color: #0e7490; }
     .hd { width: 100%; border-bottom: 2pt solid #0e7490; }
     .hd td { vertical-align: middle; padding-bottom: 3mm; }
-    .hd .brand { font-weight: bold; font-size: 20pt; color: #0e7490; }
+    .hd .brand { font-weight: bold; font-size: 20pt; color: #0e7490; white-space: nowrap; }
+    .hd .brand .logo { height: 12mm; width: 32.6mm; vertical-align: middle; }
+    .hd .brand span { vertical-align: middle; }
     .hd .co { text-align: right; font-size: 9pt; color: #555; line-height: 1.5; }
     h1 { font-size: 15pt; text-align: center; margin: 5mm 0 1mm 0; }
     .sub { text-align: center; color: #666; font-size: 9.5pt; margin-bottom: 4mm; }
@@ -78,8 +80,42 @@
     .da-xac-nhan { color: #0e7490; font-weight: bold; letter-spacing: 0.4pt; }
     .vai { font-size: 8.5pt; font-weight: bold; margin-top: 1.5mm; }
     .luc { font-size: 7.5pt; color: #999; }
+    .ten { font-size: 8pt; }
     .in-bu { border: 0.8pt solid #b91c1c; color: #b91c1c; font-weight: bold; font-size: 8.5pt;
              padding: 1.5mm 3mm; margin-bottom: 3mm; }
+    /* Trang 1 theo mẫu giấy The A (03/11) */
+    .trang-mau { background-repeat: no-repeat; background-position: 22mm 62mm; background-size: 142mm 141mm;
+                 color: #000; font-size: 10pt; line-height: 1.35; }
+    table.dau-mau td { vertical-align: top; }
+    table.dau-mau .lockup img { width: 52mm; height: 19.1mm; }
+    table.dau-mau .lockup-chu { font-size: 22pt; font-weight: bold; color: #1aa8e0; }
+    table.dau-mau .so-hd { text-align: right; font-size: 8.5pt; color: #555; }
+    h1.tieu-de-mau { font-size: 18pt; text-align: center; margin: 2mm 0 1.5mm 0; letter-spacing: 0.3pt; }
+    .clb-mau { margin-left: 92mm; font-size: 10.5pt; line-height: 1.55; margin-bottom: 1mm; }
+    .muc-mau { font-weight: bold; font-size: 11.5pt; margin: 3mm 0 1mm 8mm; }
+    table.o-mau { border-collapse: collapse; }
+    table.o-mau td { border: 0.8pt solid #000; padding: 1.3mm 2mm; vertical-align: top; font-size: 9.5pt; }
+    table.o-mau .nhan { color: #000; }
+    .dk-mau { margin: 0 0 2mm 8mm; font-size: 9.5pt; }
+    .dk-mau.cam-ket { margin-left: 0; font-size: 8.3pt; line-height: 1.38; text-align: justify; }
+    table.ky-mau { border-collapse: collapse; table-layout: fixed; margin-top: 2.5mm; page-break-inside: avoid; }
+    table.ky-mau th { border: 0.8pt solid #000; padding: 1.3mm 1mm; font-size: 10pt; text-align: center; }
+    table.ky-mau td { border: 0.8pt solid #000; text-align: center; vertical-align: bottom; padding: 1mm; }
+    table.ky-mau tr.o-ky-mau td { height: 19mm; }
+    table.ky-mau img { max-height: 17mm; max-width: 55mm; }
+    table.ky-noi-bo th { font-size: 9.5pt; }
+    .ghi-ro { font-weight: normal; font-style: italic; font-size: 8pt; }
+    /* Mẫu HLV có thêm 4 cam kết: nén khoảng cách để trang 1 vẫn vừa một tờ. */
+    .trang-mau.pt table.dau-mau .lockup img { width: 44mm; height: 16.2mm; }
+    .trang-mau.pt h1.tieu-de-mau { margin: 0 0 1mm 0; }
+    .trang-mau.pt .clb-mau { line-height: 1.35; }
+    .trang-mau.pt .muc-mau { margin: 2mm 0 0.8mm 8mm; }
+    .trang-mau.pt table.o-mau td { padding: 0.8mm 2mm; }
+    .trang-mau.pt .dk-mau.cam-ket { font-size: 7.6pt; line-height: 1.3; }
+    .trang-mau.pt table.ky-mau { margin-top: 1.8mm; }
+    .trang-mau.pt table.ky-mau th { padding: 0.9mm 1mm; }
+    .trang-mau.pt table.ky-mau tr.o-ky-mau td { height: 15mm; }
+    .ten-ky { font-size: 8.5pt; }
     .dau-nuoc {
       position: fixed; top: 120mm; left: 0; width: 100%;
       text-align: center; font-size: 44pt; font-weight: bold; color: #d33;
@@ -100,10 +136,180 @@
 
 <div class="in-bu" th:if="${ghiChuInBu != null}" th:text="${ghiChuInBu}">BẢN IN BÙ</div>
 
-<!-- ═══ Đầu trang ═══ -->
-<table class="hd">
+<!-- ═══ Trang 1 — mẫu giấy The A (03/11) ═══
+     Hợp đồng hội viên / Hợp đồng huấn luyện viên theo đúng bố cục mẫu giấy; chi tiết thanh toán và điều khoản
+     nằm ở phụ lục đính kèm (các trang sau). Logo mờ làm nền bằng background-image: ảnh nền luôn vẽ DƯỚI chữ. -->
+<div th:class="${hd.laMauPt()} ? 'trang-mau pt' : 'trang-mau'"
+     th:style="${chuChim != null} ? 'background-image: url(' + ${chuChim} + ');' : ''">
+  <table class="dau-mau">
+    <tr>
+      <td class="lockup">
+        <img th:if="${logo != null}" th:src="${logo}" alt="The A Fitness Club"/>
+        <span class="lockup-chu" th:if="${logo == null}" th:text="${hd.benA().thuongHieu()}">The A</span>
+      </td>
+      <td class="so-hd">
+        <div th:text="'Số hợp đồng: ' + ${hd.soHopDong()}">Số hợp đồng</div>
+        <div th:text="'Ngày: ' + ${hd.ngayPhatHanh() != null ? hd.ngayPhatHanh() : hd.ngayLap()}">Ngày</div>
+      </td>
+    </tr>
+  </table>
+
+  <h1 class="tieu-de-mau" th:text="${hd.laMauPt()} ? 'HỢP ĐỒNG HUẤN LUYỆN VIÊN' : 'HỢP ĐỒNG HỘI VIÊN'">HỢP ĐỒNG HỘI VIÊN</h1>
+  <div class="clb-mau">
+    <div th:text="'Câu lạc bộ: ' + ${hd.benA().thuongHieu()}">Câu lạc bộ</div>
+    <div th:text="'Cơ sở: ' + ${hd.benA().tenClb() != null ? hd.benA().tenClb() : '........................................'}">Cơ sở</div>
+    <div th:text="'Số Hợp Đồng: ' + ${hd.soHopDong()}">Số Hợp Đồng</div>
+  </div>
+
+  <!-- THÔNG TIN CHUNG -->
+  <div class="muc-mau">THÔNG TIN CHUNG</div>
+  <table class="o-mau" th:if="${!hd.laMauPt()}">
+    <tr>
+      <td style="width: 60%;"><span class="nhan">Họ và tên: </span><b th:text="${hd.benB().hoTen()}"></b></td>
+      <td><span class="nhan">Giới tính: </span><span th:text="${hd.benB().gioiTinh() != null ? hd.benB().gioiTinh() : 'Nam/Nữ'}"></span></td>
+    </tr>
+    <tr>
+      <td><span class="nhan">Số điện thoại: </span><span th:text="${hd.benB().dienThoai()}"></span></td>
+      <td><span class="nhan">Ngày sinh: </span><span th:text="${hd.benB().ngaySinh()}"></span></td>
+    </tr>
+    <tr><td colspan="2"><span class="nhan">Địa chỉ liên lạc: </span><span th:text="${hd.benB().diaChi()}"></span></td></tr>
+    <tr>
+      <td><span class="nhan">Số CCCD/Hộ chiếu: </span></td>
+      <td><span class="nhan">Ngày cấp: </span></td>
+    </tr>
+    <tr>
+      <td><span class="nhan">Họ và Tên người liên lạc trong trường hợp khẩn cấp: </span><span
+          th:text="${hd.benB().lienHeTen() != null ? hd.benB().lienHeTen() : (hd.benB().lienHeSdt() == null ? hd.benB().lienHeKhanCap() : '')}"></span></td>
+      <td><span class="nhan">Số điện thoại: </span><span th:text="${hd.benB().lienHeSdt()}"></span></td>
+    </tr>
+  </table>
+  <table class="o-mau" th:if="${hd.laMauPt()}">
+    <tr>
+      <td colspan="2" style="width: 64%;"><span class="nhan">Họ và tên: </span><b th:text="${hd.benB().hoTen()}"></b></td>
+      <td><span class="nhan">Mã số hội viên: </span><span th:text="${hd.benB().maKhachHang()}"></span></td>
+    </tr>
+    <tr>
+      <td colspan="2"><span class="nhan">Số điện thoại: </span><span th:text="${hd.benB().dienThoai()}"></span></td>
+      <td><span class="nhan">Số CMT/Hộ chiếu: </span></td>
+    </tr>
+    <tr><td colspan="3"><span class="nhan">Địa chỉ liên lạc: </span><span th:text="${hd.benB().diaChi()}"></span></td></tr>
+    <tr>
+      <td style="width: 36%;"><span class="nhan">Email: </span><span th:text="${hd.benB().email()}"></span></td>
+      <td><span class="nhan">Ngày sinh: </span><span th:text="${hd.benB().ngaySinh()}"></span></td>
+      <td><span class="nhan">Giới tính: </span><span th:text="${hd.benB().gioiTinh() != null ? hd.benB().gioiTinh() : 'Nam/Nữ'}"></span></td>
+    </tr>
+    <tr>
+      <td colspan="2"><span class="nhan">Liên lạc trong trường hợp khẩn cấp với: </span><span
+          th:text="${hd.benB().lienHeTen() != null ? hd.benB().lienHeTen() : (hd.benB().lienHeSdt() == null ? hd.benB().lienHeKhanCap() : '')}"></span></td>
+      <td><span class="nhan">Số điện thoại: </span><span th:text="${hd.benB().lienHeSdt()}"></span></td>
+    </tr>
+  </table>
+
+  <!-- THÔNG TIN SẢN PHẨM: mỗi gói ba dòng như mẫu; khuyến mãi và tổng in một lần. -->
+  <div class="muc-mau">THÔNG TIN SẢN PHẨM</div>
+  <table class="o-mau">
+    <th:block th:each="d : ${hd.dong()}">
+      <tr>
+        <td style="width: 55%;"><span class="nhan">Sản phẩm: </span><b th:text="${d.ten()} + ${d.soLuong() > 1 ? ' × ' + d.soLuong() : ''}"></b>
+          <div class="phu" th:if="${!#lists.isEmpty(d.nguoiSuDung())}"
+               th:text="'Người sử dụng: ' + ${#strings.listJoin(d.nguoiSuDung(), '; ')}"></div></td>
+        <td th:if="${d.laPt()}"><span class="nhan">Số buổi tập: </span><span th:text="${d.soBuoi() != null ? d.soBuoi() : d.thoiHan()}"></span></td>
+        <td th:if="${!d.laPt()}"><span class="nhan">Thời hạn: </span><span th:text="${d.thoiHan()}"></span></td>
+      </tr>
+      <tr>
+        <td><span class="nhan">Ngày kích hoạt: </span><span th:text="${d.ngayBatDau()}"></span></td>
+        <td><span class="nhan">Ngày hết hạn: </span><span th:text="${d.ngayKetThuc()}"></span></td>
+      </tr>
+      <tr>
+        <td><span class="nhan">Phí gói tập: </span><span th:text="${d.niemYet()} + ${hd.giaGomThue() ? '' : ' (chưa VAT)'}"></span></td>
+        <td><span class="nhan">Loại: </span><span th:text="${hd.loaiHopDong() != null ? hd.loaiHopDong() : 'Mới/ Gia Hạn'}"></span></td>
+      </tr>
+    </th:block>
+    <tr th:if="${!hd.laMauPt()}">
+      <td colspan="2"><span class="nhan">Khuyến mãi: </span><span
+          th:text="${hd.khuyenMai() != null ? hd.khuyenMai() + ' (' + hd.tongChietKhau() + ')' : hd.tongChietKhau()}"></span></td>
+    </tr>
+    <tr th:if="${hd.laMauPt()}">
+      <td><span class="nhan">Khuyến mãi: </span><span
+          th:text="${hd.khuyenMai() != null ? hd.khuyenMai() + ' (' + hd.tongChietKhau() + ')' : hd.tongChietKhau()}"></span></td>
+      <td><span class="nhan">Tên Huấn Luyện Viên: </span><b th:text="${hd.xacNhanNoiBo().ptTen()}"></b></td>
+    </tr>
+    <tr>
+      <td colspan="2"><span class="nhan">Phí sau khuyến mãi: </span><b
+          th:text="${hd.tongThanhToan()} + ${hd.giaGomThue() ? ' (đã gồm VAT)' : ' (đã gồm VAT ' + hd.thueSuat() + ')'}"></b></td>
+    </tr>
+    <tr><td colspan="2"><span class="nhan">Số tiền bằng chữ: </span><i th:text="${hd.tongBangChu()}"></i></td></tr>
+  </table>
+
+  <!-- ĐIỀU KHOẢN -->
+  <th:block th:if="${!hd.laMauPt()}">
+    <div class="muc-mau">CÁC ĐIỀU KHOẢN VÀ ĐIỀU KIỆN CỦA HỘI VIÊN</div>
+    <div class="dk-mau">Dựa theo Phụ lục đính kèm hợp đồng hội viên - Nội quy CLB.</div>
+  </th:block>
+  <th:block th:if="${hd.laMauPt()}">
+    <div class="muc-mau">ĐIỀU KIỆN VÀ ĐIỀU KHOẢN</div>
+    <div class="dk-mau cam-ket">
+      <b>CAM KẾT CỦA HỘI VIÊN</b><br/>
+      1. Tôi cam kết khi tham gia hoạt động tập luyện và các hoạt động khác tại Câu lạc bộ, tình trạng sức khỏe của Tôi hoàn toàn tốt, đủ điều kiện tập luyện và đã được sự chấp thuận của bác sỹ. Tôi hiểu rằng Tôi phải tự chịu trách nhiệm về tình trạng sức khỏe của mình và phải báo cho Câu lạc bộ hoặc Huấn luyện viên ngay khi có dấu hiệu bất thường khi tham gia tập luyện và Câu lạc bộ không có trách nhiệm kiểm tra, giám sát sức khỏe của Tôi. Trong trường hợp, do vô tình hay cố ý, Tôi tham gia tập luyện hay các hoạt động khác tại Câu lạc bộ trong điều kiện sức khỏe không đảm bảo hoặc không thông báo kịp thời cho Câu lạc bộ hoặc Huấn luyện viên dẫn đến việc sức khỏe bị ảnh hưởng, gặp phải các chấn thương hoặc thậm chí bị tử vong, Tôi cam kết sẽ tự chịu hoàn toàn trách nhiệm và tự giải quyết các hậu quả phát sinh, bao gồm cả việc chịu toàn bộ các chi phí có liên quan.<br/>
+      2. Tôi đồng ý để Câu lạc bộ sơ cứu, cấp cứu hoặc vận chuyển đến cơ sở y tế gần nhất mà Câu lạc bộ cho là phù hợp trong trường hợp tôi bị chấn thương hoặc có dấu hiệu bất thường về sức khỏe khi tham gia các hoạt động tập luyện hay hoạt động khác tại Câu lạc bộ.<br/>
+      3. Tôi cam kết thực hiện nghiêm túc Nội quy Câu lạc bộ, các Quy định riêng áp dụng cho Loại hình dịch vụ mà tôi sử dụng và các điều khoản của Hợp đồng này.<br/>
+      4. Tôi đồng ý trường hợp Tôi vi phạm bất kỳ cam kết nào tại Hợp đồng, Công ty có quyền chấm dứt Hợp đồng mà không phải bồi hoàn bất cứ khoản tiền nào mà Tôi đã đóng cho Công ty.<br/>
+      <span class="phu">Điều khoản chi tiết: Phụ lục đính kèm hợp đồng (Điều khoản hội viên, Nội quy CLB, Dữ liệu cá nhân, PAR-Q).</span>
+    </div>
+  </th:block>
+
+  <!-- Chữ ký hội viên: khách ký MỘT lần trên màn — cùng chữ ký đó điền ô này và ô ký cuối phụ lục. -->
+  <table class="ky-mau">
+    <tr><th style="width: 36%;">Chữ ký hội viên</th><th style="width: 36%;">Họ tên đầy đủ</th><th>Ngày ký</th></tr>
+    <tr class="o-ky-mau">
+      <td>
+        <img th:if="${chuKy != null and chuKy.anhChuKy() != null}" th:src="${chuKy.anhChuKy()}" alt="Chữ ký Hội viên"/>
+        <div class="da-xac-nhan" th:if="${chuKy != null and chuKy.anhChuKy() == null}">ĐÃ KÝ</div>
+      </td>
+      <td><span th:if="${chuKy != null}" th:text="${hd.benB().hoTen()}"></span></td>
+      <td><span th:if="${chuKy != null}" th:text="${chuKy.luc()}"></span></td>
+    </tr>
+  </table>
+
+  <!-- Ô ký nội bộ. 03/11: "Nhân viên tư vấn" in người bán (Sale) — hợp đồng hội viên ghi thêm PT nếu có;
+       hợp đồng HLV tách ô Huấn luyện viên. -->
+  <table class="ky-mau ky-noi-bo">
+    <tr th:if="${!hd.laMauPt()}">
+      <th>Nhân viên tư vấn<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+      <th>Lễ tân<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+      <th>Quản lý kinh doanh<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+      <th th:inline="text">Đại diện [[${hd.benA().thuongHieu()}]]<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+    </tr>
+    <tr th:if="${hd.laMauPt()}">
+      <th>Nhân viên tư vấn<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+      <th>Huấn luyện viên<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+      <th>Quản lý thể thao<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+      <th th:inline="text">Đại diện [[${hd.benA().thuongHieu()}]]<div class="ghi-ro">(Ký ghi rõ họ tên)</div></th>
+    </tr>
+    <tr class="o-ky-mau">
+      <td>
+        <div class="da-xac-nhan" th:if="${hd.xacNhanNoiBo().tuVanLuc() != null}">ĐÃ XÁC NHẬN</div>
+        <div class="ten-ky" th:text="${hd.xacNhanNoiBo().saleTen()}"></div>
+        <div class="ten-ky" th:if="${!hd.laMauPt() and hd.xacNhanNoiBo().ptTen() != null}"
+             th:text="'PT: ' + ${hd.xacNhanNoiBo().ptTen()}"></div>
+      </td>
+      <td>
+        <th:block th:if="${hd.laMauPt()}">
+          <div class="da-xac-nhan" th:if="${hd.xacNhanNoiBo().tuVanLuc() != null and hd.xacNhanNoiBo().ptTen() != null}">ĐÃ XÁC NHẬN</div>
+          <div class="ten-ky" th:text="${hd.xacNhanNoiBo().ptTen()}"></div>
+        </th:block>
+      </td>
+      <td></td>
+      <td><div class="ten-ky" th:text="${hd.benA().nguoiDaiDien()}"></div></td>
+    </tr>
+  </table>
+</div>
+
+<!-- ═══ Phụ lục đính kèm: chi tiết thanh toán + điều khoản ═══ -->
+<table class="hd pb">
   <tr>
-    <td class="brand" th:text="${hd.benA().thuongHieu()}">The A Fitness</td>
+    <td class="brand"><img class="logo" th:if="${logo != null}" th:src="${logo}" alt="Logo"/><span
+        th:if="${logo == null}" th:text="${hd.benA().thuongHieu()}">The A</span></td>
     <td class="co">
       <b th:text="${hd.benA().tenPhapNhan()}">Công ty</b>
       <th:block th:if="${hd.benA().tenClb() != null}"><br/><span th:text="${hd.benA().tenClb()}"></span></th:block>
@@ -116,19 +322,18 @@
   </tr>
 </table>
 
-<h1>HỢP ĐỒNG DỊCH VỤ HỘI VIÊN</h1>
+<h1>PHỤ LỤC ĐÍNH KÈM HỢP ĐỒNG</h1>
 <div class="sub"
-     th:text="'Số: ' + ${hd.soHopDong()} + ' · Ngày: ' + ${hd.ngayPhatHanh() != null ? hd.ngayPhatHanh() : hd.ngayLap()} + ' · ' + ${hd.hangMau()} + ' · ' + ${hd.loaiHopDong()}">
-  Số: — · Ngày: · Tầng 1
+     th:text="'Hợp đồng số: ' + ${hd.soHopDong()} + ' · Ngày: ' + ${hd.ngayPhatHanh() != null ? hd.ngayPhatHanh() : hd.ngayLap()} + ' · ' + ${hd.loaiHopDong()}">
+  Hợp đồng số
 </div>
 
-<!-- ═══ Hai bên ═══ -->
 <table class="party">
   <tr>
     <td>
-      <b>BÊN A — CÔNG TY / CÂU LẠC BỘ</b><br/>
-      <span th:text="${hd.benA().tenPhapNhan()}"></span><br/>
-      <span th:text="${hd.benA().thuongHieu()} + ${hd.benA().tenClb() != null ? ' · ' + hd.benA().tenClb() : ''}"></span>
+      <b th:text="'BÊN A — ' + ${hd.benA().thuongHieu()}">BÊN A</b><br/>
+      <span th:text="${hd.benA().tenPhapNhan()}"></span>
+      <th:block th:if="${hd.benA().tenClb() != null}"><br/><span th:text="'Cơ sở: ' + ${hd.benA().tenClb()}"></span></th:block>
       <th:block th:if="${hd.benA().maSoThue() != null}"><br/><span th:text="'MST: ' + ${hd.benA().maSoThue()}"></span></th:block>
       <th:block th:if="${hd.benA().diaChi() != null}"><br/><span th:text="${hd.benA().diaChi()}"></span></th:block>
       <br/><span th:text="'Đại diện: ' + ${hd.benA().nguoiDaiDien() != null ? hd.benA().nguoiDaiDien() : '..........'} + ${hd.benA().chucVu() != null ? ' — ' + hd.benA().chucVu() : ''}"></span>
@@ -137,13 +342,13 @@
       <b>BÊN B — HỘI VIÊN</b><br/>
       <span th:text="${hd.benB().hoTen()}">—</span>
       <th:block th:if="${hd.benB().dienThoai() != null}"><br/><span th:text="'ĐT: ' + ${hd.benB().dienThoai()}"></span></th:block>
-      <br/><span th:text="'Ngày sinh: ' + ${hd.benB().ngaySinh() != null ? hd.benB().ngaySinh() : '..../..../........'} + ' · Giới tính: ' + ${hd.benB().gioiTinh() != null ? hd.benB().gioiTinh() : '........'}"></span>
-      <br/><span th:text="'Email: ' + ${hd.benB().email() != null ? hd.benB().email() : '................'}"></span>
-      <br/><span th:text="'Địa chỉ: ' + ${hd.benB().diaChi() != null ? hd.benB().diaChi() : '................................'}"></span>
-      <br/>CCCD: ________________________ <span class="phu">(chưa quét — điền tay tại quầy)</span>
+      <th:block th:if="${hd.benB().email() != null}"><br/><span th:text="'Email: ' + ${hd.benB().email()}"></span></th:block>
+      <th:block th:if="${hd.benB().lienHeKhanCap() != null}"><br/><span th:text="'Liên hệ khẩn cấp: ' + ${hd.benB().lienHeKhanCap()}"></span></th:block>
     </td>
   </tr>
 </table>
+
+<div class="sec"><h3>A. CHI TIẾT THANH TOÁN</h3></div>
 
 <!-- ═══ Bảng gói ═══ -->
 <table class="goi">
@@ -210,56 +415,17 @@
   <b>BẢN NHÁP NỘI BỘ</b> — mẫu Tầng 1 chờ luật sư Việt Nam rà soát trước khi ban hành chính thức.
 </div>
 
-<!-- ═══ Phần I.E ═══ -->
-<div class="sec"><h3>PHẦN I.E — TÀI LIỆU HỢP THÀNH &amp; XÁC NHẬN</h3>
+
+<!-- ═══ Tài liệu hợp thành ═══ -->
+<div class="sec"><h3>B. TÀI LIỆU HỢP THÀNH</h3>
   Hội viên xác nhận đã được cung cấp, đọc, hiểu và ký các tài liệu sau (không tách rời Hợp đồng):<br/>
   <span class="o"></span>Điều khoản Hội viên (Phần II — dẫn chiếu Điều khoản chung Điều 1–19)<br/>
   <span class="o"></span>Phụ lục 01 — Nội quy Câu lạc bộ<br/>
   <span class="o"></span>Phụ lục 02 — Chính sách &amp; Đồng ý xử lý dữ liệu cá nhân<br/>
   <span class="o"></span>Phụ lục 03 — Bản khai sức khỏe (PAR-Q), Liên hệ khẩn cấp &amp; Miễn trừ<br/>
-
-  <div class="khoi-ky">
-    <div class="tieu-de">A · XÁC NHẬN NỘI BỘ — SOẠN THẢO &amp; KIỂM TRA THÔNG TIN TRƯỚC PHÁT HÀNH</div>
-    <table class="sigs">
-      <tr>
-        <!-- 31/10: khách ký MỘT lần (ký số trên màn) — cùng chữ ký đó điền vào cả ô xác nhận thông tin
-             này lẫn ô ký kết ở mục B. Bản phát hành (chưa ký) vẫn để trống cả hai ô. -->
-        <td class="o-ky">
-          <img th:if="${chuKy != null and chuKy.anhChuKy() != null}" th:src="${chuKy.anhChuKy()}" alt="Chữ ký Hội viên"/>
-          <div class="da-xac-nhan" th:if="${chuKy != null and chuKy.anhChuKy() == null}">ĐÃ KÝ</div>
-          <div class="gach" th:if="${chuKy == null}"></div>
-        </td>
-        <td class="o-ky">
-          <th:block th:if="${hd.xacNhanNoiBo().tuVanLuc() != null}">
-            <div class="da-xac-nhan">ĐÃ XÁC NHẬN</div>
-            <div class="luc" th:text="${hd.xacNhanNoiBo().tuVanTen()}"></div>
-          </th:block>
-          <div class="gach" th:if="${hd.xacNhanNoiBo().tuVanLuc() == null}"></div>
-        </td>
-        <td class="o-ky">
-          <th:block th:if="${hd.xacNhanNoiBo().keToanLuc() != null}">
-            <div class="da-xac-nhan">ĐÃ XÁC NHẬN</div>
-            <div class="luc" th:text="${hd.xacNhanNoiBo().keToanTen()}"></div>
-          </th:block>
-          <div class="gach" th:if="${hd.xacNhanNoiBo().keToanLuc() == null}"></div>
-        </td>
-      </tr>
-      <tr>
-        <td style="border-top: none; vertical-align: top;">
-          <div class="vai">HỘI VIÊN — XÁC NHẬN THÔNG TIN</div>
-          <div class="luc" th:if="${chuKy != null}" th:text="${chuKy.hinhThuc()} + ' · ' + ${chuKy.luc()}"></div>
-        </td>
-        <td style="border-top: none; vertical-align: top;">
-          <div class="vai">NHÂN VIÊN TƯ VẤN</div>
-          <div class="luc" th:text="${hd.xacNhanNoiBo().tuVanLuc()}"></div>
-        </td>
-        <td style="border-top: none; vertical-align: top;">
-          <div class="vai">KẾ TOÁN (THU)</div>
-          <div class="luc" th:text="${hd.xacNhanNoiBo().keToanLuc()}"></div>
-        </td>
-      </tr>
-    </table>
-  </div>
+  <th:block th:if="${hd.xacNhanNoiBo().keToanLuc() != null}">
+    <span class="phu" th:text="'Xác nhận thu tiền: ' + ${hd.xacNhanNoiBo().keToanTen() != null ? hd.xacNhanNoiBo().keToanTen() : '—'} + ' · ' + ${hd.xacNhanNoiBo().keToanLuc()}"></span>
+  </th:block>
 </div>
 
 <!-- ═══ Phần II ═══ -->
@@ -268,7 +434,7 @@
   <b>2. Hoàn &amp; hủy.</b> Hủy trong 03 ngày và chưa kích hoạt/sử dụng: hoàn 100%. Phần đã sử dụng không hoàn; lỗi thuộc Công ty thì hoàn/bù phần chưa sử dụng (Điều 5 Điều khoản chung).<br/>
   <b>3. Bảo lưu, nâng/hạ &amp; chuyển nhượng.</b> Bảo lưu theo chính sách; nâng gói bằng phần chênh lệch; chuyển nhượng 01 lần có phí; gói Family không bảo lưu/không chuyển nhượng (Điều 6 Điều khoản chung).<br/>
   <b>4. Sức khỏe &amp; an toàn.</b> Hội viên hoàn thành PAR-Q (Phụ lục 03), cung cấp liên hệ khẩn cấp; tự chịu rủi ro nội tại đã được cảnh báo; miễn trừ không loại trừ lỗi của Công ty.<br/>
-  <b>5. Sở hữu trí tuệ, bảo mật &amp; dữ liệu.</b> Thương hiệu, giáo trình, Alpha Scan/Trainer, dữ liệu là tài sản của Công ty/VFL; dữ liệu cá nhân xử lý theo Phụ lục 02 và Luật Bảo vệ dữ liệu cá nhân.<br/>
+  <b>5. Sở hữu trí tuệ, bảo mật &amp; dữ liệu.</b> Thương hiệu, giáo trình, Alpha Scan/Trainer, dữ liệu là tài sản của Công ty/<span th:text="${hd.benA().thuongHieu()}">The A</span>; dữ liệu cá nhân xử lý theo Phụ lục 02 và Luật Bảo vệ dữ liệu cá nhân.<br/>
   <b>6. Giao kết điện tử &amp; luật áp dụng.</b> Hai bên chấp nhận ký &amp; lưu trữ điện tử theo Luật Giao dịch điện tử 2023; áp dụng pháp luật Việt Nam; tranh chấp: thương lượng › hòa giải › Tòa án có thẩm quyền.
 </div>
 
@@ -331,7 +497,7 @@
 
 <!-- ═══ Ký kết ═══ -->
 <div class="khoi-ky" style="margin-top: 5mm;">
-  <div class="tieu-de">B · KÝ KẾT HỢP ĐỒNG CHÍNH THỨC</div>
+  <div class="tieu-de">XÁC NHẬN PHỤ LỤC ĐÍNH KÈM HỢP ĐỒNG</div>
   <table class="sigs">
     <tr>
       <td class="o-ky">
