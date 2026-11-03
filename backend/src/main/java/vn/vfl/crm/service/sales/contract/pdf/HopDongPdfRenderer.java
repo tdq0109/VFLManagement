@@ -38,6 +38,11 @@ public class HopDongPdfRenderer {
 
     private final TemplateEngine engine;
     private final PhongChuHopDong phongChu;
+    /** Logo ngang The A (03/11, cắt từ mẫu giấy) — {@code templates/contract/logo-ngang.jpg}, nhúng sẵn dạng
+        {@code data:} vì mẫu không được tải tài nguyên ngoài. null khi không có tệp. */
+    private final String logo;
+    /** Logo mờ làm nền trang 1, như mẫu giấy — {@code templates/contract/chu-chim.jpg}. */
+    private final String chuChim;
 
     public HopDongPdfRenderer(PhongChuHopDong phongChu) {
         this.phongChu = phongChu;
@@ -49,6 +54,17 @@ public class HopDongPdfRenderer {
         resolver.setCacheable(true);
         this.engine = new TemplateEngine();
         this.engine.setTemplateResolver(resolver);
+        this.logo = docAnh("logo-ngang.jpg");
+        this.chuChim = docAnh("chu-chim.jpg");
+    }
+
+    private static String docAnh(String tep) {
+        try (var in = HopDongPdfRenderer.class.getClassLoader().getResourceAsStream("templates/contract/" + tep)) {
+            if (in == null) return null;
+            return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(in.readAllBytes());
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /**
@@ -91,6 +107,8 @@ public class HopDongPdfRenderer {
         ctx.setVariable("chuKy", chuKy == null ? null
                 : new ChuKy(chuKy.hinhThuc(), chuKy.luc(), anhHopLe(chuKy.anhChuKy())));
         ctx.setVariable("dauNuoc", dauNuoc);
+        ctx.setVariable("logo", logo);
+        ctx.setVariable("chuChim", chuChim);
         return inHtml(engine.process("phu-luc", ctx), "phụ lục " + pl.soPhuLuc());
     }
 
@@ -111,7 +129,7 @@ public class HopDongPdfRenderer {
                     ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI);
             b.useExternalResourceAccessControl(HopDongPdfRenderer::choPhep,
                     ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
-            b.withProducer("VFL CRM");
+            b.withProducer("The A CRM");
             b.withHtmlContent(html, null);
             b.toStream(out);
             b.run();
@@ -131,6 +149,8 @@ public class HopDongPdfRenderer {
         ctx.setVariable("maBamBanPhatHanh", tc.maBamBanPhatHanh());
         ctx.setVariable("dauNuoc", tc.dauNuoc());
         ctx.setVariable("ghiChuInBu", tc.ghiChuInBu());
+        ctx.setVariable("logo", logo);
+        ctx.setVariable("chuChim", chuChim);
         return engine.process("hop-dong", ctx);
     }
 

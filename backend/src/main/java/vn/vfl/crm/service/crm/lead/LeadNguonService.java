@@ -35,7 +35,9 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.trimToNull;
 @Service
 public class LeadNguonService {
 
-    static final String GHI = "hasAnyRole('ADMIN','DIRECTOR','MANAGER')";
+    /** V55: bật / tắt ở màn Vai trò & quyền bằng LEAD_SOURCE_MANAGE (cấp sẵn ADMIN, DIRECTOR, MANAGER). ADMIN luôn giữ
+        để không tự khoá danh mục. */
+    static final String GHI = "hasRole('ADMIN') or hasAuthority('LEAD_SOURCE_MANAGE')";
 
     static final Set<String> NGUON_CO_DINH = Set.of("PAGE", "DATA_REPORT");
     private static final Pattern MA = Pattern.compile("^[A-Z0-9_]+$");

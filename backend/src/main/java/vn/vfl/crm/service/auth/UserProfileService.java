@@ -113,6 +113,22 @@ public class UserProfileService {
         return new PhamViMoiClb(Set.copyOf(vaiTro), List.copyOf(clb));
     }
 
+    /**
+     * V55 — quyền riêng của tài khoản ({@code user_permissions}), cộng thêm ngoài quyền của vai trò. Có hiệu lực ở
+     * mọi CLB tài khoản làm việc (xem PermissionEvaluator). Gọi lúc dựng phiên như {@link #phamViMoiClb}.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> quyenRieng(Long tenantId, Long userId) {
+        if (tenantId == null || userId == null) return Set.of();
+        datNgetCanh(tenantId, userId);
+        @SuppressWarnings("unchecked")
+        List<String> ma = em.createNativeQuery("""
+                        select p.code from user_permissions up join permissions p on p.id = up.permission_id
+                         where up.tenant_id = :t and up.user_id = :u order by p.code""")
+                .setParameter("t", tenantId).setParameter("u", userId).getResultList();
+        return new java.util.LinkedHashSet<>(ma);
+    }
+
     /** V54 — màn ẩn và màn mở đầu của người dùng, gộp từ các vai trò đang giữ. */
     public record ManHinh(List<String> an, String moDau) {
     }

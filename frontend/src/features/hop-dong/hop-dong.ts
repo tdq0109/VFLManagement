@@ -63,12 +63,14 @@ export const CHUYEN_TIEP: Record<TrangThaiHopDong, readonly TrangThaiHopDong[]> 
  * mang vai trò `staff` vẫn bị nút chặn với lời nhắn "cần Kế toán trở lên" — frontend từ chối
  * đúng cái việc mà backend cho phép.
  */
-export const MA_QUYEN_CHUYEN: Partial<Record<TrangThaiHopDong, string>> = {
-  'cho-thu-tien': 'ORDER_CREATE',
-  'da-phat-hanh': 'PAYMENT_CONFIRM',
-  'da-ky': 'SALES_WRITE',
-  'da-kich-hoat': 'MEMBER_MANAGE',
-  'da-huy': 'SALES_WRITE',
+export const MA_QUYEN_CHUYEN: Partial<Record<TrangThaiHopDong, readonly string[]>> = {
+  /* Khớp QuyenHopDong.CHOT / TAO ở backend: có MỘT mã trong danh sách là đủ. Trước 03/11 bước ký
+     chỉ nhận SALES_WRITE nên Sale giữ CONTRACT_CONFIRM bị khoá nút Ký dù backend cho phép. */
+  'cho-thu-tien': ['CONTRACT_CONFIRM', 'SALES_WRITE', 'ORDER_CREATE'],
+  'da-phat-hanh': ['PAYMENT_CONFIRM'],
+  'da-ky': ['CONTRACT_CONFIRM', 'SALES_WRITE'],
+  'da-kich-hoat': ['MEMBER_MANAGE'],
+  'da-huy': ['SALES_WRITE'],
 };
 
 /**
@@ -105,6 +107,8 @@ export const QUYEN_CHUYEN: Record<TrangThaiHopDong, Role> = {
 export const BUOC_HOP_DONG: { khoa: string; trangThai: readonly TrangThaiHopDong[] }[] = [
   { khoa: 'hopDong.buoc.baoGia', trangThai: ['bao-gia'] },
   { khoa: 'hopDong.buoc.thuTien', trangThai: ['cho-thu-tien'] },
+  /* 03/11: bỏ bước kế toán xác minh — người thu xác nhận luôn. Bước chỉ còn hiện cho hợp đồng còn phiếu
+     chờ xác nhận (người thu không giữ PAYMENT_CONFIRM) — xem buocHienThi(). */
   { khoa: 'hopDong.buoc.xacMinh', trangThai: ['cho-xac-minh'] },
   { khoa: 'hopDong.buoc.phatHanhKy', trangThai: ['da-phat-hanh', 'da-ky'] },
   /* QĐ10 (họp 15/10): sau ký là "Chờ kích hoạt" (gói chưa tới ngày), bước cuối là "Đã kích
@@ -266,7 +270,14 @@ export function buocKeTiep(tu: TrangThaiHopDong): TrangThaiHopDong | null {
 
 /** Chỉ số bước trên thanh tiến trình; -1 nếu hợp đồng đã ra khỏi luồng thuận. */
 export function buocHienTai(trangThai: TrangThaiHopDong): number {
-  return BUOC_HOP_DONG.findIndex((b) => b.trangThai.includes(trangThai));
+  return buocHienThi(trangThai).findIndex((b) => b.trangThai.includes(trangThai));
+}
+
+/** Các bước vẽ trên thanh tiến trình. Bước "Xác minh" chỉ hiện khi hợp đồng đang thực sự ở đó
+    (phiếu còn chờ người có PAYMENT_CONFIRM xác nhận); luồng bình thường đi thẳng Thu tiền →
+    Phát hành & ký. */
+export function buocHienThi(trangThai: TrangThaiHopDong) {
+  return BUOC_HOP_DONG.filter((b) => b.khoa !== 'hopDong.buoc.xacMinh' || trangThai === 'cho-xac-minh');
 }
 
 type HopDongDeKiem = Pick<HopDong, 'trangThai' | 'dong' | 'nguoiLapId'> & {
@@ -318,8 +329,8 @@ export function viSaoKhongChuyenDuoc(
       return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maHuy[0] ?? '' } };
     }
   } else if (maQuyen && coDuLieuQuyen) {
-    if (!coQuyenTaiClb(actor, maQuyen, hd.locationId)) {
-      return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maQuyen } };
+    if (!maQuyen.some((m) => coQuyenTaiClb(actor, m, hd.locationId))) {
+      return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maQuyen[0] ?? '' } };
     }
   } else {
     const canRole = QUYEN_CHUYEN[den];
@@ -345,13 +356,8 @@ export function viSaoKhongChuyenDuoc(
     return { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } };
   }
 
-  /* Tách nhiệm. Kiểm sau cấp bậc để câu thông báo nói đúng nguyên nhân. */
-  /* actor.id là số (hợp đồng /auth/* cũ), nguoiLapId là chuỗi thập phân theo
-     convention ID bigint của module hội viên. So sánh phải đi qua String(),
-     nếu không điều kiện luôn sai và người lập tự phát hành được. */
-  if (den === 'da-phat-hanh' && String(actor.id) === hd.nguoiLapId) {
-    return { khoa: 'hopDong.chan.tuXacMinh' };
-  }
+  /* 03/11: bỏ bước kế toán xác minh — người lập được tự phát hành (backend vốn không chặn; quyền thật là
+     PAYMENT_CONFIRM tại CLB bán, nay cấp cho mọi vai trò thu tiền). Đối soát cuối tháng thay cho tách nhiệm. */
 
   /* Hiệu lực SINH RA lúc hoàn tất (gói kích hoạt cùng lúc, ngày bắt đầu = ngày hoàn tất), nên
      không đòi ngày bắt đầu trước khi hoàn tất. Bản cũ đòi `ngayBatDau` — trường mà backend chưa

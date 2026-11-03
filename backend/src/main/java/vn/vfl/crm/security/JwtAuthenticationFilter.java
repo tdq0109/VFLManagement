@@ -86,7 +86,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     roles != null ? new LinkedHashSet<>(roles) : Set.of(),
                     permissions != null ? new LinkedHashSet<>(permissions) : Set.of(),
                     readBranchRoles(claims.get("branchRoles")),
-                    Boolean.TRUE.equals(claims.get("moiClb", Boolean.class))
+                    Boolean.TRUE.equals(claims.get("moiClb", Boolean.class)),
+                    quyenRieng(claims.get("quyenRieng"))
             );
 
             UsernamePasswordAuthenticationToken authentication =
@@ -160,6 +161,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     }
                 }
             }
+        }
+        return out;
+    }
+
+    /** Claim {@code quyenRieng} (V55): danh sách mã; sai kiểu thì coi như không có, không ném trong bộ lọc. */
+    static Set<String> quyenRieng(Object claim) {
+        if (!(claim instanceof java.util.Collection<?> ds)) return Set.of();
+        Set<String> out = new LinkedHashSet<>();
+        for (Object o : ds) {
+            if (o instanceof String ma && !ma.isBlank()) out.add(ma);
         }
         return out;
     }

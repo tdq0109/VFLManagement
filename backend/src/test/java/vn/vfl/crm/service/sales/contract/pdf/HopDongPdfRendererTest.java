@@ -46,16 +46,30 @@ class HopDongPdfRendererTest {
                         "0312345678", "123 Nguyễn Huệ, Quận 1", "1900 1234", "Trần Quốc Bảo", "Giám đốc",
                         "Chi nhánh Quận 1", "123 Nguyễn Huệ, Quận 1, TP.HCM", null),
                 new NoiDungHopDong.BenB("Nguyễn Văn Ấn", "KH-001", "0901234567", "20/05/1995", "Nam",
-                        "an@example.com", "456 Lê Lợi, Quận 3", "Nguyễn Thị Bình - 0909876543"),
+                        "an@example.com", "456 Lê Lợi, Quận 3", "Nguyễn Thị Bình - 0909876543",
+                        "Nguyễn Thị Bình", "0909876543"),
                 List.of(new NoiDungHopDong.Dong(1, "Gói Hội viên Premium 12 tháng", "12 tháng (tặng 1 tháng)",
                         "01/10/2026", "01/11/2027", List.of("Lê Thị Hoa (Vợ)"), 1,
                         "14.000.000 đ", "- 2.000.000 đ", "12.000.000 đ", "12.000.000 đ",
-                        "Không bảo lưu quá 30 ngày <script>alert(1)</script>")),
+                        "Không bảo lưu quá 30 ngày <script>alert(1)</script>", null, false)),
                 // QĐ1: niêm yết chưa VAT; 12.000.000 trước thuế + VAT 8% = 12.960.000.
                 "14.000.000 đ", "- 2.000.000 đ", "12.960.000 đ", "8%", "960.000 đ",
                 "12.960.000 đ", "0 đ", "Mười hai triệu chín trăm sáu mươi nghìn đồng", "Chương trình Hè sôi động (HE26)",
-                new NoiDungHopDong.XacNhanNoiBo("Phạm Tư Vấn", "09:20 ngày 20/09/2026", null, null),
-                null, "12.000.000 đ", false);
+                new NoiDungHopDong.XacNhanNoiBo("Phạm Tư Vấn", "Lê Huấn Luyện", "09:20 ngày 20/09/2026", null, null),
+                null, "12.000.000 đ", false, "hoi-vien");
+    }
+
+    /** Hợp đồng gói PT — trang 1 theo mẫu Hợp đồng huấn luyện viên. */
+    static NoiDungHopDong mauPt() {
+        NoiDungHopDong m = mau();
+        return new NoiDungHopDong(m.soHopDong(), m.loaiHopDong(), m.ngayLap(), m.ngayPhatHanh(), m.hangMau(),
+                m.banNhapNoiBo(), m.benA(), m.benB(),
+                List.of(new NoiDungHopDong.Dong(1, "PT 1:1 — 24 buổi", "3 tháng", "01/10/2026", "01/01/2027",
+                        List.of(), 1, "12.000.000 đ", "- 0 đ", "12.000.000 đ", "12.000.000 đ", null,
+                        "24 buổi (tặng 2 buổi)", true)),
+                m.tongNiemYet(), m.tongChietKhau(), m.tongThanhToan(), m.thueSuat(), m.tienThue(), m.daThanhToan(),
+                m.conLai(), m.tongBangChu(), m.khuyenMai(), m.xacNhanNoiBo(), m.ghiChu(), m.truocThue(),
+                m.giaGomThue(), "pt");
     }
 
     @Test
@@ -65,7 +79,9 @@ class HopDongPdfRendererTest {
         assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
         String text = chu(pdf);
         assertThat(text)
-                .contains("HỢP ĐỒNG DỊCH VỤ HỘI VIÊN")
+                .contains("HỢP ĐỒNG HỘI VIÊN")
+                .contains("THÔNG TIN CHUNG").contains("THÔNG TIN SẢN PHẨM")
+                .contains("PHỤ LỤC ĐÍNH KÈM HỢP ĐỒNG")
                 .contains("HD-00042")
                 .contains("Nguyễn Văn Ấn")
                 .contains("Công Ty Cổ Phần Fitness Việt Nam")
@@ -76,9 +92,37 @@ class HopDongPdfRendererTest {
                 .contains("PHẦN II — ĐIỀU KHOẢN HỘI VIÊN CHÍNH")
                 .contains("PHỤ LỤC 03")
                 .contains("BẢN NHÁP NỘI BỘ")
-                .contains("Nguyễn Thị Bình - 0909876543");
+                .contains("Nguyễn Thị Bình - 0909876543")
+                .contains("Nhân viên tư vấn").contains("Phạm Tư Vấn")
+                .contains("PT: Lê Huấn Luyện")
+                .contains("Quản lý kinh doanh");
         // Không có khối chữ ký và không có chân trang bản đã ký.
         assertThat(text).doesNotContain("SHA-256");
+    }
+
+    @Test
+    void goiPtDungMauHuanLuyenVien() throws Exception {
+        String text = chu(renderer.in(mauPt(), HopDongPdfRenderer.TuyChon.banPhatHanh()));
+        assertThat(text).contains("HỢP ĐỒNG HUẤN LUYỆN VIÊN").contains("Số buổi tập")
+                .contains("24 buổi (tặng 2 buổi)").contains("Tên Huấn Luyện Viên").contains("Lê Huấn Luyện")
+                .contains("CAM KẾT CỦA HỘI VIÊN").contains("Quản lý thể thao");
+    }
+
+    @Test
+    void snapshotCuDocDuocTenTuVan() throws Exception {
+        var x = new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                "{\"tuVanTen\":\"A\",\"tuVanLuc\":\"09:00\"}", NoiDungHopDong.XacNhanNoiBo.class);
+        assertThat(x.saleTen()).isEqualTo("A");
+    }
+
+    @Test
+    void nhungLogoVaDoiTenClbChiOBanIn() throws Exception {
+        assertThat(renderer.dungHtml(mau(), null)).contains("data:image/jpeg;base64,");
+        var cfg = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree("{\"clubNameReplace\": {\"VFL\": \"The A\"}}");
+        assertThat(HopDongPdfService.doiTenClb(cfg, "VFL Lake")).isEqualTo("The A Lake");
+        assertThat(HopDongPdfService.doiTenClb(new com.fasterxml.jackson.databind.ObjectMapper().readTree("{}"),
+                "VFL Lake")).isEqualTo("VFL Lake");
     }
 
     @Test

@@ -63,7 +63,7 @@ import static vn.vfl.crm.service.crm.lead.LeadFlow.str;
 public class LeadQueryService {
 
     static final String READ = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') "
-            + "or hasAnyAuthority('LEAD_VIEW','LEAD_VIEW_ASSIGNED')";
+            + "or hasAnyAuthority('LEAD_VIEW','LEAD_VIEW_ASSIGNED','LEAD_VIEW_ALL')";
 
     private static final int IN_CHUNK = 1000;
 

@@ -2,6 +2,7 @@ import { api } from '@/lib/api';
 import type {
   DoiVaiTroTaiKhoanInput,
   GanVaiTroClb,
+  QuyenRiengTaiKhoan,
   TaiKhoan,
   TaiKhoanListParams,
   TaoTaiKhoanInput,
@@ -87,6 +88,16 @@ export const taiKhoanApi = {
 
   doiTrangThai(id: string, dangHoatDong: boolean): Promise<TaiKhoan> {
     return api.patch<TaiKhoan>(`${BASE}/${id}/trang-thai`, { dangHoatDong });
+  },
+
+  /** V55 — quyền riêng của tài khoản + danh mục mã quyền. Cần ACCOUNT_VIEW. */
+  quyenRieng(id: string): Promise<QuyenRiengTaiKhoan> {
+    return api.get<QuyenRiengTaiKhoan>(`${BASE}/${id}/quyen-rieng`);
+  },
+
+  /** V55 — đặt lại toàn bộ quyền riêng. Cần ACCOUNT_ROLE_ASSIGN; không tự cấp cho mình. */
+  doiQuyenRieng(id: string, quyen: string[]): Promise<QuyenRiengTaiKhoan> {
+    return api.put<QuyenRiengTaiKhoan>(`${BASE}/${id}/quyen-rieng`, { quyen });
   },
 
   /** Trả 204 — không có gì đi kèm phản hồi của một lần đặt lại mật khẩu. */

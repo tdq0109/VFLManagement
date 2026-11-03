@@ -414,6 +414,11 @@ public class AuthService {
         permissionCodes.clear();
         permissionCodes.addAll(daMoRong);
 
+        /* V55 — quyền riêng của tài khoản (màn Tài khoản): cộng vào quyền phẳng (authority, FE) và mang riêng
+           trong phiên để PermissionEvaluator cho qua tại các CLB tài khoản làm việc. */
+        Set<String> quyenRieng = MaQuyenSrs.moRong(userProfileService.quyenRieng(tenantId, activeUser.getId()));
+        permissionCodes.addAll(quyenRieng);
+
         // Build tenant list
         List<TenantUserPrincipal.TenantInfo> tenantList = allTenantUsers.stream()
                 .map(u -> new TenantUserPrincipal.TenantInfo(
@@ -433,7 +438,8 @@ public class AuthService {
                 roleCodes,
                 permissionCodes,
                 branchRoleMap,
-                moiClb.bat()
+                moiClb.bat(),
+                quyenRieng
         );
     }
 

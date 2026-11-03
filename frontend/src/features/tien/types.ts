@@ -49,6 +49,14 @@ export interface BienNhan {
   lanInCuoiLuc?: string | null;
   lanInCuoiNguoi?: string | null;
   daHuy: boolean;
+  /* 03/11 — mẫu biên nhận The A. */
+  sdt?: string | null;
+  /** Người bán của đơn; null thì in người thu. */
+  nhanVienTen?: string | null;
+  loaiThanhToan?: 'dat-coc' | 'du' | 'phan-thieu' | null;
+  phiHoiVien?: Vnd;
+  phiPt?: Vnd;
+  phiKhac?: Vnd;
 }
 
 /* ── Công nợ (PAY-12) ── */

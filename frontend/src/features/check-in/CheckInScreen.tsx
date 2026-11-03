@@ -8,6 +8,7 @@ import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProv
 import { fmtDate, fmtDateTime, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { khoaChongLap } from './api';
+import { QuetKhuonMat } from './components/QuetKhuonMat';
 import { QuetQr } from './components/QuetQr';
 import { useHoSoVaoCua, useLuotHomNay, useNgoaiLe, useTimKhach, useVaoCua } from './hooks';
 import type { GoiKhach, HoSoVaoCua, KetQuaVaoCua, KhachTim, LocLuot, Luot, QuyenVaoCua } from './types';
@@ -144,6 +145,17 @@ function Quay({ locationId }: { locationId: string }) {
             </div>
           ) : null}
         </Card>
+
+        <QuetKhuonMat
+          locationId={locationId}
+          onNhanRa={(id) => {
+            setKhachId(id);
+            setLuotTuVao((n) => (n ?? 0) + 1);
+            setKetQuaTim(null);
+            setKhongThay(false);
+            setQ('');
+          }}
+        />
 
         <LuotHomNay
           locationId={locationId}

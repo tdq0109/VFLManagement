@@ -1,0 +1,4 @@
+.venv/
+models/*.onnx
+data/
+__pycache__/

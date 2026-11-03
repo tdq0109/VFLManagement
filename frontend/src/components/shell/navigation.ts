@@ -21,6 +21,8 @@ export interface NavItem {
    * menu rồi 403 ở mọi lời gọi.
    */
   permissionTenantAny?: readonly string[];
+  /** Có một trong các quyền này thì bỏ qua `minRole` (V55: LEAD_VIEW_ALL mở màn Lead cho người dưới Quản lý). */
+  hoacQuyen?: readonly string[];
   /** Ẩn với vai trò từ mức này trở lên (mục chỉ dành cho cấp dưới). */
   anTuRole?: Role;
   /** Chỉ quản trị nền tảng (UserProfile.platformAdmin) mới thấy. */
@@ -76,7 +78,13 @@ export const NAV: readonly NavItem[] = [
      /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
      hoặc LEAD_VIEW_ASSIGNED (lead giao cho mình) — đúng hai mã LeadQueryService kiểm; không
      gác thì tài khoản chưa có quyền Lead thấy mục menu và vừa đăng nhập đã nhận 403. */
-  { labelKey: 'nav.lead', href: '/lead', minRole: 'manager', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
+  {
+    labelKey: 'nav.lead',
+    href: '/lead',
+    minRole: 'manager',
+    hoacQuyen: ['LEAD_VIEW_ALL'],
+    permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED', 'LEAD_VIEW_ALL'],
+  },
   {
     labelKey: 'nav.hieuSuatCuaToi',
     href: '/lead/cua-toi',
@@ -267,7 +275,9 @@ export function visibleNav(user: NguoiXemMenu): NavItem[] {
     (item) =>
       !an.has(item.href) &&
       (!item.chiNenTang || Boolean(user.platformAdmin)) &&
-      (item.minRole === undefined || hasMinRole(user, item.minRole)) &&
+      (item.minRole === undefined ||
+        hasMinRole(user, item.minRole) ||
+        (item.hoacQuyen?.some((code) => permissions.has(code)) ?? false)) &&
       (item.anTuRole === undefined || !hasMinRole(user, item.anTuRole)) &&
       (item.permissionAny === undefined || item.permissionAny.some((code) => permissions.has(code))) &&
       (item.permissionTenantAny === undefined ||

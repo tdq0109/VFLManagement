@@ -25,7 +25,9 @@
     .chan-trang { position: running(chanTrang); font-size: 7pt; color: #888; }
     .hd { width: 100%; border-bottom: 2pt solid #0e7490; }
     .hd td { vertical-align: middle; padding-bottom: 3mm; }
-    .hd .brand { font-weight: bold; font-size: 18pt; color: #0e7490; }
+    .hd .brand { font-weight: bold; font-size: 18pt; color: #0e7490; white-space: nowrap; }
+    .hd .brand .logo { height: 11mm; width: 29.9mm; vertical-align: middle; }
+    .hd .brand span { vertical-align: middle; }
     .hd .co { text-align: right; font-size: 9pt; color: #555; }
     h1 { font-size: 14pt; text-align: center; margin: 5mm 0 1mm 0; }
     .sub { text-align: center; color: #666; font-size: 9.5pt; margin-bottom: 4mm; }
@@ -60,7 +62,8 @@
 
 <table class="hd">
   <tr>
-    <td class="brand" th:text="${pl.benA().thuongHieu()}">The A Fitness</td>
+    <td class="brand"><img class="logo" th:if="${logo != null}" th:src="${logo}" alt="Logo"/><span
+        th:if="${logo == null}" th:text="${pl.benA().thuongHieu()}">The A Fitness</span></td>
     <td class="co">
       <b th:text="${pl.benA().tenPhapNhan()}">Công ty</b>
       <th:block th:if="${pl.benA().tenClb() != null}"><br/><span th:text="${pl.benA().tenClb()}"></span></th:block>
