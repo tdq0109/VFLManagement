@@ -83,6 +83,9 @@ public class HopDongCommandService {
     private final SaleBanHopDong saleBan;
     private final TraGopHopDong traGop;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
     }
@@ -751,8 +754,8 @@ public class HopDongCommandService {
      * lại hồ sơ mồ côi.
      *
      * <p>Qua {@code CustomerService.create} tại CLB bán: kiểm {@code CUSTOMER_CREATE} ở CLB đó,
-     * gắn khách vào CLB và giao người lập phụ trách. Không tạo lead: họ là người sử dụng gói,
-     * không phải người mua. SĐT trùng chỉ là cảnh báo (trẻ em hay dùng số của bố mẹ).
+     * gắn khách vào CLB và giao người lập phụ trách. Không tạo lead (tắt trigger customers_auto_lead cho lần
+     * tạo này): họ là người sử dụng gói, không phải người mua. SĐT trùng chỉ là cảnh báo (trẻ em hay dùng số của bố mẹ).
      */
     private void taoNguoiThamGiaMoi(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
         if (req.getItems() == null) return;
@@ -772,6 +775,10 @@ public class HopDongCommandService {
                             "items[" + i + "].participants[" + j + "].newCustomer.fullName",
                             "Nhập họ tên người sử dụng gói.");
                 }
+                /* 03/11: trigger customers_auto_lead tạo lead "Mới" cho MỌI khách mới — người dùng gói không phải
+                   khách tiềm năng (lead Vinh CUS-0003 "Chưa gắn CLB" trên bản test). Tắt cho đúng lần tạo này;
+                   hồ sơ hội viên của họ sinh ra lúc cấp gói (MembershipGrantService.ensureMemberForCustomer). */
+                em.createNativeQuery("select set_config('app.skip_auto_lead', 'on', true)").getSingleResult();
                 var kh = customerService.create(new vn.vfl.crm.dto.customer.CreateCustomerRequest(
                         moi.getFullName().trim(),
                         moi.getPhone() == null || moi.getPhone().isBlank() ? null : moi.getPhone().trim(),
@@ -784,6 +791,8 @@ public class HopDongCommandService {
                         /* SYS-01: người lập đã chọn "nhập người mới" thay vì chọn hồ sơ có sẵn —
                            đó chính là xác nhận "người khác" nếu SĐT trùng. */
                         Boolean.TRUE, "Nhập người mới khi lập hợp đồng (không chọn hồ sơ có sẵn)"));
+                em.flush();
+                em.createNativeQuery("select set_config('app.skip_auto_lead', '', true)").getSingleResult();
                 p.setCustomerId(kh.getId());
                 p.setNewCustomer(null);
                 // SYS-08: người đi kèm mới dưới 18 tuổi nhận người mua làm người giám hộ.
