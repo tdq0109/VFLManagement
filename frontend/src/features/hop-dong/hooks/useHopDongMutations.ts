@@ -11,6 +11,7 @@ import {
   type ChuyenTrangThaiInput,
   type HopDong,
   type HopDongInput,
+  type KyTraGopNhap,
   type ThanhToanInput,
 } from '../types';
 import type { KetQuaXacNhanThanhToan } from '../giaHopDong';
@@ -224,4 +225,21 @@ export function useTaoTaiLieu() {
       qc.setQueryData(keys.hopDong.detail(hd.id), hd);
     },
   });
+}
+
+/** 03/11 — lưu lịch kỳ góp của hợp đồng (thay toàn bộ). Lỗi ô (tổng ≠ tổng hợp đồng…) do panel tự hiện. */
+export function useLuuLichTraGop() {
+  const luu = useLuuVaLamMoi();
+  const baoLoi = useBaoLoiGhi();
+  const t = useT();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (vars: { id: string; ky: KyTraGopNhap[] }) => hopDongApi.luuLichTraGop(vars.id, vars.ky),
+      onSuccess: async (hd: HopDong) => {
+        await luu(hd);
+        toast.ok(t('hopDong.traGop.daLuu'));
+      },
+      onError: baoLoi,
+    }),
+  );
 }

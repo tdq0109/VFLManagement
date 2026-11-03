@@ -280,8 +280,39 @@ export function buocHienThi(trangThai: TrangThaiHopDong) {
   return BUOC_HOP_DONG.filter((b) => b.khoa !== 'hopDong.buoc.xacMinh' || trangThai === 'cho-xac-minh');
 }
 
+/**
+ * 03/11 — đặt cọc / trả góp: tiền tối thiểu phải thu để phát hành / ký / kích hoạt. Backend tính theo "% thu
+ * tối thiểu" của từng gói (màn Sản phẩm); thiếu số này (bản backend cũ, không có quyền tiền) thì là tổng hợp đồng.
+ */
+export function nguongPhatHanh(hd: Pick<HopDong, 'dong'> & { nguongPhatHanh?: Vnd | null }): Vnd {
+  const tong = tinhTongHopDong(hd.dong).tong;
+  return hd.nguongPhatHanh == null ? tong : Math.min(tong, hd.nguongPhatHanh);
+}
+
+/** Đã thu (đã xác minh) đạt ngưỡng phát hành chưa. */
+export function daDatNguong(
+  hd: Pick<HopDong, 'dong'> & { nguongPhatHanh?: Vnd | null; thanhToan: readonly ThanhToanHopDong[] },
+): boolean {
+  return tienDaThu(hd) >= nguongPhatHanh(hd);
+}
+
+/** Trạng thái còn ghi phiếu thu được (khi còn nợ): trước và SAU phát hành — trả góp thu tiếp các kỳ sau. */
+const TRANG_THAI_THU_DUOC: readonly TrangThaiHopDong[] = [
+  'cho-thu-tien',
+  'da-phat-hanh',
+  'da-ky',
+  'cho-kich-hoat',
+  'da-kich-hoat',
+];
+
+export function coTheThuTien(hd: Pick<HopDong, 'trangThai'>): boolean {
+  return TRANG_THAI_THU_DUOC.includes(hd.trangThai);
+}
+
 type HopDongDeKiem = Pick<HopDong, 'trangThai' | 'dong' | 'nguoiLapId'> & {
   thanhToan: readonly ThanhToanHopDong[];
+  /** 03/11 — ngưỡng phát hành theo % của gói (xem nguongPhatHanh). */
+  nguongPhatHanh?: Vnd | null;
   khuyenMai?: KhuyenMaiApDung;
   ngayBatDau?: string;
   /** ORD-01: yêu cầu duyệt giảm tay phải xong trước Chờ thu tiền. */
@@ -351,9 +382,12 @@ export function viSaoKhongChuyenDuoc(
     }
   }
 
-  /* Chưa thu đủ thì không đi tiếp, chặn ở cả hai cửa. */
-  if ((den === 'cho-xac-minh' || den === 'da-phat-hanh') && !daThuDu(hd)) {
-    return { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } };
+  /* Chưa thu đủ ngưỡng thì không đi tiếp, chặn ở cả hai cửa. 03/11: ngưỡng = % thu tối thiểu của gói
+     (đặt cọc / trả góp); gói đòi thu đủ thì như cũ. */
+  if ((den === 'cho-xac-minh' || den === 'da-phat-hanh') && !daDatNguong(hd)) {
+    return nguongPhatHanh(hd) >= tinhTongHopDong(hd.dong).tong
+      ? { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } }
+      : { khoa: 'hopDong.chan.chuaDatNguong', thamSo: { soTien: money(nguongPhatHanh(hd) - tienDaThu(hd)) } };
   }
 
   /* 03/11: bỏ bước kế toán xác minh — người lập được tự phát hành (backend vốn không chặn; quyền thật là
@@ -363,8 +397,8 @@ export function viSaoKhongChuyenDuoc(
      không đòi ngày bắt đầu trước khi hoàn tất. Bản cũ đòi `ngayBatDau` — trường mà backend chưa
      từng trả — nên nút Hoàn tất bị khoá vĩnh viễn với mọi hợp đồng dừng ở "Đã ký". Điều kiện
      thật là đã thu đủ; backend kiểm lại. */
-  if (den === 'da-kich-hoat' && !daThuDu(hd)) {
-    return { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } };
+  if (den === 'da-kich-hoat' && !daDatNguong(hd)) {
+    return { khoa: 'hopDong.chan.chuaDatNguong', thamSo: { soTien: money(nguongPhatHanh(hd) - tienDaThu(hd)) } };
   }
 
   return null;
@@ -373,7 +407,7 @@ export function viSaoKhongChuyenDuoc(
 /** Vì sao chưa ghi được phiếu thu — null nghĩa là thu được. Thu thừa, trả góp
     và công nợ chưa làm, hiện chỉ cho thu đúng phần còn lại hoặc ít hơn. */
 export function viSaoKhongThuDuoc(hd: HopDongDeKiem, soTien: number): LyDoChan | null {
-  if (hd.trangThai !== 'cho-thu-tien') return { khoa: 'hopDong.chanThu.saiBuoc' };
+  if (!coTheThuTien(hd)) return { khoa: 'hopDong.chanThu.saiBuoc' };
   if (!Number.isFinite(soTien) || soTien <= 0) {
     return { khoa: 'hopDong.chanThu.soTienPhaiLonHon0' };
   }

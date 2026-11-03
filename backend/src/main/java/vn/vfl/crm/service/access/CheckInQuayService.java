@@ -219,7 +219,7 @@ public class CheckInQuayService {
                     .setParameter("t", n.tenantId).setParameter("k", key));
             if (cu != null) {
                 CheckInQuayViews.Luot l = motLuot(n, cu);
-                return new CheckInQuayViews.KetQua("cho-vao", null, null, l, l.quyen(), l.truLuot(), null, null);
+                return new CheckInQuayViews.KetQua("cho-vao", null, null, l, l.quyen(), l.truLuot(), null, null, null);
             }
         }
 
@@ -241,7 +241,7 @@ public class CheckInQuayService {
             AccessAttempt a = ghiTuChoi(n, khachId, chon != null ? chon.participantId : null,
                     chon != null ? chon.trialPassId : null, ma, ly, now);
             return new CheckInQuayViews.KetQua("tu-choi", ma, ly, luotTuChoi(n, a.getId()),
-                    chon != null ? chon.ma : null, 0, null, null);
+                    chon != null ? chon.ma : null, 0, null, null, null);
         }
 
         // ── Đạt: ghi lượt ──
@@ -289,7 +289,7 @@ public class CheckInQuayService {
         String lich = checkInLichPt(n, visit, chon.bookingId, now);
         ghiDat(n, khachId, visit, now, null);
         CheckInQuayViews.Luot l = motLuot(n, visit.getId());
-        return new CheckInQuayViews.KetQua("cho-vao", null, null, l, chon.ma, tru, conLai, lich);
+        return new CheckInQuayViews.KetQua("cho-vao", null, null, l, chon.ma, tru, conLai, lich, chon.canhBao);
     }
 
     /* ════════════════════════ CHK-07 — Cho vào ngoại lệ ════════════════════════ */
@@ -340,7 +340,7 @@ public class CheckInQuayService {
                 .setParameter("t", n.tenantId).setParameter("a", tuChoi));
         if (daMo != null) {
             CheckInQuayViews.Luot l = motLuot(n, daMo);
-            return new CheckInQuayViews.KetQua("cho-vao", null, null, l, null, 0, null, null);
+            return new CheckInQuayViews.KetQua("cho-vao", null, null, l, null, 0, null, null, null);
         }
         CheckInQuayViews.KetQua trung = trung(n, khachId, now);
         if (trung != null) return trung;
@@ -359,7 +359,7 @@ public class CheckInQuayService {
                 Map.of("customer", khachId, "reason", lyDo, "deniedAttempt", tuChoi,
                         "deNghiBoi", n.userId, "duyetBoi", duyet.getUserId(), "duyetBoiLogin", duyet.getLogin()),
                 n.branchId);
-        return new CheckInQuayViews.KetQua("cho-vao", null, null, motLuot(n, visit.getId()), null, 0, null, lich);
+        return new CheckInQuayViews.KetQua("cho-vao", null, null, motLuot(n, visit.getId()), null, 0, null, lich, null);
     }
 
     /* ════════════════════════ Lượt trong ngày tại CLB ════════════════════════ */
@@ -414,6 +414,8 @@ public class CheckInQuayService {
         Long trialPassId;
         Long bookingId;
         Long orderId;
+        /** 03/11 — cảnh báo không chặn (đơn có kỳ trả góp quá hạn): vẫn vào được, lễ tân thấy để nhắc khách. */
+        String canhBao;
 
         boolean hopLe() {
             return maLyDo == null;
@@ -428,7 +430,7 @@ public class CheckInQuayService {
 
         CheckInQuayViews.Quyen view(ZoneId zone) {
             return new CheckInQuayViews.Quyen(khoa, loai, ten, ma, iso(hetHan), conLai, hopLe() && truLuot, hopLe(),
-                    maLyDo, lyDo, clb, iso(batDau), iso(ketThuc));
+                    maLyDo, lyDo, clb, iso(batDau), iso(ketThuc), canhBao);
         }
     }
 
@@ -542,8 +544,9 @@ public class CheckInQuayService {
             if ("frozen".equals(trangThai) || Boolean.TRUE.equals(r[11])) {
                 u.khong(AccessReasonCode.PACKAGE_FROZEN, "Gói đang tạm khoá (bảo lưu)");
             }
+            /* 03/11 (chủ repo): kỳ trả góp quá hạn CHỈ CẢNH BÁO, không chặn vào cửa. */
             if (u.hopLe() && noQuaHan(n.tenantId, u.orderId, now)) {
-                u.khong(AccessReasonCode.PAYMENT_OVERDUE, "Đơn của gói có kỳ quá hạn quá " + AN_HAN_NO_NGAY + " ngày");
+                u.canhBao = "Khách có kỳ trả góp quá hạn — nhắc khách thanh toán.";
             }
             u.clb = n.tenClb;
             ra.add(u);
@@ -668,14 +671,14 @@ public class CheckInQuayService {
                 u.khong(AccessReasonCode.PACKAGE_FROZEN, "Gói PT đang tạm khoá (bảo lưu)");
             }
             if (u.hopLe() && u.orderId != null && noQuaHan(n.tenantId, u.orderId, now)) {
-                u.khong(AccessReasonCode.PAYMENT_OVERDUE, "Đơn gói PT có kỳ quá hạn quá " + AN_HAN_NO_NGAY + " ngày");
+                u.canhBao = "Khách có kỳ trả góp gói PT quá hạn — nhắc khách thanh toán.";
             }
             ra.add(u);
         }
         return ra;
     }
 
-    /** CHK-04 / PAY-16: tổng các kỳ đến hạn trước (bây giờ − 7 ngày) vượt số đã thu thuần của đơn. */
+    /** CHK-04 / PAY-16: tổng các kỳ đến hạn trước hôm nay vượt số đã thu thuần của đơn (03/11: chỉ để cảnh báo). */
     private boolean noQuaHan(long tenantId, Long orderId, OffsetDateTime now) {
         if (orderId == null) return false;
         Object r = em.createNativeQuery("""
@@ -685,7 +688,7 @@ public class CheckInQuayService {
                                           where v.tenant_id = :t and v.order_id = :o), 0)
                         """)
                 .setParameter("t", tenantId).setParameter("o", orderId)
-                .setParameter("moc", now.minusDays(AN_HAN_NO_NGAY)).getSingleResult();
+                .setParameter("moc", now).getSingleResult();
         return Boolean.TRUE.equals(r);
     }
 
@@ -873,7 +876,7 @@ public class CheckInQuayService {
         if (vua != null) {
             return new CheckInQuayViews.KetQua("trung", AccessReasonCode.DUPLICATE_CHECKIN,
                     "Khách vừa vào cửa lúc " + gio(OffsetDateTime.parse(vua.luc()), n.zone) + " — không tạo lượt mới.",
-                    vua, vua.quyen(), 0, null, null);
+                    vua, vua.quyen(), 0, null, null, null);
         }
         Object ve = em.createNativeQuery("""
                         select max(u.used_at) from trial_pass_uses u join trial_passes t on t.id = u.trial_pass_id
@@ -885,7 +888,7 @@ public class CheckInQuayService {
         if (ve == null) return null;
         return new CheckInQuayViews.KetQua("trung", AccessReasonCode.DUPLICATE_CHECKIN,
                 "Khách vừa vào cửa bằng vé trải nghiệm lúc " + gio(odt(ve), n.zone) + " — không tạo lượt mới.",
-                null, null, 0, null, null);
+                null, null, 0, null, null, null);
     }
 
     private CheckInQuayViews.Luot vuaVao(Nguoi n, long khachId, OffsetDateTime now) {

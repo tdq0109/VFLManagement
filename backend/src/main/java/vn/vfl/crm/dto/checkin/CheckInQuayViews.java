@@ -72,7 +72,9 @@ public final class CheckInQuayViews {
      */
     public record Quyen(String khoa, String loai, String ten, String ma, String hetHan, Integer conLai,
                         boolean truLuot, boolean hopLe, String maLyDo, String lyDo, String clb,
-                        String batDau, String ketThuc) {
+                        String batDau, String ketThuc,
+                        /* 03/11 — cảnh báo không chặn (kỳ trả góp quá hạn). */
+                        String canhBao) {
     }
 
     /**
@@ -130,6 +132,8 @@ public final class CheckInQuayViews {
      * @param lichPtCheckIn  buổi PT vừa được chuyển "Khách đã vào cửa" (PTB-06), nếu có
      */
     public record KetQua(String ketQua, String maLyDo, String lyDo, Luot luot, String quyen, int truLuot,
-                         Integer conLai, String lichPtCheckIn) {
+                         Integer conLai, String lichPtCheckIn,
+                         /* 03/11 — cho vào nhưng có cảnh báo (kỳ trả góp quá hạn). */
+                         String canhBao) {
     }
 }

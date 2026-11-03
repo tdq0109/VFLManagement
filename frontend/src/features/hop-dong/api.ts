@@ -5,6 +5,7 @@ import type {
   HopDong,
   HopDongInput,
   HopDongListParams,
+  KyTraGopNhap,
   PhuLucHopDong,
   TaiLieuHopDong,
   ThanhToanInput,
@@ -354,6 +355,11 @@ export const hopDongApi = {
   },
 
   /** Ghi một phiếu thu. Trả về hợp đồng đã cập nhật để màn tính lại còn phải thu. */
+  /** 03/11 — lưu lịch kỳ góp (thay toàn bộ; rỗng = bỏ lịch). */
+  luuLichTraGop(id: string, ky: KyTraGopNhap[]): Promise<HopDong> {
+    return api.put<HopDong>(`${BASE}/${id}/lich-tra-gop`, { ky });
+  },
+
   thanhToan(id: string, input: ThanhToanInput): Promise<HopDong> {
     return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input, {
       /* Số biên nhận nằm trong khoá: hai lần thu cùng số tiền / phương thức nhưng khác cuống giấy là
