@@ -30,12 +30,26 @@ from .phien import Phien
 TINH = Path(__file__).resolve().parent.parent / "static"
 
 app = FastAPI(title="POC check-in khuôn mặt")
+# 03/11: màn check-in trên test.vfl.vn / erp.vfl.vn cũng gọi được dịch vụ chạy trên máy quầy.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:3010").split(","),
+    allow_origins=os.environ.get(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:3010,https://test.vfl.vn,https://erp.vfl.vn").split(","),
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
 )
+
+
+@app.middleware("http")
+async def cho_phep_mang_cuc_bo(request, call_next):
+    """Trang https công khai gọi vào 127.0.0.1: Chrome / Edge gửi preflight hỏi quyền mạng cục bộ (Private
+    Network Access) và chỉ cho qua khi máy chủ trả lời đồng ý. Middleware này nằm ngoài CORS nên gắn được
+    header vào cả phản hồi preflight mà CORSMiddleware tự trả."""
+    response = await call_next(request)
+    if request.headers.get("access-control-request-private-network") == "true":
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 bo = BoNhanDien()
 kho = Kho()
 cac_phien: dict[str, Phien] = {}
