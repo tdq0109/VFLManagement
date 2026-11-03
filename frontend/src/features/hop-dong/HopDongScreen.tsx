@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { ConfirmDialog, Drawer, Pagination, QueryState, toast } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -66,7 +67,11 @@ export function HopDongScreen() {
   const [filters, setFilters] = useState<HopDongFilterValue>({ search: '' });
   /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
   const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
-  const [panel, setPanel] = useState<Panel>({ mode: 'closed' });
+  /* 03/11: `?mo=<id>` (liên kết "Mở hợp đồng" ở bước Chốt đăng ký của Lead) mở sẵn chi tiết hợp đồng đó. */
+  const moTuUrl = useSearchParams().get('mo');
+  const router = useRouter();
+  const pathname = usePathname();
+  const [panel, setPanel] = useState<Panel>(() => (moTuUrl ? { mode: 'detail', id: moTuUrl } : { mode: 'closed' }));
   const [hvSearch, setHvSearch] = useState('');
   /* Mọi bước của máy trạng thái đều đi qua hộp xác nhận — hợp đồng là chứng từ,
      không có bước nào bấm nhầm mà lùi lại được ở 12a. */
@@ -108,7 +113,11 @@ export function HopDongScreen() {
   const xacNhanMut = useXacNhanDaThanhToan();
   const ganNguoiBanMut = useGanNguoiBan();
 
-  const close = () => setPanel({ mode: 'closed' });
+  const close = () => {
+    setPanel({ mode: 'closed' });
+    /* Bỏ `?mo=` để tải lại trang không mở lại hợp đồng vừa đóng. */
+    if (moTuUrl) router.replace(pathname);
+  };
 
   function changeFilters(next: HopDongFilterValue) {
     setFilters(next);
