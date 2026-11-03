@@ -177,6 +177,51 @@ class SauDemoIT {
     }
 
     @Test
+    @DisplayName("03/11 đặt cọc / trả góp: ngưỡng theo % của gói, lịch kỳ góp (kiểm tổng, tình trạng), quá hạn báo Sale")
+    void datCocTraGop() throws Exception {
+        long pv = sanPham("SP-991-TG", "membership");
+        long hd = hopDong(khach1, pv, "HD-991-TG");
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+
+        // Gói đòi thu đủ (100%): ngưỡng = tổng hợp đồng.
+        assertThat(hopDongCommand.luuLichTraGop(hd, new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of()))
+                .nguongPhatHanh()).isEqualTo(1_000_000L);
+        sql("UPDATE product_versions SET activation_payment_ratio = 0.3 WHERE id = " + pv);
+
+        LocalDate homNay = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        // Tổng các kỳ khác tổng hợp đồng → từ chối.
+        assertThatThrownBy(() -> hopDongCommand.luuLichTraGop(hd, lich(homNay.minusDays(40), 300_000L,
+                homNay.minusDays(10), 600_000L))).hasMessageContaining("phải bằng tổng hợp đồng");
+        // Hạn không tăng dần → từ chối.
+        assertThatThrownBy(() -> hopDongCommand.luuLichTraGop(hd, lich(homNay.minusDays(10), 300_000L,
+                homNay.minusDays(40), 700_000L))).hasMessageContaining("sau kỳ trước");
+
+        var sau = hopDongCommand.luuLichTraGop(hd, lich(homNay.minusDays(40), 300_000L, homNay.minusDays(10), 700_000L));
+        assertThat(sau.nguongPhatHanh()).as("30% của 1.000.000").isEqualTo(300_000L);
+        assertThat(sau.lichTraGop()).extracting(vn.vfl.crm.dto.sales.HopDongViews.KyTraGop::loai)
+                .containsExactly("deposit", "final");
+        assertThat(sau.lichTraGop()).extracting(vn.vfl.crm.dto.sales.HopDongViews.KyTraGop::trangThai)
+                .containsExactly("qua-han", "qua-han");
+
+        // Kỳ quá hạn chưa thu → Sale (ở đây: người giữ LEAD_ASSIGN, đơn chưa gán người bán) nhận thông báo.
+        thongBaoJob.sinh(TENANT);
+        assertThat(soThongBao("hop_dong.tra_gop_qua_han", admin)).isEqualTo(1);
+
+        // Bỏ lịch → hết quá hạn, thông báo tự đóng.
+        assertThat(hopDongCommand.luuLichTraGop(hd, new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of()))
+                .lichTraGop()).isEmpty();
+        thongBaoJob.sinh(TENANT);
+        assertThat(soThongBao("hop_dong.tra_gop_qua_han", admin)).isZero();
+    }
+
+    private static vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop lich(LocalDate han1, long tien1,
+                                                                       LocalDate han2, long tien2) {
+        return new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of(
+                new vn.vfl.crm.dto.sales.HopDongViews.KyNhap(han1.toString(), tien1, null),
+                new vn.vfl.crm.dto.sales.HopDongViews.KyNhap(han2.toString(), tien2, null)));
+    }
+
+    @Test
     @DisplayName("PAY-23: kế toán đánh dấu khớp / lệch (lệch báo Quản lý), chốt tháng; tháng đã chốt không sửa phiếu")
     void doiSoatThang() throws Exception {
         long pv = sanPham("SP-991B", "membership");
@@ -420,6 +465,7 @@ class SauDemoIT {
                     "DELETE FROM receipt_counters WHERE tenant_id = " + TENANT,
                     "DELETE FROM refund_requests WHERE tenant_id = " + TENANT,
                     "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,
+                    "DELETE FROM payment_installments WHERE tenant_id = " + TENANT,
                     "DELETE FROM payments WHERE tenant_id = " + TENANT,
                     "DELETE FROM doi_soat_thang WHERE tenant_id = " + TENANT,
                     "DELETE FROM phieu_thu_anh_bill WHERE tenant_id = " + TENANT,

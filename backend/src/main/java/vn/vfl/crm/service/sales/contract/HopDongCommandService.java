@@ -81,6 +81,10 @@ public class HopDongCommandService {
     private final vn.vfl.crm.service.tien.AnhBillPhieuThu anhBill;
     /** 30/10: sale bán của hợp đồng (tối đa 2). */
     private final SaleBanHopDong saleBan;
+    private final TraGopHopDong traGop;
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
 
     /** Payload chuyển bước, khớp {@code ChuyenTrangThaiInput} của frontend. */
     public record ChuyenTrangThai(String den, String ghiChu, String chuKy) {
@@ -328,15 +332,14 @@ public class HopDongCommandService {
                 c.setConfirmedAt(luc);
             }
             case ISSUE -> {
-                /* D02: phát hành cần đủ ngưỡng tiền. Chưa có cấu hình ngưỡng riêng cho phát
-                   hành, nên dùng điều kiện chặt và rõ: đã thu đủ. Nới nó là một quyết định
-                   chính sách, không phải một hằng số sửa ngầm. */
-                BigDecimal tong = tongHopDong(o.getId());
+                /* D02: phát hành cần đủ ngưỡng tiền. 03/11 (đặt cọc / trả góp): ngưỡng = Σ dòng × "% thu
+                   tối thiểu" của gói (màn Sản phẩm, mặc định 100% = thu đủ như trước). */
+                BigDecimal nguong = traGop.nguongPhatHanh(principal.getActiveTenantId(), o.getId());
                 BigDecimal daThu = daThu(o.getId());
-                if (daThu.compareTo(tong) < 0) {
+                if (daThu.compareTo(nguong) < 0) {
                     throw new StateConflictException("PAYMENT_INSUFFICIENT",
-                            "Chưa thu đủ để phát hành: đã thu " + daThu.toPlainString()
-                                    + "/" + tong.toPlainString() + ".");
+                            "Chưa thu đủ mức tối thiểu để phát hành: đã thu " + daThu.toBigInteger()
+                                    + "đ, cần ít nhất " + nguong.toBigInteger() + "đ.");
                 }
                 c.setIssuedAt(luc);
                 /* In bản phát hành ngay trong lệnh: content_hash = SHA-256 của tệp PDF, nên
@@ -517,6 +520,59 @@ public class HopDongCommandService {
     }
 
     /**
+     * 03/11 — lưu lịch kỳ góp của hợp đồng (thay toàn bộ; rỗng = bỏ lịch). Quyền chốt bán tại CLB bán
+     * ({@link QuyenHopDong#CHOT}). Tổng các kỳ phải bằng tổng hợp đồng; hạn trả tăng dần.
+     */
+    @Transactional
+    public HopDongViews.HopDong luuLichTraGop(Long contractId, HopDongViews.LuuLichTraGop in) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        Order o = c.getOrder();
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.CHOT, o.getBranch().getId());
+        if (ContractWorkflow.laDiemDung(c.getWorkflowStatus())) {
+            throw new StateConflictException("INVALID_TRANSITION",
+                    "Hợp đồng " + c.getContractNo() + " đã đóng, không sửa lịch trả góp.");
+        }
+        java.time.ZoneId tz = HopDongQueryService.muiGioCua(o);
+        List<TraGopHopDong.KyMoi> ky = new java.util.ArrayList<>();
+        java.time.LocalDate truoc = null;
+        BigDecimal cong = BigDecimal.ZERO;
+        List<HopDongViews.KyNhap> vao = in == null || in.ky() == null ? List.of() : in.ky();
+        for (int i = 0; i < vao.size(); i++) {
+            HopDongViews.KyNhap k = vao.get(i);
+            java.time.LocalDate han;
+            try {
+                han = java.time.LocalDate.parse(k.hanTra() == null ? "" : k.hanTra().trim());
+            } catch (java.time.format.DateTimeParseException e) {
+                throw new FieldValidationException("ky[" + i + "].hanTra", "Kỳ " + (i + 1) + ": chọn hạn trả.");
+            }
+            if (k.soTien() == null || k.soTien() <= 0) {
+                throw new FieldValidationException("ky[" + i + "].soTien", "Kỳ " + (i + 1) + ": số tiền phải lớn hơn 0.");
+            }
+            if (truoc != null && !han.isAfter(truoc)) {
+                throw new FieldValidationException("ky[" + i + "].hanTra",
+                        "Kỳ " + (i + 1) + ": hạn trả phải sau kỳ trước.");
+            }
+            truoc = han;
+            BigDecimal tien = BigDecimal.valueOf(k.soTien());
+            cong = cong.add(tien);
+            String ghiChu = k.ghiChu() == null || k.ghiChu().isBlank() ? null : k.ghiChu().trim();
+            ky.add(new TraGopHopDong.KyMoi(han, tien, ghiChu));
+        }
+        BigDecimal tong = tongHopDong(o.getId()).setScale(0, RoundingMode.HALF_UP);
+        if (!ky.isEmpty() && cong.compareTo(tong) != 0) {
+            throw new FieldValidationException("ky", "Tổng các kỳ " + cong.toBigInteger()
+                    + "đ phải bằng tổng hợp đồng " + tong.toBigInteger() + "đ.");
+        }
+        traGop.ghiLich(principal.getActiveTenantId(), o.getId(), ky, tong, tz);
+        auditService.log("Contract", contractId, "INSTALLMENT_SCHEDULE", null,
+                ky.stream().map(x -> x.hanTra() + ":" + x.soTien().toBigInteger()).toList());
+        c.setUpdatedBy(principal.getUserId());
+        contractRepository.save(c);
+        return queryService.detail(contractId);
+    }
+
+    /**
      * Người thu có {@code PAYMENT_CONFIRM} tại CLB bán → xác nhận ngay trong cùng giao dịch (SRS v2.2:
      * "sale / thu ngân xác nhận, cuối tháng kế toán đối soát — không chờ kế toán").
      */
@@ -550,8 +606,9 @@ public class HopDongCommandService {
             throw new FieldValidationException("phuongThuc",
                     "Chọn tiền mặt, chuyển khoản hoặc thẻ.");
         }
-        if (ContractWorkflow.COMPLETED.equals(c.getWorkflowStatus())
-                || ContractWorkflow.laDiemDung(c.getWorkflowStatus())) {
+        /* 03/11 — đặt cọc / trả góp: hợp đồng đã phát hành / ký / kích hoạt vẫn thu tiếp phần còn lại (giới hạn
+           bởi "còn thu được" bên dưới). Chỉ hợp đồng đã huỷ / chấm dứt là đóng sổ. */
+        if (ContractWorkflow.laDiemDung(c.getWorkflowStatus())) {
             throw new StateConflictException("INVALID_TRANSITION",
                     "Hợp đồng " + c.getContractNo() + " đã đóng, không ghi thêm phiếu thu.");
         }
@@ -697,8 +754,8 @@ public class HopDongCommandService {
      * lại hồ sơ mồ côi.
      *
      * <p>Qua {@code CustomerService.create} tại CLB bán: kiểm {@code CUSTOMER_CREATE} ở CLB đó,
-     * gắn khách vào CLB và giao người lập phụ trách. Không tạo lead: họ là người sử dụng gói,
-     * không phải người mua. SĐT trùng chỉ là cảnh báo (trẻ em hay dùng số của bố mẹ).
+     * gắn khách vào CLB và giao người lập phụ trách. Không tạo lead (tắt trigger customers_auto_lead cho lần
+     * tạo này): họ là người sử dụng gói, không phải người mua. SĐT trùng chỉ là cảnh báo (trẻ em hay dùng số của bố mẹ).
      */
     private void taoNguoiThamGiaMoi(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
         if (req.getItems() == null) return;
@@ -718,6 +775,10 @@ public class HopDongCommandService {
                             "items[" + i + "].participants[" + j + "].newCustomer.fullName",
                             "Nhập họ tên người sử dụng gói.");
                 }
+                /* 03/11: trigger customers_auto_lead tạo lead "Mới" cho MỌI khách mới — người dùng gói không phải
+                   khách tiềm năng (lead Vinh CUS-0003 "Chưa gắn CLB" trên bản test). Tắt cho đúng lần tạo này;
+                   hồ sơ hội viên của họ sinh ra lúc cấp gói (MembershipGrantService.ensureMemberForCustomer). */
+                em.createNativeQuery("select set_config('app.skip_auto_lead', 'on', true)").getSingleResult();
                 var kh = customerService.create(new vn.vfl.crm.dto.customer.CreateCustomerRequest(
                         moi.getFullName().trim(),
                         moi.getPhone() == null || moi.getPhone().isBlank() ? null : moi.getPhone().trim(),
@@ -730,6 +791,8 @@ public class HopDongCommandService {
                         /* SYS-01: người lập đã chọn "nhập người mới" thay vì chọn hồ sơ có sẵn —
                            đó chính là xác nhận "người khác" nếu SĐT trùng. */
                         Boolean.TRUE, "Nhập người mới khi lập hợp đồng (không chọn hồ sơ có sẵn)"));
+                em.flush();
+                em.createNativeQuery("select set_config('app.skip_auto_lead', '', true)").getSingleResult();
                 p.setCustomerId(kh.getId());
                 p.setNewCustomer(null);
                 // SYS-08: người đi kèm mới dưới 18 tuổi nhận người mua làm người giám hộ.

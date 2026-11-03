@@ -73,7 +73,9 @@ public final class SanPhamViews {
             /* Phiên bản giá đã lên lịch, chưa tới ngày hiệu lực. */
             PhienBanNhap phienBanNhap,
             /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han. */
-            String phiDung) {}
+            String phiDung,
+            /* 03/11 — % tối thiểu phải thu để phát hành / ký / kích hoạt (100 = thu đủ). */
+            int thuToiThieuPhanTram) {}
 
     /** Cấu hình một loại vé trải nghiệm (CRM-08, RV-T21/T22). */
     @JsonInclude(JsonInclude.Include.NON_NULL)

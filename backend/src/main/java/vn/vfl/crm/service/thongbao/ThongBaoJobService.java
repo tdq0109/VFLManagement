@@ -58,6 +58,7 @@ public class ThongBaoJobService {
         n += goiSapHetHan(tenantId);
         n += choDuyet(tenantId);
         n += canhBaoHoiVien(tenantId);
+        n += traGopQuaHan(tenantId);
         return n;
     }
 
@@ -173,6 +174,58 @@ public class ThongBaoJobService {
                     "Gói " + r[4] + " của " + r[3] + con, "Lead tái tục — gọi khách (REN-04).", null));
         }
         ghi.dongNgoai(t, "goi.sap_het_han", ds);
+        return n;
+    }
+
+    /* ─────────────────────────────── Trả góp quá hạn (03/11) ─────────────────────────────── */
+
+    /**
+     * Hợp đồng có kỳ trả góp đã qua hạn (theo ngày ở CLB bán) mà tiền thu thuần chưa phủ: báo người bán của hợp
+     * đồng (không có thì Sale phụ trách lead, rồi người giữ LEAD_ASSIGN). Kỳ quá hạn chỉ cảnh báo, không chặn
+     * check-in / đặt lịch (chủ repo 03/11). Đóng khi đã thu đủ các kỳ tới hạn.
+     */
+    private int traGopQuaHan(Long t) {
+        int n = 0;
+        List<Long> ds = new ArrayList<>();
+        for (Object[] r : rows("""
+                select k.id, o.branch_id, coalesce(c.full_name, 'Khách lẻ'), k.contract_no,
+                       (select string_agg(distinct s.employee_id::text, ',') from sales_attributions s
+                          join order_items i on i.id = s.order_item_id
+                         where i.order_id = o.id and s.credit_group = 'SALE'),
+                       l.assigned_sale_id,
+                       (select sum(i.amount_due) from payment_installments i
+                         where i.order_id = o.id
+                           and (i.due_at at time zone br.timezone)::date < (now() at time zone br.timezone)::date)
+                         - coalesce((select v.thu_thuan from v_cong_no_don v where v.order_id = o.id), 0)
+                  from contracts k
+                  join orders o on o.id = k.order_id
+                  join branches br on br.id = o.branch_id
+                  left join customers c on c.id = o.customer_id
+                  left join leads l on l.id = o.lead_id
+                 where k.tenant_id = :t and k.workflow_status not in ('void', 'terminated')
+                   and exists (select 1 from payment_installments i where i.order_id = o.id)
+                   and coalesce((select sum(i.amount_due) from payment_installments i
+                                  where i.order_id = o.id
+                                    and (i.due_at at time zone br.timezone)::date < (now() at time zone br.timezone)::date), 0)
+                       > coalesce((select v.thu_thuan from v_cong_no_don v where v.order_id = o.id), 0)""", t)) {
+            long id = so(r[0]);
+            Long b = soN(r[1]);
+            ds.add(id);
+            Set<Long> nhan = new LinkedHashSet<>();
+            if (r[4] != null) {
+                for (String e : r[4].toString().split(",")) {
+                    if (!e.isBlank()) nhan.addAll(ghi.taiKhoanCuaNhanVien(t, Long.valueOf(e.trim())));
+                }
+            }
+            if (nhan.isEmpty() && soN(r[5]) != null) nhan.addAll(ghi.taiKhoanCuaNhanVien(t, soN(r[5])));
+            if (nhan.isEmpty()) nhan.addAll(ghi.nguoiCoQuyen(t, "LEAD_ASSIGN", b));
+            String no = r[6] == null ? "" : " — còn nợ " + String.format("%,d", new java.math.BigDecimal(r[6].toString())
+                    .setScale(0, java.math.RoundingMode.HALF_UP).longValue()).replace(',', '.') + "đ";
+            n += ghi.gui(t, nhan, new ThongBaoGhi.Viec("hop_dong.tra_gop_qua_han", "contract", id, b, "warning",
+                    "Quá hạn trả góp: " + r[2] + " (" + r[3] + ")" + no,
+                    "Nhắc khách thanh toán kỳ đã tới hạn — ghi phiếu thu ở màn Hợp đồng.", null));
+        }
+        ghi.dongNgoai(t, "hop_dong.tra_gop_qua_han", ds);
         return n;
     }
 

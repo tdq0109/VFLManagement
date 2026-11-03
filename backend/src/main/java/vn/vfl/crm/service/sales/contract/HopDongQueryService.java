@@ -74,6 +74,7 @@ public class HopDongQueryService {
     private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
     /** 30/10: sale bán của hợp đồng (tối đa 2). */
     private final SaleBanHopDong saleBan;
+    private final TraGopHopDong traGop;
 
     @Transactional(readOnly = true)
     public HopDongViews.Paged<HopDongViews.HopDong> list(int page, int pageSize, String search,
@@ -250,7 +251,7 @@ public class HopDongQueryService {
                 null,
                 null,
                 List.of(),
-                TrangThaiHopDong.hanhDongChoPhep(wf, duocHuy),
+                TrangThaiHopDong.hanhDongChoPhep(wf, duocHuy, conNo(items, payments)),
                 goiDaCap,
                 taiLieu(c),
                 o == null ? null : duyetGiamTayFe(c.getTenant().getId(), o.getId()),
@@ -264,7 +265,48 @@ public class HopDongQueryService {
                 o == null ? List.of() : saleBan.doc(c.getTenant().getId(), o.getId()),
                 dsGiam.stream().filter(d -> "program".equals(d.getSource())).map(this::khuyenMai).toList(),
                 dsGiam.stream().filter(d -> "program".equals(d.getSource()) && d.getPromotion() != null)
-                        .map(d -> String.valueOf(d.getPromotion().getId())).toList());
+                        .map(d -> String.valueOf(d.getPromotion().getId())).toList(),
+                !thayTien || o == null ? null
+                        : TraGopHopDong.vnd(traGop.nguongPhatHanh(c.getTenant().getId(), o.getId())),
+                !thayTien || o == null ? List.of() : lichTraGop(c, o, payments));
+    }
+
+    /** Tổng hợp đồng còn lớn hơn tiền đã thu + đang chờ xác minh (03/11 — thu tiếp sau phát hành). */
+    private static boolean conNo(List<OrderItem> items, List<Payment> payments) {
+        BigDecimal tong = items.stream().map(OrderItem::getGrossAmount).filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal thu = BigDecimal.ZERO;
+        for (Payment p : payments) {
+            if (p.getAmount() == null) continue;
+            boolean tinh = "confirmed".equals(p.getStatus()) || "pending".equals(p.getStatus());
+            if (!tinh) continue;
+            if ("receipt".equals(p.getDirection())) thu = thu.add(p.getAmount());
+            else if ("refund".equals(p.getDirection()) && "confirmed".equals(p.getStatus())) thu = thu.subtract(p.getAmount());
+        }
+        return tong.subtract(thu).compareTo(BigDecimal.ONE) >= 0;
+    }
+
+    /** 03/11 — lịch kỳ góp kèm tình trạng (tiền thu thuần trả dần từ kỳ 1), theo giờ CLB bán. */
+    private List<HopDongViews.KyTraGop> lichTraGop(Contract c, Order o, List<Payment> payments) {
+        java.time.ZoneId tz = muiGioCua(o);
+        var lich = traGop.lich(c.getTenant().getId(), o.getId(), tz);
+        if (lich.isEmpty()) return List.of();
+        BigDecimal daThu = BigDecimal.ZERO;
+        for (Payment p : payments) {
+            if (!"confirmed".equals(p.getStatus()) || p.getAmount() == null) continue;
+            if ("receipt".equals(p.getDirection())) daThu = daThu.add(p.getAmount());
+            else if ("refund".equals(p.getDirection())) daThu = daThu.subtract(p.getAmount());
+        }
+        return TraGopHopDong.tinhTrang(lich, daThu, java.time.LocalDate.now(tz));
+    }
+
+    static java.time.ZoneId muiGioCua(Order o) {
+        String tz = o != null && o.getBranch() != null ? o.getBranch().getTimezone() : null;
+        try {
+            return java.time.ZoneId.of(tz == null || tz.isBlank() ? "Asia/Ho_Chi_Minh" : tz);
+        } catch (RuntimeException e) {
+            return java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        }
     }
 
     /**

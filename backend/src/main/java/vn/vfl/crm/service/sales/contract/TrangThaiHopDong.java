@@ -173,6 +173,14 @@ public final class TrangThaiHopDong {
      *                Nút huỷ là nút không quay lại được — không bày cho người chắc chắn nhận 403.
      */
     public static java.util.List<String> hanhDongChoPhep(String workflowStatus, boolean duocHuy) {
+        return hanhDongChoPhep(workflowStatus, duocHuy, false);
+    }
+
+    /**
+     * @param conNo hợp đồng còn tiền phải thu (03/11 — đặt cọc / trả góp): sau phát hành / ký / kích hoạt vẫn
+     *              ghi phiếu thu được cho phần còn lại.
+     */
+    public static java.util.List<String> hanhDongChoPhep(String workflowStatus, boolean duocHuy, boolean conNo) {
         java.util.List<String> ra = new java.util.ArrayList<>();
         String wf = workflowStatus == null ? ContractWorkflow.DRAFT : workflowStatus;
         if (ContractWorkflow.allows(wf, Command.UPDATE)) ra.add(HANH_DONG_SUA);
@@ -182,7 +190,11 @@ public final class TrangThaiHopDong {
         if (ContractWorkflow.allows(wf, Command.COMPLETE)) ra.add(DA_KICH_HOAT);
         if (duocHuy && ContractWorkflow.allows(wf, Command.VOID_CONTRACT)) ra.add(DA_HUY);
         // Ghi phiếu thu không phải một bước tiến trình, nhưng màn cần biết có được ghi không.
-        if (ContractWorkflow.AWAITING_PAYMENT.equals(wf)) ra.add(HANH_DONG_THU_TIEN);
+        if (ContractWorkflow.AWAITING_PAYMENT.equals(wf)
+                || (conNo && (ContractWorkflow.ISSUED.equals(wf) || ContractWorkflow.daQuaKy(wf))
+                    && !ContractWorkflow.laDiemDung(wf))) {
+            ra.add(HANH_DONG_THU_TIEN);
+        }
         return ra;
     }
 }

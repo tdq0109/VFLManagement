@@ -7,7 +7,9 @@ import { NGAY_MOI_BUOI_PT, type SanPham } from '@/features/san-pham';
 import type { KhachHang } from '@/features/khach-hang/types';
 import { money } from '@/lib/format';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { ngayKetThucGoi, thanhTienDong } from '../hop-dong';
+import { useKhachHangChon } from '../hooks/useNguonChon';
 import type { DongHopDong, NguoiThamGiaHopDong } from '../types';
 
 /* Chọn sản phẩm và số lượng cho hợp đồng. Toàn hệ thống bán theo MỘT giá
@@ -345,29 +347,94 @@ export function DongSanPham({
                 </Button>
               ) : null}
               {count < max ? (
-                <select
-                  className="field"
-                  value=""
-                  aria-label={t('hopDong.themNguoiVaoGoi', { ten: d.ten })}
-                  onChange={(e) => {
-                    const k = khachHangOptions.find((x) => x.id === e.target.value);
-                    if (k) sua(d.sanPhamId, { nguoiThamGia: [...extras, {
-                      customerId: k.id,
-                      hoTen: k.hoTen,
-                      soDienThoai: k.soDienThoai,
-                    }] });
-                  }}
-                >
-                  <option value="">{t('hopDong.themNguoi')}</option>
-                  {khachHangOptions.filter((k) => !used.has(k.id)).map((k) => (
-                    <option key={k.id} value={k.id}>{k.hoTen}{k.soDienThoai ? ` · ${k.soDienThoai}` : ''}</option>
-                  ))}
-                </select>
+                <ChonNguoiCoSan
+                  label={t('hopDong.themNguoiVaoGoi', { ten: d.ten })}
+                  goiY={khachHangOptions}
+                  boQua={used}
+                  onChon={(k) =>
+                    sua(d.sanPhamId, {
+                      nguoiThamGia: [...extras, { customerId: k.id, hoTen: k.hoTen, soDienThoai: k.soDienThoai }],
+                    })
+                  }
+                />
               ) : null}
             </div>
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/* 03/11: thêm người ĐÃ CÓ hồ sơ (khách hàng / hội viên) vào gói — gõ tên, SĐT hoặc mã để tìm trong toàn bộ
+   khách của hệ thống. Trước đây là ô chọn chỉ lấy danh sách truyền vào, mà màn Lead (nơi duy nhất lập hợp
+   đồng) truyền danh sách rỗng nên không chọn được ai. */
+function ChonNguoiCoSan({
+  label,
+  goiY,
+  boQua,
+  onChon,
+}: {
+  label: string;
+  goiY: Pick<KhachHang, 'id' | 'hoTen' | 'soDienThoai'>[];
+  boQua: Set<string>;
+  onChon: (k: Pick<KhachHang, 'id' | 'hoTen' | 'soDienThoai'>) => void;
+}) {
+  const t = useT();
+  const uid = useId();
+  const [tim, setTim] = useState('');
+  const [mo, setMo] = useState(false);
+  const tu = useDebouncedValue(tim.trim(), 300);
+  const timDuoc = useKhachHangChon(tu, mo && tu.length >= 2);
+  const ketQua: Pick<KhachHang, 'id' | 'hoTen' | 'soDienThoai' | 'maKhachHang'>[] = (
+    tu.length >= 2 ? (timDuoc.data?.items ?? []) : goiY.map((k) => ({ ...k, maKhachHang: '' }))
+  ).filter((k) => !boQua.has(k.id));
+
+  return (
+    <div className="relative">
+      <input
+        id={`${uid}-tim`}
+        className="field"
+        value={tim}
+        placeholder={t('hopDong.themNguoiCoSan')}
+        aria-label={label}
+        autoComplete="off"
+        onFocus={() => setMo(true)}
+        onBlur={() => setTimeout(() => setMo(false), 150)}
+        onChange={(e) => {
+          setTim(e.target.value);
+          setMo(true);
+        }}
+      />
+      {mo && (tu.length >= 2 || ketQua.length > 0) ? (
+        <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-control border border-line bg-surface py-1 shadow-lg">
+          {tu.length >= 2 && timDuoc.isFetching && ketQua.length === 0 ? (
+            <li className="px-3 py-2 text-sm text-muted">{t('state.dangTai')}</li>
+          ) : null}
+          {tu.length >= 2 && !timDuoc.isFetching && ketQua.length === 0 ? (
+            <li className="px-3 py-2 text-sm text-muted">{t('hopDong.khongThayNguoi')}</li>
+          ) : null}
+          {ketQua.map((k) => (
+            <li key={k.id}>
+              <button
+                type="button"
+                className="flex w-full flex-col items-start px-3 py-1.5 text-left hover:bg-brand-soft"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onChon(k);
+                  setTim('');
+                  setMo(false);
+                }}
+              >
+                <span className="text-sm font-medium text-ink">{k.hoTen}</span>
+                <span className="text-xs text-muted">
+                  {[k.maKhachHang, k.soDienThoai].filter(Boolean).join(' · ')}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

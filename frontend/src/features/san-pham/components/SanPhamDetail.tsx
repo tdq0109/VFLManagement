@@ -183,6 +183,9 @@ export function SanPhamDetail({
             ? t('sanPham.gioiHanMuaGiaTri', { so: sanPham.gioiHanMoiNguoi })
             : t('sanPham.khongGioiHanMua')}
         </Row>
+        {sanPham.thuToiThieuPhanTram != null && sanPham.thuToiThieuPhanTram < 100 ? (
+          <Row label={t('sanPham.thuToiThieu')}>{`${sanPham.thuToiThieuPhanTram}%`}</Row>
+        ) : null}
         {sanPham.ve ? (
           <Row label={t('sanPham.ve.cauHinh')}>
             {t(`sanPham.ve.dichVu.${sanPham.ve.dichVu}`)} ·{' '}

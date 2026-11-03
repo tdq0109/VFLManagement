@@ -170,6 +170,8 @@ export interface SanPham {
   soNguoi?: number;
   /** Mỗi khách chỉ mua được bấy nhiêu lần (PT Start = 1). Bỏ trống = không hạn chế. */
   gioiHanMoiNguoi?: number;
+  /** 03/11 — đặt cọc / trả góp: % tối thiểu phải thu để phát hành, ký, kích hoạt gói (100 = thu đủ). */
+  thuToiThieuPhanTram?: number;
 
   /* PHẠM VI CLB LÀ MỘT DANH SÁCH, không phải một CLB.
 
@@ -258,6 +260,8 @@ export interface SanPhamInput {
   soBuoi?: number;
   soNguoi?: number;
   gioiHanMoiNguoi?: number;
+  /** 03/11 — % thu tối thiểu để phát hành / kích hoạt (0–100). Bỏ trống = giữ nguyên (gói mới 100). */
+  thuToiThieuPhanTram?: number;
   locationIds?: string[];
   canHopDong?: boolean;
   phiDung?: PhiDung;
