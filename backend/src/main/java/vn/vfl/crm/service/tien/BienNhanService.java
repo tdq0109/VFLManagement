@@ -397,6 +397,8 @@ public class BienNhanService {
                 chuoi(party, "brandName", tenTenant), chuoi(party, "legalName", tenTenant),
                 chuoi(party, "taxCode", null), chuoi(party, "address", null), chuoi(party, "phone", null));
 
+        ThanhPhan tp = thanhPhan(tenantId, bn.getPaymentId(), bn.getOrderId(), bn.getPayerCustomerId(), tong);
+
         return new TienViews.BienNhan(
                 String.valueOf(bn.getId()), bn.getReceiptNo(), String.valueOf(bn.getPaymentId()), (String) r[0],
                 String.valueOf(bn.getOrderId()), (String) r[3],
@@ -411,7 +413,90 @@ public class BienNhanService {
                 String.valueOf(bn.getCollectedBy()), (String) r[10],
                 CaThuNganService.isoMs(r[2]), iso(bn.getIssuedAt()),
                 bn.getPrintCount() == null ? 0 : bn.getPrintCount(), banSao,
-                iso(bn.getLastPrintedAt()), (String) r[11], ph.daHuy());
+                iso(bn.getLastPrintedAt()), (String) r[11], ph.daHuy(),
+                tp.sdt(), tp.nhanVien(), tp.loaiThanhToan(), tp.phiHoiVien(), tp.phiPt(), tp.phiKhac());
+    }
+
+    /** 03/11 — các ô của mẫu biên nhận The A. */
+    record ThanhPhan(String sdt, String nhanVien, String loaiThanhToan, long phiHoiVien, long phiPt, long phiKhac) {
+    }
+
+    /**
+     * Số điện thoại khách, nhân viên tư vấn (người bán của đơn; không có thì để null — trang in dùng người thu),
+     * loại lần thu (đặt cọc / thanh toán đủ / trả phần thiếu) và tiền tách theo nhóm doanh thu (MBS / PT / khác)
+     * theo phân bổ của phiếu; phiếu không phân bổ thì chia theo tỷ lệ thành tiền các dòng của đơn.
+     */
+    private ThanhPhan thanhPhan(long tenantId, long paymentId, long orderId, Long khachId, long tong) {
+        @SuppressWarnings("unchecked")
+        List<Object> sdt = em.createNativeQuery("""
+                        select c.phone from orders o
+                          join customers c on c.tenant_id = o.tenant_id
+                               and c.id = case when :kh > 0 then :kh else o.customer_id end
+                         where o.tenant_id = :t and o.id = :o""")
+                .setParameter("t", tenantId).setParameter("o", orderId)
+                .setParameter("kh", khachId == null ? -1L : khachId).getResultList();
+        @SuppressWarnings("unchecked")
+        List<Object> nv = em.createNativeQuery("""
+                        select coalesce(e.display_name, e.full_name) from sales_attributions s
+                          join employees e on e.tenant_id = s.tenant_id and e.id = s.employee_id
+                          join order_items i on i.tenant_id = s.tenant_id and i.id = s.order_item_id
+                         where s.tenant_id = :t and i.order_id = :o and s.credit_group = 'SALE'
+                         group by e.id, e.display_name, e.full_name order by min(s.id)""")
+                .setParameter("t", tenantId).setParameter("o", orderId).getResultList();
+        String nhanVien = nv.isEmpty() ? null
+                : String.join(" · ", nv.stream().map(String::valueOf).toList());
+
+        Object[] tien = (Object[]) em.createNativeQuery("""
+                        select (select coalesce(sum(gross_amount), 0) from order_items where tenant_id = :t and order_id = :o),
+                               (select coalesce(sum(case when direction = 'refund' then -amount else amount end), 0)
+                                  from payments where tenant_id = :t and order_id = :o and status = 'confirmed' and id < :p)
+                        """)
+                .setParameter("t", tenantId).setParameter("o", orderId).setParameter("p", paymentId).getSingleResult();
+        long phaiTra = vnd(tien[0]);
+        long truoc = vnd(tien[1]);
+        String loai = truoc + tong >= phaiTra ? (truoc <= 0 ? "du" : "phan-thieu") : (truoc <= 0 ? "dat-coc" : "phan-thieu");
+
+        java.util.Map<String, Long> theoNhom = new java.util.HashMap<>();
+        long daPhanBo = 0;
+        for (Object row : em.createNativeQuery("""
+                        select pr.revenue_category, sum(a.gross_amount)
+                          from payment_allocations a
+                          join order_items i on i.tenant_id = a.tenant_id and i.id = a.order_item_id
+                          join product_versions v on v.tenant_id = i.tenant_id and v.id = i.product_version_id
+                          join products pr on pr.tenant_id = v.tenant_id and pr.id = v.product_id
+                         where a.tenant_id = :t and a.payment_id = :p group by pr.revenue_category""")
+                .setParameter("t", tenantId).setParameter("p", paymentId).getResultList()) {
+            Object[] x = (Object[]) row;
+            theoNhom.merge(String.valueOf(x[0]), vnd(x[1]), Long::sum);
+            daPhanBo += vnd(x[1]);
+        }
+        if (daPhanBo != tong) {
+            theoNhom.clear();
+            List<Object[]> dong = new ArrayList<>();
+            for (Object row : em.createNativeQuery("""
+                            select pr.revenue_category, sum(i.gross_amount)
+                              from order_items i
+                              join product_versions v on v.tenant_id = i.tenant_id and v.id = i.product_version_id
+                              join products pr on pr.tenant_id = v.tenant_id and pr.id = v.product_id
+                             where i.tenant_id = :t and i.order_id = :o group by pr.revenue_category""")
+                    .setParameter("t", tenantId).setParameter("o", orderId).getResultList()) {
+                dong.add((Object[]) row);
+            }
+            long tongDong = dong.stream().mapToLong(x -> vnd(x[1])).sum();
+            long con = tong;
+            for (int k = 0; k < dong.size(); k++) {
+                long phan = k == dong.size() - 1 || tongDong == 0 ? con
+                        : BigDecimal.valueOf(tong).multiply(BigDecimal.valueOf(vnd(dong.get(k)[1])))
+                                .divide(BigDecimal.valueOf(tongDong), 0, RoundingMode.HALF_UP).longValue();
+                theoNhom.merge(String.valueOf(dong.get(k)[0]), phan, Long::sum);
+                con -= phan;
+            }
+            if (dong.isEmpty()) theoNhom.put("OTHER", tong);
+        }
+        long mbs = theoNhom.getOrDefault("MBS", 0L);
+        long pt = theoNhom.getOrDefault("PT", 0L);
+        return new ThanhPhan(sdt.isEmpty() || sdt.get(0) == null ? null : String.valueOf(sdt.get(0)), nhanVien, loai,
+                mbs, pt, tong - mbs - pt);
     }
 
     /* ════════════════════════ Tiện ích ════════════════════════ */
