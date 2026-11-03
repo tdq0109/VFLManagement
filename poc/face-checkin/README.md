@@ -6,6 +6,8 @@ viên → (tuỳ chọn) gọi lệnh vào cửa của ERP. ERP vẫn quyết đ
 
 **Đây là POC, không phải bản chạy thật** — xem mục "Chưa có / cần làm cho bản thật".
 
+Chạy thử trên màn Check-in của ERP, từng bước và kịch bản test: xem [HUONG_DAN.md](HUONG_DAN.md).
+
 ## Chạy
 
 ```bat
@@ -35,6 +37,21 @@ chay.cmd
 Khi đăng ký nhập "ID khách trong ERP". Nhận ra xong, POC gọi
 `POST /api/v1/check-in/vao-cua {khachId, locationId, quyen: null, idempotencyKey}` — đúng lệnh nút
 "Cho vào" ở quầy — và hiện kết quả ERP (`cho-vao` / `tu-choi` + lý do, số lượt còn lại).
+
+### Ghép vào màn Check-in của ERP
+
+Cách này không cần `ERP_URL` / `ERP_TOKEN`: dịch vụ chỉ trả lời "đây là khách nào", màn check-in
+ghi lượt bằng phiên của lễ tân như khi quét QR.
+
+1. Chạy dịch vụ này (`chay.cmd`, cổng 8100). Mặc định nhận CORS từ `http://localhost:3000` và
+   `http://localhost:3010`; cổng khác thì đặt `CORS_ORIGINS`.
+2. Thêm `NEXT_PUBLIC_FACE_URL=http://localhost:8100` vào `frontend/.env.local`, rồi chạy lại frontend.
+   Không đặt biến này thì màn check-in giữ nguyên như cũ.
+3. Mở màn Check-in, chọn một CLB cụ thể. **Đăng ký khuôn mặt**: chọn hội viên trong danh sách (gõ
+   để lọc), tích đồng ý, chụp 5 ảnh; bước này không ghi lượt. **Bật camera**: khách nhìn 1–2 giây, nhận ra là tự ghi lượt.
+
+Dữ liệu đăng ký ở tab Đăng ký của kiosk không gắn id khách ERP thì không ghi lượt được; đăng ký lại từ
+màn Check-in. Không nhận ra thì không ghi lượt từ chối, để người đi ngang qua không thành một lượt.
 
 ## Mô hình — chỉ loại được dùng thương mại
 
@@ -89,6 +106,10 @@ Mọi ngưỡng nằm ở `app/cau_hinh.py`, đổi được bằng biến môi 
 - Chạy trang kiosk thật với camera giả (ảnh mẫu Lena phát qua `captureStream`): không bấm gì, từ lúc
   có mặt tới "Xin chào" **1,4 giây**; còn đứng đó thì lượt sau hiện "không tính thêm lượt"; sang tab
   Đăng ký thì ngừng quét, quay lại thì quét tiếp. Ảnh tĩnh này qua được — đúng rủi ro nêu ở trên.
+- Phần ghép vào màn Check-in, với camera giả và kho tạm: nhận ra sau 1,3 giây và báo id khách một lần;
+  đứng tiếp không báo lại; đăng ký chặn mặt đã thuộc khách khác, đăng ký lại thì thay, xoá được; dịch vụ
+  tắt thì báo cần chạy `chay.cmd`. Danh sách hội viên thử bằng dữ liệu giả (lọc, dòng chưa gắn khách bị khoá).
+  **Chưa thử** ghi lượt vào cửa với backend thật.
 
 **Chưa kiểm**: chạy với webcam và người thật (môi trường dev không có camera). Cần thử ở CLB:
 ánh sáng quầy, ngược sáng cửa kính, khẩu trang, kính, nhiều người xếp hàng; và thử tấn công

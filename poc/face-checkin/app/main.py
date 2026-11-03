@@ -4,17 +4,20 @@ Chạy:  .venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --p
 Mở:    http://localhost:8100   (trình duyệt chỉ cho dùng webcam trên localhost hoặc https)
 
 POC không có đăng nhập — chỉ nghe 127.0.0.1. Không đưa lên mạng như vậy.
+Màn check-in của ERP (frontend, NEXT_PUBLIC_FACE_URL) gọi trực tiếp từ trình duyệt máy quầy, nên có CORS.
 """
 
 from __future__ import annotations
 
 import base64
+import os
 import threading
 import time
 from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -27,6 +30,12 @@ from .phien import Phien
 TINH = Path(__file__).resolve().parent.parent / "static"
 
 app = FastAPI(title="POC check-in khuôn mặt")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:3010").split(","),
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type"],
+)
 bo = BoNhanDien()
 kho = Kho()
 cac_phien: dict[str, Phien] = {}
@@ -97,7 +106,7 @@ def gui_khung(phien_id: str, khung: Khung) -> dict:
     }
     if p.buoc == "xong" and p.ung_vien is not None:
         hv = p.ung_vien
-        tra["hoiVien"] = {"ma": hv.ma, "hoTen": hv.ho_ten}
+        tra["hoiVien"] = {"ma": hv.ma, "hoTen": hv.ho_ten, "khachIdErp": hv.khach_id_erp}
         cu = lan_check_in.get(hv.ma)
         if cu is not None and time.monotonic() - cu[0] < ch.CHO_CHECK_IN_LAI_GIAY:
             # Khách vẫn đứng đó: hiện lại kết quả cũ, không tính thêm một lượt vào cửa.
