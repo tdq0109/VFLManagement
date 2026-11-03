@@ -109,6 +109,9 @@ public class HopDongPdfService {
     private final UserRepository userRepository;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
     /** 30/10: ô "Nhân viên tư vấn" in tên các sale bán (tối đa 2). */
     private final vn.vfl.crm.service.sales.contract.SaleBanHopDong saleBan;
 
@@ -282,7 +285,7 @@ public class HopDongPdfService {
         NoiDungHopDong.BenA benA = dungBenA(c);
 
         NoiDungHopDong.BenB benB = kh == null
-                ? new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null)
+                ? new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null, null, null)
                 : new NoiDungHopDong.BenB(
                         kh.getFullName(),
                         trim(kh.getCustomerCode()),
@@ -292,7 +295,9 @@ public class HopDongPdfService {
                                 : GIOI_TINH.getOrDefault(kh.getGender().trim().toLowerCase(), null),
                         trim(kh.getEmail()),
                         trim(kh.getAddress()),
-                        lienHeKhanCap(kh));
+                        lienHeKhanCap(kh),
+                        trim(kh.getEmergencyContactName()),
+                        trim(kh.getEmergencyContactPhone()));
 
         List<OrderItem> items = new ArrayList<>(orderItemRepository.findByOrderId(o.getId()));
         items.sort((a, b) -> Integer.compare(
@@ -346,8 +351,11 @@ public class HopDongPdfService {
                     // Đơn giá thực bán = thành tiền / số lượng: đã trừ mọi khoản giảm phân bổ về dòng.
                     tien(tienDong.divide(BigDecimal.valueOf(sl), 0, RoundingMode.HALF_UP)),
                     tien(tienDong),
-                    pv == null ? null : trim(pv.getTerms())));
+                    pv == null ? null : trim(pv.getTerms()),
+                    soBuoi(tenant.getId(), pv == null ? null : pv.getId(), i.getBonusSessions()),
+                    pv != null && pv.getProduct() != null && "pt_package".equals(pv.getProduct().getProductType())));
         }
+        String mauIn = !dong.isEmpty() && dong.stream().allMatch(NoiDungHopDong.Dong::laPt) ? "pt" : "hoi-vien";
 
         /* Đợt C: KM và giảm tay CỘNG DỒN — đơn có thể có hai dòng giảm. Bản Optional cũ ném lỗi khi
            gặp hai dòng (in hỏng cả hợp đồng); đọc danh sách và in từng nguồn, nối bằng "; ". */
@@ -381,8 +389,10 @@ public class HopDongPdfService {
             }
         }
 
+        String[] tuVan = tenTuVan(tenant.getId(), o);
         NoiDungHopDong.XacNhanNoiBo xacNhan = new NoiDungHopDong.XacNhanNoiBo(
-                c.getConfirmedAt() == null ? null : tenTuVan(tenant.getId(), o),
+                tuVan[0],
+                tuVan[1],
                 c.getConfirmedAt() == null ? null : c.getConfirmedAt().atZoneSameInstant(tz).format(GIO_NGAY),
                 phieuXacMinhCuoi == null ? null : tenNguoi(phieuXacMinhCuoi.getConfirmedBy()),
                 phieuXacMinhCuoi == null ? null
@@ -411,7 +421,22 @@ public class HopDongPdfService {
                 xacNhan,
                 trim(o.getNotes()),
                 tien(tong.subtract(thue)),
-                moiDongGomThue);
+                moiDongGomThue,
+                mauIn);
+    }
+
+    /** Số buổi của gói (quyền lợi PT / lớp có giới hạn, cùng cách màn Sản phẩm tính) cộng buổi tặng của dòng. */
+    private String soBuoi(Long tenantId, Long versionId, Integer tangBuoi) {
+        if (versionId == null) return null;
+        Object tong = em.createNativeQuery(
+                        "select sum(b.total_units) from plan_benefits b where b.tenant_id = :t "
+                                + "and b.product_version_id = :v and b.usage_kind in ('pt', 'class', 'sessions') "
+                                + "and b.total_units is not null")
+                .setParameter("t", tenantId).setParameter("v", versionId).getSingleResult();
+        int buoi = tong == null ? 0 : ((Number) tong).intValue();
+        int tang = tangBuoi == null ? 0 : tangBuoi;
+        if (buoi <= 0 && tang <= 0) return null;
+        return buoi + " buổi" + (tang > 0 ? " (tặng " + tang + " buổi)" : "");
     }
 
     /** Khối Bên A (pháp nhân tenant + CLB bán) — dùng chung cho hợp đồng và phụ lục. */
@@ -427,9 +452,29 @@ public class HopDongPdfService {
                 chuoi(benACfg, "phone", null),
                 chuoi(benACfg, "representative", null),
                 chuoi(benACfg, "representativeTitle", null),
-                branch == null ? null : branch.getName(),
+                branch == null ? null : doiTenClb(benACfg, branch.getName()),
                 branch == null ? null : trim(branch.getAddress()),
                 branch == null ? null : trim(branch.getPhone()));
+    }
+
+    /**
+     * Tên CLB in trên hợp đồng: {@code party.clubNameReplace} ({@code {"VFL": "The A"}}) đổi chữ trong tên
+     * CLB chỉ ở bản in — tên CLB trong ứng dụng giữ nguyên (03/11: hợp đồng in mang thương hiệu The A).
+     */
+    static String doiTenClb(JsonNode benACfg, String ten) {
+        if (ten == null) return null;
+        JsonNode doi = benACfg.path("clubNameReplace");
+        String out = ten;
+        if (doi.isObject()) {
+            var it = doi.fields();
+            while (it.hasNext()) {
+                var e = it.next();
+                if (!e.getKey().isEmpty() && e.getValue().isTextual()) {
+                    out = out.replace(e.getKey(), e.getValue().asText());
+                }
+            }
+        }
+        return out;
     }
 
     /** Mẫu còn là bản nháp nội bộ (tenant chưa đánh dấu đã duyệt). */
@@ -457,17 +502,29 @@ public class HopDongPdfService {
     }
 
     /**
-     * Ô "Nhân viên tư vấn": tên các người bán đã gán ("A · B"); hợp đồng cũ chưa gán thì sale phụ trách
+     * Hai ô "Sale phụ trách" / "PT phụ trách": người bán đã gán, tách theo ai là PT ({@link
+     * vn.vfl.crm.service.sales.contract.SaleBanHopDong#laPt}). Hợp đồng cũ chưa gán thì sale phụ trách
      * lead. 31/10: không in người lập (admin / lễ tân lập hộ không phải người tư vấn) — thà để trống.
+     *
+     * @return {@code [sale, pt]}, mỗi phần "A · B" hoặc null
      */
-    private String tenTuVan(Long tenantId, vn.vfl.crm.entity.sales.Order o) {
+    private String[] tenTuVan(Long tenantId, vn.vfl.crm.entity.sales.Order o) {
         var ds = saleBan.doc(tenantId, o.getId());
         if (!ds.isEmpty()) {
-            return String.join(" · ", ds.stream().map(vn.vfl.crm.dto.sales.HopDongViews.SaleBan::hoTen).toList());
+            java.util.Set<Long> pt = saleBan.laPt(tenantId,
+                    ds.stream().map(x -> Long.valueOf(x.id())).toList());
+            java.util.List<String> sale = new java.util.ArrayList<>();
+            java.util.List<String> hlv = new java.util.ArrayList<>();
+            for (var x : ds) {
+                (pt.contains(Long.valueOf(x.id())) ? hlv : sale).add(x.hoTen());
+            }
+            return new String[] {
+                    sale.isEmpty() ? null : String.join(" · ", sale),
+                    hlv.isEmpty() ? null : String.join(" · ", hlv)};
         }
-        var sale = o.getLead() == null ? null : o.getLead().getAssignedSale();
-        if (sale == null) return null;
-        return sale.getDisplayName() != null ? sale.getDisplayName() : sale.getFullName();
+        var s = o.getLead() == null ? null : o.getLead().getAssignedSale();
+        if (s == null) return new String[] {null, null};
+        return new String[] {s.getDisplayName() != null ? s.getDisplayName() : s.getFullName(), null};
     }
 
     private String tenNguoi(User u) {

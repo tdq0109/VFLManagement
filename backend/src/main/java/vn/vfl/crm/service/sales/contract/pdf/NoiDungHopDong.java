@@ -5,9 +5,8 @@ import java.util.List;
 /**
  * Toàn bộ dữ liệu đổ vào mẫu PDF hợp đồng — và cũng chính là {@code terms_snapshot}.
  *
- * <p>Bố cục theo mẫu "Hợp đồng dịch vụ hội viên — Tầng 1" ({@code hop_dong_trong.html}): phần
- * đầu, hai bên, bảng gói, tổng tiền, Phần I.E (tài liệu hợp thành + xác nhận nội bộ), Phần II,
- * Phụ lục 01–03, khối ký kết. Điều khoản của Phần II và các phụ lục nằm cố định trong mẫu; bản
+ * <p>Bố cục (03/11): trang 1 theo mẫu giấy của The A — "Hợp đồng hội viên" hoặc "Hợp đồng huấn luyện
+ * viên" ({@link #laMauPt()}); sau đó là phụ lục đính kèm: chi tiết thanh toán, Phần II, Phụ lục 01–03. Điều khoản của Phần II và các phụ lục nằm cố định trong mẫu; bản
  * ghi này chỉ mang phần thay đổi theo từng hợp đồng.
  *
  * <h2>Vì sao mọi trường đều là chuỗi đã định dạng</h2>
@@ -46,7 +45,15 @@ public record NoiDungHopDong(
         /* QĐ1: tổng sau chiết khấu, CHƯA VAT — VAT cộng lên số này ra tổng thanh toán. */
         String truocThue,
         /* Mọi dòng lập trước V39 (giá đã gồm VAT): in theo cách cũ "Trong đó VAT". */
-        boolean giaGomThue) {
+        boolean giaGomThue,
+        /* 03/11 — trang 1 theo mẫu The A: "pt" (mọi dòng là gói PT → Hợp đồng huấn luyện viên) hoặc "hoi-vien".
+           null ở snapshot cũ = hoi-vien. */
+        String mauIn) {
+
+    /** Trang 1 dùng mẫu Hợp đồng huấn luyện viên. */
+    public boolean laMauPt() {
+        return "pt".equals(mauIn);
+    }
 
     /** Bên A: pháp nhân của tenant, cùng CLB nơi bán. */
     public record BenA(
@@ -76,7 +83,10 @@ public record NoiDungHopDong(
             String gioiTinh,
             String email,
             String diaChi,
-            String lienHeKhanCap) {
+            String lienHeKhanCap,
+            /* 03/11 — mẫu The A tách hai ô "Họ tên người liên lạc khẩn cấp" / "Số điện thoại". null ở snapshot cũ. */
+            String lienHeTen,
+            String lienHeSdt) {
     }
 
     public record Dong(
@@ -92,12 +102,24 @@ public record NoiDungHopDong(
             String chietKhau,
             String donGia,
             String thanhTien,
-            String dieuKhoan) {
+            String dieuKhoan,
+            /* 03/11 — mẫu The A: số buổi của gói PT / lớp ("24 buổi (tặng 2)"), null khi gói không tính buổi. */
+            String soBuoi,
+            boolean laPt) {
     }
 
-    /** Ô "A · Xác nhận nội bộ" của Phần I.E. Trường null = ô để trống, ký tay. */
+    /**
+     * Ô "A · Xác nhận nội bộ" của Phần I.E. Trường null = ô để trống, ký tay.
+     *
+     * <p>03/11: người tư vấn tách hai ô — {@code saleTen} (Sale phụ trách) và {@code ptTen} (PT phụ
+     * trách), lấy từ người bán của hợp đồng (tối đa 2, Sale hoặc PT). Tên in kể cả khi chưa xác nhận;
+     * dấu "ĐÃ XÁC NHẬN" chỉ có khi {@code tuVanLuc} khác null.
+     */
     public record XacNhanNoiBo(
-            String tuVanTen,
+            /* Snapshot phát hành trước 03/11 ghi tên ô này là tuVanTen. */
+            @com.fasterxml.jackson.annotation.JsonAlias("tuVanTen")
+            String saleTen,
+            String ptTen,
             String tuVanLuc,
             String keToanTen,
             String keToanLuc) {
