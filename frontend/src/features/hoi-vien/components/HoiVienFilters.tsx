@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import {
   HOI_VIEN_STATUS_KHOA,
@@ -97,8 +97,7 @@ export function HoiVienFilters({ value, onChange }: Props) {
 
       <label className="flex items-center gap-1 text-xs text-muted">
         {t('hoiVien.loc.thamGiaTu')}
-        <input
-          type="date"
+        <NgayInput
           value={value.thamGiaTu ?? ''}
           max={value.thamGiaDen || undefined}
           onChange={(e) => doi({ thamGiaTu: e.target.value || undefined })}
@@ -107,8 +106,7 @@ export function HoiVienFilters({ value, onChange }: Props) {
       </label>
       <label className="flex items-center gap-1 text-xs text-muted">
         {t('hoiVien.loc.den')}
-        <input
-          type="date"
+        <NgayInput
           value={value.thamGiaDen ?? ''}
           min={value.thamGiaTu || undefined}
           onChange={(e) => doi({ thamGiaDen: e.target.value || undefined })}

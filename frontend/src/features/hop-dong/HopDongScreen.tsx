@@ -14,7 +14,7 @@ import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
 import { taiKhoanNhanTienCua } from '@/lib/locations';
 import { HopDongDetail } from './components/HopDongDetail';
-import { HopDongFilters, type HopDongFilterValue } from './components/HopDongFilters';
+import { HOP_DONG_FILTER_TRONG, HopDongFilters, type HopDongFilterValue } from './components/HopDongFilters';
 import { HopDongForm } from './components/HopDongForm';
 import { HopDongTable } from './components/HopDongTable';
 import { useHopDongDetail, useHopDongList } from './hooks/useHopDong';
@@ -64,7 +64,7 @@ export function HopDongScreen() {
   const { current: locationScope, options: locationOptions } = useLocationScope();
   const locationId = locationScope === ALL_LOCATIONS ? undefined : locationScope;
 
-  const [filters, setFilters] = useState<HopDongFilterValue>({ search: '' });
+  const [filters, setFilters] = useState<HopDongFilterValue>(HOP_DONG_FILTER_TRONG);
   /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
   const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
   /* 03/11: `?mo=<id>` (liên kết "Mở hợp đồng" ở bước Chốt đăng ký của Lead) mở sẵn chi tiết hợp đồng đó. */
@@ -91,8 +91,18 @@ export function HopDongScreen() {
       search: debouncedSearch || undefined,
       trangThai: filters.trangThai,
       locationId,
+      /* Chỉ gửi mốc khi có lọc ngày / giờ — mặc định backend là ngày lập. */
+      theo: filters.theo,
+      tuNgay: filters.tuNgay,
+      denNgay: filters.denNgay,
+      tuGio: filters.tuGio,
+      denGio: filters.denGio,
+      loaiGoi: filters.loaiGoi,
+      saleId: filters.saleId,
+      thanhToan: filters.thanhToan,
     }),
-    [page, debouncedSearch, filters.trangThai, locationId],
+    [page, debouncedSearch, filters.trangThai, filters.theo, filters.tuNgay, filters.denNgay, filters.tuGio,
+      filters.denGio, filters.loaiGoi, filters.saleId, filters.thanhToan, locationId],
   );
 
   const list = useHopDongList(params);
@@ -203,7 +213,7 @@ export function HopDongScreen() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <HopDongFilters value={filters} onChange={changeFilters} />
+        <HopDongFilters value={filters} onChange={changeFilters} nguoiBan={saleOptions} />
         {/* 30/10: lập hợp đồng mới đi từ màn Lead để hợp đồng luôn gắn lead (doanh số của sale). */}
         <Link
           href="/lead"

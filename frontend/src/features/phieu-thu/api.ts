@@ -26,6 +26,12 @@ export const phieuThuApi = {
         phuongThuc: loc.phuongThuc ?? null,
         trangThai: loc.trangThai ?? null,
         q: loc.q ?? null,
+        tuGio: loc.tuGio ?? null,
+        denGio: loc.denGio ?? null,
+        loaiThanhToan: loc.loaiThanhToan ?? null,
+        nguoiThuId: loc.nguoiThuId ?? null,
+        soTienTu: loc.soTienTu ?? null,
+        soTienDen: loc.soTienDen ?? null,
       },
     });
   },

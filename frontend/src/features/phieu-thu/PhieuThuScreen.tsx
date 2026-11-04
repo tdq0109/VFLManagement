@@ -2,8 +2,8 @@
 
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Pencil, Plus, Printer, Search, XCircle } from 'lucide-react';
-import { Button, Card, Drawer, FormField, HopThoai, MoneyInput, Pill, QueryState, Table, Td, Th, toast, NgayInput } from '@/components/ui';
+import { Pencil, Plus, Printer, Search, X, XCircle } from 'lucide-react';
+import { Button, Card, Drawer, FormField, GioInput, HopThoai, MoneyInput, Pill, QueryState, Table, Td, Th, toast, NgayInput } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -61,6 +61,13 @@ export function PhieuThuScreen() {
   const [tim, setTim] = useState(timTuUrl);
   const [chon, setChon] = useState<string | null>(null);
   const [moLap, setMoLap] = useState(false);
+  /* Bộ lọc 04/11/2026: khung giờ trong ngày, loại thanh toán, người thu, khoảng tiền. */
+  const [tuGio, setTuGio] = useState('');
+  const [denGio, setDenGio] = useState('');
+  const [loaiTT, setLoaiTT] = useState('');
+  const [nguoiThu, setNguoiThu] = useState('');
+  const [tienTu, setTienTu] = useState<number | null>(null);
+  const [tienDen, setTienDen] = useState<number | null>(null);
 
   const ds = useDanhSachPhieu({
     locationId,
@@ -69,7 +76,34 @@ export function PhieuThuScreen() {
     phuongThuc: phuongThuc || undefined,
     trangThai: trangThai || undefined,
     q: tim || undefined,
+    tuGio: tuGio || undefined,
+    denGio: denGio || undefined,
+    loaiThanhToan: loaiTT || undefined,
+    nguoiThuId: nguoiThu || undefined,
+    soTienTu: tienTu || undefined,
+    soTienDen: tienDen || undefined,
   });
+  /* Người thu chọn được: gom từ mọi lần tải danh sách (không có API riêng), để lọc theo một người
+     rồi vẫn đổi sang người khác được. */
+  const [daGap, setDaGap] = useState<Record<string, string>>({});
+  const nguoiThuMoi = (ds.data ?? []).filter((p) => p.nguoiThuId && !daGap[p.nguoiThuId]);
+  if (nguoiThuMoi.length > 0) {
+    setDaGap((cu) => {
+      const ra = { ...cu };
+      for (const p of nguoiThuMoi) ra[p.nguoiThuId] = p.nguoiThuTen || p.nguoiThuId;
+      return ra;
+    });
+  }
+  const dangLocThem = Boolean(tuGio || denGio || loaiTT || nguoiThu || tienTu || tienDen);
+  const quaDem = Boolean(tuGio && denGio && tuGio > denGio);
+  function xoaLocThem() {
+    setTuGio('');
+    setDenGio('');
+    setLoaiTT('');
+    setNguoiThu('');
+    setTienTu(null);
+    setTienDen(null);
+  }
   const lapDuoc = Boolean(locationId) && coQuyenTaiClb(user, 'PAYMENT_COLLECT', locationId);
   const tong = (ds.data ?? []).filter((p) => p.trangThai !== 'da-huy').reduce((s, p) => s + p.tongTien, 0);
 
@@ -81,6 +115,14 @@ export function PhieuThuScreen() {
         </FormField>
         <FormField label={t('phieuThu.loc.denNgay')} htmlFor="pt-den">
           <NgayInput id="pt-den" className="field" value={denNgay} onChange={(e) => setDenNgay(e.target.value)} />
+        </FormField>
+        <FormField label={t('loc.khungGio')} htmlFor="pt-tu-gio">
+          <div className="flex items-center gap-1.5">
+            <GioInput id="pt-tu-gio" aria-label={t('loc.tuGio')} className="field" value={tuGio} onChange={(e) => setTuGio(e.target.value)} />
+            <span aria-hidden className="text-muted">–</span>
+            <GioInput aria-label={t('loc.denGio')} className="field" value={denGio} onChange={(e) => setDenGio(e.target.value)} />
+            {quaDem ? <span className="text-[11px] text-warn">{t('loc.quaDem')}</span> : null}
+          </div>
         </FormField>
         <FormField label={t('phieuThu.phuongThuc')} htmlFor="pt-pt">
           <select id="pt-pt" className="field" value={phuongThuc} onChange={(e) => setPhuongThuc(e.target.value)}>
@@ -102,6 +144,43 @@ export function PhieuThuScreen() {
             ))}
           </select>
         </FormField>
+        <FormField label={t('phieuThu.loai')} htmlFor="pt-loai">
+          <select id="pt-loai" className="field" value={loaiTT} onChange={(e) => setLoaiTT(e.target.value)}>
+            <option value="">{t('phieuThu.loc.tatCa')}</option>
+            {(['dat_coc', 'thanh_toan_du', 'thanh_toan_phan_thieu'] as const).map((l) => (
+              <option key={l} value={l}>
+                {t(`phieuThu.loaiTT.${l}`)}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={t('phieuThu.nguoiThu')} htmlFor="pt-nguoi">
+          <select id="pt-nguoi" className="field" value={nguoiThu} onChange={(e) => setNguoiThu(e.target.value)}>
+            <option value="">{t('phieuThu.loc.tatCa')}</option>
+            {Object.entries(daGap)
+              .sort((a, b) => a[1].localeCompare(b[1], 'vi'))
+              .map(([id, ten]) => (
+                <option key={id} value={id}>
+                  {ten}
+                </option>
+              ))}
+          </select>
+        </FormField>
+        <FormField label={t('phieuThu.loc.soTien')} htmlFor="pt-tien-tu">
+          <div className="flex items-center gap-1.5">
+            <MoneyInput id="pt-tien-tu" className="w-32" placeholder={t('phieuThu.loc.tienTu')} value={tienTu}
+              onValueChange={(v) => setTienTu(v || null)} />
+            <span aria-hidden className="text-muted">–</span>
+            <MoneyInput className="w-32" placeholder={t('phieuThu.loc.tienDen')} value={tienDen}
+              onValueChange={(v) => setTienDen(v || null)} />
+          </div>
+        </FormField>
+        {dangLocThem ? (
+          <Button variant="ghost" onClick={xoaLocThem}>
+            <X className="h-4 w-4" aria-hidden />
+            {t('loc.xoaLocThem')}
+          </Button>
+        ) : null}
         <form
           className="flex flex-1 items-end gap-2"
           onSubmit={(e) => {

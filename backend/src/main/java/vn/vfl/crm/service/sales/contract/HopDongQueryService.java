@@ -76,20 +76,73 @@ public class HopDongQueryService {
     private final SaleBanHopDong saleBan;
     private final TraGopHopDong traGop;
 
+    /**
+     * Bộ lọc thêm của màn Hợp đồng (04/11/2026). Mọi trường tuỳ chọn.
+     *
+     * @param theo      mốc thời gian: {@code lap} (mặc định) | {@code ban} | {@code ky} | {@code kich-hoat}
+     * @param tuNgay    yyyy-MM-dd, tính cả ngày đó
+     * @param tuGio     HH:mm — khung giờ trong MỖI ngày của khoảng; từ &gt; đến = qua nửa đêm
+     * @param loaiGoi   {@code hoi-vien} | {@code pt}
+     * @param saleId    nhân viên tư vấn (sales_attributions)
+     * @param thanhToan {@code chua-thu} | {@code con-no} | {@code da-du}
+     */
+    public record BoLoc(String theo, String tuNgay, String denNgay, String tuGio, String denGio,
+                        String loaiGoi, String saleId, String thanhToan) {
+        public static final BoLoc TRONG = new BoLoc(null, null, null, null, null, null, null, null);
+    }
+
+    private static final Set<String> MOC_THOI_GIAN = Set.of("lap", "ban", "ky", "kich-hoat");
+    private static final java.util.Map<String, String> LOAI_GOI = java.util.Map.of("hoi-vien", "membership", "pt", "pt_package");
+    private static final Set<String> THANH_TOAN = Set.of("chua-thu", "con-no", "da-du");
+
     @Transactional(readOnly = true)
     public HopDongViews.Paged<HopDongViews.HopDong> list(int page, int pageSize, String search,
                                                          String trangThai, String locationId) {
+        return list(page, pageSize, search, trangThai, locationId, BoLoc.TRONG);
+    }
+
+    @Transactional(readOnly = true)
+    public HopDongViews.Paged<HopDongViews.HopDong> list(int page, int pageSize, String search,
+                                                         String trangThai, String locationId, BoLoc boLoc) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         Long tenantId = principal.getActiveTenantId();
         PhamVi phamVi = phamVi(principal);
+        BoLoc loc = boLoc != null ? boLoc : BoLoc.TRONG;
 
-        Page<Contract> trang = contractRepository.search(
+        String theo = rongThanhNull(loc.theo());
+        if (theo != null && !MOC_THOI_GIAN.contains(theo)) throw loiTruong("theo", "Giá trị hợp lệ: lap, ban, ky, kich-hoat");
+        java.time.LocalDate tuNgay = ngay("tuNgay", loc.tuNgay());
+        java.time.LocalDate denNgay = ngay("denNgay", loc.denNgay());
+        if (tuNgay != null && denNgay != null && denNgay.isBefore(tuNgay)) throw loiTruong("denNgay", "Ngày đến phải sau hoặc bằng ngày từ");
+        Integer tuPhut = phut("tuGio", loc.tuGio());
+        Integer denPhut = phut("denGio", loc.denGio());
+        boolean locThoiGian = tuNgay != null || denNgay != null || tuPhut != null || denPhut != null;
+        String loaiGoiFe = rongThanhNull(loc.loaiGoi());
+        String loaiGoi = loaiGoiFe == null ? "" : LOAI_GOI.get(loaiGoiFe);
+        if (loaiGoi == null) throw loiTruong("loaiGoi", "Giá trị hợp lệ: hoi-vien, pt");
+        String thanhToan = rongThanhNull(loc.thanhToan());
+        if (thanhToan != null && !THANH_TOAN.contains(thanhToan)) throw loiTruong("thanhToan", "Giá trị hợp lệ: chua-thu, con-no, da-du");
+        long saleId = so("saleId", loc.saleId());
+        String workflow = TrangThaiHopDong.workflowChoBoLoc(trangThai);
+        String tim = search == null || search.isBlank() ? "" : search.trim();
+
+        Page<Contract> trang = contractRepository.timKiem(
                 tenantId,
                 phamVi.tenantWide(),
                 phamVi.branchIdsOrSentinel(),
-                TrangThaiHopDong.workflowChoBoLoc(trangThai),
-                locationId == null || locationId.isBlank() ? null : Long.valueOf(locationId.trim()),
-                search == null || search.isBlank() ? null : search.trim(),
+                workflow == null ? "" : workflow,
+                locationId == null || locationId.isBlank() ? 0L : Long.parseLong(locationId.trim()),
+                tim,
+                "%" + tim.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
+                theo == null ? "lap" : theo,
+                locThoiGian,
+                (tuNgay == null ? java.time.LocalDate.of(1900, 1, 1) : tuNgay).toString(),
+                (denNgay == null ? java.time.LocalDate.of(9999, 12, 31) : denNgay).toString(),
+                tuPhut == null ? 0 : tuPhut,
+                denPhut == null ? 1439 : denPhut,
+                loaiGoi,
+                saleId,
+                thanhToan == null ? "" : thanhToan,
                 PageRequest.of(Math.max(0, page - 1), Math.min(Math.max(pageSize, 1), 100)));
 
         List<HopDongViews.HopDong> items = trang.getContent().stream()
@@ -499,6 +552,43 @@ public class HopDongQueryService {
     // ════════════════════════════════════════════════════════════════════
     // Phạm vi và tiện ích
     // ════════════════════════════════════════════════════════════════════
+
+    private static String rongThanhNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
+    }
+
+    private static vn.vfl.crm.exception.FieldValidationException loiTruong(String truong, String thongBao) {
+        return new vn.vfl.crm.exception.FieldValidationException(truong, thongBao);
+    }
+
+    private static java.time.LocalDate ngay(String truong, String v) {
+        String s = rongThanhNull(v);
+        if (s == null) return null;
+        try {
+            return java.time.LocalDate.parse(s);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw loiTruong(truong, "Ngày phải có dạng yyyy-MM-dd");
+        }
+    }
+
+    /** "HH:mm" → số phút từ 0:00. */
+    private static Integer phut(String truong, String v) {
+        String s = rongThanhNull(v);
+        if (s == null) return null;
+        var m = java.util.regex.Pattern.compile("^([01]?\\d|2[0-3]):([0-5]\\d)$").matcher(s);
+        if (!m.matches()) throw loiTruong(truong, "Giờ phải có dạng HH:mm (00:00 – 23:59)");
+        return Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
+    }
+
+    private static long so(String truong, String v) {
+        String s = rongThanhNull(v);
+        if (s == null) return 0L;
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            throw loiTruong(truong, "Mã không hợp lệ");
+        }
+    }
 
     private record PhamVi(boolean tenantWide, Set<Long> branchIds) {
         /** {@code IN ()} không phải SQL hợp lệ — rỗng phải thành một giá trị không khớp gì. */
