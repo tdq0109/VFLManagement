@@ -131,10 +131,10 @@ export function HopDongScreen() {
     updateMut.mutate({ id, input }, { onSuccess: () => setPanel({ mode: 'detail', id }) });
   }
 
-  function submitThanhToan(input: ThanhToanInput) {
+  function submitThanhToan(input: ThanhToanInput, khoaLanThu: string) {
     if (!hd) return;
     thuMut.reset();
-    thuMut.mutate({ id: hd.id, input });
+    thuMut.mutate({ id: hd.id, input, khoaLanThu });
   }
 
   function moXacNhan(den: TrangThaiHopDong, ky?: string | null) {

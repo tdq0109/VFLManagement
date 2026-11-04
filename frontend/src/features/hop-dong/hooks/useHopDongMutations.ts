@@ -114,8 +114,8 @@ export function useThanhToanHopDong() {
   const t = useT();
   return useMotLuot(
     useMutation({
-      mutationFn: (vars: { id: string; input: ThanhToanInput }) =>
-        hopDongApi.thanhToan(vars.id, vars.input),
+      mutationFn: (vars: { id: string; input: ThanhToanInput; khoaLanThu: string }) =>
+        hopDongApi.thanhToan(vars.id, vars.input, vars.khoaLanThu),
       onSuccess: async (hd: HopDong, vars) => {
         await luu(hd);
         toast.ok(t('hopDong.daGhiNhan', { soTien: money(vars.input.soTien) }));
