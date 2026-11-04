@@ -81,7 +81,20 @@ export interface HoiVienListParams {
   search?: string;
   trangThai?: HoiVienLocStatus;
   locationId?: string;
+  goi?: TinhTrangGoiLoc;
+  loaiGoi?: LoaiGoiLoc;
+  /** yyyy-mm-dd — ngày tham gia, hai đầu tính cả. */
+  thamGiaTu?: string;
+  thamGiaDen?: string;
 }
+
+/** Bộ lọc tình trạng gói (backend: `goi`). "Sắp hết hạn" = gói đang dùng hết hạn trong 30 ngày. */
+export const TINH_TRANG_GOI_LOC = ['dang-dung', 'sap-het-han', 'cho-kich-hoat', 'bao-luu', 'het-buoi', 'chua-co-goi'] as const;
+export type TinhTrangGoiLoc = (typeof TINH_TRANG_GOI_LOC)[number];
+
+/** Bộ lọc loại gói (backend: `loaiGoi`). */
+export const LOAI_GOI_LOC = ['hoi-vien', 'pt'] as const;
+export type LoaiGoiLoc = (typeof LOAI_GOI_LOC)[number];
 
 /** Dữ liệu form thêm / sửa. */
 export interface HoiVienInput {

@@ -10,7 +10,7 @@ import { ApiError } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
 import { HoiVienDetail } from './components/HoiVienDetail';
-import { HoiVienFilters, type HoiVienFilterValue } from './components/HoiVienFilters';
+import { HOI_VIEN_FILTER_TRONG, HoiVienFilters, type HoiVienFilterValue } from './components/HoiVienFilters';
 import { HoiVienForm } from './components/HoiVienForm';
 import { HoiVienTable } from './components/HoiVienTable';
 import { useHoiVienDetail } from './hooks/useHoiVienDetail';
@@ -37,7 +37,7 @@ export function HoiVienScreen() {
   const router = useRouter();
   const { current: locationScope, options: locationOptions } = useLocationScope();
 
-  const [filters, setFilters] = useState<HoiVienFilterValue>({ search: '' });
+  const [filters, setFilters] = useState<HoiVienFilterValue>(HOI_VIEN_FILTER_TRONG);
   /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
   const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
   /* Deep-link từ chi tiết hợp đồng: `/hoi-vien?hoiVien=<id>&goi=<id>`.
@@ -63,8 +63,12 @@ export function HoiVienScreen() {
       search: debouncedSearch || undefined,
       trangThai: filters.trangThai,
       locationId: locationScope === ALL_LOCATIONS ? undefined : locationScope,
+      goi: filters.goi,
+      loaiGoi: filters.loaiGoi,
+      thamGiaTu: filters.thamGiaTu,
+      thamGiaDen: filters.thamGiaDen,
     }),
-    [page, debouncedSearch, filters.trangThai, locationScope],
+    [page, debouncedSearch, filters.trangThai, filters.goi, filters.loaiGoi, filters.thamGiaTu, filters.thamGiaDen, locationScope],
   );
 
   const permissions = useHoiVienPermissions(locationScope);

@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { Button, Card, Drawer, PageHeader, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { useLocationScope } from '@/components/shell/LocationProvider';
+import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
 import { ApiError } from '@/lib/api';
 import { KhachHangDetail } from './components/KhachHangDetail';
+import { KhachHangFilters, type KhachHangFilterValue } from './components/KhachHangFilters';
 import { KhachHangForm } from './components/KhachHangForm';
 import { KhachHangTable } from './components/KhachHangTable';
 import { YeuCauDoiTenDrawer } from './components/YeuCauDoiTenDrawer';
@@ -43,7 +45,9 @@ export function KhachHangScreen() {
   const permissions = useHoiVienPermissions(locationScope);
   const canRead = permissions.canReadCustomers(locationScope);
   const canWrite = permissions.canWriteCustomers(locationScope);
-  const [page, setPage] = useState(1);
+  /* Số trang tự về 1 khi đổi CLB trên thanh trên. */
+  const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
+  const [boLoc, setBoLoc] = useState<KhachHangFilterValue>({});
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [dangSua, setDangSua] = useState(false);
@@ -51,9 +55,20 @@ export function KhachHangScreen() {
   const [moYeuCau, setMoYeuCau] = useState(false);
 
   const params = useMemo(
-    () => ({ page, pageSize: PAGE_SIZE, search: search || undefined }),
-    [page, search],
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      clbId: locationScope === ALL_LOCATIONS ? undefined : locationScope,
+      ...boLoc,
+    }),
+    [page, search, locationScope, boLoc],
   );
+
+  function doiBoLoc(next: KhachHangFilterValue) {
+    setBoLoc(next);
+    veTrangDau();
+  }
 
   const list = useKhachHangList(params, permissions.queryScope, canRead);
   const detail = useKhachHangDetail(chonId, permissions.queryScope, canRead);
@@ -67,7 +82,7 @@ export function KhachHangScreen() {
   function timKiem(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     // Đổi từ khoá thì phải về trang 1, nếu không trang 3 của kết quả cũ sẽ rỗng.
-    setPage(1);
+    veTrangDau();
     setSearch(searchInput.trim());
   }
 
@@ -118,6 +133,8 @@ export function KhachHangScreen() {
           {t('action.tim')}
         </Button>
       </form>
+
+      <KhachHangFilters value={boLoc} onChange={doiBoLoc} />
 
       <QueryState
         isLoading={list.isLoading}

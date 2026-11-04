@@ -292,8 +292,45 @@ public class CustomerService {
     /** One scoped query serves both list and search; a blank term simply means no filter. */
     @Transactional(readOnly = true)
     public Page<CustomerResponse> search(String query, Pageable pageable) {
+        return search(query, BoLoc.TRONG, pageable);
+    }
+
+    /**
+     * Bộ lọc màn Khách hàng (04/11/2026). Mọi trường tuỳ chọn.
+     *
+     * @param clbId    CLB khách có liên kết (customer_branches); vẫn nằm trong phạm vi đọc của người gọi
+     * @param hoiVien  {@code co} — đã có hồ sơ hội viên; {@code chua} — chưa có
+     * @param nguonId  nguồn khách (lead_sources.id)
+     * @param sdt      {@code co} | {@code thieu}
+     */
+    public record BoLoc(Long clbId, String hoiVien, Long nguonId, String sdt,
+                        java.time.LocalDate taoTu, java.time.LocalDate taoDen) {
+        public static final BoLoc TRONG = new BoLoc(null, null, null, null, null, null);
+    }
+
+    private static final java.time.ZoneId MUI_GIO = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+
+    @Transactional(readOnly = true)
+    public Page<CustomerResponse> search(String query, BoLoc boLoc, Pageable pageable) {
         TenantUserPrincipal principal = requirePrincipal();
         CustomerReach reach = scope.requireReadReach(principal);
+
+        BoLoc loc = boLoc != null ? boLoc : BoLoc.TRONG;
+        String hoiVien = loc.hoiVien() == null || loc.hoiVien().isBlank() ? null : loc.hoiVien().trim();
+        if (hoiVien != null && !java.util.Set.of("co", "chua").contains(hoiVien)) {
+            throw new FieldValidationException("hoiVien", "Giá trị hợp lệ: co, chua");
+        }
+        String sdt = loc.sdt() == null || loc.sdt().isBlank() ? null : loc.sdt().trim();
+        if (sdt != null && !java.util.Set.of("co", "thieu").contains(sdt)) {
+            throw new FieldValidationException("sdt", "Giá trị hợp lệ: co, thieu");
+        }
+        if (loc.taoTu() != null && loc.taoDen() != null && loc.taoDen().isBefore(loc.taoTu())) {
+            throw new FieldValidationException("taoDen", "Ngày đến phải sau hoặc bằng ngày từ");
+        }
+        java.time.OffsetDateTime tu = loc.taoTu() == null ? vn.vfl.crm.repository.MemberRepository.MOC_DAU
+                : loc.taoTu().atStartOfDay(MUI_GIO).toOffsetDateTime();
+        java.time.OffsetDateTime den = loc.taoDen() == null ? vn.vfl.crm.repository.MemberRepository.MOC_CUOI
+                : loc.taoDen().plusDays(1).atStartOfDay(MUI_GIO).toOffsetDateTime();
 
         return customerRepository.searchInReach(
                         principal.getActiveTenantId(),
@@ -301,6 +338,12 @@ public class CustomerService {
                         reach.branchIdsForQuery(),
                         reach.assignedIdsForQuery(),
                         (query != null && !query.isBlank()) ? query.trim() : null,
+                        loc.clbId() == null ? 0L : loc.clbId(),
+                        hoiVien,
+                        loc.nguonId() == null ? 0L : loc.nguonId(),
+                        sdt,
+                        tu,
+                        den,
                         pageable)
                 .map(this::toResponse);
     }

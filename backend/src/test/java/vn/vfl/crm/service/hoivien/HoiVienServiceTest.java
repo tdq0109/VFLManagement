@@ -160,14 +160,14 @@ class HoiVienServiceTest {
     @DisplayName("list without locationId is still scoped — it never runs unfiltered")
     void listWithoutLocationIdIsScoped() {
         grantAtBranches(MemberScopeResolver.PERM_VIEW, MY_BRANCH);
-        given(memberRepository.search(anyLong(), any(), any(), any(), any()))
+        given(memberRepository.search(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
 
         service.list(null, null, null, 1, 20);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<Long>> filter = ArgumentCaptor.forClass(Collection.class);
-        verify(memberRepository).search(eq(TENANT), isNull(), isNull(), filter.capture(), any());
+        verify(memberRepository).search(eq(TENANT), isNull(), isNull(), filter.capture(), any(), any(), any(), any(), any(), any(), any());
         assertThat(filter.getValue())
                 .as("no locationId must not mean 'all branches'")
                 .containsExactly(MY_BRANCH);
@@ -180,7 +180,7 @@ class HoiVienServiceTest {
 
         assertThatThrownBy(() -> service.list(null, null, String.valueOf(OTHER_BRANCH), 1, 20))
                 .isInstanceOf(InsufficientScopeException.class);
-        verify(memberRepository, never()).search(anyLong(), any(), any(), any(), any());
+        verify(memberRepository, never()).search(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -572,19 +572,19 @@ class HoiVienServiceTest {
 
         assertThatThrownBy(() -> service.list(null, "tam-dung", null, 1, 20))
                 .isInstanceOf(FieldValidationException.class);
-        verify(memberRepository, never()).search(anyLong(), any(), any(), any(), any());
+        verify(memberRepository, never()).search(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("a valid status filter is translated to the DB value")
     void statusFilterIsTranslated() {
         grantAtBranches(MemberScopeResolver.PERM_VIEW, MY_BRANCH);
-        given(memberRepository.search(anyLong(), any(), any(), any(), any()))
+        given(memberRepository.search(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
 
         service.list(null, "bi-khoa", null, 1, 20);
 
-        verify(memberRepository).search(eq(TENANT), isNull(), eq("blocked"), any(), any());
+        verify(memberRepository).search(eq(TENANT), isNull(), eq("blocked"), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -592,7 +592,7 @@ class HoiVienServiceTest {
     void paginationIsBounded() {
         grantAtBranches(MemberScopeResolver.PERM_VIEW, MY_BRANCH);
         Page<Member> empty = new PageImpl<>(List.of(), Pageable.ofSize(20), 0);
-        given(memberRepository.search(anyLong(), any(), any(), any(), any())).willReturn(empty);
+        given(memberRepository.search(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).willReturn(empty);
 
         HoiVienPageResponse response = service.list(null, null, null, 0, 100_000);
 
