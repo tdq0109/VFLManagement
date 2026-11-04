@@ -308,8 +308,11 @@ public class LichPtService {
         return out;
     }
 
-    /** HLV: vị trí PT / Giáo viên còn hiệu lực, hoặc vai trò COACH tại CLB (hay cả đơn vị → CLB nhà). */
-    private static final String SQL_HLV = """
+    /**
+     * HLV: vị trí PT / Giáo viên còn hiệu lực, hoặc vai trò COACH tại CLB (hay cả đơn vị → CLB nhà).
+     * Cột: id, full_name, branch_id. Tham số :t, :clb. Lớp nhóm dùng chung định nghĩa này.
+     */
+    public static final String SQL_HLV = """
             select e.id, e.full_name, x.branch_id
               from employees e
               join (
