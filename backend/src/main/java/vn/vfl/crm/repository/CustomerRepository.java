@@ -5,6 +5,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import vn.vfl.crm.entity.customer.Customer;
 
@@ -49,8 +50,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
      * PostgreSQL cannot resolve {@code '%' || ? || '%'} and picks bytea, which fails the whole
      * statement with {@code function lower(bytea) does not exist}.
      */
-    @Query(value = """
-            SELECT c FROM Customer c
+    String DIEU_KIEN_KHACH = """
             WHERE c.tenant.id = :tenantId
               AND c.archivedAt IS NULL
               AND (:tenantWide = TRUE
@@ -65,31 +65,49 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                    OR LOWER(COALESCE(c.phone, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
                    OR LOWER(COALESCE(c.email, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
                    OR LOWER(c.customerCode) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%')))
-            ORDER BY c.id DESC
-            """,
-            countQuery = """
-            SELECT COUNT(c) FROM Customer c
-            WHERE c.tenant.id = :tenantId
-              AND c.archivedAt IS NULL
-              AND (:tenantWide = TRUE
-                   OR c.id IN :assignedIds
-                   OR EXISTS (SELECT 1 FROM CustomerBranch cb
-                              WHERE cb.tenant.id = c.tenant.id
-                                AND cb.customer.id = c.id
-                                AND cb.archivedAt IS NULL
-                                AND cb.branch.id IN :branchIds))
-              AND (CAST(:q AS String) IS NULL
-                   OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
-                   OR LOWER(COALESCE(c.phone, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
-                   OR LOWER(COALESCE(c.email, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
-                   OR LOWER(c.customerCode) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%')))
-            """)
+              AND (:clbId = 0
+                   OR EXISTS (SELECT 1 FROM CustomerBranch cl
+                              WHERE cl.tenant.id = c.tenant.id
+                                AND cl.customer.id = c.id
+                                AND cl.archivedAt IS NULL
+                                AND cl.branch.id = :clbId))
+              AND (CAST(:hoiVien AS String) IS NULL
+                   OR (CAST(:hoiVien AS String) = 'co'
+                       AND EXISTS (SELECT 1 FROM Member hv WHERE hv.tenant.id = c.tenant.id AND hv.customer.id = c.id))
+                   OR (CAST(:hoiVien AS String) = 'chua'
+                       AND NOT EXISTS (SELECT 1 FROM Member hv WHERE hv.tenant.id = c.tenant.id AND hv.customer.id = c.id)))
+              AND (:nguonId = 0 OR c.source.id = :nguonId)
+              AND (CAST(:sdt AS String) IS NULL
+                   OR (CAST(:sdt AS String) = 'co' AND COALESCE(c.phone, '') <> '')
+                   OR (CAST(:sdt AS String) = 'thieu' AND COALESCE(c.phone, '') = ''))
+              AND c.createdAt >= :taoTu AND c.createdAt < :taoDen
+            """;
+
+    /*
+     * Bộ lọc thêm 04/11/2026 (màn Khách hàng). Tham số số / thời gian KHÔNG bao giờ null:
+     * 0 = không lọc CLB / nguồn, mốc rất xa = không lọc ngày — tránh tham số null không rõ kiểu.
+     */
+    @Query(value = "SELECT c FROM Customer c " + DIEU_KIEN_KHACH + " ORDER BY c.id DESC",
+            countQuery = "SELECT COUNT(c) FROM Customer c " + DIEU_KIEN_KHACH)
     Page<Customer> searchInReach(@Param("tenantId") Long tenantId,
                                  @Param("tenantWide") boolean tenantWide,
                                  @Param("branchIds") Collection<Long> branchIds,
                                  @Param("assignedIds") Collection<Long> assignedIds,
                                  @Param("q") String q,
+                                 @Param("clbId") long clbId,
+                                 @Param("hoiVien") String hoiVien,
+                                 @Param("nguonId") long nguonId,
+                                 @Param("sdt") String sdt,
+                                 @Param("taoTu") OffsetDateTime taoTu,
+                                 @Param("taoDen") OffsetDateTime taoDen,
                                  Pageable pageable);
+
+    /** Không lọc thêm: chỉ phạm vi + từ khoá. */
+    default Page<Customer> searchInReach(Long tenantId, boolean tenantWide, Collection<Long> branchIds,
+                                         Collection<Long> assignedIds, String q, Pageable pageable) {
+        return searchInReach(tenantId, tenantWide, branchIds, assignedIds, q, 0L, null, 0L, null,
+                MemberRepository.MOC_DAU, MemberRepository.MOC_CUOI, pageable);
+    }
 
     /**
      * Minimal duplicate probe for {@code CUSTOMER_LOOKUP}: how many customers in the whole

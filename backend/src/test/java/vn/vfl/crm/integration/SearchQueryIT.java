@@ -92,4 +92,50 @@ class SearchQueryIT {
                 TENANT, "an", PageRequest.of(0, 20)))
                 .doesNotThrowAnyException();
     }
+
+    // ── Bộ lọc thêm 04/11/2026 ────────────────────────────────────────────
+
+    @Test
+    @DisplayName("member search: every package-state filter, with and without a package type")
+    void memberSearchPackageFilters() {
+        var bayGio = java.time.OffsetDateTime.now();
+        for (String goi : new String[] {null, "dang-dung", "bao-luu", "cho-kich-hoat", "sap-het-han", "het-buoi", "chua-co-goi"}) {
+            for (String loai : new String[] {null, "membership", "pt_package"}) {
+                assertThatCode(() -> memberRepository.search(
+                        TENANT, null, null, List.of(1L), goi, loai, bayGio, bayGio.plusDays(30),
+                        bayGio.minusYears(1), bayGio.plusDays(1), PageRequest.of(0, 20)))
+                        .as("goi=%s loai=%s", goi, loai)
+                        .doesNotThrowAnyException();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("member search: package filter with no branch scope and a search term")
+    void memberSearchPackageFilterTenantWide() {
+        var bayGio = java.time.OffsetDateTime.now();
+        assertThatCode(() -> memberRepository.search(
+                TENANT, "an", "active", null, "sap-het-han", "pt_package", bayGio, bayGio.plusDays(30),
+                MemberRepository.MOC_DAU, MemberRepository.MOC_CUOI, PageRequest.of(0, 20)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("customer search in reach: every filter, alone and combined")
+    void customerSearchInReachFilters() {
+        var tu = java.time.OffsetDateTime.now().minusYears(1);
+        var den = java.time.OffsetDateTime.now().plusDays(1);
+        assertThatCode(() -> customerRepository.searchInReach(
+                TENANT, true, List.of(-1L), List.of(-1L), null, PageRequest.of(0, 20)))
+                .doesNotThrowAnyException();
+        for (String hoiVien : new String[] {null, "co", "chua"}) {
+            for (String sdt : new String[] {null, "co", "thieu"}) {
+                assertThatCode(() -> customerRepository.searchInReach(
+                        TENANT, false, List.of(1L, 2L), List.of(-1L), "an", 1L, hoiVien, 1L, sdt, tu, den,
+                        PageRequest.of(0, 20)))
+                        .as("hoiVien=%s sdt=%s", hoiVien, sdt)
+                        .doesNotThrowAnyException();
+            }
+        }
+    }
 }
