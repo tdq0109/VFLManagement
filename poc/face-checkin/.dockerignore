@@ -1,0 +1,7 @@
+# Không bao giờ đưa dữ liệu khuôn mặt, bộ ảnh đo độ chính xác hay môi trường Python cục bộ vào ảnh.
+.venv/
+data/
+models/
+anh-mau/
+__pycache__/
+*.pyc

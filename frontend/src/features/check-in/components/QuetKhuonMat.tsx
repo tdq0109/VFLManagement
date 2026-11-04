@@ -5,7 +5,7 @@ import { Camera, CameraOff, ScanFace } from 'lucide-react';
 import { Button, Card, HopThoai } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { FACE_URL, NHIP_KHUNG_MS, chupKhung, khuonMatApi, useCamera, type KhungKetQua } from '../khuonMat';
+import { NHIP_KHUNG_MS, chupKhung, khuonMatApi, useCamera, type KhungKetQua } from '../khuonMat';
 import { DangKyKhuonMat } from './DangKyKhuonMat';
 
 /* Quét khuôn mặt tại quầy (chạy thử): bật camera một lần rồi để đó, khách chỉ cần nhìn vào 1–2 giây.
@@ -101,7 +101,7 @@ export function QuetKhuonMat({ locationId, onNhanRa }: { locationId: string; onN
           await motPhien();
         } catch (e) {
           if (dung) return;
-          setLoi(e instanceof TypeError ? t('checkIn.khuonMat.khongKetNoi', { url: FACE_URL }) : (e as Error).message);
+          setLoi(e instanceof TypeError ? t('checkIn.khuonMat.khongKetNoi') : (e as Error).message);
           await cho(CHO_THU_LAI_MS);
         }
       }

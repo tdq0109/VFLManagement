@@ -3,8 +3,10 @@
 Chạy:  .venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8100
 Mở:    http://localhost:8100   (trình duyệt chỉ cho dùng webcam trên localhost hoặc https)
 
-POC không có đăng nhập — chỉ nghe 127.0.0.1. Không đưa lên mạng như vậy.
-Màn check-in của ERP (frontend, NEXT_PUBLIC_FACE_URL) gọi trực tiếp từ trình duyệt máy quầy, nên có CORS.
+POC không có đăng nhập — chạy máy riêng thì chỉ nghe 127.0.0.1; trên bản test chạy trong container,
+không mở cổng (Dockerfile). Không đưa ra mạng công khai.
+Màn check-in của ERP gọi qua frontend (/api/khuon-mat/* → FACE_URL, phải đăng nhập ERP), nên không cần
+CORS; CORS chỉ còn cho trang gọi thẳng từ trình duyệt khi thử trên máy dev.
 """
 
 from __future__ import annotations

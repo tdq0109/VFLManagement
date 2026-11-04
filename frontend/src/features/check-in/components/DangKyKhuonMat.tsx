@@ -8,7 +8,6 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { hoiVienApi } from '@/features/hoi-vien';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import {
-  FACE_URL,
   LoiKhuonMat,
   NHIP_ANH_DANG_KY_MS,
   SO_ANH_DANG_KY,
@@ -83,7 +82,7 @@ export function DangKyKhuonMat({ locationId }: { locationId: string }) {
     } catch (e) {
       setBaoCao({
         ok: false,
-        text: e instanceof TypeError ? t('checkIn.khuonMat.khongKetNoi', { url: FACE_URL }) : (e as Error).message,
+        text: e instanceof TypeError ? t('checkIn.khuonMat.khongKetNoi') : (e as Error).message,
         soDo: e instanceof LoiKhuonMat ? e.soDo : [],
       });
     } finally {
@@ -118,7 +117,7 @@ export function DangKyKhuonMat({ locationId }: { locationId: string }) {
         </div>
         {ds.isError ? (
           <p className="rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
-            {t('checkIn.khuonMat.khongKetNoi', { url: FACE_URL })}
+            {(ds.error as Error).message || t('checkIn.khuonMat.khongKetNoi')}
           </p>
         ) : null}
         <QueryState

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { khoaChongLap } from './api';
 import { QuetKhuonMat } from './components/QuetKhuonMat';
 import { QuetQr } from './components/QuetQr';
-import { FACE_URL } from './khuonMat';
+import { useKhuonMatBat } from './khuonMat';
 import { useHoSoVaoCua, useLuotHomNay, useNgoaiLe, useTimKhach, useVaoCua } from './hooks';
 import type { GoiKhach, HoSoVaoCua, KetQuaVaoCua, KhachTim, LocLuot, Luot, QuyenVaoCua } from './types';
 
@@ -51,6 +51,7 @@ function Quay({ locationId }: { locationId: string }) {
   const [moQr, setMoQr] = useState(false);
   const o = useRef<HTMLInputElement>(null);
   const tim = useTimKhach();
+  const khuonMatBat = useKhuonMatBat();
 
   const timKhach = (chuoi: string, quet: boolean) => {
     const s = chuoi.trim();
@@ -147,7 +148,7 @@ function Quay({ locationId }: { locationId: string }) {
           ) : null}
         </Card>
 
-        {FACE_URL ? (
+        {khuonMatBat ? (
           <QuetKhuonMat
             locationId={locationId}
             onNhanRa={(id) => {

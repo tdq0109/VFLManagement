@@ -92,6 +92,8 @@ services:
       - vfl-test-backend
     environment:
       DOTNET_API_URL: http://vfl-test-backend:8080/api
+      # POC check-in khuôn mặt: rỗng = tắt. Cách bật xem mục "POC check-in khuôn mặt" trong .env.example.
+      FACE_URL: ${FACE_URL:-}
       TZ: Asia/Ho_Chi_Minh
     # deploy.sh kiểm sức khoẻ qua cổng này (FRONTEND_PORT trong .env).
     ports:
@@ -100,6 +102,24 @@ services:
       - default
       - production
     mem_limit: ${FRONTEND_MEM_LIMIT:-768m}
+    logging: *logging
+
+  # POC check-in khuôn mặt (poc/face-checkin) — CHỈ bản test, chỉ chạy khi .env có COMPOSE_PROFILES=face.
+  # Không có đăng nhập nên KHÔNG khai `ports` và không nối mạng production: chỉ vfl-test-frontend gọi
+  # tới (qua /api/khuon-mat/*, kiểm phiên ERP + quyền check-in). Ảnh build riêng, tag theo nhánh.
+  vfl-test-face:
+    image: ${FACE_IMAGE:-ghcr.io/tdq0109/vflmanagement-face}:${FACE_TAG:-develop}
+    profiles: ["face"]
+    restart: unless-stopped
+    environment:
+      NGUONG_KHOP: ${FACE_NGUONG_KHOP:-0.48}
+      # Chặn ảnh giả: để trống (chỉ đo) tới khi đo xong trên camera thật.
+      NGUONG_THAT: ${FACE_NGUONG_THAT:-}
+      TZ: Asia/Ho_Chi_Minh
+    # Vector khuôn mặt (dữ liệu sinh trắc học) — xoá volume này khi kết thúc đợt thử.
+    volumes:
+      - face-data:/app/data
+    mem_limit: ${FACE_MEM_LIMIT:-768m}
     logging: *logging
 
 networks:
@@ -111,3 +131,4 @@ networks:
 volumes:
   db-data:
   redis-data:
+  face-data:

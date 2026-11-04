@@ -3472,7 +3472,7 @@
   "checkIn.khuonMat.bat": "Bật camera",
   "checkIn.khuonMat.tat": "Tắt camera",
   "checkIn.khuonMat.huongDan": "Bật camera rồi để khách nhìn vào 1–2 giây. Nhận ra là tự ghi lượt như quét QR.",
-  "checkIn.khuonMat.khongKetNoi": "Không nối được dịch vụ nhận diện ({url}). Chạy poc/face-checkin/chay.cmd rồi thử lại.",
+  "checkIn.khuonMat.khongKetNoi": "Không nối được dịch vụ nhận diện khuôn mặt. Kiểm tra mạng rồi thử lại.",
   "checkIn.khuonMat.daNhanRa": "Đã nhận ra {ten}.",
   "checkIn.khuonMat.lapLai": "{ten} vừa check-in, không ghi thêm lượt.",
   "checkIn.khuonMat.chuaNoiKhach": "Nhận ra {ten} nhưng dữ liệu này chưa gắn với khách ERP. Đăng ký lại từ màn này.",

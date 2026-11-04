@@ -3472,7 +3472,7 @@
   "checkIn.khuonMat.bat": "Turn camera on",
   "checkIn.khuonMat.tat": "Turn camera off",
   "checkIn.khuonMat.huongDan": "Turn the camera on and have the customer look at it for 1–2 seconds. Once recognised, the visit is recorded as with a QR scan.",
-  "checkIn.khuonMat.khongKetNoi": "Cannot reach the recognition service ({url}). Run poc/face-checkin/chay.cmd and try again.",
+  "checkIn.khuonMat.khongKetNoi": "Cannot reach the face recognition service. Check the network and try again.",
   "checkIn.khuonMat.daNhanRa": "Recognised {ten}.",
   "checkIn.khuonMat.lapLai": "{ten} just checked in; no extra visit recorded.",
   "checkIn.khuonMat.chuaNoiKhach": "Recognised {ten}, but this record is not linked to an ERP customer. Enrol again from this screen.",

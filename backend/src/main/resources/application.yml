@@ -87,7 +87,7 @@ spring:
     #
     # Flyway tắt mà DB thấp hơn migration trong code thì app DỪNG khởi động (KiemTraPhienBanSchema)
     # và in lệnh cần chạy. CRM_SCHEMA_GUARD=warn chỉ cảnh báo, off tắt kiểm.
-    enabled: ${CRM_FLYWAY_ENABLED:false}
+    enabled: ${CRM_FLYWAY_ENABLED:true}
     locations: classpath:db/migration
     baseline-on-migrate: true
     # Baseline ở 0 nghĩa là Flyway bỏ qua phiên bản <= 0, tức CHỈ V0. V0.1 LỚN HƠN 0

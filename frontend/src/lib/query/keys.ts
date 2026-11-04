@@ -165,6 +165,8 @@ export const keys = {
     hoSo: (khachId: string, locationId: string) => ['check-in', 'ho-so', locationId, khachId] as const,
     luot: (locationId: string, chi: string) => ['check-in', 'luot', locationId, chi] as const,
     maQr: (khachId: string, locationId: string) => ['check-in', 'ma-qr', locationId, khachId] as const,
+    /** POC khuôn mặt: môi trường này có đặt FACE_URL không. */
+    khuonMatBat: ['check-in', 'khuon-mat', 'bat'] as const,
   },
   /* SYS-05 — chuông thông báo / việc nội bộ. */
   thongBao: {
