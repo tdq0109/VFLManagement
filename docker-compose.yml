@@ -2,6 +2,13 @@
 #   docker compose up -d redis        # chỉ Redis (đủ khi backend nối Supabase hoặc DB có sẵn)
 #   docker compose up -d              # Redis + PostgreSQL cục bộ
 #
+# Cả hai gom chung một project "vflmanagement" (Docker Desktop hiện thành một nhóm):
+# container vflmanagement-db và vflmanagement-redis. Tên project phải viết thường — Compose
+# từ chối chữ hoa.
+#
+# Nạp file dump (pg_dump -Fc) vào DB này rồi migrate lên bản mới nhất:
+#   .\backend\tools\local_restore.ps1 C:\duong\dan\file.dump
+#
 # PostgreSQL ở đây khớp backend/tools/local_db.ps1 (cổng 55433, crm_local / crm_local_pw).
 # Đã có container Redis (vfl-redis) hoặc DB của local_db.ps1 đang chạy thì không cần bật lại
 # dịch vụ tương ứng ở đây (trùng cổng 6379 / 55433).
@@ -10,15 +17,26 @@
 #   CRM_DB_USERNAME=crm_local  CRM_DB_PASSWORD=crm_local_pw  CRM_FLYWAY_ENABLED=true
 #
 # Production dùng deploy/docker-compose.yml, không dùng file này.
+name: vflmanagement
+
 services:
   redis:
     image: redis:7-alpine
+    container_name: vflmanagement-redis
     ports:
       - "6379:6379"
+    volumes:
+      - vfl_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
   db:
     # 17-alpine, KHÔNG dùng 17 (Debian): bản Debian bỏ tên múi giờ Asia/Saigon mà Java trên Windows gửi khi kết nối.
     image: postgres:17-alpine
+    container_name: vflmanagement-db
     environment:
       POSTGRES_DB: crm_local
       POSTGRES_USER: crm_local
@@ -28,6 +46,12 @@ services:
       - "55433:5432"
     volumes:
       - vfl_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "crm_local", "-d", "crm_local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
 volumes:
   vfl_pgdata:
+  vfl_redisdata:
