@@ -11,6 +11,7 @@ import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
 import vn.vfl.crm.service.crm.lead.LeadFlow;
+import vn.vfl.crm.service.lichpt.LichPtService;
 import vn.vfl.crm.service.pos.CaThuNganService;
 
 import java.time.LocalDate;
@@ -190,27 +191,30 @@ public class LopNhomService {
         return new LopNhomViews.Studio(String.valueOf(id), ma, ten, sucChua, String.valueOf(b));
     }
 
-    /** Nhân viên đứng lớp được: đang làm, CLB nhà hoặc có vị trí tại CLB. */
+    /** HLV đứng lớp được: cùng định nghĩa với Lịch PT ({@link LichPtService#SQL_HLV}), không phải mọi nhân viên. */
     @Transactional(readOnly = true)
     public List<LopNhomViews.Hlv> hlv(String locationId) {
         Nguoi n = Nguoi.hienTai();
         List<Long> clb = clbXem(n, locationId);
         if (clb.isEmpty()) return List.of();
         List<LopNhomViews.Hlv> kq = new ArrayList<>();
-        for (Object o : em.createNativeQuery("""
-                        select distinct e.id, e.full_name from employees e
-                         where e.tenant_id = :t and e.employment_status in ('active', 'on_leave')
-                           and (e.home_branch_id = any(cast(:ds as bigint[]))
-                                or exists (select 1 from employee_job_roles ejr where ejr.tenant_id = e.tenant_id
-                                             and ejr.employee_id = e.id and ejr.branch_id = any(cast(:ds as bigint[]))
-                                             and ejr.valid_from <= current_date
-                                             and (ejr.valid_to is null or ejr.valid_to >= current_date)))
-                         order by e.full_name""")
-                .setParameter("t", n.t()).setParameter("ds", clb.toArray(new Long[0])).getResultList()) {
+        for (Object o : em.createNativeQuery("select distinct h.id, h.full_name from (" + LichPtService.SQL_HLV
+                        + ") h order by h.full_name")
+                .setParameter("t", n.t()).setParameter("clb", clb).getResultList()) {
             Object[] r = (Object[]) o;
             kq.add(new LopNhomViews.Hlv(str(r[0]), (String) r[1]));
         }
         return kq;
+    }
+
+    /** HLV phải nằm trong danh sách {@link #hlv} của CLB này — chặn cả request gửi thẳng id nhân viên khác. */
+    private void kiemHlv(Nguoi n, long hlv, long b) {
+        if (em.createNativeQuery("select 1 from (" + LichPtService.SQL_HLV + ") h where h.id = :e")
+                .setParameter("t", n.t()).setParameter("clb", List.of(b)).setParameter("e", hlv)
+                .getResultList().isEmpty()) {
+            throw ProblemException.field(400, "HLV không hợp lệ.", "hlvId",
+                    "Không phải HLV của CLB này (cần vị trí PT / Giáo viên hoặc vai trò COACH), hoặc đã nghỉ.");
+        }
     }
 
     /* ════════════════════════ Lớp ════════════════════════ */
@@ -337,10 +341,7 @@ public class LopNhomService {
         List<?> sp = em.createNativeQuery("select capacity from spaces where tenant_id = :t and id = :id and branch_id = :b and is_active")
                 .setParameter("t", n.t()).setParameter("id", studio).setParameter("b", b).getResultList();
         if (sp.isEmpty()) throw ProblemException.field(400, "Studio không thuộc CLB.", "studioId", "Chọn studio của CLB này.");
-        if (em.createNativeQuery("select 1 from employees where tenant_id = :t and id = :id and employment_status in ('active', 'on_leave')")
-                .setParameter("t", n.t()).setParameter("id", hlv).getResultList().isEmpty()) {
-            throw ProblemException.field(400, "HLV không hợp lệ.", "hlvId", "HLV không tồn tại hoặc đã nghỉ.");
-        }
+        kiemHlv(n, hlv, b);
         return new Lich(ten, dm, b, hlv, studio, siSo, bd, kt, gio, tl, thu, LeadFlow.trimToNull(in.ghiChu()), zone(n.t(), b));
     }
 
@@ -576,6 +577,8 @@ public class LopNhomService {
                 .setParameter("t", n.t()).setParameter("id", studio).setParameter("b", b).getResultList().isEmpty()) {
             throw ProblemException.field(400, "Studio không thuộc CLB.", "studioId", "Chọn studio của CLB này.");
         }
+        // Chỉ kiểm khi đổi HLV: form luôn gửi lại HLV hiện tại, buổi cũ của người không còn là HLV vẫn sửa giờ được.
+        if (hlv != null && (s[5] == null || hlv != ((Number) s[5]).longValue())) kiemHlv(n, hlv, b);
         OffsetDateTime kt = bd.plusMinutes(tl);
         kiemTrung(n, b, hlv, studio, bd, kt, 0L, sid);
         em.createNativeQuery("update sessions set starts_at = :bd, ends_at = :kt, space_id = :sp, updated_at = now() where tenant_id = :t and id = :id")

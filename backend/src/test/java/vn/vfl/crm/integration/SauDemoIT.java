@@ -302,7 +302,16 @@ class SauDemoIT {
         var dm = lopNhom.luuDanhMuc(null, new LopNhomViews.LuuDanhMuc("Yoga 991", null));
         var st = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S991", "Studio 991", 20));
         long hlv = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        long keToan = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_ACCOUNTANT);
         LocalDate homNay = LocalDate.now(VN);
+
+        // Danh sách HLV chỉ gồm HLV (vai trò COACH / vị trí PT), không phải mọi nhân viên của CLB.
+        assertThat(lopNhom.hlv(String.valueOf(b1))).extracting(LopNhomViews.Hlv::id)
+                .contains(String.valueOf(hlv)).doesNotContain(String.valueOf(keToan));
+        assertThatThrownBy(() -> lopNhom.taoLop(new LopNhomViews.LuuLop("Kế toán dạy", dm.id(), String.valueOf(b1),
+                String.valueOf(keToan), st.id(), 5, homNay.toString(), homNay.plusDays(27).toString(), "06:00", 60,
+                List.of(1), null))).hasMessageContaining("HLV không hợp lệ");
+
         var lop = lopNhom.taoLop(new LopNhomViews.LuuLop("Yoga sáng", dm.id(), String.valueOf(b1), String.valueOf(hlv),
                 st.id(), 1, homNay.toString(), homNay.plusDays(27).toString(), "23:30", 60, List.of(1, 3, 5), null));
         assertThat(lop.thu()).containsExactly(1, 3, 5);
