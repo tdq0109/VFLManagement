@@ -27,7 +27,8 @@ import type { BuoiLop, Lop, LuuLopInput, TrangThaiLop } from './types';
 
    Một lớp = tên, category, HLV đứng lớp, studio, sĩ số tối đa, ngày bắt đầu / kết thúc, lịch tuần (thứ +
    giờ + thời lượng). Lưu lớp là sinh các buổi; sửa lớp sinh lại các buổi tương lai; từng buổi sửa / huỷ
-   riêng được. Đăng ký hội viên theo lớp (cả khoá): cần gói hội viên đang hiệu lực tại CLB, không vượt sĩ số. */
+   riêng được. Đăng ký hội viên theo lớp (cả khoá): cần gói hội viên có lớp nhóm (Class / Gym + Class)
+   đang hiệu lực tại CLB, không vượt sĩ số. */
 
 type Tab = 'lop' | 'lich' | 'danh-muc';
 const THU = [1, 2, 3, 4, 5, 6, 7] as const;

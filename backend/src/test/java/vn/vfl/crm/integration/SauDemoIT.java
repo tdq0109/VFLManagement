@@ -296,7 +296,7 @@ class SauDemoIT {
     // ═══════════════════════════════ CLS-01…03 ═══════════════════════════════
 
     @Test
-    @DisplayName("CLS: tạo lớp sinh buổi; đăng ký cần gói hội viên đang hiệu lực, không vượt sĩ số")
+    @DisplayName("CLS: tạo lớp sinh buổi; đăng ký cần gói hội viên có lớp nhóm đang hiệu lực, không vượt sĩ số")
     void lopNhom() throws Exception {
         lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
         var dm = lopNhom.luuDanhMuc(null, new LopNhomViews.LuuDanhMuc("Yoga 991", null));
@@ -318,9 +318,18 @@ class SauDemoIT {
         // Chưa có gói hội viên → NOT_ELIGIBLE.
         assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1))))
                 .hasMessageContaining("NOT_ELIGIBLE");
+        // Gói chỉ Gym (chỉ quyền vào cửa) → không đăng ký lớp được (RV-Q108).
         long pv = sanPham("SP-991C", "membership");
-        goi(khach1, pv, "now() + interval '60 day'", 0, 0);
-        goi(khach2, pv, "now() + interval '60 day'", 0, 0);
+        long[] g1 = goi(khach1, pv, "now() + interval '60 day'", 0, 0);
+        quyenLoi(g1, "access");
+        assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1))))
+                .hasMessageContaining("NOT_ELIGIBLE")
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors().toString()).contains("chỉ có Gym"));
+        assertThat(lopNhom.hoiVienHopLe(String.valueOf(b1), null)).extracting(LopNhomViews.HoiVienChon::khachId)
+                .doesNotContain(String.valueOf(khach1));
+        // Gym + Class.
+        quyenLoi(g1, "class");
+        quyenLoi(goi(khach2, pv, "now() + interval '60 day'", 0, 0), "class");
         assertThat(lopNhom.hoiVienHopLe(String.valueOf(b1), null)).extracting(LopNhomViews.HoiVienChon::khachId)
                 .contains(String.valueOf(khach1));
         var dk = lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1)));
@@ -430,6 +439,16 @@ class SauDemoIT {
                 }
             }
             return new long[]{don, goi, ghe, quyen};
+        }
+    }
+
+    /** Quyền lợi không giới hạn của gói hội viên: 'access' = Gym, 'class' = lớp nhóm. */
+    private void quyenLoi(long[] goi, String loai) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("INSERT INTO membership_entitlements (tenant_id, membership_id, participant_id,"
+                    + " service_type_id, usage_kind, is_unlimited) VALUES (" + TENANT + ", " + goi[1] + ", " + goi[2]
+                    + ", " + dichVu + ", '" + loai + "', true)");
         }
     }
 

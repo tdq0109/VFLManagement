@@ -3860,7 +3860,7 @@
   "lopNhom.tt.ngung": "Stopped",
   "lopNhom.hocVien": "Participants ({so})",
   "lopNhom.dangKyHoiVien": "Register member",
-  "lopNhom.dangKyMoTa": "Only members with an active membership at this club. {con} spots left.",
+  "lopNhom.dangKyMoTa": "Only members with an active Class or Gym + Class membership at this club (Gym-only and PT packages are not eligible). {con} spots left.",
   "lopNhom.daDay": "Class full",
   "lopNhom.chuaCoHocVien": "No registrations yet.",
   "lopNhom.dangKyLuc": "Registered {luc} · {nguoi}",
