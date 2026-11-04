@@ -547,6 +547,8 @@
   "hopDong.tongHopDong": "Tổng hợp đồng",
   "hopDong.daThu": "Đã thu",
   "hopDong.phieuThu": "Phiếu thu",
+  "hopDong.taoPhieuThuMoi": "Tạo phiếu thu mới",
+  "hopDong.phienThuDaXong": "Đã ghi phiếu thu {soTien} thành công. Thu kỳ tiếp thì bấm Tạo phiếu thu mới.",
   "hopDong.ghiPhieuThu": "Ghi phiếu thu",
   "hopDong.phuongThuc": "Phương thức",
   "hopDong.soPhieuMaGd": "Số phiếu, mã giao dịch chuyển khoản…",

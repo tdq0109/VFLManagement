@@ -547,6 +547,8 @@
   "hopDong.tongHopDong": "Contract total",
   "hopDong.daThu": "Collected",
   "hopDong.phieuThu": "Payments",
+  "hopDong.taoPhieuThuMoi": "New receipt",
+  "hopDong.phienThuDaXong": "Receipt of {soTien} recorded. To collect the next instalment, press New receipt.",
   "hopDong.ghiPhieuThu": "Record a payment",
   "hopDong.phuongThuc": "Method",
   "hopDong.soPhieuMaGd": "Receipt number, bank reference…",

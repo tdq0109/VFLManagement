@@ -131,10 +131,10 @@ export function HopDongScreen() {
     updateMut.mutate({ id, input }, { onSuccess: () => setPanel({ mode: 'detail', id }) });
   }
 
-  function submitThanhToan(input: ThanhToanInput) {
+  function submitThanhToan(input: ThanhToanInput, khoaLanThu: string) {
     if (!hd) return;
     thuMut.reset();
-    thuMut.mutate({ id: hd.id, input });
+    thuMut.mutate({ id: hd.id, input, khoaLanThu });
   }
 
   function moXacNhan(den: TrangThaiHopDong, ky?: string | null) {
@@ -280,10 +280,10 @@ export function HopDongScreen() {
               ganNguoiBanPending={ganNguoiBanMut.isPending}
               onXacNhanDaThanhToan={() => xacNhanMut.mutate({
                 id: hd.id,
-                /* Khoá ổn định theo hợp đồng: bấm lại sau khi mất mạng là cùng một lệnh, không
-                   phải lệnh thứ hai. Sinh UUID mới mỗi lần bấm sẽ biến retry thành lần cấp gói
-                   thứ hai. */
-                idempotencyKey: `confirm-payment:${hd.id}`,
+                /* Khoá ổn định theo hợp đồng VÀ số phiếu thu: bấm lại sau khi mất mạng là cùng một lệnh,
+                   không phải lệnh thứ hai. 04/11 (trả góp): có phiếu mới (kỳ sau) thì là lần xác nhận khác —
+                   khoá chỉ theo hợp đồng sẽ trả lại kết quả của kỳ trước. */
+                idempotencyKey: `confirm-payment:${hd.id}:${hd.thanhToan.length}`,
               })}
             />
           ) : null}
