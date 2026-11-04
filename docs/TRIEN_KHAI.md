@@ -174,6 +174,7 @@ Required reviewers). Biến tuỳ chọn `VPS_TEST_DIR` (mặc định `/opt/vfl
 | Xem phiên bản / sức khoẻ | `cd /opt/vfl-test && ./deploy.sh status` |
 | Quay lui bản test | `cd /opt/vfl-test && ./deploy.sh rollback` |
 | Làm sạch dữ liệu test, nạp lại cấu hình mới nhất của production | `cd /opt/vfl-test && ./nap-du-lieu-tu-production.sh` |
+| Chép TOÀN BỘ dữ liệu production sang test (khách, lead, hợp đồng, tiền…; hai bên phải cùng phiên bản migration) | `cd /opt/vfl-test && ./nap-du-lieu-tu-production.sh --tat-ca` |
 | Log backend test | `cd /opt/vfl-test && docker compose logs -f --tail=200 vfl-test-backend` |
 | psql vào DB test | `cd /opt/vfl-test && docker compose exec vfl-test-db psql -U postgres vfl_test` |
 | DBeaver từ máy mình | SSH tunnel `vfl@103.90.227.243` → `localhost:55434`, DB `vfl_test`, user `postgres`, mật khẩu `TEST_DB_PASSWORD` |
