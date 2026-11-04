@@ -155,6 +155,33 @@ class SauDemoIT {
                 null), null))
                 .hasMessageContaining("Số biên nhận đã dùng");
 
+        // Bộ lọc 04/11/2026: loại thanh toán, khoảng tiền, người thu, khung giờ trong ngày (kể cả qua nửa đêm).
+        java.util.function.Function<PhieuThuService.BoLocThem, List<String>> loc = bt ->
+                phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, bt).stream()
+                        .map(PhieuThuViews.PhieuThu::soPhieu).toList();
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, "dat_coc", null, null, null)))
+                .containsExactly(ph.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, "thanh-toan-phan-thieu", null, null, null)))
+                .containsExactly(ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, null, 500_000L, null)))
+                .containsExactly(ph.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, null, null, 500_000L)))
+                .containsExactly(ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, ph.nguoiThuId(), null, null)))
+                .containsExactlyInAnyOrder(ph.soPhieu(), ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, "999999999", null, null))).isEmpty();
+        long phut = soLong("SELECT (extract(hour FROM ph.collected_at AT TIME ZONE b.timezone) * 60"
+                + " + extract(minute FROM ph.collected_at AT TIME ZONE b.timezone))::bigint FROM phieu_thu ph"
+                + " JOIN branches b ON b.tenant_id = ph.tenant_id AND b.id = ph.branch_id WHERE ph.id = " + ph.id());
+        String gio = String.format("%02d:%02d", phut / 60, phut % 60);
+        String sau = String.format("%02d:%02d", ((phut + 1) % 1440) / 60, ((phut + 1) % 1440) % 60);
+        String truoc = String.format("%02d:%02d", ((phut + 1439) % 1440) / 60, ((phut + 1439) % 1440) % 60);
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(gio, gio, null, null, null, null))).contains(ph.soPhieu());
+        // Khung "phút sau → phút trước" bao trọn ngày TRỪ đúng phút thu phiếu 1 (đi qua nửa đêm).
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(sau, truoc, null, null, null, null))).doesNotContain(ph.soPhieu());
+        assertThatThrownBy(() -> loc.apply(new PhieuThuService.BoLocThem("25:00", null, null, null, null, null)))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class);
+
         // Sửa phần không đụng tiền.
         var sua = phieuThu.sua(ph.id(), new PhieuThuViews.SuaPhieu("Nguyễn Văn Nộp", "0909", null, "Đã sửa"));
         assertThat(sua.nguoiNopTen()).isEqualTo("Nguyễn Văn Nộp");

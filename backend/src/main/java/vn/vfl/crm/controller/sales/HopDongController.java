@@ -54,9 +54,19 @@ public class HopDongController {
             /* `status` là tên tham số mà hợp đồng giao diện đợt C công bố (cho-kich-hoat |
                da-kich-hoat | dang-hieu-luc | da-cham-dut…); `trangThai` là tên FE đang gửi. Nhận
                cả hai, `trangThai` thắng khi có cả hai. */
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            /* Bộ lọc 04/11/2026 — xem HopDongQueryService.BoLoc. */
+            @RequestParam(required = false) String theo,
+            @RequestParam(required = false) String tuNgay,
+            @RequestParam(required = false) String denNgay,
+            @RequestParam(required = false) String tuGio,
+            @RequestParam(required = false) String denGio,
+            @RequestParam(required = false) String loaiGoi,
+            @RequestParam(required = false) String saleId,
+            @RequestParam(required = false) String thanhToan) {
         String loc = trangThai != null && !trangThai.isBlank() ? trangThai : status;
-        return queryService.list(page, pageSize, search, loc, locationId);
+        return queryService.list(page, pageSize, search, loc, locationId,
+                new HopDongQueryService.BoLoc(theo, tuNgay, denNgay, tuGio, denGio, loaiGoi, saleId, thanhToan));
     }
 
     /**

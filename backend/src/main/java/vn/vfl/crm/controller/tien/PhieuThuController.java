@@ -62,8 +62,15 @@ public class PhieuThuController {
                                                  @RequestParam(required = false) String denNgay,
                                                  @RequestParam(required = false) String phuongThuc,
                                                  @RequestParam(required = false) String trangThai,
-                                                 @RequestParam(required = false) String q) {
-        return service.danhSach(locationId, tuNgay, denNgay, phuongThuc, trangThai, q);
+                                                 @RequestParam(required = false) String q,
+                                                 @RequestParam(required = false) String tuGio,
+                                                 @RequestParam(required = false) String denGio,
+                                                 @RequestParam(required = false) String loaiThanhToan,
+                                                 @RequestParam(required = false) String nguoiThuId,
+                                                 @RequestParam(required = false) Long soTienTu,
+                                                 @RequestParam(required = false) Long soTienDen) {
+        return service.danhSach(locationId, tuNgay, denNgay, phuongThuc, trangThai, q,
+                new PhieuThuService.BoLocThem(tuGio, denGio, loaiThanhToan, nguoiThuId, soTienTu, soTienDen));
     }
 
     @GetMapping("/phieu-thu/hop-dong-con-no")

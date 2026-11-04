@@ -299,9 +299,49 @@ public class PhieuThuService {
 
     /* ════════════════════════ Đọc ════════════════════════ */
 
+    /**
+     * Bộ lọc thêm 04/11/2026. {@code tuGio}/{@code denGio} (HH:mm) là khung giờ trong MỖI ngày của
+     * khoảng ngày, theo giờ CLB; từ &gt; đến = qua nửa đêm. Hai đầu tính cả.
+     */
+    public record BoLocThem(String tuGio, String denGio, String loaiThanhToan, String nguoiThuId,
+                            Long soTienTu, Long soTienDen) {
+        public static final BoLocThem TRONG = new BoLocThem(null, null, null, null, null, null);
+    }
+
+    private static final java.util.Set<String> LOAI_THANH_TOAN = java.util.Set.of("dat_coc", "thanh_toan_du", "thanh_toan_phan_thieu");
+
+    /** "HH:mm" → số phút từ 0:00; trống → null. */
+    static Integer phutTrongNgay(String truong, String v) {
+        String s = LeadFlow.trimToNull(v);
+        if (s == null) return null;
+        var m = java.util.regex.Pattern.compile("^([01]?\\d|2[0-3]):([0-5]\\d)$").matcher(s);
+        if (!m.matches()) throw new vn.vfl.crm.exception.FieldValidationException(truong, "Giờ phải có dạng HH:mm (00:00 – 23:59)");
+        return Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
+    }
+
     @Transactional(readOnly = true)
     public List<PhieuThuViews.PhieuThu> danhSach(String locationId, String tuNgay, String denNgay, String phuongThuc,
                                                  String trangThai, String q) {
+        return danhSach(locationId, tuNgay, denNgay, phuongThuc, trangThai, q, BoLocThem.TRONG);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PhieuThuViews.PhieuThu> danhSach(String locationId, String tuNgay, String denNgay, String phuongThuc,
+                                                 String trangThai, String q, BoLocThem them) {
+        BoLocThem bt = them != null ? them : BoLocThem.TRONG;
+        Integer tuPhut = phutTrongNgay("tuGio", bt.tuGio());
+        Integer denPhut = phutTrongNgay("denGio", bt.denGio());
+        String loaiTT = LeadFlow.trimToNull(bt.loaiThanhToan());
+        if (loaiTT != null) loaiTT = loaiTT.replace('-', '_');
+        if (loaiTT != null && !LOAI_THANH_TOAN.contains(loaiTT)) {
+            throw new vn.vfl.crm.exception.FieldValidationException("loaiThanhToan", "Giá trị hợp lệ: " + LOAI_THANH_TOAN);
+        }
+        long nguoiThu;
+        try {
+            nguoiThu = LeadFlow.trimToNull(bt.nguoiThuId()) == null ? 0L : Long.parseLong(bt.nguoiThuId().trim());
+        } catch (NumberFormatException e) {
+            throw new vn.vfl.crm.exception.FieldValidationException("nguoiThuId", "Mã người thu không hợp lệ");
+        }
         TenantUserPrincipal p = nguoi();
         long t = p.getActiveTenantId();
         long loc = CaThuNganService.idLoc(locationId);
@@ -325,6 +365,16 @@ public class PhieuThuService {
                            and (:den = '' or (ph.collected_at at time zone b.timezone)::date <= cast(:den as date))
                            and (:tu = '' or (ph.collected_at at time zone b.timezone)::date >= cast(:tu as date))
                            and (:pt = '' or ph.method = :pt)
+                           and (:coGio = false or (case when :tuPhut <= :denPhut
+                                 then (extract(hour from ph.collected_at at time zone b.timezone) * 60
+                                       + extract(minute from ph.collected_at at time zone b.timezone)) between :tuPhut and :denPhut
+                                 else (extract(hour from ph.collected_at at time zone b.timezone) * 60
+                                       + extract(minute from ph.collected_at at time zone b.timezone)) >= :tuPhut
+                                   or (extract(hour from ph.collected_at at time zone b.timezone) * 60
+                                       + extract(minute from ph.collected_at at time zone b.timezone)) <= :denPhut end))
+                           and (:loaiTT = '' or ph.loai_thanh_toan = :loaiTT)
+                           and (:nguoiThu = 0 or ph.collected_by = :nguoiThu)
+                           and ph.tong_tien >= :tienTu and ph.tong_tien <= :tienDen
                            and (:q = '' or ph.so_phieu ilike :tim or ph.payer_name ilike :tim or coalesce(ph.payer_phone, '') ilike :tim
                                 or exists (select 1 from payments x join contracts k on k.tenant_id = x.tenant_id and k.order_id = x.order_id
                                             where x.tenant_id = ph.tenant_id and x.phieu_thu_id = ph.id and k.contract_no ilike :tim))
@@ -337,6 +387,13 @@ public class PhieuThuService {
                 .setParameter("pt", method)
                 .setParameter("q", tim == null ? "" : tim)
                 .setParameter("tim", "%" + (tim == null ? "" : tim) + "%")
+                .setParameter("coGio", tuPhut != null || denPhut != null)
+                .setParameter("tuPhut", tuPhut == null ? 0 : tuPhut)
+                .setParameter("denPhut", denPhut == null ? 1439 : denPhut)
+                .setParameter("loaiTT", loaiTT == null ? "" : loaiTT)
+                .setParameter("nguoiThu", nguoiThu)
+                .setParameter("tienTu", java.math.BigDecimal.valueOf(bt.soTienTu() == null ? 0L : bt.soTienTu()))
+                .setParameter("tienDen", java.math.BigDecimal.valueOf(bt.soTienDen() == null ? Long.MAX_VALUE : bt.soTienDen()))
                 .getResultList();
         List<PhieuThuViews.PhieuThu> kq = new ArrayList<>();
         String tt = LeadFlow.trimToNull(trangThai);

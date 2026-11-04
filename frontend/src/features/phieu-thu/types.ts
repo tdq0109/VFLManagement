@@ -95,6 +95,13 @@ export interface BoLocPhieu {
   phuongThuc?: string;
   trangThai?: string;
   q?: string;
+  /** HH:mm — khung giờ trong mỗi ngày của khoảng ngày; từ > đến = qua nửa đêm. */
+  tuGio?: string;
+  denGio?: string;
+  loaiThanhToan?: string;
+  nguoiThuId?: string;
+  soTienTu?: number;
+  soTienDen?: number;
 }
 
 export interface HopDongConNo {

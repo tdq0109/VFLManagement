@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.repository.ContractRepository;
 import vn.vfl.crm.repository.CustomerRepository;
 import vn.vfl.crm.repository.MemberRepository;
 import vn.vfl.crm.support.RequiresTestDatabase;
@@ -41,6 +42,9 @@ class SearchQueryIT {
 
     @Autowired
     private CustomerRepository customerRepository;
+
+    @Autowired
+    private ContractRepository contractRepository;
 
     @Test
     @DisplayName("member search with no search term (the 500 in production)")
@@ -137,5 +141,23 @@ class SearchQueryIT {
                         .doesNotThrowAnyException();
             }
         }
+    }
+
+    @Test
+    @DisplayName("contract list (native SQL): every date basis, time window, payment state and combination")
+    void contractListFilters() {
+        for (String theo : new String[] {"lap", "ban", "ky", "kich-hoat"}) {
+            for (String thanhToan : new String[] {"", "chua-thu", "con-no", "da-du"}) {
+                assertThatCode(() -> contractRepository.timKiem(
+                        TENANT, false, List.of(1L, 2L), "", 0L, "", "%%", theo, true,
+                        "2026-01-01", "2026-12-31", 1320, 360, "pt_package", 1L, thanhToan, PageRequest.of(0, 20)))
+                        .as("theo=%s thanhToan=%s", theo, thanhToan)
+                        .doesNotThrowAnyException();
+            }
+        }
+        assertThatCode(() -> contractRepository.timKiem(
+                TENANT, true, List.of(-1L), "completed", 1L, "an", "%an%", "lap", false,
+                "1900-01-01", "9999-12-31", 0, 1439, "", 0L, "", PageRequest.of(1, 20)))
+                .doesNotThrowAnyException();
     }
 }

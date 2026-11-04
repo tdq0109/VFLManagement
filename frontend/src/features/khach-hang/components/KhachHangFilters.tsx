@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useDanhMucNguon } from '@/features/lead/hooks/useLead';
 
@@ -75,8 +75,7 @@ export function KhachHangFilters({ value, onChange }: Props) {
 
       <label className="flex items-center gap-1 text-xs text-muted">
         {t('khachHang.loc.taoTu')}
-        <input
-          type="date"
+        <NgayInput
           value={value.taoTu ?? ''}
           max={value.taoDen || undefined}
           onChange={(e) => doi({ taoTu: e.target.value || undefined })}
@@ -85,8 +84,7 @@ export function KhachHangFilters({ value, onChange }: Props) {
       </label>
       <label className="flex items-center gap-1 text-xs text-muted">
         {t('khachHang.loc.den')}
-        <input
-          type="date"
+        <NgayInput
           value={value.taoDen ?? ''}
           min={value.taoTu || undefined}
           onChange={(e) => doi({ taoDen: e.target.value || undefined })}
