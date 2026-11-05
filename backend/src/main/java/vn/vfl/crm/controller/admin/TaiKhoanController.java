@@ -101,6 +101,23 @@ public class TaiKhoanController {
         return service.doiVaiTro(id, body);
     }
 
+    /** GET /api/v1/accounts/{id}/quyen-rieng — quyền riêng (V55) của tài khoản + danh mục mã quyền. */
+    @GetMapping("/{id}/quyen-rieng")
+    public TaiKhoanViews.QuyenRieng quyenRieng(@PathVariable Long id) {
+        return service.quyenRieng(id);
+    }
+
+    /**
+     * PUT /api/v1/accounts/{id}/quyen-rieng — đặt lại quyền cộng thêm cho riêng tài khoản này.
+     *
+     * <p>Lỗi: 403 thiếu {@code ACCOUNT_ROLE_ASSIGN}, 409 {@code SELF_ROLE_CHANGE}, 422 mã quyền không tồn tại.
+     */
+    @org.springframework.web.bind.annotation.PutMapping("/{id}/quyen-rieng")
+    public TaiKhoanViews.QuyenRieng doiQuyenRieng(
+            @PathVariable Long id, @RequestBody TaiKhoanViews.DoiQuyenRieng body) {
+        return service.doiQuyenRieng(id, body);
+    }
+
     /**
      * PATCH /api/v1/accounts/{id}/trang-thai — bật hoặc khoá lối vào.
      *

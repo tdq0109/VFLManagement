@@ -118,6 +118,12 @@ export const khachHangApi = {
         query: {
           // Backend nhận `q`; bỏ hẳn khi rỗng để không gửi chuỗi trắng.
           q: params.search?.trim() || undefined,
+          clbId: params.clbId,
+          hoiVien: params.hoiVien,
+          nguonId: params.nguonId,
+          sdt: params.sdt,
+          taoTu: params.taoTu,
+          taoDen: params.taoDen,
           page: params.page - 1,
           size: params.pageSize,
         },

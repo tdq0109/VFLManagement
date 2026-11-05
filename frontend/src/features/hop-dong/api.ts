@@ -5,6 +5,7 @@ import type {
   HopDong,
   HopDongInput,
   HopDongListParams,
+  KyTraGopNhap,
   PhuLucHopDong,
   TaiLieuHopDong,
   ThanhToanInput,
@@ -228,6 +229,14 @@ export const hopDongApi = {
         search: params.search,
         trangThai: params.trangThai,
         locationId: params.locationId,
+        theo: params.theo,
+        tuNgay: params.tuNgay,
+        denNgay: params.denNgay,
+        tuGio: params.tuGio,
+        denGio: params.denGio,
+        loaiGoi: params.loaiGoi,
+        saleId: params.saleId,
+        thanhToan: params.thanhToan,
       },
     });
   },
@@ -354,11 +363,20 @@ export const hopDongApi = {
   },
 
   /** Ghi một phiếu thu. Trả về hợp đồng đã cập nhật để màn tính lại còn phải thu. */
-  thanhToan(id: string, input: ThanhToanInput): Promise<HopDong> {
+  /** 03/11 — lưu lịch kỳ góp (thay toàn bộ; rỗng = bỏ lịch). */
+  luuLichTraGop(id: string, ky: KyTraGopNhap[]): Promise<HopDong> {
+    return api.put<HopDong>(`${BASE}/${id}/lich-tra-gop`, { ky });
+  },
+
+  /**
+   * `khoaLanThu`: khoá của MỘT lần thu (một phiên form "Ghi phiếu thu"), giữ nguyên khi bấm lại sau lỗi mạng,
+   * đổi khi mở phiếu thu mới. 04/11: trước đây khoá dựng từ số tiền + phương thức + số biên nhận, nên kỳ 2 và
+   * kỳ 3 cùng 11.308.000 tiền mặt trùng khoá — lần thu thứ ba nhận lại kết quả lần hai, báo "đã ghi" mà không
+   * có phiếu nào.
+   */
+  thanhToan(id: string, input: ThanhToanInput, khoaLanThu: string): Promise<HopDong> {
     return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input, {
-      /* Số biên nhận nằm trong khoá: hai lần thu cùng số tiền / phương thức nhưng khác cuống giấy là
-         hai lần thu thật, không phải một lần gửi lại. */
-      headers: { 'Idempotency-Key': `thu-tien:${id}:${input.soTien}:${input.phuongThuc}:${input.soBienNhan ?? ''}` },
+      headers: { 'Idempotency-Key': `thu-tien:${id}:${khoaLanThu}` },
     });
   },
 

@@ -121,6 +121,9 @@ class ContractDraftEditIT {
                     + " ',' ORDER BY p.seat_no) FROM order_item_participants p JOIN customers cu ON cu.id = p.customer_id"
                     + " JOIN order_items oi ON oi.id = p.order_item_id WHERE oi.order_id = " + donId))
                     .endsWith(":-,Bé Mới Sửa:Con");
+            assertThat(chuoi(st, "SELECT count(*) FROM leads l JOIN customers cu ON cu.id = l.customer_id"
+                    + " WHERE l.tenant_id = " + TENANT + " AND cu.full_name = 'Bé Mới Sửa'"))
+                    .as("03/11: người dùng gói mới không sinh lead (trigger customers_auto_lead bị tắt)").isEqualTo("0");
             assertThat(chuoi(st, "SELECT count(*) FROM contract_discounts WHERE order_id = " + donId))
                     .as("nguồn giảm cũ bị gỡ khi báo giá mới không giảm").isEqualTo("0");
             assertThat(chuoi(st, "SELECT contract_type || '|' || workflow_status FROM contracts WHERE id = " + id))

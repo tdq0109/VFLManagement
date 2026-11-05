@@ -63,7 +63,7 @@ public final class LopNhomViews {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TaoDangKy(String khachId) {}
 
-    /** Hội viên đủ điều kiện đăng ký (có gói hội viên đang hiệu lực dùng được tại CLB). */
+    /** Hội viên đủ điều kiện đăng ký (có gói hội viên gồm lớp nhóm, đang hiệu lực dùng được tại CLB). */
     public record HoiVienChon(String khachId, String hoTen, String soDienThoai, String maKhach, String maGoi,
                               String tenGoi, String hetHan) {}
 }

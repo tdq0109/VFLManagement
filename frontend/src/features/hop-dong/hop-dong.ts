@@ -63,12 +63,14 @@ export const CHUYEN_TIEP: Record<TrangThaiHopDong, readonly TrangThaiHopDong[]> 
  * mang vai trò `staff` vẫn bị nút chặn với lời nhắn "cần Kế toán trở lên" — frontend từ chối
  * đúng cái việc mà backend cho phép.
  */
-export const MA_QUYEN_CHUYEN: Partial<Record<TrangThaiHopDong, string>> = {
-  'cho-thu-tien': 'ORDER_CREATE',
-  'da-phat-hanh': 'PAYMENT_CONFIRM',
-  'da-ky': 'SALES_WRITE',
-  'da-kich-hoat': 'MEMBER_MANAGE',
-  'da-huy': 'SALES_WRITE',
+export const MA_QUYEN_CHUYEN: Partial<Record<TrangThaiHopDong, readonly string[]>> = {
+  /* Khớp QuyenHopDong.CHOT / TAO ở backend: có MỘT mã trong danh sách là đủ. Trước 03/11 bước ký
+     chỉ nhận SALES_WRITE nên Sale giữ CONTRACT_CONFIRM bị khoá nút Ký dù backend cho phép. */
+  'cho-thu-tien': ['CONTRACT_CONFIRM', 'SALES_WRITE', 'ORDER_CREATE'],
+  'da-phat-hanh': ['PAYMENT_CONFIRM'],
+  'da-ky': ['CONTRACT_CONFIRM', 'SALES_WRITE'],
+  'da-kich-hoat': ['MEMBER_MANAGE'],
+  'da-huy': ['SALES_WRITE'],
 };
 
 /**
@@ -105,6 +107,8 @@ export const QUYEN_CHUYEN: Record<TrangThaiHopDong, Role> = {
 export const BUOC_HOP_DONG: { khoa: string; trangThai: readonly TrangThaiHopDong[] }[] = [
   { khoa: 'hopDong.buoc.baoGia', trangThai: ['bao-gia'] },
   { khoa: 'hopDong.buoc.thuTien', trangThai: ['cho-thu-tien'] },
+  /* 03/11: bỏ bước kế toán xác minh — người thu xác nhận luôn. Bước chỉ còn hiện cho hợp đồng còn phiếu
+     chờ xác nhận (người thu không giữ PAYMENT_CONFIRM) — xem buocHienThi(). */
   { khoa: 'hopDong.buoc.xacMinh', trangThai: ['cho-xac-minh'] },
   { khoa: 'hopDong.buoc.phatHanhKy', trangThai: ['da-phat-hanh', 'da-ky'] },
   /* QĐ10 (họp 15/10): sau ký là "Chờ kích hoạt" (gói chưa tới ngày), bước cuối là "Đã kích
@@ -266,11 +270,49 @@ export function buocKeTiep(tu: TrangThaiHopDong): TrangThaiHopDong | null {
 
 /** Chỉ số bước trên thanh tiến trình; -1 nếu hợp đồng đã ra khỏi luồng thuận. */
 export function buocHienTai(trangThai: TrangThaiHopDong): number {
-  return BUOC_HOP_DONG.findIndex((b) => b.trangThai.includes(trangThai));
+  return buocHienThi(trangThai).findIndex((b) => b.trangThai.includes(trangThai));
+}
+
+/** Các bước vẽ trên thanh tiến trình. Bước "Xác minh" chỉ hiện khi hợp đồng đang thực sự ở đó
+    (phiếu còn chờ người có PAYMENT_CONFIRM xác nhận); luồng bình thường đi thẳng Thu tiền →
+    Phát hành & ký. */
+export function buocHienThi(trangThai: TrangThaiHopDong) {
+  return BUOC_HOP_DONG.filter((b) => b.khoa !== 'hopDong.buoc.xacMinh' || trangThai === 'cho-xac-minh');
+}
+
+/**
+ * 03/11 — đặt cọc / trả góp: tiền tối thiểu phải thu để phát hành / ký / kích hoạt. Backend tính theo "% thu
+ * tối thiểu" của từng gói (màn Sản phẩm); thiếu số này (bản backend cũ, không có quyền tiền) thì là tổng hợp đồng.
+ */
+export function nguongPhatHanh(hd: Pick<HopDong, 'dong'> & { nguongPhatHanh?: Vnd | null }): Vnd {
+  const tong = tinhTongHopDong(hd.dong).tong;
+  return hd.nguongPhatHanh == null ? tong : Math.min(tong, hd.nguongPhatHanh);
+}
+
+/** Đã thu (đã xác minh) đạt ngưỡng phát hành chưa. */
+export function daDatNguong(
+  hd: Pick<HopDong, 'dong'> & { nguongPhatHanh?: Vnd | null; thanhToan: readonly ThanhToanHopDong[] },
+): boolean {
+  return tienDaThu(hd) >= nguongPhatHanh(hd);
+}
+
+/** Trạng thái còn ghi phiếu thu được (khi còn nợ): trước và SAU phát hành — trả góp thu tiếp các kỳ sau. */
+const TRANG_THAI_THU_DUOC: readonly TrangThaiHopDong[] = [
+  'cho-thu-tien',
+  'da-phat-hanh',
+  'da-ky',
+  'cho-kich-hoat',
+  'da-kich-hoat',
+];
+
+export function coTheThuTien(hd: Pick<HopDong, 'trangThai'>): boolean {
+  return TRANG_THAI_THU_DUOC.includes(hd.trangThai);
 }
 
 type HopDongDeKiem = Pick<HopDong, 'trangThai' | 'dong' | 'nguoiLapId'> & {
   thanhToan: readonly ThanhToanHopDong[];
+  /** 03/11 — ngưỡng phát hành theo % của gói (xem nguongPhatHanh). */
+  nguongPhatHanh?: Vnd | null;
   khuyenMai?: KhuyenMaiApDung;
   ngayBatDau?: string;
   /** ORD-01: yêu cầu duyệt giảm tay phải xong trước Chờ thu tiền. */
@@ -318,8 +360,8 @@ export function viSaoKhongChuyenDuoc(
       return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maHuy[0] ?? '' } };
     }
   } else if (maQuyen && coDuLieuQuyen) {
-    if (!coQuyenTaiClb(actor, maQuyen, hd.locationId)) {
-      return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maQuyen } };
+    if (!maQuyen.some((m) => coQuyenTaiClb(actor, m, hd.locationId))) {
+      return { khoa: 'hopDong.chan.thieuQuyen', thamSo: { quyen: maQuyen[0] ?? '' } };
     }
   } else {
     const canRole = QUYEN_CHUYEN[den];
@@ -340,25 +382,23 @@ export function viSaoKhongChuyenDuoc(
     }
   }
 
-  /* Chưa thu đủ thì không đi tiếp, chặn ở cả hai cửa. */
-  if ((den === 'cho-xac-minh' || den === 'da-phat-hanh') && !daThuDu(hd)) {
-    return { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } };
+  /* Chưa thu đủ ngưỡng thì không đi tiếp, chặn ở cả hai cửa. 03/11: ngưỡng = % thu tối thiểu của gói
+     (đặt cọc / trả góp); gói đòi thu đủ thì như cũ. */
+  if ((den === 'cho-xac-minh' || den === 'da-phat-hanh') && !daDatNguong(hd)) {
+    return nguongPhatHanh(hd) >= tinhTongHopDong(hd.dong).tong
+      ? { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } }
+      : { khoa: 'hopDong.chan.chuaDatNguong', thamSo: { soTien: money(nguongPhatHanh(hd) - tienDaThu(hd)) } };
   }
 
-  /* Tách nhiệm. Kiểm sau cấp bậc để câu thông báo nói đúng nguyên nhân. */
-  /* actor.id là số (hợp đồng /auth/* cũ), nguoiLapId là chuỗi thập phân theo
-     convention ID bigint của module hội viên. So sánh phải đi qua String(),
-     nếu không điều kiện luôn sai và người lập tự phát hành được. */
-  if (den === 'da-phat-hanh' && String(actor.id) === hd.nguoiLapId) {
-    return { khoa: 'hopDong.chan.tuXacMinh' };
-  }
+  /* 03/11: bỏ bước kế toán xác minh — người lập được tự phát hành (backend vốn không chặn; quyền thật là
+     PAYMENT_CONFIRM tại CLB bán, nay cấp cho mọi vai trò thu tiền). Đối soát cuối tháng thay cho tách nhiệm. */
 
   /* Hiệu lực SINH RA lúc hoàn tất (gói kích hoạt cùng lúc, ngày bắt đầu = ngày hoàn tất), nên
      không đòi ngày bắt đầu trước khi hoàn tất. Bản cũ đòi `ngayBatDau` — trường mà backend chưa
      từng trả — nên nút Hoàn tất bị khoá vĩnh viễn với mọi hợp đồng dừng ở "Đã ký". Điều kiện
      thật là đã thu đủ; backend kiểm lại. */
-  if (den === 'da-kich-hoat' && !daThuDu(hd)) {
-    return { khoa: 'hopDong.chan.chuaThuDu', thamSo: { soTien: money(conPhaiThu(hd)) } };
+  if (den === 'da-kich-hoat' && !daDatNguong(hd)) {
+    return { khoa: 'hopDong.chan.chuaDatNguong', thamSo: { soTien: money(nguongPhatHanh(hd) - tienDaThu(hd)) } };
   }
 
   return null;
@@ -367,7 +407,7 @@ export function viSaoKhongChuyenDuoc(
 /** Vì sao chưa ghi được phiếu thu — null nghĩa là thu được. Thu thừa, trả góp
     và công nợ chưa làm, hiện chỉ cho thu đúng phần còn lại hoặc ít hơn. */
 export function viSaoKhongThuDuoc(hd: HopDongDeKiem, soTien: number): LyDoChan | null {
-  if (hd.trangThai !== 'cho-thu-tien') return { khoa: 'hopDong.chanThu.saiBuoc' };
+  if (!coTheThuTien(hd)) return { khoa: 'hopDong.chanThu.saiBuoc' };
   if (!Number.isFinite(soTien) || soTien <= 0) {
     return { khoa: 'hopDong.chanThu.soTienPhaiLonHon0' };
   }

@@ -37,8 +37,13 @@ public class HoiVienController {
             @RequestParam(defaultValue = "20") int pageSize,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String locationId) {
-        return ResponseEntity.ok(hoiVienService.list(search, status, locationId, page, pageSize));
+            @RequestParam(required = false) String locationId,
+            @RequestParam(required = false) String goi,
+            @RequestParam(required = false) String loaiGoi,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate thamGiaTu,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate thamGiaDen) {
+        return ResponseEntity.ok(hoiVienService.list(search, status, locationId,
+                new HoiVienService.BoLoc(goi, loaiGoi, thamGiaTu, thamGiaDen), page, pageSize));
     }
 
     @GetMapping("/{id}")

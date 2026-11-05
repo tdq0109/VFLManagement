@@ -88,6 +88,90 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
                           @Param("q") String q,
                           Pageable pageable);
 
+    /*
+     * Danh sách hợp đồng có bộ lọc đầy đủ (04/11/2026) — SQL thuần vì cần giờ địa phương của CLB
+     * (`at time zone b.timezone`), thứ JPQL không diễn đạt được.
+     *
+     * KHÔNG tham số nào được null: chuỗi rỗng / 0 / mốc ngày xa nghĩa là "không lọc". Tham số null
+     * không rõ kiểu là nguồn của lỗi `lower(bytea)` cũ; mốc ngày luôn là ngày hợp lệ để
+     * `CAST(:tuNgay AS date)` không bao giờ gặp chuỗi rỗng.
+     *
+     *   :theo        mốc thời gian lọc: lap (ngày lập) | ban (ngày chốt bán) | ky (ngày ký) | kich-hoat
+     *   :locThoiGian có lọc ngày/giờ không — hợp đồng chưa có mốc đó (chưa ký…) bị loại khi đang lọc
+     *   :tuPhut / :denPhut   khung giờ trong ngày, phút từ 0:00 (0..1439), tính cả hai đầu.
+     *                Từ > đến = khung qua nửa đêm (22:00 → 06:00).
+     *   :thanhToan   chua-thu | con-no | da-du (so tiền đã xác nhận với tổng dòng đơn)
+     */
+    String DIEU_KIEN_HOP_DONG = """
+              FROM contracts c
+              JOIN orders o ON o.tenant_id = c.tenant_id AND o.id = c.order_id
+              JOIN branches b ON b.tenant_id = o.tenant_id AND b.id = o.branch_id
+              LEFT JOIN customers cu ON cu.tenant_id = o.tenant_id AND cu.id = o.customer_id
+              CROSS JOIN LATERAL (
+                SELECT (CASE CAST(:theo AS text) WHEN 'ky' THEN c.signed_at WHEN 'kich-hoat' THEN c.completed_at
+                                                  WHEN 'ban' THEN o.sold_at ELSE c.created_at END
+                        AT TIME ZONE coalesce(b.timezone, 'Asia/Ho_Chi_Minh')) AS luc) mc
+              CROSS JOIN LATERAL (
+                SELECT coalesce((SELECT sum(oi.gross_amount) FROM order_items oi
+                                  WHERE oi.tenant_id = o.tenant_id AND oi.order_id = o.id), 0) AS tong,
+                       coalesce((SELECT sum(CASE WHEN x.direction = 'receipt' THEN x.amount ELSE -x.amount END)
+                                   FROM payments x WHERE x.tenant_id = o.tenant_id AND x.order_id = o.id
+                                    AND x.status = 'confirmed'), 0) AS da_thu) tt
+             WHERE c.tenant_id = :tenantId
+               AND (:tenantWide OR o.branch_id IN (:branchIds))
+               AND (CAST(:workflowStatus AS text) = '' OR c.workflow_status = CAST(:workflowStatus AS text))
+               AND (CAST(:branchId AS bigint) = 0 OR o.branch_id = CAST(:branchId AS bigint))
+               AND (CAST(:q AS text) = ''
+                    OR c.contract_no ILIKE CAST(:qLike AS text)
+                    OR coalesce(cu.full_name, '') ILIKE CAST(:qLike AS text)
+                    OR coalesce(cu.phone, '') ILIKE CAST(:qLike AS text))
+               AND (NOT CAST(:locThoiGian AS boolean)
+                    OR (mc.luc IS NOT NULL
+                        AND mc.luc::date BETWEEN CAST(:tuNgay AS date) AND CAST(:denNgay AS date)
+                        AND (CASE WHEN CAST(:tuPhut AS int) <= CAST(:denPhut AS int)
+                                  THEN (extract(hour FROM mc.luc) * 60 + extract(minute FROM mc.luc))
+                                       BETWEEN CAST(:tuPhut AS int) AND CAST(:denPhut AS int)
+                                  ELSE (extract(hour FROM mc.luc) * 60 + extract(minute FROM mc.luc)) >= CAST(:tuPhut AS int)
+                                    OR (extract(hour FROM mc.luc) * 60 + extract(minute FROM mc.luc)) <= CAST(:denPhut AS int)
+                             END)))
+               AND (CAST(:loaiGoi AS text) = ''
+                    OR EXISTS (SELECT 1 FROM order_items oi
+                                 JOIN product_versions pv ON pv.tenant_id = oi.tenant_id AND pv.id = oi.product_version_id
+                                 JOIN products sp ON sp.tenant_id = pv.tenant_id AND sp.id = pv.product_id
+                                WHERE oi.tenant_id = o.tenant_id AND oi.order_id = o.id
+                                  AND sp.product_type = CAST(:loaiGoi AS text)))
+               AND (CAST(:saleId AS bigint) = 0
+                    OR EXISTS (SELECT 1 FROM order_items oi
+                                 JOIN sales_attributions sa ON sa.tenant_id = oi.tenant_id AND sa.order_item_id = oi.id
+                                WHERE oi.tenant_id = o.tenant_id AND oi.order_id = o.id
+                                  AND sa.employee_id = CAST(:saleId AS bigint)))
+               AND (CAST(:thanhToan AS text) = ''
+                    OR (CAST(:thanhToan AS text) = 'chua-thu' AND tt.da_thu <= 0 AND tt.tong > 0)
+                    OR (CAST(:thanhToan AS text) = 'con-no' AND tt.da_thu > 0 AND tt.da_thu < tt.tong)
+                    OR (CAST(:thanhToan AS text) = 'da-du' AND tt.da_thu >= tt.tong))
+            """;
+
+    @Query(value = "SELECT c.* " + DIEU_KIEN_HOP_DONG + " ORDER BY c.created_at DESC, c.id DESC",
+            countQuery = "SELECT count(*) " + DIEU_KIEN_HOP_DONG,
+            nativeQuery = true)
+    Page<Contract> timKiem(@Param("tenantId") long tenantId,
+                           @Param("tenantWide") boolean tenantWide,
+                           @Param("branchIds") java.util.Collection<Long> branchIds,
+                           @Param("workflowStatus") String workflowStatus,
+                           @Param("branchId") long branchId,
+                           @Param("q") String q,
+                           @Param("qLike") String qLike,
+                           @Param("theo") String theo,
+                           @Param("locThoiGian") boolean locThoiGian,
+                           @Param("tuNgay") String tuNgay,
+                           @Param("denNgay") String denNgay,
+                           @Param("tuPhut") int tuPhut,
+                           @Param("denPhut") int denPhut,
+                           @Param("loaiGoi") String loaiGoi,
+                           @Param("saleId") long saleId,
+                           @Param("thanhToan") String thanhToan,
+                           Pageable pageable);
+
     /** Tenant-scoped existence check, e.g. "is there a signed contract for this order". */
     @Query("""
             SELECT COUNT(c) > 0 FROM Contract c

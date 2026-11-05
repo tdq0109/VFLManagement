@@ -150,6 +150,43 @@ public class SaleBanHopDong {
         return out;
     }
 
+    /**
+     * Trong các nhân viên cho trước, ai là PT: vị trí PT / Giáo viên còn hiệu lực, hoặc vai trò COACH /
+     * PT_MANAGER (theo CLB hay cả đơn vị). Dùng để in hợp đồng tách "Sale phụ trách" và "PT phụ trách"
+     * (03/11) — cùng định nghĩa HLV với Lịch PT và danh mục lead.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> laPt(Long tenantId, java.util.Collection<Long> nhanVienIds) {
+        if (nhanVienIds == null || nhanVienIds.isEmpty()) return Set.of();
+        @SuppressWarnings("unchecked")
+        List<Number> rows = em.createNativeQuery("""
+                        select ejr.employee_id
+                          from employee_job_roles ejr
+                          join job_roles jr on jr.id = ejr.job_role_id
+                         where ejr.tenant_id = :t and ejr.employee_id in (:ids)
+                           and jr.code in ('PT', 'GIAO_VIEN')
+                           and ejr.valid_from <= current_date
+                           and (ejr.valid_to is null or ejr.valid_to >= current_date)
+                        union
+                        select u.employee_id
+                          from user_branch_roles ubr
+                          join users u on u.id = ubr.user_id
+                          join app_roles r on r.id = ubr.role_id
+                         where ubr.tenant_id = :t and u.employee_id in (:ids) and r.code in ('COACH', 'PT_MANAGER')
+                        union
+                        select u.employee_id
+                          from tenant_user_roles tur
+                          join users u on u.id = tur.user_id
+                          join app_roles r on r.id = tur.role_id
+                         where tur.tenant_id = :t and u.employee_id in (:ids) and r.code in ('COACH', 'PT_MANAGER')
+                        """)
+                .setParameter("t", tenantId).setParameter("ids", nhanVienIds)
+                .getResultList();
+        Set<Long> out = new LinkedHashSet<>();
+        for (Number n : rows) out.add(n.longValue());
+        return out;
+    }
+
     /** {@code 1 / n} với 6 chữ số (numeric(7,6)). */
     static BigDecimal tyLe(int n) {
         return BigDecimal.ONE.divide(BigDecimal.valueOf(Math.max(1, n)), 6, RoundingMode.HALF_UP);

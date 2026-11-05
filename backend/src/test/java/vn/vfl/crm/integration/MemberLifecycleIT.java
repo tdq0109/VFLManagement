@@ -186,6 +186,57 @@ class MemberLifecycleIT {
     }
 
     @Test
+    @DisplayName("bộ lọc 04/11: lọc hội viên theo loại gói / chưa có gói, lọc khách theo có-chưa hội viên")
+    void listFilters() {
+        actAsLeader();
+
+        // A: có gói loại hội viên (sản phẩm DEMO-12T là 'membership').
+        CustomerResponse coGoi = createCustomer("Loc Co Goi", "0901000011");
+        CreateOrderRequest orderReq = new CreateOrderRequest();
+        orderReq.setBranchId(branchId);
+        orderReq.setCustomerId(coGoi.getId());
+        orderReq.setChannel("pos");
+        OrderItemRequest item = new OrderItemRequest();
+        item.setProductVersionId(productVersionId);
+        item.setQuantity(1);
+        orderReq.setItems(List.of(item));
+        OrderResponse order = orderService.createOrder(orderReq);
+        orderService.confirmOrder(order.getId());
+        GrantRequest grantReq = new GrantRequest();
+        grantReq.setOrderItemId(orderService.getById(order.getId()).getItems().get(0).getId());
+        grantReq.setIdempotencyKey("it-loc-" + coGoi.getId());
+        grantService.grant(grantReq);
+
+        // B: hội viên tạo tay, chưa có gói. C: khách chưa là hội viên.
+        CustomerResponse chuaGoi = createCustomer("Loc Chua Goi", "0901000012");
+        HoiVienCreateRequest tay = new HoiVienCreateRequest();
+        tay.setCustomerId(String.valueOf(chuaGoi.getId()));
+        tay.setLocationId(String.valueOf(branchId));
+        hoiVienService.create(tay);
+        createCustomer("Loc Chua Hoi Vien", "0901000013");
+
+        java.util.function.Function<HoiVienService.BoLoc, List<String>> hv = loc ->
+                hoiVienService.list("Loc ", null, null, loc, 1, 50).getItems().stream().map(HoiVienResponse::getHoTen).toList();
+        assertThat(hv.apply(new HoiVienService.BoLoc(null, "hoi-vien", null, null))).containsExactly("Loc Co Goi");
+        assertThat(hv.apply(new HoiVienService.BoLoc(null, "pt", null, null))).isEmpty();
+        assertThat(hv.apply(new HoiVienService.BoLoc("chua-co-goi", null, null, null))).containsExactly("Loc Chua Goi");
+        assertThat(hv.apply(new HoiVienService.BoLoc(null, null, java.time.LocalDate.now().plusDays(1), null))).isEmpty();
+        assertThat(hv.apply(new HoiVienService.BoLoc(null, null, java.time.LocalDate.now(), java.time.LocalDate.now())))
+                .containsExactlyInAnyOrder("Loc Co Goi", "Loc Chua Goi");
+        assertThatThrownBy(() -> hv.apply(new HoiVienService.BoLoc("sai", null, null, null)))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class);
+
+        java.util.function.Function<CustomerService.BoLoc, List<String>> kh = loc ->
+                customerService.search("Loc ", loc, org.springframework.data.domain.PageRequest.of(0, 50)).getContent()
+                        .stream().map(CustomerResponse::getFullName).toList();
+        assertThat(kh.apply(new CustomerService.BoLoc(null, "chua", null, null, null, null))).containsExactly("Loc Chua Hoi Vien");
+        assertThat(kh.apply(new CustomerService.BoLoc(null, "co", null, null, null, null)))
+                .containsExactlyInAnyOrder("Loc Co Goi", "Loc Chua Goi");
+        assertThat(kh.apply(new CustomerService.BoLoc(branchId, null, null, "thieu", null, null))).isEmpty();
+        assertThat(kh.apply(new CustomerService.BoLoc(branchId, null, null, "co", null, null))).hasSize(3);
+    }
+
+    @Test
     @DisplayName("P01: a member created by hand starts with no package")
     void manualMemberStartsWithoutPackage() {
         actAsLeader();

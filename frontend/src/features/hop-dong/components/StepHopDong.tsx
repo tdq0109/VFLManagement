@@ -1,10 +1,10 @@
 import { Check } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { BUOC_HOP_DONG, buocHienTai } from '../hop-dong';
+import { buocHienTai, buocHienThi } from '../hop-dong';
 import { TRANG_THAI_HOP_DONG_KHOA, type TrangThaiHopDong } from '../types';
 
-/* Thanh 5 bước. Thuần trình bày: nhận trạng thái, tự tra bước từ BUOC_HOP_DONG.
+/* Thanh bước. Thuần trình bày: nhận trạng thái, tự tra bước từ buocHienThi().
 
    Hợp đồng ra khỏi luồng thuận (đã huỷ, tạm dừng) thì thanh bước vô nghĩa, hiện
    một dải nhắc trạng thái thay vì vẽ 5 ô chết. */
@@ -23,7 +23,7 @@ export function StepHopDong({ trangThai }: { trangThai: TrangThaiHopDong }) {
 
   return (
     <ol className="flex flex-wrap items-center gap-1.5">
-      {BUOC_HOP_DONG.map((b, i) => {
+      {buocHienThi(trangThai).map((b, i) => {
         const xong = i < buoc;
         const dangO = i === buoc;
         return (

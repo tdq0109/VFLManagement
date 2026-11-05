@@ -26,6 +26,7 @@ import vn.vfl.crm.service.AuditService;
 import vn.vfl.crm.util.VersionCheck;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
@@ -60,8 +61,28 @@ public class HoiVienService {
     // Read
     // ═══════════════════════════════════════════════════════════════
 
+    /** Bộ lọc thêm của màn Hội viên (04/11/2026). Mọi trường đều tuỳ chọn. */
+    public record BoLoc(String goi, String loaiGoi, java.time.LocalDate thamGiaTu, java.time.LocalDate thamGiaDen) {
+        public static final BoLoc TRONG = new BoLoc(null, null, null, null);
+    }
+
+    /** Tình trạng gói hợp lệ cho bộ lọc {@code goi}. */
+    static final Set<String> TINH_TRANG_GOI =
+            Set.of("dang-dung", "bao-luu", "cho-kich-hoat", "sap-het-han", "het-buoi", "chua-co-goi");
+    /** Loại gói trên dây → {@code products.product_type}. */
+    static final Map<String, String> LOAI_GOI = Map.of("hoi-vien", "membership", "pt", "pt_package");
+    /** "Sắp hết hạn" = gói đang dùng hết hạn trong số ngày này. */
+    static final int SAP_HET_HAN_NGAY = 30;
+    private static final java.time.ZoneId MUI_GIO = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+
     @Transactional(readOnly = true)
     public HoiVienPageResponse list(String search, String feStatus, String locationId,
+                                    int page, int pageSize) {
+        return list(search, feStatus, locationId, BoLoc.TRONG, page, pageSize);
+    }
+
+    @Transactional(readOnly = true)
+    public HoiVienPageResponse list(String search, String feStatus, String locationId, BoLoc boLoc,
                                     int page, int pageSize) {
         TenantUserPrincipal principal = requirePrincipal();
         Long tenantId = principal.getActiveTenantId();
@@ -83,11 +104,36 @@ public class HoiVienService {
         int safeSize = Math.min(Math.max(1, pageSize), 200);
         Pageable pageable = PageRequest.of(safePage - 1, safeSize);
 
+        BoLoc loc = boLoc != null ? boLoc : BoLoc.TRONG;
+        String goi = blankToNull(loc.goi());
+        if (goi != null && !TINH_TRANG_GOI.contains(goi)) {
+            throw fieldError("goi", "Tình trạng gói không hợp lệ. Giá trị hợp lệ: " + new java.util.TreeSet<>(TINH_TRANG_GOI));
+        }
+        String loaiGoiFe = blankToNull(loc.loaiGoi());
+        String loaiGoi = loaiGoiFe == null ? null : LOAI_GOI.get(loaiGoiFe);
+        if (loaiGoiFe != null && loaiGoi == null) {
+            throw fieldError("loaiGoi", "Loại gói không hợp lệ. Giá trị hợp lệ: hoi-vien, pt");
+        }
+        if (loc.thamGiaTu() != null && loc.thamGiaDen() != null && loc.thamGiaDen().isBefore(loc.thamGiaTu())) {
+            throw fieldError("thamGiaDen", "Ngày đến phải sau hoặc bằng ngày từ");
+        }
+        OffsetDateTime bayGio = OffsetDateTime.now(MUI_GIO);
+        OffsetDateTime tu = loc.thamGiaTu() == null ? MemberRepository.MOC_DAU
+                : loc.thamGiaTu().atStartOfDay(MUI_GIO).toOffsetDateTime();
+        OffsetDateTime den = loc.thamGiaDen() == null ? MemberRepository.MOC_CUOI
+                : loc.thamGiaDen().plusDays(1).atStartOfDay(MUI_GIO).toOffsetDateTime();
+
         Page<Member> result = memberRepository.search(
                 tenantId,
                 (search != null && !search.isBlank()) ? search.trim() : null,
                 dbStatus,
                 branchFilter.orElse(null),
+                goi,
+                loaiGoi,
+                bayGio,
+                bayGio.plusDays(SAP_HET_HAN_NGAY),
+                tu,
+                den,
                 pageable);
 
         // One query for the whole page rather than one per row.

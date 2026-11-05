@@ -35,7 +35,11 @@ public final class TienViews {
                            String nguoiTraId, String nguoiTraTen, long soTien, long tienTruocThue, long tienThue,
                            List<MucThue> thue, List<String> noiDung, String phuongThuc, String maGiaoDich,
                            String nguoiThuId, String nguoiThuTen, String lucThu, String lucLap, int soLanIn,
-                           boolean banSao, String lanInCuoiLuc, String lanInCuoiNguoi, boolean daHuy) {}
+                           boolean banSao, String lanInCuoiLuc, String lanInCuoiNguoi, boolean daHuy,
+                           /* 03/11 — mẫu biên nhận The A: SĐT khách, nhân viên tư vấn, loại lần thu
+                              (dat-coc | du | phan-thieu) và tiền tách Phí hội viên / Huấn luyện viên riêng / Phí khác. */
+                           String sdt, String nhanVienTen, String loaiThanhToan, long phiHoiVien, long phiPt,
+                           long phiKhac) {}
 
     /* ════════════════════════ Công nợ (PAY-12) ════════════════════════ */
 

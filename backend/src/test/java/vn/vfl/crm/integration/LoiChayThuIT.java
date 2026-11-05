@@ -234,13 +234,12 @@ class LoiChayThuIT {
         }
         assertThat(maLoi(() -> lichPt.datLich(datLich(ent, hlv, mai, 18, vn)))).isEqualTo("DAILY_SESSION_LIMIT");
 
-        // PAY-16: đơn của gói có kỳ quá hạn 10 ngày, chưa thu.
+        // PAY-16 (03/11: kỳ quá hạn chỉ cảnh báo, không chặn đặt lịch): đơn có kỳ quá hạn 10 ngày vẫn đặt được.
         long khach2 = world.customerAtB2(TENANT);
         long[] g2 = goi(khach2, pvPt, "now() + interval '60 day'", 20);
         sql("INSERT INTO payment_installments (tenant_id, order_id, sequence_no, installment_type, due_at, amount_due)"
                 + " VALUES (" + TENANT + ", " + g2[0] + ", 1, 'installment', now() - interval '10 day', 500000)");
-        assertThat(maLoi(() -> lichPt.datLich(datLich(String.valueOf(g2[3]), hlv, mai, 18, vn))))
-                .isEqualTo("PAYMENT_OVERDUE");
+        assertThat(lichPt.datLich(datLich(String.valueOf(g2[3]), hlv, mai, 18, vn))).isNotNull();
 
         // Hợp lệ: gói khác, trong 14 ngày, chưa đủ 5 buổi.
         long[] g3 = goi(khach, pvPt, "now() + interval '60 day'", 20);

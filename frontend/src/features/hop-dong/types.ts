@@ -287,6 +287,10 @@ export interface HopDong {
   /** Từng nguồn giảm cấp hợp đồng (KM + giảm tay cộng dồn từ đợt C). */
   nguonGiam?: NguonGiamHopDong[];
   tongGiamNguon?: Vnd;
+  /** 03/11 — đặt cọc / trả góp: tiền tối thiểu phải thu để phát hành / ký / kích hoạt (theo % của từng gói). */
+  nguongPhatHanh?: Vnd | null;
+  /** 03/11 — lịch kỳ góp kèm tình trạng; rỗng = không chia kỳ. */
+  lichTraGop?: KyTraGop[];
   /** CRM-12: ngày và lý do chấm dứt (mọi gói đã huỷ). */
   ngayChamDut?: IsoDateTime;
   lyDoChamDut?: string;
@@ -308,7 +312,24 @@ export interface HopDongListParams {
   search?: string;
   trangThai?: TrangThaiHopDong;
   locationId?: string;
+  /** Bộ lọc 04/11/2026 — xem HopDongQueryService.BoLoc ở backend. */
+  theo?: MocLocHopDong;
+  tuNgay?: string;
+  denNgay?: string;
+  tuGio?: string;
+  denGio?: string;
+  loaiGoi?: 'hoi-vien' | 'pt';
+  saleId?: string;
+  thanhToan?: ThanhToanLocHopDong;
 }
+
+/** Mốc thời gian để lọc theo khoảng ngày / giờ. */
+export const MOC_LOC_HOP_DONG = ['lap', 'ban', 'ky', 'kich-hoat'] as const;
+export type MocLocHopDong = (typeof MOC_LOC_HOP_DONG)[number];
+
+/** Tình trạng thu tiền: so tiền đã xác nhận với tổng hợp đồng. */
+export const THANH_TOAN_LOC_HOP_DONG = ['chua-thu', 'con-no', 'da-du'] as const;
+export type ThanhToanLocHopDong = (typeof THANH_TOAN_LOC_HOP_DONG)[number];
 
 /** Dữ liệu lập / sửa hợp đồng. Chỉ sửa được khi còn ở `bao-gia`. */
 /** Thông tin khách mới nhập ngay trên form hợp đồng. */
@@ -432,4 +453,24 @@ export interface LeadDangMoCuaKhach {
   giaiDoan: string;
   locationTen?: string;
   saleTen?: string;
+}
+
+/** 03/11 — một kỳ trả góp (backend `HopDongViews.KyTraGop`). */
+export interface KyTraGop {
+  id: string;
+  soThuTu: number;
+  /** deposit | installment | final */
+  loai: string;
+  /** yyyy-MM-dd */
+  hanTra: string;
+  soTien: Vnd;
+  daTra: Vnd;
+  trangThai: 'da-tra' | 'mot-phan' | 'chua-den-han' | 'den-han' | 'qua-han';
+}
+
+/** 03/11 — một kỳ khi soạn lịch. */
+export interface KyTraGopNhap {
+  hanTra: string;
+  soTien: number;
+  ghiChu?: string;
 }

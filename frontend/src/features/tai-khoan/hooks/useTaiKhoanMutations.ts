@@ -83,3 +83,20 @@ export function useDatLaiMatKhau() {
     }),
   );
 }
+
+/** V55 — lưu quyền riêng. Có hiệu lực khi người được cấp đăng nhập lại / làm mới phiên. */
+export function useDoiQuyenRieng() {
+  const qc = useQueryClient();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (vars: { id: string; quyen: string[] }) => taiKhoanApi.doiQuyenRieng(vars.id, vars.quyen),
+      onSuccess: (data, vars) => {
+        qc.setQueryData(keys.taiKhoan.quyenRieng(vars.id), data);
+        toast.ok(t('taiKhoan.quyenRieng.daLuu'));
+      },
+      onError: baoLoi,
+    }),
+  );
+}

@@ -308,8 +308,11 @@ public class LichPtService {
         return out;
     }
 
-    /** HLV: vị trí PT / Giáo viên còn hiệu lực, hoặc vai trò COACH tại CLB (hay cả đơn vị → CLB nhà). */
-    private static final String SQL_HLV = """
+    /**
+     * HLV: vị trí PT / Giáo viên còn hiệu lực, hoặc vai trò COACH tại CLB (hay cả đơn vị → CLB nhà).
+     * Cột: id, full_name, branch_id. Tham số :t, :clb. Lớp nhóm dùng chung định nghĩa này.
+     */
+    public static final String SQL_HLV = """
             select e.id, e.full_name, x.branch_id
               from employees e
               join (
@@ -1950,7 +1953,7 @@ public class LichPtService {
      *   <li>RV-T10: không đặt xa quá {@code datTruocNgay} ngày tới → {@code BOOKING_TOO_FAR_AHEAD};</li>
      *   <li>RV-T36: mỗi khách tối đa {@code buoiMoiNgay} buổi PT trong một ngày (giờ CLB) →
      *       {@code DAILY_SESSION_LIMIT};</li>
-     *   <li>PAY-16: đơn của gói có kỳ trả quá hạn quá 7 ngày → {@code PAYMENT_OVERDUE} (cùng luật vào cửa CHK-04).</li>
+     *   <li>PAY-16: từ 03/11 kỳ trả góp quá hạn chỉ cảnh báo (check-in, thông báo Sale) — không chặn đặt lịch.</li>
      * </ul>
      *
      * @param boQua booking đang đổi lịch (không tự đếm chính nó); 0 khi đặt mới
@@ -1981,24 +1984,8 @@ public class LichPtService {
                     + ngay.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                     + " — tối đa " + luat.buoiMoiNgay() + " buổi / ngày.", null, "DAILY_SESSION_LIMIT");
         }
-        Object no = em.createNativeQuery("""
-                        select coalesce((select sum(i.amount_due) from payment_installments i
-                                          where i.tenant_id = o.tenant_id and i.order_id = o.id
-                                            and i.due_at < now() - interval '7 days'), 0)
-                             > coalesce((select v.thu_thuan from v_cong_no_don v
-                                          where v.tenant_id = o.tenant_id and v.order_id = o.id), 0)
-                          from membership_entitlements e
-                          join memberships m on m.tenant_id = e.tenant_id and m.id = e.membership_id
-                          join order_items oi on oi.tenant_id = m.tenant_id and oi.id = m.order_item_id
-                          join orders o on o.tenant_id = oi.tenant_id and o.id = oi.order_id
-                         where e.tenant_id = :t and e.id = :e
-                        """)
-                .setParameter("t", n.tenantId).setParameter("e", entitlement)
-                .getResultList().stream().findFirst().orElse(Boolean.FALSE);
-        if (Boolean.TRUE.equals(no)) {
-            throw new ProblemException(409, "Đơn của gói có kỳ trả quá hạn quá 7 ngày — thu nợ trước khi đặt lịch.",
-                    null, "PAYMENT_OVERDUE");
-        }
+        /* PAY-16 — 03/11 (chủ repo): kỳ trả góp quá hạn CHỈ CẢNH BÁO, không chặn đặt lịch PT. Lễ tân thấy cảnh báo
+           ở check-in, Sale phụ trách nhận thông báo (ThongBaoJobService.traGopQuaHan). */
     }
 
     /** executeUpdate; lỗi SLOT_CONFLICT của trigger chống trùng → 409. */

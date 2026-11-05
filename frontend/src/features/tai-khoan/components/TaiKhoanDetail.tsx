@@ -6,6 +6,7 @@ import { Button, FormField, Pill } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api';
 import type { DoiVaiTroTaiKhoanInput, GanVaiTroClb, TaiKhoan, VaiTroTaiKhoan } from '../types';
+import { QuyenRiengPanel } from './QuyenRiengPanel';
 import { VaiTroPicker } from './VaiTroPicker';
 
 /* Chi tiết một tài khoản: phân quyền, khoá/mở và đặt lại mật khẩu.
@@ -152,6 +153,8 @@ export function TaiKhoanDetail({
           </>
         )}
       </section>
+
+      <QuyenRiengPanel taiKhoanId={taiKhoan.id} duocSua={duocGanVaiTro && !laChinhMinh} />
 
       {duocQuanLy ? (
         <section className="space-y-3 border-t border-line pt-4">

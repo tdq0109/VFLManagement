@@ -56,6 +56,13 @@ export interface KhachHangListParams {
   page: number;
   pageSize: number;
   search?: string;
+  /** CLB đang chọn trên thanh trên (bỏ trống = mọi CLB trong phạm vi). */
+  clbId?: string;
+  hoiVien?: 'co' | 'chua';
+  nguonId?: string;
+  sdt?: 'co' | 'thieu';
+  taoTu?: string;
+  taoDen?: string;
 }
 
 /** Gói mà khách hàng đang giữ — rút gọn, chỉ đủ cho màn chi tiết khách hàng. */

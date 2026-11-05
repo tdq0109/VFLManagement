@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { ExternalLink, Loader2 } from 'lucide-react';
 import { Button, FormField, MoneyInput, NgayGioInput, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -14,6 +15,7 @@ import { nguoiTuVanTuDanhMuc } from '@/features/hop-dong/components/SaleBanChon'
 import { useCreateHopDong } from '@/features/hop-dong/hooks/useHopDongMutations';
 import { useKhuyenMaiDangChay } from '@/features/hop-dong/hooks/useNguonChon';
 import type { HopDong } from '@/features/hop-dong/types';
+import { hrefHopDong } from '@/features/hop-dong/duongDan';
 import { useQueryClient } from '@tanstack/react-query';
 import { keys } from '@/lib/query/keys';
 import {
@@ -527,7 +529,7 @@ function ThuTienNhanh({ lead, hopDong }: { lead: LeadChiTiet; hopDong: HopDongRu
     return (
       <button
         type="button"
-        className="mt-1 text-xs font-semibold text-brand hover:underline"
+        className="text-xs font-semibold text-brand hover:underline"
         onClick={() => setMo(true)}
       >
         {t('lead.hopDong.thuTienNut')}
@@ -536,7 +538,7 @@ function ThuTienNhanh({ lead, hopDong }: { lead: LeadChiTiet; hopDong: HopDongRu
   }
   return (
     <form
-      className="mt-1 flex flex-wrap items-end gap-2 rounded-control border border-line bg-surface p-2"
+      className="flex w-full flex-wrap items-end gap-2 rounded-control border border-line bg-surface p-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (tien <= 0 || tien > con) return;
@@ -645,7 +647,17 @@ export function ChotForm({ lead, danhMuc, onXong, lapNgay }: FormProps & { lapNg
                     {chuaThu ? <span className="block text-xs font-medium text-bad">{t('lead.hopDong.chuaThu')}</span> : null}
                   </span>
                 </label>
-                {chuaThu ? <ThuTienNhanh lead={lead} hopDong={h} /> : null}
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {chuaThu ? <ThuTienNhanh lead={lead} hopDong={h} /> : null}
+                  {/* 03/11: phát hành, ký, thu nốt và xác nhận làm ở màn Hợp đồng — một bấm là tới đúng hợp đồng. */}
+                  <Link
+                    href={hrefHopDong(h.id)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                    {t('lead.hopDong.moManHopDong')}
+                  </Link>
+                </div>
               </li>
             );
           })}

@@ -217,7 +217,30 @@ public final class HopDongViews {
              * {@code khuyenMai} / {@code promotionId} vẫn là chương trình đầu, cho chỗ đọc cũ.
              */
             List<KhuyenMaiApDung> dsKhuyenMai,
-            List<String> promotionIds) {
+            List<String> promotionIds,
+            /**
+             * 03/11 — đặt cọc / trả góp: số tiền tối thiểu phải thu để phát hành / ký / kích hoạt (Σ dòng × % thu
+             * tối thiểu của gói). Bằng tổng hợp đồng khi mọi gói đòi thu đủ. Null khi không có quyền tiền.
+             */
+            Long nguongPhatHanh,
+            /** 03/11 — lịch kỳ góp kèm tình trạng; rỗng = không chia kỳ hoặc không có quyền tiền. */
+            List<KyTraGop> lichTraGop) {
+    }
+
+    /**
+     * Một kỳ góp. {@code trangThai}: {@code da-tra} | {@code mot-phan} | {@code chua-den-han} | {@code den-han} |
+     * {@code qua-han}. {@code daTra}: phần đã trả của kỳ (tiền thu thuần trả dần từ kỳ 1).
+     */
+    public record KyTraGop(String id, int soThuTu, String loai, String hanTra, long soTien, long daTra,
+                           String trangThai) {
+    }
+
+    /** Lưu lịch kỳ góp: thay toàn bộ. Rỗng = bỏ lịch. */
+    public record LuuLichTraGop(List<KyNhap> ky) {
+    }
+
+    /** Một kỳ gửi lên: hạn trả yyyy-MM-dd, số tiền VND. */
+    public record KyNhap(String hanTra, Long soTien, String ghiChu) {
     }
 
     /** Một sale bán của hợp đồng ({@code sales_attributions}, nhóm SALE). */

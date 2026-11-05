@@ -101,6 +101,8 @@ export const keys = {
     all: ['tai-khoan'] as const,
     list: (params: object) => ['tai-khoan', 'list', params] as const,
     detail: (id: string) => ['tai-khoan', 'detail', id] as const,
+    /** V55 — quyền riêng của một tài khoản. */
+    quyenRieng: (id: string) => ['tai-khoan', 'quyen-rieng', id] as const,
     /* Danh sách vai trò của đơn vị — ít đổi, nằm dưới cùng tiền tố nên `all`
        quét hết khi có ai đó sửa vai trò. */
     vaiTro: ['tai-khoan', 'vai-tro'] as const,

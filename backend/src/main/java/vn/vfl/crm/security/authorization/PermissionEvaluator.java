@@ -139,6 +139,15 @@ public class PermissionEvaluator {
             }
         }
 
+        /* 1a. V55 — quyền riêng của tài khoản: có hiệu lực ở mọi CLB tài khoản làm việc (CLB có vai trò, hoặc mọi
+           CLB khi có vai trò cấp công ty) và ở thao tác không gắn CLB. Không mở CLB mà tài khoản không làm việc. */
+        if (principal.getQuyenRieng().contains(permissionCode)
+                && (resourceBranchId == null || !tenantLevelRoles.isEmpty()
+                    || (branchRoles != null && branchRoles.containsKey(resourceBranchId)))) {
+            log.debug("Permission '{}' granted via per-account grant at branch {}", permissionCode, resourceBranchId);
+            return true;
+        }
+
         /* 1b. V53 — "Làm việc ở mọi CLB": thao tác KHÔNG gắn CLB (người dùng chọn "Tất cả CLB") được tính
            theo các vai trò có mặt ở MỌI CLB trong phiên (đã mở rộng lúc đăng nhập). Không có cờ này thì vai trò
            cấp CLB không bao giờ cho qua thao tác cấp công ty — giữ nguyên như trước. */
@@ -234,6 +243,21 @@ public class PermissionEvaluator {
                             grants.add(new EffectiveGrant(permCode, ScopeLevel.BRANCH, branchId, roleCode));
                         }
                     }
+                }
+            }
+        }
+
+        /* V55 — quyền riêng của tài khoản: cùng phạm vi như hasPermission (bước 1a) — cấp công ty khi tài khoản có
+           vai trò cấp công ty, nếu không thì ở từng CLB tài khoản có vai trò. Vai trò nguồn ghi "USER". */
+        for (String permCode : principal.getQuyenRieng()) {
+            boolean daCoCongTy = grants.stream()
+                    .anyMatch(g -> g.permissionCode().equals(permCode) && g.scopeLevel() == ScopeLevel.TENANT);
+            if (daCoCongTy) continue;
+            if (!tenantLevelRoles.isEmpty()) {
+                grants.add(new EffectiveGrant(permCode, ScopeLevel.TENANT, null, "USER"));
+            } else if (branchRoles != null) {
+                for (Long branchId : branchRoles.keySet()) {
+                    grants.add(new EffectiveGrant(permCode, ScopeLevel.BRANCH, branchId, "USER"));
                 }
             }
         }

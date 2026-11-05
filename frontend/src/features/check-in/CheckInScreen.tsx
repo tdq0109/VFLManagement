@@ -237,6 +237,8 @@ function HoSo({
           setKetQua(kq);
           if (kq.ketQua === 'cho-vao') {
             toast.ok(t('checkIn.tuVao.ok', { ten: d.hoTen }));
+            /* 03/11: kỳ trả góp quá hạn chỉ cảnh báo — vẫn vào, lễ tân nhắc khách. */
+            if (kq.canhBao) toast.info(kq.canhBao, 10_000);
           } else if (kq.ketQua === 'trung') {
             toast.info(t('checkIn.lyDo.DUPLICATE_CHECKIN'));
           } else {
@@ -386,6 +388,7 @@ function DongQuyen({ q, chon }: { q: QuyenVaoCua; chon: boolean }) {
                   .filter(Boolean)
                   .join(' · ')}
           </span>
+          {q.hopLe && q.canhBao ? <span className="block text-xs font-medium text-warn">{q.canhBao}</span> : null}
           {!q.hopLe && q.maLyDo ? (
             <span className="block text-xs text-bad">
               {t(`checkIn.lyDo.${q.maLyDo}`)}
@@ -418,6 +421,7 @@ function BangKetQua({ kq }: { kq: KetQuaVaoCua }) {
             </span>
           ) : null}
           {kq.lichPtCheckIn ? <span className="block">{t('checkIn.daCheckInLichPt')}</span> : null}
+          {kq.canhBao ? <span className="block font-semibold text-pill-warn-fg">{kq.canhBao}</span> : null}
         </span>
       </div>
     );

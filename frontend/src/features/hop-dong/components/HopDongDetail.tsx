@@ -11,6 +11,9 @@ import { fmtDate, fmtDateTime, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   buocKeTiep,
+  coTheThuTien,
+  conPhaiThu,
+  daDatNguong,
   daThuDu,
   ngayKetThucGoi,
   suaDuocNoiDung,
@@ -34,6 +37,8 @@ import { StepHopDong } from './StepHopDong';
 import { TaiLieuHopDongPanel } from './TaiLieuHopDongPanel';
 import { PhuLucPanel } from './PhuLucPanel';
 import { ThuTienForm } from './ThuTienForm';
+import { LichTraGopPanel } from './LichTraGopPanel';
+import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { TrangThaiPill } from './TrangThaiPill';
 /* ĐIỂM MÓC ĐỢT C (giám sát): khu của c_tien và c_donhang — không xoá dòng import / thẻ gắn. */
 import { BienNhanNut, CongNoHopDong } from '@/features/tien';
@@ -48,7 +53,7 @@ import { SaleBanChon, type NguoiBan } from './SaleBanChon';
 
 interface Props {
   hopDong: HopDong;
-  actor: Pick<UserProfile, 'id' | 'role'>;
+  actor: Pick<UserProfile, 'id' | 'role' | 'permissions' | 'branchPermissions'>;
   /** Tài khoản của CLB BÁN hợp đồng — xem ghi chú ở `ThuTienForm`. */
   taiKhoanNhanTien?: TaiKhoanNhanTien;
   chuyenPending?: boolean;
@@ -60,7 +65,8 @@ interface Props {
   onEdit: () => void;
   /** `chuKy` chỉ đi kèm ở bước ký; các bước khác bỏ trống. */
   onChuyen: (den: TrangThaiHopDong, chuKy?: string | null) => void;
-  onThanhToan: (input: ThanhToanInput) => void;
+  /** `khoaLanThu`: khoá chống lặp của phiên thu đang mở (ThuTienForm giữ). */
+  onThanhToan: (input: ThanhToanInput, khoaLanThu: string) => void;
   /** Nút "Xác nhận đã thanh toán". Bỏ trống = màn này không bày nút đó. */
   onXacNhanDaThanhToan?: () => void;
   /** 31/10: danh sách Sale + PT để gán người bán. Bỏ trống = không cho đổi ở đây. */
@@ -110,7 +116,8 @@ export function HopDongDetail({
      hoạt" khi lượt quét kích hoạt gói tới ngày (QĐ10). */
   const coGoiVuong = (hopDong.goiDaCap ?? []).some((g) => g.trangThai === 'pending');
   const ke =
-    hopDong.trangThai === 'cho-thu-tien' && daHoanTat && choXacMinh === 0
+    /* 03/11: đạt "% thu tối thiểu" của gói (đặt cọc) là phát hành được — không đợi thu đủ. */
+    hopDong.trangThai === 'cho-thu-tien' && daDatNguong(hopDong) && choXacMinh === 0
       ? 'da-phat-hanh'
       : hopDong.trangThai === 'cho-kich-hoat' && !coGoiVuong
         ? null
@@ -277,8 +284,20 @@ export function HopDongDetail({
         </div>
       ) : null}
 
-      {hopDong.trangThai === 'cho-thu-tien' ? (
+      {/* 03/11 — đặt cọc / trả góp: mức thu tối thiểu và lịch kỳ góp. */}
+      <LichTraGopPanel
+        hopDong={hopDong}
+        duocSua={
+          hopDong.trangThai !== 'da-huy' &&
+          hopDong.trangThai !== 'da-cham-dut' &&
+          ['CONTRACT_CONFIRM', 'SALES_WRITE'].some((m) => coQuyenTaiClb(actor, m, hopDong.locationId))
+        }
+      />
+
+      {/* 03/11: sau phát hành / ký / kích hoạt vẫn thu tiếp các kỳ còn lại. */}
+      {hopDong.trangThai === 'cho-thu-tien' || (coTheThuTien(hopDong) && conPhaiThu(hopDong) > 0) ? (
         <ThuTienForm
+          key={hopDong.id}
           hopDong={hopDong}
           taiKhoanNhanTien={taiKhoanNhanTien}
           submitting={thuPending}

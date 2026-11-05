@@ -30,6 +30,10 @@ export function manXuLy(tb: Pick<ThongBao, 'suKien' | 'doiTuongId'>): string | n
     return `/hoi-vien/quan-ly?requestId=${encodeURIComponent(tb.doiTuongId)}`;
   }
   if (suKien === 'goi.sap_het_han') return '/tai-tuc';
+  /* 03/11 — kỳ trả góp quá hạn: mở thẳng hợp đồng để ghi phiếu thu. */
+  if (suKien === 'hop_dong.tra_gop_qua_han' && tb.doiTuongId) {
+    return `/ban-hang/hop-dong?mo=${encodeURIComponent(tb.doiTuongId)}`;
+  }
   if (suKien.startsWith('lead.')) return '/lead/cua-toi/lam-viec';
   if (suKien.startsWith('lich_pt.')) return '/lich-pt';
   if (suKien === 'hoi_vien.lech' || suKien === 'duyet.yeu_cau_goi' || suKien === 'duyet.tam_khoa') return '/hoi-vien';

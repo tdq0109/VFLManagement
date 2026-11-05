@@ -206,14 +206,21 @@ class CheckInQuayIT {
         assertThat(tuChoi(saiClb)).isEqualTo("WRONG_CLUB");
         assertThat(tuChoi(choKichHoat)).isEqualTo("PACKAGE_NOT_ACTIVATED");
         assertThat(tuChoi(hetHan)).isEqualTo("PACKAGE_EXPIRED");
-        assertThat(tuChoi(no)).isEqualTo("PAYMENT_OVERDUE");
+        /* 03/11: kỳ trả góp quá hạn chỉ cảnh báo — quyền vẫn hợp lệ, kèm cảnh báo cho lễ tân. */
+        CheckInQuayViews.HoSo hsNo = quay.hoSo(no, b1);
+        assertThat(hsNo.quyenDeXuat()).isNotNull();
+        assertThat(hsNo.quyen()).anySatisfy(q -> {
+            assertThat(q.hopLe()).isTrue();
+            assertThat(q.canhBao()).contains("quá hạn");
+        });
         assertThat(tuChoi(chan)).isEqualTo("ACCESS_RESTRICTED");
         assertThat(tuChoi(trang)).isEqualTo("NO_VALID_ENTITLEMENT");
 
         assertThat(so("SELECT count(*) FROM access_visits WHERE tenant_id = " + TENANT)).as("từ chối không tạo lượt vào")
                 .isZero();
         assertThat(so("SELECT count(*) FROM access_attempts WHERE tenant_id = " + TENANT + " AND result = 'denied'"
-                + " AND customer_id IS NOT NULL AND reason_detail IS NOT NULL")).isEqualTo(7);
+                + " AND customer_id IS NOT NULL AND reason_detail IS NOT NULL")).as("6 lượt từ chối (nợ quá hạn nay chỉ cảnh báo)")
+                .isEqualTo(6);
         // AC-052: lượt bị từ chối hiện ở lịch sử khách.
         assertThat(quay.hoSo(frozen, b1).ganDay()).singleElement().satisfies(l -> {
             assertThat(l.loai()).isEqualTo("tu-choi");

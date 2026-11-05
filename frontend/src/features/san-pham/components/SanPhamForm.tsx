@@ -82,6 +82,7 @@ export function SanPhamForm({
     soBuoi: defaultValue?.soBuoi,
     soNguoi: defaultValue?.soNguoi,
     gioiHanMoiNguoi: defaultValue?.gioiHanMoiNguoi,
+    thuToiThieuPhanTram: defaultValue?.thuToiThieuPhanTram ?? 100,
     locationIds: defaultValue?.locationIds ?? [],
     canHopDong: defaultValue?.canHopDong,
     phiDung: defaultValue?.phiDung,
@@ -128,6 +129,7 @@ export function SanPhamForm({
       thoiHanNgay: khongSinhGoi ? undefined : laMbs ? 0 : laPt ? hanDungPt : v.thoiHanNgay,
       soNguoi: laMbs ? v.soNguoi : undefined,
       gioiHanMoiNguoi: v.gioiHanMoiNguoi,
+      thuToiThieuPhanTram: khongSinhGoi ? undefined : v.thuToiThieuPhanTram,
       locationIds: v.locationIds && v.locationIds.length > 0 ? v.locationIds : undefined,
       canHopDong: khongSinhGoi ? false : canHopDong,
       phiDung: v.loai === 'phi-dich-vu' ? v.phiDung : undefined,
@@ -454,6 +456,27 @@ export function SanPhamForm({
               value={v.gioiHanMoiNguoi ?? ''}
               onChange={(e) =>
                 set('gioiHanMoiNguoi', e.target.value ? Number(e.target.value) : undefined)
+              }
+            />
+          </FormField>
+
+          {/* 03/11 — đặt cọc / trả góp: khách trả tối thiểu bấy nhiêu % là phát hành, ký, kích hoạt được;
+              phần còn lại chia kỳ ở màn Hợp đồng. 100 = phải thu đủ (như trước). */}
+          <FormField
+            label={t('sanPham.thuToiThieu')}
+            htmlFor={`${uid}-ttt`}
+            error={fieldErrors.thuToiThieuPhanTram}
+            hint={t('sanPham.thuToiThieuGoiY')}
+          >
+            <input
+              id={`${uid}-ttt`}
+              type="number"
+              min={0}
+              max={100}
+              className="field"
+              value={v.thuToiThieuPhanTram ?? ''}
+              onChange={(e) =>
+                set('thuToiThieuPhanTram', e.target.value === '' ? undefined : Number(e.target.value))
               }
             />
           </FormField>

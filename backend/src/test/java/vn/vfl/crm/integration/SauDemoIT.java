@@ -155,6 +155,33 @@ class SauDemoIT {
                 null), null))
                 .hasMessageContaining("Số biên nhận đã dùng");
 
+        // Bộ lọc 04/11/2026: loại thanh toán, khoảng tiền, người thu, khung giờ trong ngày (kể cả qua nửa đêm).
+        java.util.function.Function<PhieuThuService.BoLocThem, List<String>> loc = bt ->
+                phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, bt).stream()
+                        .map(PhieuThuViews.PhieuThu::soPhieu).toList();
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, "dat_coc", null, null, null)))
+                .containsExactly(ph.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, "thanh-toan-phan-thieu", null, null, null)))
+                .containsExactly(ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, null, 500_000L, null)))
+                .containsExactly(ph.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, null, null, 500_000L)))
+                .containsExactly(ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, ph.nguoiThuId(), null, null)))
+                .containsExactlyInAnyOrder(ph.soPhieu(), ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, "999999999", null, null))).isEmpty();
+        long phut = soLong("SELECT (extract(hour FROM ph.collected_at AT TIME ZONE b.timezone) * 60"
+                + " + extract(minute FROM ph.collected_at AT TIME ZONE b.timezone))::bigint FROM phieu_thu ph"
+                + " JOIN branches b ON b.tenant_id = ph.tenant_id AND b.id = ph.branch_id WHERE ph.id = " + ph.id());
+        String gio = String.format("%02d:%02d", phut / 60, phut % 60);
+        String sau = String.format("%02d:%02d", ((phut + 1) % 1440) / 60, ((phut + 1) % 1440) % 60);
+        String truoc = String.format("%02d:%02d", ((phut + 1439) % 1440) / 60, ((phut + 1439) % 1440) % 60);
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(gio, gio, null, null, null, null))).contains(ph.soPhieu());
+        // Khung "phút sau → phút trước" bao trọn ngày TRỪ đúng phút thu phiếu 1 (đi qua nửa đêm).
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(sau, truoc, null, null, null, null))).doesNotContain(ph.soPhieu());
+        assertThatThrownBy(() -> loc.apply(new PhieuThuService.BoLocThem("25:00", null, null, null, null, null)))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class);
+
         // Sửa phần không đụng tiền.
         var sua = phieuThu.sua(ph.id(), new PhieuThuViews.SuaPhieu("Nguyễn Văn Nộp", "0909", null, "Đã sửa"));
         assertThat(sua.nguoiNopTen()).isEqualTo("Nguyễn Văn Nộp");
@@ -174,6 +201,51 @@ class SauDemoIT {
         huy.duyet(String.valueOf(yeuCau), new PosViews.GhiChu("OK"));
         assertThat(phieuThu.xem(ph2.id()).trangThai()).isEqualTo("da-huy");
         assertThat(soThongBao("canh_bao.huy_phieu", admin)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("03/11 đặt cọc / trả góp: ngưỡng theo % của gói, lịch kỳ góp (kiểm tổng, tình trạng), quá hạn báo Sale")
+    void datCocTraGop() throws Exception {
+        long pv = sanPham("SP-991-TG", "membership");
+        long hd = hopDong(khach1, pv, "HD-991-TG");
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+
+        // Gói đòi thu đủ (100%): ngưỡng = tổng hợp đồng.
+        assertThat(hopDongCommand.luuLichTraGop(hd, new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of()))
+                .nguongPhatHanh()).isEqualTo(1_000_000L);
+        sql("UPDATE product_versions SET activation_payment_ratio = 0.3 WHERE id = " + pv);
+
+        LocalDate homNay = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        // Tổng các kỳ khác tổng hợp đồng → từ chối.
+        assertThatThrownBy(() -> hopDongCommand.luuLichTraGop(hd, lich(homNay.minusDays(40), 300_000L,
+                homNay.minusDays(10), 600_000L))).hasMessageContaining("phải bằng tổng hợp đồng");
+        // Hạn không tăng dần → từ chối.
+        assertThatThrownBy(() -> hopDongCommand.luuLichTraGop(hd, lich(homNay.minusDays(10), 300_000L,
+                homNay.minusDays(40), 700_000L))).hasMessageContaining("sau kỳ trước");
+
+        var sau = hopDongCommand.luuLichTraGop(hd, lich(homNay.minusDays(40), 300_000L, homNay.minusDays(10), 700_000L));
+        assertThat(sau.nguongPhatHanh()).as("30% của 1.000.000").isEqualTo(300_000L);
+        assertThat(sau.lichTraGop()).extracting(vn.vfl.crm.dto.sales.HopDongViews.KyTraGop::loai)
+                .containsExactly("deposit", "final");
+        assertThat(sau.lichTraGop()).extracting(vn.vfl.crm.dto.sales.HopDongViews.KyTraGop::trangThai)
+                .containsExactly("qua-han", "qua-han");
+
+        // Kỳ quá hạn chưa thu → Sale (ở đây: người giữ LEAD_ASSIGN, đơn chưa gán người bán) nhận thông báo.
+        thongBaoJob.sinh(TENANT);
+        assertThat(soThongBao("hop_dong.tra_gop_qua_han", admin)).isEqualTo(1);
+
+        // Bỏ lịch → hết quá hạn, thông báo tự đóng.
+        assertThat(hopDongCommand.luuLichTraGop(hd, new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of()))
+                .lichTraGop()).isEmpty();
+        thongBaoJob.sinh(TENANT);
+        assertThat(soThongBao("hop_dong.tra_gop_qua_han", admin)).isZero();
+    }
+
+    private static vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop lich(LocalDate han1, long tien1,
+                                                                       LocalDate han2, long tien2) {
+        return new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of(
+                new vn.vfl.crm.dto.sales.HopDongViews.KyNhap(han1.toString(), tien1, null),
+                new vn.vfl.crm.dto.sales.HopDongViews.KyNhap(han2.toString(), tien2, null)));
     }
 
     @Test
@@ -251,13 +323,22 @@ class SauDemoIT {
     // ═══════════════════════════════ CLS-01…03 ═══════════════════════════════
 
     @Test
-    @DisplayName("CLS: tạo lớp sinh buổi; đăng ký cần gói hội viên đang hiệu lực, không vượt sĩ số")
+    @DisplayName("CLS: tạo lớp sinh buổi; đăng ký cần gói hội viên có lớp nhóm đang hiệu lực, không vượt sĩ số")
     void lopNhom() throws Exception {
         lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
         var dm = lopNhom.luuDanhMuc(null, new LopNhomViews.LuuDanhMuc("Yoga 991", null));
         var st = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S991", "Studio 991", 20));
         long hlv = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        long keToan = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_ACCOUNTANT);
         LocalDate homNay = LocalDate.now(VN);
+
+        // Danh sách HLV chỉ gồm HLV (vai trò COACH / vị trí PT), không phải mọi nhân viên của CLB.
+        assertThat(lopNhom.hlv(String.valueOf(b1))).extracting(LopNhomViews.Hlv::id)
+                .contains(String.valueOf(hlv)).doesNotContain(String.valueOf(keToan));
+        assertThatThrownBy(() -> lopNhom.taoLop(new LopNhomViews.LuuLop("Kế toán dạy", dm.id(), String.valueOf(b1),
+                String.valueOf(keToan), st.id(), 5, homNay.toString(), homNay.plusDays(27).toString(), "06:00", 60,
+                List.of(1), null))).hasMessageContaining("HLV không hợp lệ");
+
         var lop = lopNhom.taoLop(new LopNhomViews.LuuLop("Yoga sáng", dm.id(), String.valueOf(b1), String.valueOf(hlv),
                 st.id(), 1, homNay.toString(), homNay.plusDays(27).toString(), "23:30", 60, List.of(1, 3, 5), null));
         assertThat(lop.thu()).containsExactly(1, 3, 5);
@@ -273,9 +354,18 @@ class SauDemoIT {
         // Chưa có gói hội viên → NOT_ELIGIBLE.
         assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1))))
                 .hasMessageContaining("NOT_ELIGIBLE");
+        // Gói chỉ Gym (chỉ quyền vào cửa) → không đăng ký lớp được (RV-Q108).
         long pv = sanPham("SP-991C", "membership");
-        goi(khach1, pv, "now() + interval '60 day'", 0, 0);
-        goi(khach2, pv, "now() + interval '60 day'", 0, 0);
+        long[] g1 = goi(khach1, pv, "now() + interval '60 day'", 0, 0);
+        quyenLoi(g1, "access");
+        assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1))))
+                .hasMessageContaining("NOT_ELIGIBLE")
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors().toString()).contains("chỉ có Gym"));
+        assertThat(lopNhom.hoiVienHopLe(String.valueOf(b1), null)).extracting(LopNhomViews.HoiVienChon::khachId)
+                .doesNotContain(String.valueOf(khach1));
+        // Gym + Class.
+        quyenLoi(g1, "class");
+        quyenLoi(goi(khach2, pv, "now() + interval '60 day'", 0, 0), "class");
         assertThat(lopNhom.hoiVienHopLe(String.valueOf(b1), null)).extracting(LopNhomViews.HoiVienChon::khachId)
                 .contains(String.valueOf(khach1));
         var dk = lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1)));
@@ -388,6 +478,16 @@ class SauDemoIT {
         }
     }
 
+    /** Quyền lợi không giới hạn của gói hội viên: 'access' = Gym, 'class' = lớp nhóm. */
+    private void quyenLoi(long[] goi, String loai) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("INSERT INTO membership_entitlements (tenant_id, membership_id, participant_id,"
+                    + " service_type_id, usage_kind, is_unlimited) VALUES (" + TENANT + ", " + goi[1] + ", " + goi[2]
+                    + ", " + dichVu + ", '" + loai + "', true)");
+        }
+    }
+
     private int soThongBao(String suKien, long nguoiNhan) throws Exception {
         return (int) soLong("SELECT count(*) FROM notifications WHERE tenant_id = " + TENANT + " AND event_code = '"
                 + suKien + "' AND recipient_user_id = " + nguoiNhan + " AND resolved_at IS NULL");
@@ -420,6 +520,7 @@ class SauDemoIT {
                     "DELETE FROM receipt_counters WHERE tenant_id = " + TENANT,
                     "DELETE FROM refund_requests WHERE tenant_id = " + TENANT,
                     "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,
+                    "DELETE FROM payment_installments WHERE tenant_id = " + TENANT,
                     "DELETE FROM payments WHERE tenant_id = " + TENANT,
                     "DELETE FROM doi_soat_thang WHERE tenant_id = " + TENANT,
                     "DELETE FROM phieu_thu_anh_bill WHERE tenant_id = " + TENANT,

@@ -99,7 +99,7 @@ public class SanPhamCommandService {
                 .maxParticipants(k.soNguoi)
                 .quotaPolicy(chinhSachQuota(k))
                 .purchaseLimitPerCustomer(k.gioiHanMoiNguoi)
-                .activationPaymentRatio(BigDecimal.ONE)
+                .activationPaymentRatio(k.tiLeKichHoat != null ? k.tiLeKichHoat : BigDecimal.ONE)
                 .cancelCutoffMinutes(0)
                 .deductLateCancel(false)
                 .deductNoShow(false)
@@ -152,7 +152,7 @@ public class SanPhamCommandService {
                     .quotaPolicy(chinhSachQuota(k))
                     .purchaseLimitPerCustomer(k.gioiHanMoiNguoi)
                     /* Chép nguyên phần thiết lập không nằm trên màn Sản phẩm. */
-                    .activationPaymentRatio(v.getActivationPaymentRatio())
+                    .activationPaymentRatio(k.tiLeKichHoat != null ? k.tiLeKichHoat : v.getActivationPaymentRatio())
                     .maxFreezeCount(v.getMaxFreezeCount())
                     .maxFreezeDays(v.getMaxFreezeDays())
                     .cancelCutoffMinutes(v.getCancelCutoffMinutes())
@@ -172,6 +172,11 @@ public class SanPhamCommandService {
         } else {
             /* Phiên bản đang bán thiếu chính sách quota (lập trước 02/11) thì bổ sung khi lưu lại. */
             if (v.getQuotaPolicy() == null) v.setQuotaPolicy(chinhSachQuota(k));
+            /* 03/11: % thu tối thiểu không thuộc về giá — đổi tại chỗ (gói đã cấp giữ ngưỡng đã chụp). */
+            if (k.tiLeKichHoat != null) {
+                v.setActivationPaymentRatio(k.tiLeKichHoat);
+                for (ProductVersion nhap : banNhap(tenant.getId(), p.getId())) nhap.setActivationPaymentRatio(k.tiLeKichHoat);
+            }
             xoaClb(tenant.getId(), v.getId());
             ganClb(tenant, v, k.branches);
             /* Phạm vi CLB không thuộc về giá: bản Nháp đang chờ cũng nhận phạm vi mới. */
@@ -382,6 +387,8 @@ public class SanPhamCommandService {
         String veBasis;
         Integer veHanDung;
         String phiDung;
+        /* 03/11 — tỉ lệ thu tối thiểu (0..1); null = giữ nguyên / gói mới 100%. */
+        BigDecimal tiLeKichHoat;
     }
 
     private Kiem kiem(SanPhamCommands.SanPhamInput in, Product dangCo) {
@@ -433,6 +440,14 @@ public class SanPhamCommandService {
         k.soBuoi = duong(khongAm(in.soBuoi(), "soBuoi", errors));
         k.soNguoi = Math.max(1, khongAm(in.soNguoi(), "soNguoi", errors));
         k.gioiHanMoiNguoi = duong(khongAm(in.gioiHanMoiNguoi(), "gioiHanMoiNguoi", errors));
+        if (in.thuToiThieuPhanTram() != null) {
+            int pt = in.thuToiThieuPhanTram();
+            if (pt < 0 || pt > 100) {
+                errors.add("thuToiThieuPhanTram", "Nhập từ 0 đến 100%.");
+            } else {
+                k.tiLeKichHoat = BigDecimal.valueOf(pt).divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+            }
+        }
 
         /* PRD-01 "có cần hợp đồng" — BR-51. */
         if (khongBaoGioCanHopDong(k.loai)) {

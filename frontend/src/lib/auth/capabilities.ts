@@ -1,4 +1,4 @@
-import { ROLE_RANK, type Role } from './permissions';
+import { hasMinRole, ROLE_RANK, type Role } from './permissions';
 import type { UserProfile } from './types';
 
 /* Ma trận phân quyền: bảng tra "vai trò nào làm được việc gì", hiển thị ở màn
@@ -72,4 +72,23 @@ export function coQuyenTaiClb(
   if (user.permissions?.includes(code)) return true;
   if (!locationId) return false;
   return user.branchPermissions?.[locationId]?.includes(code) ?? false;
+}
+
+/** Có quyền `code` ở tenant hoặc ở BẤT KỲ CLB nào (quyền vai trò hay quyền riêng của tài khoản). */
+export function coQuyenBatKy(
+  user: Pick<UserProfile, 'permissions' | 'branchPermissions'>,
+  code: string,
+): boolean {
+  if (user.permissions?.includes(code)) return true;
+  return Object.values(user.branchPermissions ?? {}).some((ds) => ds.includes(code));
+}
+
+/** V55 — sửa danh mục nguồn lead: bật / tắt bằng LEAD_SOURCE_MANAGE (Vai trò & quyền hoặc quyền riêng). */
+export function duocSuaNguonLead(user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>): boolean {
+  return hasMinRole(user, 'ceo') || coQuyenBatKy(user, 'LEAD_SOURCE_MANAGE');
+}
+
+/** V55 — xem màn Lead (mọi lead của tất cả sale): Quản lý trở lên, hoặc có LEAD_VIEW_ALL. */
+export function duocXemMoiLead(user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>): boolean {
+  return hasMinRole(user, 'manager') || coQuyenBatKy(user, 'LEAD_VIEW_ALL');
 }

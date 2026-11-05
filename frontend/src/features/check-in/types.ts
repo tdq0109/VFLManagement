@@ -69,6 +69,8 @@ export interface QuyenVaoCua {
   clb: string | null;
   batDau: string | null;
   ketThuc: string | null;
+  /** 03/11 — cảnh báo không chặn (kỳ trả góp quá hạn): vẫn vào được, lễ tân nhắc khách. */
+  canhBao?: string | null;
 }
 
 export type KieuLuot = 'package' | 'trial' | 'pt_booking' | 'exception';
@@ -117,6 +119,8 @@ export interface KetQuaVaoCua {
   truLuot: number;
   conLai: number | null;
   lichPtCheckIn: string | null;
+  /** 03/11 — cho vào nhưng có cảnh báo (kỳ trả góp quá hạn). */
+  canhBao?: string | null;
 }
 
 export type LocLuot = 'tat-ca' | 'vao' | 'tu-choi' | 'ngoai-le';
