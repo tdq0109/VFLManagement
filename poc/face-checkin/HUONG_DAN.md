@@ -8,8 +8,9 @@ Ba phần chạy cùng lúc trên **cùng một máy** (máy quầy hoặc máy 
 | Dịch vụ nhận diện (`poc/face-checkin/`) | 8100 | Tìm mặt, so vector, trả về "đây là khách nào" |
 | Frontend Next (`frontend/`) | 3000 | Màn Check-in: mở webcam, gửi khung hình, hiện kết quả |
 
-Trình duyệt gọi thẳng dịch vụ nhận diện, không qua backend. Dịch vụ không có đăng nhập và chỉ nghe
-`127.0.0.1`, nên chỉ dùng để chạy thử, không mở ra mạng.
+Trình duyệt không gọi thẳng dịch vụ nhận diện: màn Check-in gọi `/api/khuon-mat/*` của frontend, frontend
+kiểm phiên đăng nhập ERP + quyền check-in rồi chuyển tới địa chỉ trong `FACE_URL`. Dịch vụ không có đăng
+nhập và chỉ nghe `127.0.0.1`, nên không bao giờ mở nó ra mạng. Chạy trên bản test: xem mục 7.
 
 ## 1. Chuẩn bị (làm một lần)
 
@@ -27,10 +28,11 @@ python -m venv .venv
 **Frontend** — thêm dòng sau vào `frontend/.env.local` (tạo file nếu chưa có; file này không commit):
 
 ```
-NEXT_PUBLIC_FACE_URL=http://localhost:8100
+FACE_URL=http://localhost:8100
 ```
 
-Không có dòng này thì màn Check-in giữ nguyên như cũ, không có phần khuôn mặt.
+Không có dòng này thì màn Check-in giữ nguyên như cũ, không có phần khuôn mặt. Biến này do server
+frontend đọc lúc chạy (không phải `NEXT_PUBLIC_`), nên không cần build lại.
 
 ## 2. Mỗi lần chạy
 
@@ -40,26 +42,12 @@ Không có dòng này thì màn Check-in giữ nguyên như cũ, không có ph�
 3. **Dịch vụ nhận diện**: chạy `poc\face-checkin\chay.cmd`. Mở http://localhost:8100/api/trang-thai,
    thấy `{"soHoiVien": ...}` là được.
 4. **Frontend**: `cd frontend` rồi `npm run dev`. Nếu frontend đang chạy từ trước khi thêm
-   `NEXT_PUBLIC_FACE_URL` thì phải tắt và chạy lại.
+   `FACE_URL` thì phải tắt và chạy lại.
 5. Mở http://localhost:3000/check-in bằng **Chrome hoặc Edge**, đăng nhập, chọn **một CLB cụ thể** ở
    thanh trên (không chọn "Tất cả CLB"). Khung **Nhận diện khuôn mặt (chạy thử)** nằm dưới ô tìm khách.
 
 Lần đầu bật camera, trình duyệt hỏi quyền camera: chọn **Cho phép**. Webcam chỉ dùng được trên
 `localhost` hoặc `https`.
-
-### Dùng trên test.vfl.vn / erp.vfl.vn (từ 03/11)
-
-Khung **Nhận diện khuôn mặt (chạy thử)** luôn hiện trên màn Check-in. Nếu máy đang mở trang chưa chạy
-dịch vụ, khung sẽ báo "Máy này chưa chạy dịch vụ nhận diện" và các nút bị khoá.
-
-1. Trên máy quầy, cài dịch vụ như mục 1 (chỉ phần **Dịch vụ nhận diện**; không cần backend hay
-   frontend local) rồi chạy `chay.cmd`.
-2. Mở https://test.vfl.vn/check-in bằng Chrome hoặc Edge, chọn một CLB cụ thể, rồi bấm **Thử lại** trên
-   khung.
-3. Nếu trình duyệt hỏi quyền truy cập thiết bị trong mạng cục bộ, chọn **Cho phép**.
-
-Lượt vào cửa được ghi vào hệ thống đang mở (test hoặc chính thức). Dữ liệu khuôn mặt nằm trên chính
-máy quầy (`poc/face-checkin/data/kho.db`), không lên server.
 
 ## 3. Kịch bản test
 
@@ -96,7 +84,7 @@ poc\face-checkin\chay.cmd
 | `NGUONG_THAT` | (tắt) | Bật chặn ảnh giả. Chỉ đặt sau khi đo điểm người thật và ảnh điện thoại trên đúng camera này |
 | `GIU_YEN_GIAY` | 1.0 | Phải nhìn bao lâu mới tính |
 | `CHO_CHECK_IN_LAI_GIAY` | 60 | Nhận ra lại cùng người trong khoảng này thì không ghi thêm lượt |
-| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:3010,https://test.vfl.vn,https://erp.vfl.vn` | Địa chỉ frontend được gọi dịch vụ |
+| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:3010` | Chỉ cần khi trang khác gọi thẳng dịch vụ từ trình duyệt; màn Check-in đi qua frontend nên không cần |
 
 Toàn bộ ngưỡng và giải thích nằm ở `app/cau_hinh.py`.
 
@@ -104,8 +92,9 @@ Toàn bộ ngưỡng và giải thích nằm ở `app/cau_hinh.py`.
 
 | Hiện tượng | Nguyên nhân | Cách xử lý |
 |---|---|---|
-| Màn Check-in không có khung khuôn mặt | Thiếu `NEXT_PUBLIC_FACE_URL`, hoặc frontend chưa chạy lại | Thêm vào `frontend/.env.local`, tắt và chạy lại frontend |
-| "Không nối được dịch vụ nhận diện" | `chay.cmd` chưa chạy, hoặc frontend chạy ở cổng không có trong `CORS_ORIGINS` | Chạy `chay.cmd`; cổng khác thì đặt `CORS_ORIGINS` |
+| Màn Check-in không có khung khuôn mặt | Thiếu `FACE_URL`, hoặc frontend chưa chạy lại | Thêm vào `frontend/.env.local`, tắt và chạy lại frontend |
+| "Không nối được dịch vụ nhận diện khuôn mặt" | `chay.cmd` chưa chạy, hoặc `FACE_URL` sai địa chỉ | Chạy `chay.cmd`; kiểm `FACE_URL` |
+| "Tài khoản không có quyền check-in" | Tài khoản thiếu `CHECKIN_PERFORM` / `ACCESS_CHECKIN` | Cấp quyền cho vai trò, hoặc dùng tài khoản lễ tân / quản lý |
 | "Chưa cho phép dùng camera" | Trình duyệt chặn camera | Bấm biểu tượng ổ khoá trên thanh địa chỉ → Camera → Cho phép, tải lại trang |
 | "Không mở được camera" | Ứng dụng khác (Zoom, Teams, trang kiosk 8100…) đang giữ webcam | Đóng ứng dụng đó |
 | Đăng ký báo "chưa nhìn thẳng" / "mặt quá nhỏ" | Khách nghiêng đầu hoặc đứng xa | Nhìn thẳng, mặt chiếm khoảng 1/3 khung hình |
@@ -132,3 +121,40 @@ này: lệnh đó còn chạy script tạo tài khoản admin.
 - Xoá một khách: nút **Xoá dữ liệu** trong hộp thoại đăng ký. Xoá hết: tắt `chay.cmd` rồi xoá file `kho.db`.
 - Đây là dữ liệu sinh trắc học (dữ liệu cá nhân nhạy cảm theo Luật BVDLCN 91/2025): chỉ đăng ký cho
   người đã đồng ý, và xoá khi kết thúc đợt thử.
+
+## 7. Chạy trên bản test (test.vfl.vn)
+
+Dịch vụ chạy thành container `vfl-test-face` cạnh backend/frontend của bản test, **không có domain và
+không mở cổng**. Không cần DNS, site Caddy hay CORS mới: trình duyệt chỉ nói chuyện với
+`https://test.vfl.vn`, frontend chuyển tiếp trong mạng nội bộ.
+
+```
+Trình duyệt ──https──► test.vfl.vn /api/khuon-mat/*  (đăng nhập ERP + quyền check-in)
+                         │ vfl-test-frontend, FACE_URL=http://vfl-test-face:8100
+                         ▼
+                       vfl-test-face:8100   (mạng nội bộ compose, volume face-data)
+```
+
+**Điều kiện**: code POC đã nằm trên `develop` (bản test chỉ deploy nhánh này). CI build ảnh
+`ghcr.io/<repo>-face:develop` mỗi khi `poc/face-checkin/` đổi.
+
+**Bật** — trên VPS, sửa `/opt/vfl-test/.env` (mẫu ở mục "POC check-in khuôn mặt" của
+`deploy/test/.env.example`):
+
+```
+COMPOSE_PROFILES=face
+FACE_URL=http://vfl-test-face:8100
+DEPLOY_SERVICES="vfl-test-backend vfl-test-frontend vfl-test-face"
+```
+
+rồi chạy lại bản đang chạy: `cd /opt/vfl-test && ./deploy.sh "$(grep ^IMAGE_TAG= .env | cut -d= -f2)"`.
+Chỉ đổi POC mà không đổi backend/frontend thì CI không tự deploy: chạy đúng lệnh này để kéo ảnh mới.
+
+**Kiểm**: `docker compose ps vfl-test-face` báo `healthy`; vào https://test.vfl.vn/check-in, chọn một
+CLB, thấy khung **Nhận diện khuôn mặt (chạy thử)**.
+
+**Tắt**: xoá 3 dòng trên khỏi `.env`, `docker compose --profile face rm -sf vfl-test-face`, deploy lại.
+Kết thúc đợt thử thì xoá luôn dữ liệu: `docker volume rm vfl-test_face-data`.
+
+Production (`/opt/vfl`, erp.vfl.vn) dùng cùng ảnh frontend nhưng không có `FACE_URL`, nên không có
+phần khuôn mặt và không có container này.

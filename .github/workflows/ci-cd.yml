@@ -52,6 +52,7 @@ jobs:
       backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' }}
       frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true' }}
       deploy: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.deploy == 'true' }}
+      face: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.face == 'true' }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
@@ -65,6 +66,8 @@ jobs:
             deploy:
               - 'deploy/**'
               - '.github/workflows/**'
+            face:
+              - 'poc/face-checkin/**'
 
   # ───────────────────────── Backend: build + unit test ─────────────────────────
   backend-test:
@@ -225,6 +228,45 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
+  # ───────────────────────── Ảnh POC check-in khuôn mặt (chỉ bản test dùng) ─────────────────────────
+  # Chỉ build khi poc/face-checkin đổi. Bản test kéo tag theo nhánh (FACE_TAG, mặc định develop) và chỉ
+  # chạy khi .env bật COMPOSE_PROFILES=face — xem deploy/test/.env.example.
+  face-image:
+    name: Ảnh Docker — face (POC)
+    needs: changes
+    if: >-
+      needs.changes.outputs.face == 'true' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tên ảnh (ghcr bắt buộc chữ thường)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-face" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: poc/face-checkin
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ github.sha }}
+            ${{ steps.img.outputs.name }}:${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=face
+          cache-to: type=gha,mode=max,scope=face
+
   # ───────────────────────── Deploy lên VPS ─────────────────────────
   deploy:
     name: Deploy VPS
@@ -329,10 +371,12 @@ jobs:
   # Backend test tự chạy Flyway khi khởi động → migration mới được thử ở đây trước khi lên Supabase.
   deploy-test:
     name: Deploy bản test
-    needs: [changes, images, backend-it]
+    # face-image: đổi POC thì chờ ảnh mới lên GHCR rồi mới deploy (không đổi thì job bị bỏ qua).
+    needs: [changes, images, backend-it, face-image]
     if: >-
       always() && !cancelled() &&
       needs.images.result == 'success' &&
+      needs.face-image.result != 'failure' &&
       github.ref == 'refs/heads/develop' &&
       (github.event_name == 'push' || inputs.deploy)
     runs-on: ubuntu-latest
