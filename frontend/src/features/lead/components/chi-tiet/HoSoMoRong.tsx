@@ -128,7 +128,7 @@ export function HoSoMoRongForm({ lead, onMoHoSoKhach }: Props) {
                   key={m.khoa}
                   type="button"
                   onClick={() => toiO(m.khoa, m.coBan)}
-                  className="rounded-full border border-bad/30 bg-pill-bad-bg px-2 py-0.5 text-[11px] font-medium text-pill-bad-fg hover:border-bad"
+                  className="rounded-full border border-bad/30 bg-pill-bad-bg px-2 py-0.5 text-2xs font-medium text-pill-bad-fg hover:border-bad"
                 >
                   {t(khoaNhan(m.khoa))}
                 </button>
@@ -168,13 +168,13 @@ export function HoSoMoRongForm({ lead, onMoHoSoKhach }: Props) {
                       {t(`lead.hsmr.o.${o.khoa}`)}
                     </label>
                     {na[o.khoa] ? (
-                      <button type="button" className="text-[11px] font-medium text-brand hover:underline" onClick={() => boNa(o.khoa)}>
+                      <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => boNa(o.khoa)}>
                         {t('lead.hsmr.boNa')}
                       </button>
                     ) : naDangNhap?.khoa === o.khoa ? null : (
                       <button
                         type="button"
-                        className="text-[11px] text-muted hover:text-brand hover:underline"
+                        className="text-xs text-muted hover:text-brand hover:underline"
                         onClick={() => setNaDangNhap({ khoa: o.khoa, lyDo: '' })}
                       >
                         {t('lead.hsmr.danhDauNa')}

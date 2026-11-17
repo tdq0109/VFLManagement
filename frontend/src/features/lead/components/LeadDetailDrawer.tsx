@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AlertTriangle, AtSign, Phone } from 'lucide-react';
-import { Drawer, QueryState } from '@/components/ui';
+import { Drawer, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { kiemTraLech } from '../flow';
@@ -103,6 +103,7 @@ export function LeadDetailDrawer({ leadId, onClose, danhMuc, onGiaoSale, onMoLea
       }
       description={lead ? undefined : t('state.dangTai')}
     >
+      <VungNhap>
       <QueryState isLoading={!lead && q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {lead ? (
           <div className="space-y-4">
@@ -194,6 +195,7 @@ export function LeadDetailDrawer({ leadId, onClose, danhMuc, onGiaoSale, onMoLea
           </div>
         ) : null}
       </QueryState>
+      </VungNhap>
     </Drawer>
   );
 }

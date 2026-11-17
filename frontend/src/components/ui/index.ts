@@ -20,3 +20,4 @@ export { NgayInput, NgayGioInput, ThangInput } from './NgayInput';
 export { GioInput } from './GioInput';
 export { NhomChon, type LuaChonNhom } from './NhomChon';
 export { ChonMot } from './ChonMot';
+export { VungNhap } from './VungNhap';

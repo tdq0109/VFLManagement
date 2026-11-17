@@ -1,12 +1,15 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Database, MapPin, MessagesSquare, UserRound } from 'lucide-react';
-import { Button, Drawer, FormField } from '@/components/ui';
+import { Button, ChonMot, Drawer, FormField } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { ApiError } from '@/lib/api';
+import { useChuaLuu } from '@/lib/hooks/useChuaLuu';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
+import { useEnterChuyenO } from '@/lib/hooks/useEnterChuyenO';
+import { useFocusLoiDau } from '@/lib/hooks/useFocusLoiDau';
 import { cn } from '@/lib/utils';
 import { chuanHoaSdt, loiLienHe, loiSdt } from '../flow';
 import { useTimKhach } from '../hooks/useLead';
@@ -88,6 +91,14 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
 
   /* Kiểm tra phía màn (DB kiểm lại lần nữa) */
   const loiMay = tao.error instanceof ApiError ? tao.error : null;
+
+  /* CHUAN_UI §4: Enter chuyển ô, hỏi trước khi bỏ form đang nhập dở, lỗi thì về ô lỗi đầu. */
+  const formRef = useRef<HTMLFormElement>(null);
+  useEnterChuyenO(formRef, open);
+  const giaTriForm = { nguonId, nguonChiTietId, hoTen, facebookUrl, facebookPsid, soDienThoai, nhuCau, dichVuId, locationId, saleId, walkIn, lyDoNguoiKhac };
+  const chuaLuu = useChuaLuu(giaTriForm, giaTriForm) && !tao.isPending;
+  const [lanGuiLoi, setLanGuiLoi] = useState(0);
+  useFocusLoiDau(formRef, lanGuiLoi || tao.error);
   const loi = useMemo(() => {
     const e: Record<string, string | undefined> = {};
     if (!nguonId) e.nguonId = t('lead.loi.chonNguon');
@@ -106,7 +117,10 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
   function gui(e: FormEvent) {
     e.preventDefault();
     setDaGui(true);
-    if (!hopLe || biChan) return;
+    if (!hopLe || biChan) {
+      setLanGuiLoi((n) => n + 1);
+      return;
+    }
     const input: TaoLeadInput = {
       hoTen: hoTen.trim(),
       soDienThoai: sdtChuan || undefined,
@@ -141,7 +155,9 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
       }}
       title={t('lead.them.tieuDe')}
       description={t('lead.them.moTa')}
-      className="max-w-xl"
+      size="lg"
+      chuaLuu={chuaLuu}
+      focusODau
       footer={
         <>
           <span className="mr-auto flex items-center gap-1.5 text-xs text-muted">
@@ -156,7 +172,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
         </>
       }
     >
-      <form id="them-lead-form" onSubmit={gui} className="space-y-5" noValidate>
+      <form id="them-lead-form" ref={formRef} onSubmit={gui} className="space-y-5" noValidate>
         {/* Nguồn */}
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-ink">
@@ -381,14 +397,15 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
               </select>
             </FormField>
             <FormField label={t('lead.truong.sale')} htmlFor="tl-sale" hint={saleId ? undefined : t('lead.them.saleGoiY')}>
-              <select id="tl-sale" className="field" value={saleId} onChange={(e) => setSaleId(e.target.value)}>
-                <option value="">{t('lead.chuaGiaoSale')}</option>
-                {saleCuaClb.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.hoTen}
-                  </option>
-                ))}
-              </select>
+              {/* Danh sách người → ô chọn có tìm (CHUAN_UI §3). Bỏ chọn = chưa giao sale. */}
+              <ChonMot
+                id="tl-sale"
+                muc={saleCuaClb.map((s) => ({ giaTri: s.id, nhan: s.hoTen }))}
+                giaTri={saleId}
+                onChange={(v) => setSaleId(v ?? '')}
+                placeholder={t('lead.chuaGiaoSale')}
+                coTheXoa
+              />
             </FormField>
           </div>
           <label className="flex cursor-pointer items-start gap-2 rounded-control border border-line p-3 text-sm hover:bg-brand-tint">

@@ -48,7 +48,7 @@ export function LichSuThayDoi({ leadId }: { leadId: string }) {
       <ol className="space-y-3">
         {nhom.map((n) => (
           <li key={n.khoa} className="rounded-control border border-line bg-surface px-3 py-2">
-            <p className="mb-1.5 text-[11px] text-muted">
+            <p className="mb-1.5 text-xs text-muted">
               {fmtDateTime(n.luc)} · {n.nguoi ?? t('lead.ls.heThong')}
             </p>
             <ul className="space-y-1">

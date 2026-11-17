@@ -45,7 +45,7 @@ export function LeadCard({ lead, now, active, hienClb, hienStage, onOpen }: Prop
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-ink">{lead.khachHang.hoTen}</div>
-          <div className="truncate text-[11px] text-muted">
+          <div className="truncate text-xs text-muted">
             {lead.khachHang.maKhach}
             {hienClb || !lead.locationId ? ` · ${lead.locationTen ?? t('lead.chuaGanClb')}` : ''}
           </div>
@@ -69,7 +69,7 @@ export function LeadCard({ lead, now, active, hienClb, hienStage, onOpen }: Prop
 
       <div className="mt-2 border-t border-line pt-1.5">
         <ViecKeTiepText lead={lead} now={now} className="block text-xs" />
-        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
           <SaleTen lead={lead} />
           {hd && HdIcon ? (
             <span className="inline-flex items-center gap-1 whitespace-nowrap">

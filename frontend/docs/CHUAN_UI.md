@@ -33,6 +33,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Trường hợp | Dùng | Ghi chú |
 |---|---|---|
 | Mọi nút | `<Button>` | Không tự style `<button>`. Cần kiểu mới thì thêm biến thể vào `Button.tsx` |
+| Thẻ bấm được nhiều dòng (ô phễu, thẻ chỉ số, thẻ kanban, tab dạng thẻ, ô tên khách 2 dòng trong bảng) | `<button type="button">` tự dựng — **ngoại lệ duy nhất** | Bắt buộc: có trạng thái (`aria-pressed` / `role="tab"` + `aria-selected`) nếu là lựa chọn, giữ viền focus, chữ ≥ `text-xs`. Nút một dòng thì vẫn dùng `Button` |
 | Nút chính của màn / form | `variant="primary"` | Mỗi vùng **một** nút primary |
 | Nút phụ | `variant="ghost"` hoặc `"subtle"` | |
 | Xoá, huỷ, ngừng | `variant="danger"` | Luôn qua `ConfirmDialog` (mục 6) |

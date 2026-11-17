@@ -235,7 +235,7 @@ function TheBangChung({
       <div className="flex items-center gap-1.5">
         <Icon className={cn('h-3.5 w-3.5', rong ? 'text-muted' : 'text-brand')} aria-hidden />
         <span className={cn('text-xs font-semibold', rong ? 'text-muted' : 'text-ink')}>{tieuDe}</span>
-        {rong ? <span className="ml-auto text-[11px] text-muted">{t('lead.bangChung.chuaCo')}</span> : null}
+        {rong ? <span className="ml-auto text-xs text-muted">{t('lead.bangChung.chuaCo')}</span> : null}
       </div>
       {rong ? null : <div className="mt-1 space-y-0.5">{children}</div>}
     </div>

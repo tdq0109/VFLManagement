@@ -124,16 +124,20 @@ export function useTrangThaiUrl<L extends GiaTriLoc = GiaTriLoc>({
     [ghi, pathname, kichThuocMacDinh],
   );
 
-  /** Đổi một phần bộ lọc (giữ các khoá khác) và về trang 1. */
+  /** Đổi một phần bộ lọc (giữ các khoá khác) và về trang 1. `them.sapXep` đổi luôn sắp xếp
+      trong CÙNG một lần ghi (null = về mặc định) — hai lần ghi liền nhau thì lần sau đè lần trước. */
   const doiLoc = useCallback(
-    (doi: Partial<L>) => {
+    (doi: Partial<L>, them?: { sapXep?: string | null }) => {
       const ghiLen: Record<string, string | null> = { trang: null, pv: null };
       for (const [k, v] of Object.entries(doi)) {
         ghiLen[k] = v === undefined || v === (locMacDinh as GiaTriLoc | undefined)?.[k] ? null : String(v);
       }
+      if (them && 'sapXep' in them) {
+        ghiLen.sx = them.sapXep === null || them.sapXep === sapXepMacDinh ? null : (them.sapXep ?? null);
+      }
       ghi(ghiLen);
     },
-    [ghi, locMacDinh],
+    [ghi, locMacDinh, sapXepMacDinh],
   );
 
   const doiSapXep = useCallback(

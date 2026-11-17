@@ -67,7 +67,7 @@ export function ChiSoLeadCards({ soLieu, active, onChon, chiHien = LOC_NHANH }: 
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-semibold text-ink">{t(`lead.loc.${k}`)}</span>
-              <span className="block truncate text-[11px] text-muted">{t(`lead.loc.${k}.goiY`)}</span>
+              <span className="block truncate text-xs text-muted">{t(`lead.loc.${k}.goiY`)}</span>
             </span>
             <span className={cn('text-xl font-bold tabular-nums', so > 0 ? c.so : 'text-muted')}>{so}</span>
             {dangChon ? <X className="h-3.5 w-3.5 shrink-0 text-muted" aria-label={t('lead.boLoc.bo')} /> : null}

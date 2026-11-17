@@ -204,7 +204,7 @@ function LuoiDong({ dong }: { dong: DongXem[] }) {
     <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
       {dong.map((d) => (
         <div key={d.nhan} className={cn('min-w-0', d.rong && 'sm:col-span-2')}>
-          <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{d.nhan}</dt>
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted">{d.nhan}</dt>
           <dd className="mt-0.5 text-sm text-ink">{d.gia}</dd>
         </div>
       ))}
@@ -281,7 +281,7 @@ export function MucDayDu({
         <ThanhMoc nhan={t('lead.hoSo.mocTapThu')} cong={dungThu} />
       </div>
       {thieu.length ? (
-        <div className="flex flex-wrap items-center gap-1 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1 text-xs">
           <span className="text-muted">
             {t(baoGia.dat ? 'lead.hoSo.thieuTapThu' : 'lead.hoSo.thieuBaoGia', { nguong: NGUONG_DAT })}
           </span>

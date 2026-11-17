@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
+import { Button, Card, NgayInput, NhomChon, QueryState, Table, Td, Th } from '@/components/ui';
 import { addDays, fmtDate, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { LeadDetailDrawer } from '../components/LeadDetailDrawer';
@@ -75,22 +75,12 @@ export function LichHenScreen() {
       <VanHanhDau tieuDe={t('vanHanh.lich.tieuDe')} moTa={t('vanHanh.lich.moTa')} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-control border border-line bg-surface p-0.5">
-          {(['tuan', 'ngay'] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={cheDo === c}
-              onClick={() => setCheDo(c)}
-              className={cn(
-                'rounded-control px-3 py-1 text-sm font-medium',
-                cheDo === c ? 'bg-brand text-white' : 'text-muted hover:text-ink',
-              )}
-            >
-              {t(`vanHanh.lich.cheDo.${c}`)}
-            </button>
-          ))}
-        </div>
+        <NhomChon
+          aria-label={t('vanHanh.lich.tieuDe')}
+          value={cheDo}
+          onChange={setCheDo}
+          options={(['tuan', 'ngay'] as const).map((c) => ({ value: c, label: t(`vanHanh.lich.cheDo.${c}`) }))}
+        />
         <div className="inline-flex items-center gap-1">
           <Button size="sm" variant="ghost" aria-label={t('vanHanh.lich.truoc')} onClick={() => lui(-1)}>
             <ChevronLeft className="h-4 w-4" aria-hidden />

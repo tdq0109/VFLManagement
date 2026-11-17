@@ -40,7 +40,8 @@ export function ConfirmDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
+        {/* z-50 như Drawer / HopThoai: mở từ trong Drawer thì lớp mờ phủ cả Drawer phía sau. */}
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/30" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-card bg-surface p-5 shadow-menu focus:outline-none">
           <Dialog.Title className="text-base font-bold text-ink">{title}</Dialog.Title>
           <Dialog.Description

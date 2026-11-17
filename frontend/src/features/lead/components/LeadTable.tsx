@@ -123,7 +123,7 @@ export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle
                   <span className="text-xs text-muted">—</span>
                 )}
                 {l.dichVuQuanTamTen ? (
-                  <div className="mt-0.5 text-[11px] font-medium text-brand-ink">{l.dichVuQuanTamTen}</div>
+                  <div className="mt-0.5 text-xs font-medium text-brand-ink">{l.dichVuQuanTamTen}</div>
                 ) : null}
               </Td>
               <Td>

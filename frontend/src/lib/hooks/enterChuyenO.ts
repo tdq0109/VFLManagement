@@ -107,6 +107,11 @@ export function xuLyEnter(e: KeyboardEvent, vung: HTMLElement): boolean {
   if (!dich || !vung.contains(dich)) return false;
   if (dich.closest('[data-enter="rieng"]')) return false;
 
+  /* Vùng có nhiều form (Drawer chi tiết có form ghi chăm sóc + form thêm việc…): ô kế tiếp,
+     ô cuối và nút Lưu tính trong FORM chứa ô đang gõ, không lẫn sang form khác. */
+  const form = dich.closest('form');
+  if (form && form !== vung && vung.contains(form)) vung = form;
+
   const laVanBanNhieuDong = dich instanceof HTMLTextAreaElement || dich.isContentEditable;
   const ctrl = e.ctrlKey || e.metaKey;
 

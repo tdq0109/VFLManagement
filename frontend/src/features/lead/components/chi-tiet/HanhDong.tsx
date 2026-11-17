@@ -362,7 +362,7 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
                 )}
               >
                 <span className="block font-semibold text-ink">{t(`lead.stage.trial_${l}`)}</span>
-                <span className="block text-[11px] text-muted">{t(`lead.hanhDong.tapThu.${l}`)}</span>
+                <span className="block text-xs text-muted">{t(`lead.hanhDong.tapThu.${l}`)}</span>
               </button>
             ))}
           </div>
@@ -394,7 +394,7 @@ export function TapThuForm({ lead, danhMuc, onXong, coDinh }: FormProps & { coDi
             </select>
           </FormField>
         ) : null}
-        <p className="text-[11px] text-muted">{t('lead.hanhDong.tapThuGoiY', { stage: t(`lead.stage.trial_${loai}`) })}</p>
+        <p className="text-xs text-muted">{t('lead.hanhDong.tapThuGoiY', { stage: t(`lead.stage.trial_${loai}`) })}</p>
         <NutForm pending={dat.isPending} nhan={t('lead.hanhDong.datTapThuNut')} onHuy={onXong} />
       </KhungForm>
     </form>
@@ -687,7 +687,7 @@ export function ChotForm({ lead, danhMuc, onXong, lapNgay }: FormProps & { lapNg
         </button>
       )}
 
-      <p className="text-[11px] text-muted">{t('lead.hanhDong.chotMbsGoiY')}</p>
+      <p className="text-xs text-muted">{t('lead.hanhDong.chotMbsGoiY')}</p>
       <div className="flex justify-end gap-2 border-t border-line pt-3">
         <Button variant="ghost" onClick={onXong}>
           {t('action.huy')}

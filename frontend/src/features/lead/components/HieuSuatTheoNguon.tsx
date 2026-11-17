@@ -2,7 +2,7 @@
 
 import { Fragment, useId, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, ListTree, Settings2 } from 'lucide-react';
-import { Table, Td, Th } from '@/components/ui';
+import { Button, Table, Td, Th } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { duocSuaNguonLead } from '@/lib/auth/capabilities';
@@ -53,25 +53,21 @@ export function HieuSuatTheoNguon({ ky, locationId }: Props) {
         </div>
         <div className="flex items-center gap-2">
           {suaNguon ? (
-          <button
-            type="button"
-            onClick={() => setMoDanhMuc(true)}
-            className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-xs font-semibold text-muted hover:bg-brand-soft hover:text-ink"
-          >
+          <Button variant="link" onClick={() => setMoDanhMuc(true)} className="text-xs text-muted hover:text-ink">
             <Settings2 className="h-3.5 w-3.5" aria-hidden />
             {t('lead.nguonQl.tieuDe')}
-          </button>
+          </Button>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="link"
             onClick={() => setMoRong((m) => !m)}
             aria-expanded={moRong}
             aria-controls={`${uid}-than`}
-            className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-xs font-semibold text-brand hover:bg-brand-soft"
+            className="text-xs"
           >
             {moRong ? <ChevronUp className="h-3.5 w-3.5" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
             {moRong ? t('lead.hieuSuat.thuGon') : t('lead.nguonBc.xem')}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -80,9 +76,9 @@ export function HieuSuatTheoNguon({ ky, locationId }: Props) {
           {q.isError ? (
             <div className="flex items-center gap-3 rounded-control bg-pill-bad-bg px-3 py-2 text-xs text-pill-bad-fg">
               {t('lead.nguonBc.loi')}
-              <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">
+              <Button variant="link" onClick={() => void q.refetch()} className="text-xs text-pill-bad-fg underline">
                 {t('lead.hieuSuat.thuLai')}
-              </button>
+              </Button>
             </div>
           ) : null}
           {!d ? (

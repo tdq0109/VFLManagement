@@ -169,7 +169,7 @@ export function GhiChamSocForm({
                   key={g.nhan}
                   type="button"
                   onClick={() => setHenLai(g.gia())}
-                  className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted hover:border-brand hover:text-brand-ink"
+                  className="rounded-full border border-line px-2 py-0.5 text-xs text-muted hover:border-brand hover:text-brand-ink"
                 >
                   {g.nhan}
                 </button>

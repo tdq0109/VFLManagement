@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { UserPlus, X } from 'lucide-react';
 import { Button, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -16,6 +17,9 @@ interface Props {
   page: number;
   pageCount: number;
   onPage: (p: number) => void;
+  /** Số dòng mỗi trang đang dùng + đổi số dòng (20/50/100). Không truyền thì ẩn ô chọn. */
+  kichThuoc?: number;
+  onKichThuoc?: (n: number) => void;
   isLoading: boolean;
   isError: boolean;
   error: unknown;
@@ -35,6 +39,7 @@ interface Props {
 export function LeadMasterTable(p: Props) {
   const t = useT();
   const soChon = p.selectedIds.length;
+  const khung = useRef<HTMLDivElement>(null);
 
   function toggle(id: string) {
     p.onSelectedIds(p.selectedIds.includes(id) ? p.selectedIds.filter((x) => x !== id) : [...p.selectedIds, id]);
@@ -50,7 +55,7 @@ export function LeadMasterTable(p: Props) {
   }
 
   return (
-    <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+    <div ref={khung} className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
       {p.cheDoXem === 'bang' && p.onGiaoSale && soChon > 0 ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2 text-sm">
           <span className="font-semibold text-brand-ink">{t('lead.bang.daChon', { so: soChon })}</span>
@@ -66,6 +71,7 @@ export function LeadMasterTable(p: Props) {
       ) : null}
 
       <QueryState
+        kieu="bang"
         isLoading={p.isLoading}
         isError={p.isError}
         error={p.error}
@@ -97,7 +103,16 @@ export function LeadMasterTable(p: Props) {
             : t('lead.bang.tong', { so: p.total })}
         </span>
         {p.cheDoXem === 'bang' ? (
-          <Pagination page={p.page} pageCount={p.pageCount} onPageChange={p.onPage} className="text-xs" />
+          <Pagination
+            page={p.page}
+            pageCount={p.pageCount}
+            onPageChange={p.onPage}
+            tongSo={p.total}
+            kichThuoc={p.kichThuoc}
+            onKichThuoc={p.onKichThuoc}
+            cuonToi={khung}
+            className="text-xs"
+          />
         ) : null}
       </div>
     </div>

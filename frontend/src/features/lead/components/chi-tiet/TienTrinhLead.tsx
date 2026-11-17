@@ -67,7 +67,7 @@ export function TienTrinhLead({ lead, now }: { lead: LeadChiTiet; now: Date }) {
             ) : null}
             <span
               className={cn(
-                'relative z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 text-[11px] font-bold',
+                'relative z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 text-2xs font-bold',
                 tt === 'xong' && 'border-brand bg-brand text-white',
                 tt === 'hien-tai' && 'border-brand bg-surface text-brand ring-4 ring-brand/15',
                 tt === 'bo-qua' && 'border-dashed border-muted bg-surface text-muted',
@@ -87,13 +87,13 @@ export function TienTrinhLead({ lead, now }: { lead: LeadChiTiet; now: Date }) {
             </span>
             <span
               className={cn(
-                'mt-1 line-clamp-2 px-0.5 text-[11px] font-semibold leading-tight',
+                'mt-1 line-clamp-2 px-0.5 text-xs font-semibold leading-tight',
                 tt === 'hien-tai' ? 'text-brand-ink' : tt === 'that-bai' ? 'text-bad' : tt === 'chua' ? 'text-muted' : 'text-ink',
               )}
             >
               {nhan}
             </span>
-            <span className="text-[10px] leading-tight text-muted">
+            <span className="text-xs leading-tight text-muted">
               {tt === 'bo-qua'
                 ? t('lead.chiTiet.boQua')
                 : luc && tt !== 'chua'

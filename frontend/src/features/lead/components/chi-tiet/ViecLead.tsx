@@ -202,7 +202,7 @@ export function DongViec({ v, now, hienKhach, onMoLead }: { v: ViecLead; now: Da
           )
         ) : null}
         {v.ghiChu ? <p className="mt-0.5 whitespace-pre-line text-xs text-muted">{v.ghiChu}</p> : null}
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
           {han ? (
             <span className={cn('inline-flex items-center gap-1', v.quaHan && 'font-semibold text-bad')} title={fmtDateTime(v.hanLuc)}>
               <CalendarClock className="h-3 w-3" aria-hidden />
