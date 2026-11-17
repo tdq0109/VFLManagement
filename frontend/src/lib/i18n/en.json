@@ -1385,6 +1385,8 @@
   "lead.them.nguonKhac": "Other source…",
   "lead.them.chonChiTiet": "Source detail (campaign, data file…)",
   "lead.them.khach": "Customer",
+  "lead.them.themThongTin": "More details (optional)",
+  "lead.them.daDien": "{so}/{tong} filled — needed for “Ready to quote”",
   "lead.them.psidGoiY": "From the Page inbox; prevents duplicates.",
   "lead.them.trangThaiSo": "Status:",
   "lead.them.khachCu": "Existing customer {ma} · {ten}",

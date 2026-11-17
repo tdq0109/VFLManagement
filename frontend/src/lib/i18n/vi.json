@@ -1385,6 +1385,8 @@
   "lead.them.nguonKhac": "Nguồn khác…",
   "lead.them.chonChiTiet": "Nguồn chi tiết (chiến dịch, file data…)",
   "lead.them.khach": "Thông tin khách",
+  "lead.them.themThongTin": "Thêm thông tin (tuỳ chọn)",
+  "lead.them.daDien": "đã điền {so}/{tong} ô — cần cho mốc “Đủ để báo giá”",
   "lead.them.psidGoiY": "Lấy từ hộp thư Page, dùng để chống tạo trùng.",
   "lead.them.trangThaiSo": "Trạng thái:",
   "lead.them.khachCu": "Đã có khách {ma} · {ten}",

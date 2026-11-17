@@ -152,7 +152,18 @@ public class LeadCommandService {
         if (hoTen != null && hoTen.length() > 150) errors.add("hoTen", "Họ tên tối đa 150 ký tự.");
         if (fb != null && fb.length() > 500) errors.add("facebookUrl", "Link Facebook quá dài.");
         if (psid != null && psid.length() > 100) errors.add("facebookPsid", "PSID quá dài.");
+        String email = trimToNull(in.email()) == null ? null : in.email().trim().toLowerCase(Locale.ROOT);
+        if (email != null && (email.length() > 254 || !EMAIL.matcher(email).matches())) {
+            errors.add("email", "Email chưa đúng định dạng.");
+        }
+        if (in.nganSachThang() != null && (in.nganSachThang() < 0 || in.nganSachThang() > NGAN_SACH_TOI_DA)) {
+            errors.add("nganSachThang", "Ngân sách không hợp lệ.");
+        }
         errors.throwIfAny(MSG_KHONG_HOP_LE);
+        // Quan tâm / Mục tiêu: mã phải có trong danh mục (lỗi gắn đúng ô) — kiểm trước khi ghi gì.
+        List<String> quanTam = danhMucHoSo.kiemMa(in.quanTam(), danhMucHoSo.quanTam(actor.tenantId()), List.of(), "quanTam");
+        List<String> mucTieu = danhMucHoSo.kiemMa(in.mucTieu(), danhMucHoSo.mucTieu(actor.tenantId()), List.of(), "mucTieu");
+        Long nganSach = in.nganSachThang() == null || in.nganSachThang() == 0 ? null : in.nganSachThang();
 
         Branch branch = branch(actor, in.locationId());
         LeadSource source = source(actor, in.nguonId());
@@ -180,6 +191,8 @@ public class LeadCommandService {
             if (khach.getPhone() == null) khach.setPhone(sdt);
             if (khach.getFacebookUrl() == null) khach.setFacebookUrl(fb);
             if (khach.getFacebookPsid() == null) khach.setFacebookPsid(psid);
+            // Như SĐT: khách cũ đã có email thì giữ (đổi email đang có phải qua Sửa hồ sơ, kèm lý do — SYS-06).
+            if (khach.getEmail() == null) khach.setEmail(email);
         } else {
             /* SYS-01: SĐT trùng chỉ cảnh báo — người tạo chọn "người khác" kèm lý do thì tạo
                hồ sơ mới; chưa chọn → 409 DUPLICATE_PHONE_WARNING. PSID vẫn là khoá duy nhất. */
@@ -192,6 +205,7 @@ public class LeadCommandService {
                     .phone(sdt)
                     .facebookUrl(fb)
                     .facebookPsid(psid)
+                    .email(email)
                     .source(source)
                     .sourceDetail(detail)
                     .build();
@@ -216,6 +230,9 @@ public class LeadCommandService {
                 .sourceDetail(detail)
                 .interestedService(dichVu)
                 .needNote(trimToNull(in.nhuCau()))
+                .interests(danhMucHoSo.ghi(quanTam))
+                .goals(danhMucHoSo.ghi(mucTieu))
+                .monthlyBudget(nganSach == null ? null : java.math.BigDecimal.valueOf(nganSach))
                 .stage("new")
                 /* RV-Q26: khách đang là hội viên mua thêm → "Bán thêm". 'renewal' chỉ dành cho lead
                    gia hạn sinh từ gói (có source_membership_id, ck_v2_lead_source). */
@@ -224,6 +241,8 @@ public class LeadCommandService {
         em.persist(lead);
         em.flush();
         ghiStage(actor, lead, null, "new", "Nguồn: " + source.getName(), null, null);
+        // Hồ sơ mở rộng nhập ngay lúc tiếp nhận: cùng transaction, cùng kiểm tra với Sửa hồ sơ.
+        if (in.hoSoMoRong() != null) apHoSoMoRong(khach, in.hoSoMoRong());
         if (nguoiKhacDaXacNhan) {
             events.write(actor, lead, "ho-so", "lead.sk.trungSdtNguoiKhac", null, in.lyDoNguoiKhac().trim());
         }
@@ -355,17 +374,7 @@ public class LeadCommandService {
         }
         // Hồ sơ mở rộng lưu cùng lần bấm "Lưu hồ sơ": chung transaction, chung một
         // dòng lịch sử. Lỗi ô nào (400) gắn đúng khoá ô đó.
-        if (in.hoSoMoRong() != null) {
-            doi.putAll(hoSoMoRong.ap(khach, in.hoSoMoRong().giaTri(), in.hoSoMoRong().khongApDung()));
-            /* SYS-07: ô "Đồng ý xử lý dữ liệu" của hồ sơ mở rộng cũng là một lần ghi nhận đồng ý. */
-            Map<String, Object> giaTri = in.hoSoMoRong().giaTri();
-            if (giaTri != null && giaTri.containsKey("dongYDuLieu")) {
-                Object v = giaTri.get("dongYDuLieu");
-                boolean co = Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
-                hoSoKhach.ghiDongY(khach, vn.vfl.crm.entity.customer.CustomerConsent.DU_LIEU, co,
-                        "Lưu và dùng thông tin để tư vấn, chăm sóc", null, "lead");
-            }
-        }
+        if (in.hoSoMoRong() != null) doi.putAll(apHoSoMoRong(khach, in.hoSoMoRong()));
         if (doiTen == HoSoKhachService.DoiTen.CHO_DUYET) {
             events.write(actor, lead, "ho-so", "lead.sk.yeuCauDoiTen",
                     Map.<String, Object>of("ten", trimToNull(in.hoTen())), in.lyDoSua().trim());
@@ -378,6 +387,23 @@ public class LeadCommandService {
                     !coSoTruoc && sdt != null ? "lead.sk.boSungSo" : "lead.sk.suaHoSo", null, null);
         }
         return xong(actor, lead);
+    }
+
+    /**
+     * Ghi hồ sơ mở rộng (chỉ ô gửi lên) — dùng chung cho Tạo lead và Sửa hồ sơ. Lỗi ô nào (400) gắn
+     * đúng khoá ô đó. Trả các ô đổi (cho lịch sử).
+     */
+    private Map<String, String[]> apHoSoMoRong(Customer khach, LeadCommands.HoSoMoRong hs) {
+        Map<String, String[]> doi = hoSoMoRong.ap(khach, hs.giaTri(), hs.khongApDung());
+        /* SYS-07: ô "Đồng ý xử lý dữ liệu" của hồ sơ mở rộng cũng là một lần ghi nhận đồng ý. */
+        Map<String, Object> giaTri = hs.giaTri();
+        if (giaTri != null && giaTri.containsKey("dongYDuLieu")) {
+            Object v = giaTri.get("dongYDuLieu");
+            boolean co = Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v));
+            hoSoKhach.ghiDongY(khach, vn.vfl.crm.entity.customer.CustomerConsent.DU_LIEU, co,
+                    "Lưu và dùng thông tin để tư vấn, chăm sóc", null, "lead");
+        }
+        return doi;
     }
 
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
