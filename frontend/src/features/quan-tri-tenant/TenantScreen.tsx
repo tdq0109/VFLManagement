@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search, ShieldAlert } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
-import { Button, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, NhomChon, QueryState, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { normalize } from '@/lib/format/text';
@@ -66,22 +66,12 @@ export function TenantScreen() {
           <span className="sr-only">{t('tenant.timGoiY')}</span>
           <input className="field pl-8" value={tim} onChange={(e) => setTim(e.target.value)} placeholder={t('tenant.timGoiY')} />
         </label>
-        <div className="flex flex-wrap gap-1" role="group" aria-label={t('tenant.loc.nhan')}>
-          {LOC.map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={loc === l}
-              onClick={() => setLoc(l)}
-              className={cn(
-                'rounded-full border px-3 py-1 text-xs font-medium',
-                loc === l ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line text-ink hover:border-brand',
-              )}
-            >
-              {t(`tenant.loc.${l}`)} <span className="tabular-nums text-muted">{dem(l)}</span>
-            </button>
-          ))}
-        </div>
+        <NhomChon
+          aria-label={t('tenant.loc.nhan')}
+          value={loc}
+          onChange={setLoc}
+          options={LOC.map((l) => ({ value: l, label: `${t(`tenant.loc.${l}`)} · ${dem(l)}` }))}
+        />
         <Button className="ml-auto" onClick={() => setMoTao((k) => k + 1)}>
           <Plus className="h-4 w-4" aria-hidden />
           {t('tenant.tao.moNut')}
@@ -118,22 +108,20 @@ export function TenantScreen() {
                     className={cn('cursor-pointer transition-colors', moId === tn.id ? 'bg-brand-soft' : 'hover:bg-brand-tint')}
                   >
                     <Td>
-                      <button
-                        type="button"
+                      <Button variant="link" className="block min-h-0 px-0 text-left text-ink hover:text-brand"
                         onClick={(e) => {
                           e.stopPropagation();
                           setMoId(tn.id);
                         }}
-                        className="block text-left font-semibold text-ink hover:text-brand"
                       >
                         {tn.ten}
-                      </button>
+                      </Button>
                       <span className="font-mono text-xs text-muted">{tn.ma}</span>
                     </Td>
                     <Td>
                       <NhanTinhTrang tenant={tn} />
                       {tn.dungThu && tn.dungThuDen ? (
-                        <div className="mt-0.5 text-[11px] text-muted">{t('tenant.bang.den', { ngay: fmtDate(tn.dungThuDen) })}</div>
+                        <div className="mt-0.5 text-xs text-muted">{t('tenant.bang.den', { ngay: fmtDate(tn.dungThuDen) })}</div>
                       ) : null}
                     </Td>
                     <Td align="right" className="tabular-nums">{tn.soLieu.clb}</Td>

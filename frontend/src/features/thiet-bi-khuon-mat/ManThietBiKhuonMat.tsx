@@ -1,8 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { Link2, Link2Off, Plus, RefreshCw, ScanFace, Search, Settings2, Upload, Wifi, WifiOff, X } from 'lucide-react';
-import { Button, Card, ConfirmDialog, FormField, HopThoai, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
+import { Button, Card, ConfirmDialog, FormField, HopThoai, NgayInput, NhomChon, Pagination, Pill, QueryState, Table, Td, Th, ThanhTab, toast, VungNhap } from '@/components/ui';
 import type { PillProps } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -73,7 +75,12 @@ export function ManThietBiKhuonMat() {
   const user = useSession();
   const { current } = useLocationScope();
   const locationId = current !== ALL_LOCATIONS ? current : undefined;
-  const [tab, setTab] = useState<Tab>('may');
+  /* Tab trên URL (?tab=) — F5 / gửi đường dẫn giữ đúng tab. */
+  const router = useRouter();
+  const pathname = usePathname();
+  const tabUrl = useSearchParams().get('tab');
+  const tab: Tab = tabUrl === 'nguoi' || tabUrl === 'nhat-ky' ? tabUrl : 'may';
+  const setTab = (x: Tab) => router.replace(x === 'may' ? pathname : `${pathname}?tab=${x}`, { scroll: false });
   const quanLy = locationId
     ? coQuyenTaiClb(user, 'FACE_DEVICE_MANAGE', locationId)
     : coQuyenBatKy(user, 'FACE_DEVICE_MANAGE');
@@ -84,23 +91,12 @@ export function ManThietBiKhuonMat() {
   const tabs: Tab[] = ['may', 'nguoi', 'nhat-ky'];
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1 border-b border-line" role="tablist">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            type="button"
-            role="tab"
-            aria-selected={tab === x}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
-              tab === x ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-            )}
-            onClick={() => setTab(x)}
-          >
-            {t(`khuonMat.tab.${x}`)}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={t('nav.khuonMat')}
+        value={tab}
+        onChange={setTab}
+        items={tabs.map((x) => ({ id: x, label: t(`khuonMat.tab.${x}`) }))}
+      />
       {tab === 'nhat-ky' ? <NhatKy key={locationId ?? 'all'} locationId={locationId} quanLy={quanLy} /> : null}
       {tab === 'nguoi' ? <NguoiTab key={locationId ?? 'all'} locationId={locationId} duocGhep={duocGhep} /> : null}
       {tab === 'may' ? <MayTab key={locationId ?? 'all'} locationId={locationId} quanLy={quanLy} /> : null}
@@ -125,6 +121,10 @@ function NhatKy({ locationId, quanLy, loai }: { locationId?: string; quanLy: boo
     kichThuoc: 50,
   });
   const [o, setO] = useState('');
+  /* Gõ là lọc, 300ms sau khi dừng gõ (CHUAN_UI §5); đổi chữ tìm thì về trang đầu. */
+  const tim = useDebouncedValue(o.trim(), 300);
+  if (tim !== loc.q) setLoc((c) => ({ ...c, q: tim, trang: 0 }));
+  const khung = useRef<HTMLDivElement>(null);
   const ds = useSuKien(loc);
   const xuLyLai = useXuLyLai();
   const doi = (p: Partial<LocSuKien>) => setLoc((c) => ({ ...c, ...p, trang: p.trang ?? 0 }));
@@ -159,7 +159,7 @@ function NhatKy({ locationId, quanLy, loai }: { locationId?: string; quanLy: boo
         <label className="text-xs text-muted">
           {t('khuonMat.loaiNguoi')}
           <select
-            className="field mt-1 h-9 w-auto py-0 text-sm"
+            className="field mt-1 block h-9 w-auto py-0 text-sm"
             value={loc.loaiNguoi}
             onChange={(e) => doi({ loaiNguoi: e.target.value as LoaiNguoiLoc })}
           >
@@ -171,41 +171,29 @@ function NhatKy({ locationId, quanLy, loai }: { locationId?: string; quanLy: boo
           </select>
         </label>
         )}
-        <form
-          className="flex flex-1 items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            doi({ q: o });
-          }}
-        >
-          <input
-            className="field h-9 min-w-48 flex-1"
-            value={o}
-            onChange={(e) => setO(e.target.value)}
-            placeholder={t('khuonMat.timPlaceholder')}
-            aria-label={t('khuonMat.timPlaceholder')}
-          />
-          <Button type="submit" variant="ghost" size="sm" className="h-9">
-            <Search className="h-4 w-4" aria-hidden />
-            {t('khuonMat.tim')}
-          </Button>
-        </form>
+        <input
+          type="search"
+          className="field h-9 min-w-48 flex-1"
+          value={o}
+          onChange={(e) => setO(e.target.value)}
+          placeholder={t('khuonMat.timPlaceholder')}
+          aria-label={t('khuonMat.timPlaceholder')}
+        />
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        <button type="button" onClick={() => doi({ trangThai: '' })}>
-          <Pill tone={loc.trangThai === '' ? 'ok' : 'default'}>
-            {t('khuonMat.tatCa')} · {Object.values(dem).reduce((a, b) => a + (b ?? 0), 0)}
-          </Pill>
-        </button>
-        {TRANG_THAI_SU_KIEN.filter((x) => (dem[x] ?? 0) > 0 || loc.trangThai === x).map((x) => (
-          <button key={x} type="button" onClick={() => doi({ trangThai: x })}>
-            <Pill tone={loc.trangThai === x ? TONE[x] : 'default'} className={cn(loc.trangThai === x && 'ring-1 ring-current')}>
-              {t(`khuonMat.trangThai.${x}`)} · {dem[x] ?? 0}
-            </Pill>
-          </button>
-        ))}
-      </div>
+      <NhomChon
+        aria-label={t('khuonMat.locTrangThai')}
+        value={loc.trangThai ?? ''}
+        onChange={(v) => doi({ trangThai: v })}
+        className="flex-wrap"
+        options={[
+          { value: '', label: `${t('khuonMat.tatCa')} · ${Object.values(dem).reduce((a, b) => a + (b ?? 0), 0)}` },
+          ...TRANG_THAI_SU_KIEN.filter((x) => (dem[x] ?? 0) > 0 || loc.trangThai === x).map((x) => ({
+            value: x,
+            label: `${t(`khuonMat.trangThai.${x}`)} · ${dem[x] ?? 0}`,
+          })),
+        ]}
+      />
 
       <QueryState
         isLoading={ds.isLoading}
@@ -215,7 +203,7 @@ function NhatKy({ locationId, quanLy, loai }: { locationId?: string; quanLy: boo
         isEmpty={(ds.data?.items.length ?? 0) === 0}
         emptyText={t('khuonMat.nhatKyTrong')}
       >
-        <div className="overflow-x-auto">
+        <div ref={khung} className="overflow-x-auto">
           <Table>
             <thead>
               <tr>
@@ -298,7 +286,15 @@ function NhatKy({ locationId, quanLy, loai }: { locationId?: string; quanLy: boo
             </tbody>
           </Table>
         </div>
-        <Pagination page={(loc.trang ?? 0) + 1} pageCount={soTrang} onPageChange={(p) => doi({ trang: p - 1 })} />
+        <Pagination
+          page={(loc.trang ?? 0) + 1}
+          pageCount={soTrang}
+          onPageChange={(p) => doi({ trang: p - 1 })}
+          tongSo={ds.data?.tong}
+          kichThuoc={loc.kichThuoc}
+          onKichThuoc={(n) => doi({ kichThuoc: n })}
+          cuonToi={khung}
+        />
       </QueryState>
       <ConfirmDialog
         open={hoiCu !== null}
@@ -467,6 +463,7 @@ function HopGhep({ nguoi, locationId, onDong }: { nguoi: NguoiTrenMay; locationI
       title={t('khuonMat.ghepTieuDe', { ten: nguoi.tenTrenMay ?? nguoi.maNguoiTrenMay })}
       description={t('khuonMat.ghepMoTa')}
       size="lg"
+      focusODau
     >
       <div className="space-y-3">
         <input
@@ -744,6 +741,7 @@ function MayTab({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
   const ds = useThietBi(locationId);
   const day = useDayHoSo();
   const [sua, setSua] = useState<ThietBi | 'moi' | null>(null);
+  const [hoiDay, setHoiDay] = useState<ThietBi | null>(null);
 
   return (
     <Card className="space-y-3">
@@ -823,10 +821,7 @@ function MayTab({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
                           variant="ghost"
                           disabled={day.isPending || !m.hoatDong}
                           title={t('khuonMat.hs.dayHoSoGoiY')}
-                          onClick={() => {
-                            if (!window.confirm(t('khuonMat.hs.xacNhanDay', { ten: m.ten ?? m.sn }))) return;
-                            day.mutate(m.id, { onSuccess: (kq) => toast.ok(t('khuonMat.hs.daDay', { so: kq.soLenh })) });
-                          }}
+                          onClick={() => setHoiDay(m)}
                         >
                           <Upload className="h-3.5 w-3.5" aria-hidden />
                           {t('khuonMat.hs.dayHoSo')}
@@ -841,6 +836,23 @@ function MayTab({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
         </div>
       </QueryState>
       {sua ? <HopMay may={sua === 'moi' ? null : sua} locationId={locationId} onDong={() => setSua(null)} /> : null}
+      <ConfirmDialog
+        open={hoiDay !== null}
+        onOpenChange={(o) => !o && setHoiDay(null)}
+        title={t('khuonMat.hs.dayHoSo')}
+        description={hoiDay ? t('khuonMat.hs.xacNhanDay', { ten: hoiDay.ten ?? hoiDay.sn }) : undefined}
+        confirmLabel={t('khuonMat.hs.dayHoSo')}
+        pending={day.isPending}
+        onConfirm={() =>
+          hoiDay &&
+          day.mutate(hoiDay.id, {
+            onSuccess: (kq) => {
+              setHoiDay(null);
+              toast.ok(t('khuonMat.hs.daDay', { so: kq.soLenh }));
+            },
+          })
+        }
+      />
     </Card>
   );
 }
@@ -892,7 +904,9 @@ function HopMay({ may, locationId, onDong }: { may: ThietBi | null; locationId?:
       onOpenChange={(o) => !o && onDong()}
       title={may ? t('khuonMat.suaMay', { sn: may.sn }) : t('khuonMat.themMay')}
       description={may ? undefined : t('khuonMat.themMayMoTa')}
+      focusODau
     >
+      <VungNhap>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -950,6 +964,7 @@ function HopMay({ may, locationId, onDong }: { may: ThietBi | null; locationId?:
           </Button>
         </div>
       </form>
+      </VungNhap>
     </HopThoai>
   );
 }

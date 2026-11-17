@@ -5,7 +5,7 @@ import { CalendarPlus, ClipboardCheck, History, Scale } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useChoDuyet } from '../../hooks/useNhanSu';
-import { ThanhMuc, type MucThanh } from '../nhan-su/ThanhMuc';
+import { ThanhTab, type MucTab } from '@/components/ui';
 import { ChoDuyetMuc } from '../nghi-phep/ChoDuyetMuc';
 import { CongBuMuc } from '../nghi-phep/CongBuMuc';
 import { DangKyOffThe } from '../nghi-phep/DangKyOffThe';
@@ -36,16 +36,16 @@ export function NghiPhepKhu() {
   if (chon === null && !choDuyet.isLoading) setChon(soCho > 0 ? 'cho-duyet' : 'dang-ky');
   const muc: Muc = chon ?? (soCho > 0 ? 'cho-duyet' : 'dang-ky');
 
-  const ds: readonly MucThanh<Muc>[] = [
-    { id: 'cho-duyet', nhan: t('nhanSu.nghi.muc.cho-duyet'), icon: ClipboardCheck, dem: soCho, canChuY: true },
-    { id: 'don-nghi', nhan: t('nhanSu.nghi.muc.don-nghi'), icon: History },
-    { id: 'dang-ky', nhan: t('nhanSu.nghi.muc.dang-ky'), icon: CalendarPlus },
-    { id: 'cong-bu', nhan: t('nhanSu.nghi.muc.cong-bu'), icon: Scale },
+  const ds: readonly MucTab<Muc>[] = [
+    { id: 'cho-duyet', label: t('nhanSu.nghi.muc.cho-duyet'), icon: ClipboardCheck, dem: soCho },
+    { id: 'don-nghi', label: t('nhanSu.nghi.muc.don-nghi'), icon: History },
+    { id: 'dang-ky', label: t('nhanSu.nghi.muc.dang-ky'), icon: CalendarPlus },
+    { id: 'cong-bu', label: t('nhanSu.nghi.muc.cong-bu'), icon: Scale },
   ];
 
   return (
     <div className="space-y-4">
-      <ThanhMuc muc={ds} chon={muc} onChon={setChon} ariaLabel={t('nhanSu.nghi.muc.nhan')} />
+      <ThanhTab kieu="khoi" items={ds} value={muc} onChange={setChon} aria-label={t('nhanSu.nghi.muc.nhan')} />
 
       <div role="tabpanel" aria-label={t(`nhanSu.nghi.muc.${muc}`)}>
         {muc === 'cho-duyet' ? <ChoDuyetMuc /> : null}

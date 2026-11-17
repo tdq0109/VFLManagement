@@ -13,7 +13,7 @@ import { LuongCoBanTab } from '../bang-luong/LuongCoBanTab';
 import { LuongLopTab } from '../bang-luong/LuongLopTab';
 import { PhieuLuongTab } from '../bang-luong/PhieuLuongTab';
 import { ThanhCongCu, type DungCongCu } from '../bang-luong/chung';
-import { ThanhMuc, type MucThanh } from '../nhan-su/ThanhMuc';
+import { ThanhTab, type MucTab } from '@/components/ui';
 
 /* Khu Bảng lương (Quản lý CLB trở lên — khung màn đã chặn).
 
@@ -39,12 +39,12 @@ export function BangLuongKhu() {
   const [tim, setTim] = useState('');
 
   const coPhieu = hasMinRole(actor, 'director');
-  const ds: MucThanh<Muc>[] = [
-    { id: 'bhxh', nhan: t('nhanSu.luong.muc.bhxh'), icon: ShieldPlus },
-    { id: 'co-ban', nhan: t('nhanSu.luong.muc.coBan'), icon: Wallet },
-    { id: 'hoa-hong', nhan: t('nhanSu.luong.muc.hoaHong'), icon: HandCoins },
-    { id: 'lop', nhan: t('nhanSu.luong.muc.lop'), icon: BookOpenCheck },
-    ...(coPhieu ? [{ id: 'phieu' as const, nhan: t('nhanSu.luong.muc.phieu'), icon: FileText }] : []),
+  const ds: MucTab<Muc>[] = [
+    { id: 'bhxh', label: t('nhanSu.luong.muc.bhxh'), icon: ShieldPlus },
+    { id: 'co-ban', label: t('nhanSu.luong.muc.coBan'), icon: Wallet },
+    { id: 'hoa-hong', label: t('nhanSu.luong.muc.hoaHong'), icon: HandCoins },
+    { id: 'lop', label: t('nhanSu.luong.muc.lop'), icon: BookOpenCheck },
+    ...(coPhieu ? [{ id: 'phieu' as const, label: t('nhanSu.luong.muc.phieu'), icon: FileText }] : []),
   ];
   const dang: Muc = muc === 'phieu' && !coPhieu ? 'bhxh' : muc;
 
@@ -52,8 +52,8 @@ export function BangLuongKhu() {
 
   return (
     <div className="space-y-4">
-      <ThanhMuc muc={ds} chon={dang} onChon={setMuc} ariaLabel={t('nhanSu.luong.mucNhan')} />
-      <div role="tabpanel" aria-label={ds.find((m) => m.id === dang)?.nhan}>
+      <ThanhTab kieu="khoi" items={ds} value={dang} onChange={setMuc} aria-label={t('nhanSu.luong.mucNhan')} />
+      <div role="tabpanel" aria-label={String(ds.find((m) => m.id === dang)?.label ?? '')}>
         {dang === 'bhxh' ? <BhxhTab locationId={locationId} tim={tim} congCu={congCu} /> : null}
         {dang === 'co-ban' ? <LuongCoBanTab thang={thang} locationId={locationId} tim={tim} congCu={congCu} /> : null}
         {dang === 'hoa-hong' ? <HoaHongTab thang={thang} locationId={locationId} tim={tim} congCu={congCu} /> : null}

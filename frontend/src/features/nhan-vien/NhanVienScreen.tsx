@@ -1,7 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   CalendarClock,
   CalendarOff,
@@ -17,7 +16,6 @@ import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { coQuyenBatKy } from '@/lib/auth/capabilities';
 import { hasMinRole, type Role } from '@/lib/auth/permissions';
-import { cn } from '@/lib/utils';
 import { MaTranPhanQuyen } from './components/MaTranPhanQuyen';
 import { BangLuongKhu } from './components/khu/BangLuongKhu';
 import { CaiDatKhu } from './components/khu/CaiDatKhu';
@@ -27,6 +25,7 @@ import { ProSkillKhu } from './components/khu/ProSkillKhu';
 import { KhuChamCong } from './components/cham-cong/KhuChamCong';
 import { XepCaKhu } from './components/khu/XepCaKhu';
 import { useChoDuyet } from './hooks/useNhanSu';
+import { ThanhTab } from '@/components/ui';
 
 /* Màn Nhân sự — nội dung theo commercial-console, bố cục dựng lại.
 
@@ -64,10 +63,14 @@ const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role; quyenAny?: read
 export function NhanVienScreen() {
   const t = useT();
   const actor = useSession();
-  const khuTuUrl = useSearchParams().get('khu');
-  const [khu, setKhu] = useState<Khu>(() =>
-    KHU.some((k) => k.id === khuTuUrl) ? (khuTuUrl as Khu) : 'danh-sach',
-  );
+  /* Khu đang mở nằm trên URL (?khu=) — F5 / gửi đường dẫn / quay lại vẫn đúng khu. */
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const khuTuUrl = params.get('khu');
+  const khu: Khu = KHU.some((k) => k.id === khuTuUrl) ? (khuTuUrl as Khu) : 'danh-sach';
+  /* Đổi khu → bỏ trang / bộ lọc của khu trước, URL chỉ giữ ?khu=. */
+  const setKhu = (k: Khu) => router.replace(k === 'danh-sach' ? pathname : `${pathname}?khu=${k}`, { scroll: false });
   const choDuyet = useChoDuyet();
   const soChoDuyet = choDuyet.data?.length ?? 0;
 
@@ -79,32 +82,17 @@ export function NhanVienScreen() {
 
   return (
     <div className="space-y-4">
-      <nav aria-label={t('nhanSu.khu.nhan')} className="flex gap-1 overflow-x-auto border-b border-line">
-        {ds.map((k) => {
-          const Icon = k.icon;
-          const dang = k.id === khu;
-          return (
-            <button
-              key={k.id}
-              type="button"
-              aria-current={dang ? 'page' : undefined}
-              onClick={() => setKhu(k.id)}
-              className={cn(
-                '-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors',
-                dang ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-              )}
-            >
-              <Icon className="h-4 w-4" aria-hidden />
-              {t(`nhanSu.khu.${k.id}`)}
-              {k.id === 'nghi-phep' && soChoDuyet > 0 ? (
-                <span className="rounded-full bg-bad px-1.5 text-2xs font-bold tabular-nums text-white">
-                  {soChoDuyet}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </nav>
+      <ThanhTab
+        aria-label={t('nhanSu.khu.nhan')}
+        value={khu}
+        onChange={setKhu}
+        items={ds.map((k) => ({
+          id: k.id,
+          label: t(`nhanSu.khu.${k.id}`),
+          icon: k.icon,
+          dem: k.id === 'nghi-phep' ? soChoDuyet : undefined,
+        }))}
+      />
 
       {khu === 'danh-sach' ? <DanhSachKhu /> : null}
       {khu === 'nghi-phep' ? <NghiPhepKhu /> : null}

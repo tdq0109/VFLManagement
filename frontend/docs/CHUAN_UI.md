@@ -41,6 +41,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Nút chỉ có icon | `size="icon"` + `aria-label` | TypeScript bắt buộc `aria-label`; nhãn tự hiện khi rê chuột |
 | Chọn một trong ≤5 giá trị ngắn (Tất cả / Sale / PT) | `<NhomChon>` | Không ghép tay cụm `<button aria-pressed>` |
 | Các phần của một màn / hồ sơ (Hồ sơ · Gói, Tại quầy · Đăng ký mặt · Nhật ký) | `<ThanhTab>` | Có sẵn `role="tablist"` / `role="tab"` / `aria-selected`. Tab cấp màn đưa lên URL (`?tab=`) |
+| Mục con bên trong một tab (Bảng lương: BHXH · Lương cơ bản…, Nghỉ & OFF: Chờ duyệt · Đơn nghỉ…) | `<ThanhTab kieu="khoi">` | Dạng khối nền xám để hai tầng tab không trông như một; số đếm qua `dem` |
 | Chọn một, ≤15 lựa chọn | `<select className="field">` | |
 | Chọn một, >15 lựa chọn hoặc danh sách người (nhân viên, sale, khách) | `<ChonMot>` | Gõ không dấu để lọc, ↓/↑ + Enter chọn, `coTheXoa` để bỏ chọn |
 | Chọn nhiều | `MultiSelect` / `ChonNhieuThe` | |

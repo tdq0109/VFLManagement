@@ -75,11 +75,11 @@ export function LuongCoBanTab({ thang, locationId, tim, congCu }: Props) {
               {d.dong.length === 0 ? (
                 <p className="py-10 text-center text-sm text-muted">{t('nhanSu.chung.khongCoDuLieu')}</p>
               ) : (
-                <Table>
+                <Table dinhTieuDe dinhCotDau>
                   <thead>
                     <tr>
-                      <Th>{t('nhanSu.luong.cot.maNv')}</Th>
                       <Th>{t('chung.hoTen')}</Th>
+                      <Th>{t('nhanSu.luong.cot.maNv')}</Th>
                       <Th align="right">{t('nhanSu.coBan.luongTong')}</Th>
                       <Th align="right">{t('nhanSu.coBan.congChuan')}</Th>
                       <Th align="right">{t('nhanSu.coBan.congThucTe')}</Th>
@@ -93,15 +93,15 @@ export function LuongCoBanTab({ thang, locationId, tim, congCu }: Props) {
                     {dong.length === 0 ? <HangKhongKhop cot={9} /> : null}
                     {dong.map((r) => (
                       <tr key={r.nhanVien.id}>
-                        <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
                         <Td>
                           <TenNguoi nv={r.nhanVien} />
                         </Td>
+                        <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
                         <Td align="right">{r.luongTong ? money(r.luongTong) : '—'}</Td>
                         <Td align="right">{soNgay(r.congChuan)}</Td>
                         <Td align="right" className="whitespace-nowrap">
                           {r.uocTinh ? (
-                            <Pill tone="warn" className="mr-1.5 px-1.5 py-0 text-[10px]" title={t('nhanSu.coBan.uocTinhGoiY')}>
+                            <Pill tone="warn" className="mr-1.5 px-1.5 py-0 text-2xs" title={t('nhanSu.coBan.uocTinhGoiY')}>
                               {t('nhanSu.coBan.uocTinh')}
                             </Pill>
                           ) : null}

@@ -95,15 +95,13 @@ function BangQuyenRieng({
                 {moTa.get(ma) ? <div className="text-xs text-muted">{moTa.get(ma)}</div> : null}
               </div>
               {duocSua ? (
-                <button
-                  type="button"
+                <Button variant="ghost" size="icon" className="h-7 w-7 border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
                   aria-label={t('taiKhoan.quyenRieng.go', { ma })}
-                  className="shrink-0 rounded p-0.5 text-muted hover:bg-pill-bad-bg hover:text-pill-bad-fg"
                   disabled={luu.isPending}
                   onClick={() => setChon((ds) => ds.filter((x) => x !== ma))}
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </Button>
               ) : null}
             </li>
           ))}
@@ -130,7 +128,7 @@ function BangQuyenRieng({
                 ) : (
                   theoNhom.map(([nhom, ds]) => (
                     <div key={nhom}>
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{nhom}</div>
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">{nhom}</div>
                       <ul>
                         {ds.map((m) => (
                           <li key={m.ma}>

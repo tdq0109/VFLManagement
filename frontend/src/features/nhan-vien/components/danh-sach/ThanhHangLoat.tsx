@@ -52,14 +52,12 @@ export function ThanhHangLoat({ ids, locations, onBoChon }: Props) {
         <div role="status" className="rounded-card border border-warn/30 bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg">
           <div className="flex items-start justify-between gap-2">
             <p className="font-semibold">{t('nhanSu.ds.boQuaTieuDe', { so: boQua.length })}</p>
-            <button
-              type="button"
+            <Button variant="ghost" size="icon" className="border-0 bg-transparent text-pill-warn-fg hover:bg-surface/60"
               aria-label={t('action.dong')}
               onClick={() => setBoQua([])}
-              className="rounded-control p-0.5 hover:bg-surface/60"
             >
               <X className="h-4 w-4" aria-hidden />
-            </button>
+            </Button>
           </div>
           <ul className="mt-1 space-y-0.5 text-xs">
             {boQua.map((b) => (

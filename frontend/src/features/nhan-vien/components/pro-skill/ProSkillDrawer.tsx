@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { Button, Drawer, FormField, Pill, QueryState } from '@/components/ui';
+import { Button, Drawer, FormField, Pill, QueryState, VungNhap } from '@/components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -47,15 +47,17 @@ export function ProSkillDrawer({ nhanVienId, loaiHlv, onClose }: Props) {
           onClose();
         }
       }}
-      className="max-w-3xl"
+      size="xl"
       title={p ? t(sua ? 'nhanSu.ps.suaTieuDe' : 'nhanSu.ps.xemTieuDe', { ten: p.nhanVien.hoTen }) : t('nhanSu.khu.pro-skill')}
     >
+      <VungNhap>
       <QueryState isLoading={!p && q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {p && !sua ? <XemProfile p={p} loaiHlv={loaiHlv} onSua={p.suaDuoc ? () => setSua(true) : undefined} /> : null}
         {p && sua ? (
           <FormProSkill key={p.capNhatLuc ?? p.nhanVien.id} p={p} loaiHlv={loaiHlv} onXong={() => setSua(false)} />
         ) : null}
       </QueryState>
+      </VungNhap>
     </Drawer>
   );
 }
@@ -83,7 +85,7 @@ function XemProfile({ p, loaiHlv, onSua }: { p: ProSkill; loaiHlv: readonly Loai
             <Huy key={l}>{l}</Huy>
           ))}
         </div>
-        <p className="text-[11px] opacity-70">{t('nhanSu.ps.maNv', { ma: p.nhanVien.maNhanVien })}</p>
+        <p className="text-xs opacity-70">{t('nhanSu.ps.maNv', { ma: p.nhanVien.maNhanVien })}</p>
       </aside>
 
       <div className="space-y-4">
@@ -191,7 +193,7 @@ function XemProfile({ p, loaiHlv, onSua }: { p: ProSkill; loaiHlv: readonly Loai
 
 function Huy({ children }: { children: ReactNode }) {
   return (
-    <span className="rounded-full border border-white/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+    <span className="rounded-full border border-white/30 px-2 py-0.5 text-xs font-bold uppercase tracking-wide">
       {children}
     </span>
   );
@@ -338,18 +340,16 @@ function FormProSkill({ p, loaiHlv, onXong }: { p: ProSkill; loaiHlv: readonly L
               {goiY.map((c) => {
                 const chon = chuyenSau.includes(c);
                 return (
-                  <button
+                  <Button
                     key={c}
-                    type="button"
+                    size="sm"
+                    variant={chon ? 'subtle' : 'ghost'}
                     aria-pressed={chon}
                     onClick={() => setChuyenSau(doiTrongMang(chuyenSau, c))}
-                    className={cn(
-                      'rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                      chon ? 'border-brand bg-brand-tint text-brand-ink' : 'border-line text-muted hover:text-ink',
-                    )}
+                    className={cn('rounded-full font-medium', chon ? 'border border-brand' : 'text-muted')}
                   >
                     {c}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -410,14 +410,12 @@ function FormProSkill({ p, loaiHlv, onXong }: { p: ProSkill; loaiHlv: readonly L
               value={b.fileUrl ?? ''}
               onChange={(e) => setBangCap(bangCap.map((x, j) => (j === i ? { ...x, fileUrl: e.target.value } : x)))}
             />
-            <button
-              type="button"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-control text-muted hover:bg-pill-bad-bg hover:text-bad"
+            <Button variant="ghost" size="icon" className="h-9 w-9 border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
               aria-label={t('nhanSu.ps.xoaBang')}
               onClick={() => setBangCap(bangCap.filter((_, j) => j !== i))}
             >
               <Trash2 className="h-4 w-4" aria-hidden />
-            </button>
+            </Button>
           </div>
         ))}
         {bangCap.some((_, i) => loi?.fieldError(`bangCap.${i}.fileUrl`)) ? (

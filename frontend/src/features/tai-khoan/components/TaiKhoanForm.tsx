@@ -3,10 +3,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff, ShieldAlert } from 'lucide-react';
-import { Button, FormField } from '@/components/ui';
+import { Button, ChonMot, FormField } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api';
-import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { keys } from '@/lib/query/keys';
 import { nhanVienApi } from '@/features/nhan-vien/api';
 import type { GanVaiTroClb, TaoTaiKhoanInput, VaiTroTaiKhoan } from '../types';
@@ -45,15 +44,13 @@ export function TaiKhoanForm({
   const [matKhau, setMatKhau] = useState('');
   const [hienMatKhau, setHienMatKhau] = useState(false);
   const [nhanVienId, setNhanVienId] = useState('');
-  const [timNhanVien, setTimNhanVien] = useState('');
   const [vaiTroTenantIds, setVaiTroTenantIds] = useState<string[]>([]);
   const [vaiTroClb, setVaiTroClb] = useState<GanVaiTroClb[]>([]);
 
-  const searchNhanVien = useDebouncedValue(timNhanVien.trim(), 300);
+  /* Tải một lần (tối đa 200 người, như ChonNhanVien) — ô ChonMot tự lọc theo chữ gõ. */
   const nhanVien = useQuery({
-    queryKey: keys.nhanVien.list({ tim: searchNhanVien, cho: 'tai-khoan' }),
-    queryFn: () =>
-      nhanVienApi.list({ page: 1, pageSize: 50, search: searchNhanVien || undefined }),
+    queryKey: keys.nhanVien.list({ cho: 'tai-khoan' }),
+    queryFn: () => nhanVienApi.list({ page: 1, pageSize: 200 }),
   });
 
   const matKhauNgan = matKhau.length > 0 && matKhau.length < DAI_TOI_THIEU;
@@ -132,28 +129,18 @@ export function TaiKhoanForm({
         error={fieldErrors?.nhanVienId}
         hint={t('taiKhoan.ganNhanVienGoiY')}
       >
-        <div className="space-y-2">
-          <input
-            className="field"
-            placeholder={t('taiKhoan.timNhanVien')}
-            value={timNhanVien}
-            onChange={(e) => setTimNhanVien(e.target.value)}
-          />
-          <select
-            id="tk-nhan-vien"
-            className="field"
-            value={nhanVienId}
-            onChange={(e) => setNhanVienId(e.target.value)}
-          >
-            <option value="">{t('taiKhoan.khongGanNhanVien')}</option>
-            {dsNhanVien.map((nv) => (
-              <option key={nv.id} value={nv.id}>
-                {nv.maNhanVien} — {nv.hoTen}
-                {nv.locationName ? ` (${nv.locationName})` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
+        <ChonMot
+          id="tk-nhan-vien"
+          placeholder={t('taiKhoan.khongGanNhanVien')}
+          coTheXoa
+          giaTri={nhanVienId}
+          onChange={(v) => setNhanVienId(v ?? '')}
+          muc={dsNhanVien.map((nv) => ({
+            giaTri: nv.id,
+            nhan: `${nv.maNhanVien} — ${nv.hoTen}`,
+            phu: nv.locationName ?? undefined,
+          }))}
+        />
       </FormField>
 
       {duocGanVaiTro ? (

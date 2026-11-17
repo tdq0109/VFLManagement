@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Pill, QueryState, toast } from '@/components/ui';
+import { Button, Card, Pill, QueryState, ThanhTab, toast } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { keys } from '@/lib/query/keys';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
@@ -139,28 +139,24 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
         ) : null}
       </div>
 
-      <div role="tablist" className="flex gap-1 border-b border-line">
-        {(['quyen', 'man-hinh'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={phan === k}
-            onClick={() => setPhan(k)}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
-              phan === k ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            {t(`vaiTroQuyen.phan.${k}`)}
-            {k === 'man-hinh' && (vaiTro.anManHinh?.length ?? 0) > 0 ? (
-              <span className="ml-1.5 text-xs text-muted">
-                {t('vaiTroQuyen.manHinh.demAn', { so: vaiTro.anManHinh?.length ?? 0 })}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={vaiTro.ten}
+        value={phan}
+        onChange={setPhan}
+        items={(['quyen', 'man-hinh'] as const).map((k) => ({
+          id: k,
+          label: (
+            <>
+              {t(`vaiTroQuyen.phan.${k}`)}
+              {k === 'man-hinh' && (vaiTro.anManHinh?.length ?? 0) > 0 ? (
+                <span className="text-xs font-normal text-muted">
+                  {t('vaiTroQuyen.manHinh.demAn', { so: vaiTro.anManHinh?.length ?? 0 })}
+                </span>
+              ) : null}
+            </>
+          ),
+        }))}
+      />
 
       {phan === 'man-hinh' ? (
         <KhoiManHinh key={`${vaiTro.id}-${(vaiTro.anManHinh ?? []).join(',')}-${vaiTro.manMoDau ?? ''}`} vaiTro={vaiTro} />
@@ -203,13 +199,11 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
             <section key={nhom} className="space-y-2">
               <div className="flex items-center justify-between gap-2 border-b border-line pb-1">
                 <h3 className="text-sm font-semibold text-ink">{nhom}</h3>
-                <button
-                  type="button"
-                  className="text-xs font-medium text-brand-ink underline"
+                <Button variant="link" className="min-h-0 px-0 text-xs text-brand-ink"
                   onClick={() => ds.forEach((q) => { if (!khoa(q.ma)) doi(q.ma, !batHet); })}
                 >
                   {t(batHet ? 'vaiTroQuyen.boHet' : 'vaiTroQuyen.chonHet')}
-                </button>
+                </Button>
               </div>
               <div className="grid gap-x-4 gap-y-1 md:grid-cols-2">
                 {ds.map((q) => (

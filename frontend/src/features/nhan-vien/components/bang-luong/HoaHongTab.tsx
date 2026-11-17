@@ -116,11 +116,11 @@ export function HoaHongTab({ thang, locationId, tim, congCu }: Props) {
               {d.dong.length === 0 ? (
                 <p className="py-10 text-center text-sm text-muted">{t('nhanSu.chung.khongCoDuLieu')}</p>
               ) : (
-                <Table>
+                <Table dinhTieuDe dinhCotDau>
                   <thead>
                     <tr>
-                      <Th>{t('nhanSu.luong.cot.maNv')}</Th>
                       <Th>{t('nhanSu.luong.cot.nhanVien')}</Th>
+                      <Th>{t('nhanSu.luong.cot.maNv')}</Th>
                       {cot.map((c) => (
                         <Th key={c.khoa} align="right">
                           {t(c.khoa)}
@@ -132,10 +132,10 @@ export function HoaHongTab({ thang, locationId, tim, congCu }: Props) {
                     {dong.length === 0 ? <HangKhongKhop cot={cot.length + 2} /> : null}
                     {dong.map((r) => (
                       <tr key={r.nhanVien.id}>
-                        <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
                         <Td>
                           <TenNguoi nv={r.nhanVien} />
                         </Td>
+                        <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
                         {cot.map((c) => (
                           <Td
                             key={c.khoa}

@@ -302,7 +302,7 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={a} alt={`${i + 1}`} className="h-full w-full object-cover" />
                 {i === chinh ? (
-                  <span className="absolute inset-x-0 bottom-0 bg-brand py-0.5 text-center text-[10px] text-white">
+                  <span className="absolute inset-x-0 bottom-0 bg-brand py-0.5 text-center text-2xs text-white">
                     {t('khuonMat.hs.anhGuiMay')}
                   </span>
                 ) : null}
@@ -446,7 +446,7 @@ export function HopDangKyKhuonMat({
   const uv = useUngVien(q, locationId, doiTuong);
 
   return (
-    <HopThoai open onOpenChange={(o) => !o && onDong()} title={t('khuonMat.dangKyMat')} description={t('khuonMat.hs.hopMoTa')} size="lg">
+    <HopThoai open onOpenChange={(o) => !o && onDong()} title={t('khuonMat.dangKyMat')} description={t('khuonMat.hs.hopMoTa')} size="lg" focusODau>
       {nguoi ? (
         <div className="space-y-3">
           {!coSan ? (

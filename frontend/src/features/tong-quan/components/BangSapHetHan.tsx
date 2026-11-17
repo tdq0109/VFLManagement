@@ -33,7 +33,7 @@ export function BangSapHetHan({ rows }: { rows: GoiSapHetHan[] }) {
             <Td>{d.khachHangTen}</Td>
             <Td>
               <span className="block">{d.sanPham}</span>
-              <span className="block text-[11px] text-muted">{d.locationTen}</span>
+              <span className="block text-xs text-muted">{d.locationTen}</span>
             </Td>
             <Td>
               <Pill tone={tone(d)}>

@@ -9,7 +9,9 @@ import { cn } from '@/lib/utils';
 
    - Chọn giá trị (lọc) thì dùng <NhomChon>, không dùng ThanhTab.
    - Nội dung tab đặt ngay dưới, bọc role="tabpanel" nếu cần.
-   - Muốn F5 / gửi đường dẫn giữ tab: màn tự đưa `value` lên URL (vd. ?tab=). */
+   - Muốn F5 / gửi đường dẫn giữ tab: màn tự đưa `value` lên URL (vd. ?tab=).
+   - Tab con nằm dưới một thanh tab khác (mục con trong một khu): `kieu="khoi"` — dạng
+     khối nền xám, để hai tầng tab không trông như một. */
 
 export interface MucTab<T extends string> {
   id: T;
@@ -24,12 +26,32 @@ interface ThanhTabProps<T extends string> {
   value: T;
   onChange: (id: T) => void;
   'aria-label': string;
+  /** "gach" (mặc định): gạch dưới, tab cấp màn. "khoi": khối nền, tab con bên trong một tab. */
+  kieu?: 'gach' | 'khoi';
   className?: string;
 }
 
-export function ThanhTab<T extends string>({ items, value, onChange, 'aria-label': nhan, className }: ThanhTabProps<T>) {
+export function ThanhTab<T extends string>({
+  items,
+  value,
+  onChange,
+  'aria-label': nhan,
+  kieu = 'gach',
+  className,
+}: ThanhTabProps<T>) {
+  const khoi = kieu === 'khoi';
   return (
-    <div role="tablist" aria-label={nhan} className={cn('flex gap-1 overflow-x-auto border-b border-line', className)}>
+    <div
+      role="tablist"
+      aria-label={nhan}
+      className={cn(
+        khoi
+          ? 'inline-flex max-w-full flex-wrap gap-1 rounded-control bg-bg p-1'
+          : /* overflow-y-hidden: overflow-x-auto kéo theo cuộn dọc vì tab lấn 1px (-mb-px) xuống viền. */
+            'flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line',
+        className,
+      )}
+    >
       {items.map((m) => {
         const chon = m.id === value;
         return (
@@ -40,8 +62,16 @@ export function ThanhTab<T extends string>({ items, value, onChange, 'aria-label
             aria-selected={chon}
             onClick={() => onChange(m.id)}
             className={cn(
-              '-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm transition-colors max-xl:min-h-10',
-              chon ? 'border-brand font-semibold text-brand-ink' : 'border-transparent text-muted hover:text-ink',
+              khoi
+                ? 'inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-sm font-semibold transition-colors max-xl:min-h-10'
+                : '-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm transition-colors max-xl:min-h-10',
+              khoi
+                ? chon
+                  ? 'bg-surface text-brand-ink shadow-card'
+                  : 'text-muted hover:text-ink'
+                : chon
+                  ? 'border-brand font-semibold text-brand-ink'
+                  : 'border-transparent text-muted hover:text-ink',
             )}
           >
             {m.icon ? <m.icon className="h-4 w-4" aria-hidden /> : null}

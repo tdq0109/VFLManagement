@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, ConfirmDialog, FormField, HopThoai } from '@/components/ui';
+import { Button, ConfirmDialog, FormField, HopThoai, VungNhap } from '@/components/ui';
 import { fmtDate, toIsoDate } from '@/lib/format';
 import { loiXepCa, useHuyCa, useHuyChan, useLuuGioMoCua, useLuuMau, useSuaCa } from '../../hooks/useXepCa';
 import type { BangCa, CaLam, ChanGio, GioMoCua, MauCa } from '../../xepCa';
@@ -80,7 +80,8 @@ export function SuaCaDialog({ ca, data, tenNhanVien, onClose }: { ca: CaLam; dat
   const loi = loiXepCa(sua.error ?? huy.error, t);
 
   return (
-    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('xepCa.suaCa')} description={`${tenNhanVien} · ${fmtDate(ca.batDau)}`}>
+    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('xepCa.suaCa')} description={`${tenNhanVien} · ${fmtDate(ca.batDau)}`} focusODau>
+      <VungNhap>
       <div className="space-y-3">
         <p className="text-sm text-ink">
           <span className="font-semibold tabular-nums">
@@ -143,6 +144,7 @@ export function SuaCaDialog({ ca, data, tenNhanVien, onClose }: { ca: CaLam; dat
             </Button>
             {duocSua ? (
               <Button
+                data-nut-luu
                 disabled={sua.isPending}
                 onClick={() =>
                   sua.mutate(
@@ -174,6 +176,7 @@ export function SuaCaDialog({ ca, data, tenNhanVien, onClose }: { ca: CaLam; dat
           })
         }
       />
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -268,7 +271,8 @@ export function GioMoCuaDialog({
   const doi = (thu: number, p: Partial<GioMoCua>) => setNgay((ds) => ds.map((g) => (g.thu === thu ? { ...g, ...p } : g)));
 
   return (
-    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('xepCa.gioMoCua')} description={clb.ten} size="lg">
+    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('xepCa.gioMoCua')} description={clb.ten} size="lg" focusODau>
+      <VungNhap>
       <div className="space-y-3">
         <p className="text-xs text-muted">{t(gio.length === 0 ? 'xepCa.gioChuaKhai' : 'xepCa.gioMoTa')}</p>
         <table className="w-full text-sm">
@@ -302,9 +306,9 @@ export function GioMoCuaDialog({
           </tbody>
         </table>
         {sua ? (
-          <button type="button" className="text-xs text-brand hover:underline" onClick={() => setNgay((ds) => { const m = ds[0]; return m ? ds.map((g) => ({ ...m, thu: g.thu })) : ds; })}>
+          <Button variant="link" className="min-h-0 px-0 text-xs" onClick={() => setNgay((ds) => { const m = ds[0]; return m ? ds.map((g) => ({ ...m, thu: g.thu })) : ds; })}>
             {t('xepCa.apChoCaTuan')}
-          </button>
+          </Button>
         ) : (
           <p className="text-xs text-muted">{t('xepCa.chiQuanLy')}</p>
         )}
@@ -315,6 +319,7 @@ export function GioMoCuaDialog({
           </Button>
           {sua ? (
             <Button
+              data-nut-luu
               disabled={luu.isPending}
               onClick={() =>
                 luu.mutate(
@@ -331,6 +336,7 @@ export function GioMoCuaDialog({
           ) : null}
         </div>
       </div>
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -352,7 +358,8 @@ export function MauCaDialog({ data, onClose }: { data: BangCa; onClose: () => vo
     );
 
   return (
-    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('xepCa.mauCa')} description={data.clb.ten} size="lg">
+    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('xepCa.mauCa')} description={data.clb.ten} size="lg" focusODau>
+      <VungNhap>
       <div className="space-y-3">
         <p className="text-xs text-muted">{t('xepCa.mauMoTa')}</p>
         {data.mau.length === 0 ? (
@@ -412,6 +419,7 @@ export function MauCaDialog({ data, onClose }: { data: BangCa; onClose: () => vo
                 {t('xepCa.boQua')}
               </Button>
               <Button
+                data-nut-luu
                 size="sm"
                 disabled={luu.isPending || !form.ma.trim() || !form.ten.trim()}
                 onClick={() =>
@@ -445,6 +453,7 @@ export function MauCaDialog({ data, onClose }: { data: BangCa; onClose: () => vo
           </Button>
         </div>
       </div>
+      </VungNhap>
     </HopThoai>
   );
 }

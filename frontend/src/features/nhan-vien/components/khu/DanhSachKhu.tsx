@@ -1,19 +1,19 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { Button, Drawer, Pagination, QueryState } from '@/components/ui';
+import { Button, Drawer, Pagination, QueryState, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { hasMinRole } from '@/lib/auth/permissions';
-import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
-import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { useDanhMucNhanVien } from '../../hooks/useNhanVienDetail';
 import { useNhanVienList } from '../../hooks/useNhanVienList';
 import { useCreateNhanVien } from '../../hooks/useNhanVienMutations';
-import type { NhanVienInput, NhanVienListParams } from '../../types';
+import type { NhanVienInput, NhanVienListParams, NhanVienStatus } from '../../types';
+import type { Role } from '@/lib/auth/permissions';
 import { HoSoDrawer } from '../danh-sach/HoSoDrawer';
 import { ThanhHangLoat } from '../danh-sach/ThanhHangLoat';
 import { NhanVienFilters, type NhanVienFilterValue } from '../NhanVienFilters';
@@ -32,33 +32,50 @@ import { NhanVienTable } from '../NhanVienTable';
    - Cột chọn / hàng loạt: Trưởng nhóm trở lên (backend bỏ qua từng người ngang
      hoặc cao cấp hơn và báo lý do). */
 
-const PAGE_SIZE = 20;
+/* Bộ lọc mặc định — hằng ngoài component (useTrangThaiUrl). Chuỗi rỗng = không lọc. */
+const LOC_NV = { search: '', vaiTro: '', trangThai: '', boPhanId: '' };
+const KHOA_LOC = ['vaiTro', 'trangThai', 'boPhanId'] as const;
+const coGiaTri = <T extends string>(v: string): T | undefined => (v ? (v as T) : undefined);
 
 export function DanhSachKhu() {
   const t = useT();
   const actor = useSession();
   const { current: locationScope, options: locationOptions } = useLocationScope();
 
-  const [filters, setFilters] = useState<NhanVienFilterValue>({ search: '' });
-  const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
+  /* Trang, số dòng, bộ lọc nằm trên URL: F5 / quay lại / gửi đường dẫn không mất; đổi CLB về trang 1. */
+  const ds = useTrangThaiUrl({ phamVi: locationScope, loc: LOC_NV });
+  const [chuTim, setChuTim] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }));
+  const filters: NhanVienFilterValue = useMemo(
+    () => ({
+      search: chuTim,
+      vaiTro: coGiaTri<Role>(ds.loc.vaiTro),
+      trangThai: coGiaTri<NhanVienStatus>(ds.loc.trangThai),
+      boPhanId: coGiaTri(ds.loc.boPhanId),
+    }),
+    [chuTim, ds.loc],
+  );
+  const page = ds.trang;
+  const khung = useRef<HTMLDivElement>(null);
   const [chon, setChon] = useState<string[]>([]);
   const [moId, setMoId] = useState<string | null>(null);
   const [dangThem, setDangThem] = useState(false);
+  const [formChuaLuu, setFormChuaLuu] = useState(false);
 
-  const debouncedSearch = useDebouncedValue(filters.search.trim(), 300);
+  /* Chữ tìm trên URL đã trễ 300ms và đã cắt khoảng trắng (useOTimUrl). */
+  const debouncedSearch = ds.loc.search;
   const locationId = locationScope === ALL_LOCATIONS ? undefined : locationScope;
 
   const params: NhanVienListParams = useMemo(
     () => ({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: ds.kichThuoc,
       search: debouncedSearch || undefined,
       vaiTro: filters.vaiTro,
       trangThai: filters.trangThai,
       boPhanId: filters.boPhanId,
       locationId,
     }),
-    [page, debouncedSearch, filters.vaiTro, filters.trangThai, filters.boPhanId, locationId],
+    [page, ds.kichThuoc, debouncedSearch, filters.vaiTro, filters.trangThai, filters.boPhanId, locationId],
   );
 
   const list = useNhanVienList(params);
@@ -69,9 +86,11 @@ export function DanhSachKhu() {
   const duocThem = hasMinRole(actor, 'manager');
   const duocHangLoat = hasMinRole(actor, 'leader');
 
+  /** Gõ tìm: giữ chữ tại chỗ, URL ghi sau 300ms. Đổi lọc khác: một lần ghi URL (về trang 1). */
   function doiLoc(next: NhanVienFilterValue) {
-    setFilters(next);
-    veTrangDau();
+    if (next.search !== chuTim) setChuTim(next.search);
+    const khac = KHOA_LOC.filter((k) => (next[k] ?? '') !== (filters[k] ?? ''));
+    if (khac.length > 0) ds.doiLoc(Object.fromEntries(khac.map((k) => [k, next[k] ?? ''])));
   }
 
   function dongThem() {
@@ -108,8 +127,9 @@ export function DanhSachKhu() {
         </div>
       </div>
 
-      <div className="rounded-card border border-line bg-surface shadow-card">
+      <div ref={khung} className="rounded-card border border-line bg-surface shadow-card">
         <QueryState
+          kieu="bang"
           isLoading={list.isLoading}
           isError={list.isError}
           error={list.error}
@@ -128,7 +148,17 @@ export function DanhSachKhu() {
         </QueryState>
       </div>
 
-      {result ? <Pagination page={result.page} pageCount={result.totalPages} onPageChange={setPage} /> : null}
+      {result ? (
+        <Pagination
+          page={result.page}
+          pageCount={result.totalPages}
+          onPageChange={ds.doiTrang}
+          tongSo={result.total}
+          kichThuoc={ds.kichThuoc}
+          onKichThuoc={ds.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
       {duocHangLoat ? (
         <ThanhHangLoat ids={chon} locations={locationOptions} onBoChon={() => setChon([])} />
@@ -141,10 +171,13 @@ export function DanhSachKhu() {
         onOpenChange={(o) => {
           if (!o) dongThem();
         }}
-        className="max-w-2xl"
+        size="lg"
         title={t('nhanVien.them')}
         description={t('nhanSu.ds.themMoTa')}
+        focusODau
+        chuaLuu={formChuaLuu && !createMut.isPending}
       >
+        <VungNhap>
         {dangThem ? (
           <NhanVienForm
             defaultValue={{ locationId }}
@@ -156,8 +189,10 @@ export function DanhSachKhu() {
             submitLabel={t('action.them')}
             onSubmit={them}
             onCancel={dongThem}
+            onChuaLuu={setFormChuaLuu}
           />
         ) : null}
+        </VungNhap>
       </Drawer>
     </div>
   );

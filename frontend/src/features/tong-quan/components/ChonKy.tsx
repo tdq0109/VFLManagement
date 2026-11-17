@@ -2,10 +2,9 @@
 
 import { useId } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { cn } from '@/lib/utils';
 import { kyHopLe } from '../tong-quan';
 import { MA_KY_KHOA, MA_KY_ORDER, type Ky, type MaKy } from '../types';
-import { NgayInput } from '@/components/ui';
+import { NgayInput, NhomChon } from '@/components/ui';
 
 /* Chọn kỳ xem: bốn nút nhanh + hai ô ngày.
 
@@ -27,21 +26,12 @@ export function ChonKy({ ma, ky, onChonNhanh, onDoiKy }: Props) {
 
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <div className="flex flex-wrap gap-1 rounded-control bg-brand-tint p-1">
-        {MA_KY_ORDER.map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => onChonNhanh(m)}
-            className={cn(
-              'rounded-control px-2.5 py-1.5 text-xs font-semibold transition-colors',
-              ma === m ? 'bg-brand text-white' : 'text-brand-ink hover:bg-brand-soft',
-            )}
-          >
-            {t(MA_KY_KHOA[m])}
-          </button>
-        ))}
-      </div>
+      <NhomChon
+        aria-label={t('tongQuan.ky.nhan')}
+        value={ma}
+        onChange={onChonNhanh}
+        options={MA_KY_ORDER.map((m) => ({ value: m, label: t(MA_KY_KHOA[m]) }))}
+      />
 
       <div className="flex items-end gap-1.5">
         <div>

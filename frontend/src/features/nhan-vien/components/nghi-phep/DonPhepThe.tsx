@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { Send } from 'lucide-react';
-import { Button, Card, FormField, NgayInput } from '@/components/ui';
+import { Button, Card, FormField, NgayInput, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { useSoDuNghi } from '../../hooks/useNhanSu';
@@ -84,6 +84,7 @@ export function DonPhepThe({ locationId }: { locationId?: string }) {
         ) : null}
       </div>
 
+      <VungNhap>
       <form onSubmit={gui} className="flex flex-1 flex-col gap-3" noValidate>
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('nhanSu.nghi.nguoi')} htmlFor={`${id}-nguoi`}>
@@ -153,6 +154,7 @@ export function DonPhepThe({ locationId }: { locationId?: string }) {
           </Button>
         </div>
       </form>
+      </VungNhap>
     </Card>
   );
 }

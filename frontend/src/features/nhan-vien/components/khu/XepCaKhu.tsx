@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, Ban, CalendarClock, ChevronLeft, ChevronRight, Copy, Layers, X } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, ConfirmDialog, QueryState, toast } from '@/components/ui';
+import { Button, Card, ConfirmDialog, NhomChon, QueryState, toast } from '@/components/ui';
 import { addDays, fmtDate, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { loiXepCa, useBangCa, useChepTuan, useTaoCa, useTaoChan } from '../../hooks/useXepCa';
@@ -201,7 +201,7 @@ export function XepCaKhu({ cheDo = 'quan-ly' }: { cheDo?: CheDoXepCa }) {
                           <div>
                             {t(`xepCa.thu.${thuCua(d)}`)} {String(d.getDate()).padStart(2, '0')}/{String(d.getMonth() + 1).padStart(2, '0')}
                           </div>
-                          <div className="text-[11px] font-normal text-muted">
+                          <div className="text-xs font-normal text-muted">
                             {!g ? '—' : g.nghi ? t('xepCa.clbNghi') : `${g.mo}–${g.dong}${g.quaDem ? ' (+1)' : ''}`}
                           </div>
                         </th>
@@ -221,7 +221,7 @@ export function XepCaKhu({ cheDo = 'quan-ly' }: { cheDo?: CheDoXepCa }) {
                     <tr key={nv.id} className="border-b border-line align-top">
                       <th scope="row" className="sticky left-0 z-10 bg-surface px-3 py-2 text-left font-normal">
                         <div className="font-medium text-ink">{nv.hoTen}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-muted">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
                           {nv.maNhanVien ? <span className="tabular-nums">{nv.maNhanVien}</span> : null}
                           {nv.viTri.map((v) => (
                             <span key={v} className="rounded bg-pill-bg px-1 text-pill-fg">
@@ -231,9 +231,9 @@ export function XepCaKhu({ cheDo = 'quan-ly' }: { cheDo?: CheDoXepCa }) {
                           {nv.trangThai === 'on_leave' ? <span className="rounded bg-pill-warn-bg px-1 text-pill-warn-fg">{t('xepCa.dangNghiDai')}</span> : null}
                         </div>
                         {xepDuoc ? (
-                          <button type="button" className="mt-1 text-[11px] text-brand hover:underline" onClick={() => chonCaTuan(nv.id)}>
+                          <Button variant="link" className="mt-1 min-h-0 px-0 text-xs" onClick={() => chonCaTuan(nv.id)}>
                             {t('xepCa.chonCaTuan')}
-                          </button>
+                          </Button>
                         ) : null}
                       </th>
                       {ngays.map((d) => {
@@ -261,7 +261,7 @@ export function XepCaKhu({ cheDo = 'quan-ly' }: { cheDo?: CheDoXepCa }) {
                                 <div
                                   key={i}
                                   className={cn(
-                                    'rounded px-1.5 py-0.5 text-[11px]',
+                                    'rounded px-1.5 py-0.5 text-2xs',
                                     n.trangThai === 'approved' ? 'bg-pill-bad-bg text-pill-bad-fg' : 'border border-dashed border-warn text-warn',
                                   )}
                                 >
@@ -358,7 +358,7 @@ function ChipCa({ c, data, onMo }: { c: CaLam; data: BangCa; onMo: () => void })
         onMo();
       }}
       className={cn(
-        'block w-full rounded px-1.5 py-1 text-left text-[11px] leading-tight',
+        'block w-full rounded px-1.5 py-1 text-left text-2xs leading-tight',
         khacClb ? 'bg-pill-muted-bg text-pill-muted-fg' : 'bg-pill-ok-bg text-pill-ok-fg hover:ring-1 hover:ring-ok',
         nghi && 'ring-1 ring-bad',
       )}
@@ -370,8 +370,8 @@ function ChipCa({ c, data, onMo }: { c: CaLam; data: BangCa; onMo: () => void })
       {ngoai ? <AlertTriangle className="ml-1 inline h-3 w-3 text-warn" aria-label={t('xepCa.ngoaiGio')} /> : null}
       {nghi ? <AlertTriangle className="ml-1 inline h-3 w-3 text-bad" aria-label={t('xepCa.trungNghi')} /> : null}
       <span className="block truncate">{khacClb ? c.locationTen : (c.mauTen ?? t('xepCa.gioTay'))}</span>
-      {c.soBuoiPt > 0 ? <span className="block text-[10px] font-semibold">{t('xepCa.soBuoiPt', { so: c.soBuoiPt })}</span> : null}
-      {c.tuKhai && data.cheDo === 'quan-ly' ? <span className="block text-[10px] italic">{t('xepCa.tuKhai')}</span> : null}
+      {c.soBuoiPt > 0 ? <span className="block text-2xs font-semibold">{t('xepCa.soBuoiPt', { so: c.soBuoiPt })}</span> : null}
+      {c.tuKhai && data.cheDo === 'quan-ly' ? <span className="block text-2xs italic">{t('xepCa.tuKhai')}</span> : null}
     </button>
   );
 }
@@ -385,7 +385,7 @@ function ChipChan({ c, onMo }: { c: ChanGio; onMo: () => void }) {
         e.stopPropagation();
         onMo();
       }}
-      className="block w-full rounded border border-warn/50 bg-pill-warn-bg px-1.5 py-1 text-left text-[11px] leading-tight text-pill-warn-fg hover:ring-1 hover:ring-warn"
+      className="block w-full rounded border border-warn/50 bg-pill-warn-bg px-1.5 py-1 text-left text-2xs leading-tight text-pill-warn-fg hover:ring-1 hover:ring-warn"
     >
       <span className="font-semibold tabular-nums">
         <Ban className="mr-1 inline h-3 w-3" aria-hidden />
@@ -445,9 +445,9 @@ function KetQuaPanel({ kq, tenNv, onDong }: { kq: KetQuaCa; tenNv: Map<string, s
     <div className="rounded-card border border-warn/40 bg-pill-warn-bg p-3 text-sm text-pill-warn-fg">
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="font-semibold">{t('xepCa.boQuaTieuDe', { so: kq.boQua.length, tao: kq.daTao })}</span>
-        <button type="button" onClick={onDong} aria-label={t('xepCa.dong')}>
+        <Button variant="ghost" size="icon" className="border-0 bg-transparent text-pill-warn-fg hover:bg-surface/60" onClick={onDong} aria-label={t('xepCa.dong')}>
           <X className="h-4 w-4" aria-hidden />
-        </button>
+        </Button>
       </div>
       <ul className="max-h-40 list-disc space-y-0.5 overflow-y-auto pl-5">
         {kq.boQua.map((b, i) => (
@@ -525,19 +525,15 @@ function ThanhXep({
   return (
     <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-card border border-brand bg-surface p-3 shadow-lg">
       <span className="text-sm font-semibold text-ink">{t('xepCa.daChon', { so: chon.size })}</span>
-      <div className="inline-flex rounded-control border border-line p-0.5" role="group" aria-label={t('xepCa.viec')}>
-        {(['ca', 'chan'] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={viec === v}
-            onClick={() => setViec(v)}
-            className={cn('rounded px-2 py-1 text-xs font-semibold', viec === v ? 'bg-brand text-white' : 'text-muted hover:text-ink')}
-          >
-            {t(v === 'ca' ? 'xepCa.viecCa' : 'xepCa.viecChan')}
-          </button>
-        ))}
-      </div>
+      <NhomChon
+        aria-label={t('xepCa.viec')}
+        value={viec}
+        onChange={setViec}
+        options={[
+          { value: 'ca', label: t('xepCa.viecCa') },
+          { value: 'chan', label: t('xepCa.viecChan') },
+        ]}
+      />
       {viec === 'ca' ? (
         <>
           <select className="field h-9 w-auto py-1.5 text-sm" aria-label={t('xepCa.mauCa')} value={mauId} onChange={(e) => setMauId(e.target.value)}>

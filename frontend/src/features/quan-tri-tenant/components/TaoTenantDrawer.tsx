@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { Button, Drawer, FormField } from '@/components/ui';
+import { Button, Drawer, FormField, NhomChon, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -19,6 +19,7 @@ import { ThongTinDangNhap } from './ThongTinDangNhap';
    Tạo xong, ngăn kéo đổi sang thẻ thông tin đăng nhập để chép gửi người thử. */
 
 const SO_NGAY = [7, 14, 30, 60, 90] as const;
+const XOA_CLB = 'border-0 text-muted hover:bg-pill-bad-bg hover:text-bad';
 
 interface Props {
   open: boolean;
@@ -47,6 +48,10 @@ export function TaoTenantDrawer({ open, onClose, onMo }: Props) {
   const [daTao, setDaTao] = useState<{ tenant: TenantChiTiet; matKhau: string } | null>(null);
 
   const loiMay = tao.error instanceof ApiError ? tao.error : null;
+  /* Đã gõ gì đó mà chưa tạo → đóng thì hỏi "Bỏ thay đổi?". */
+  const chuaLuu =
+    !daTao &&
+    [ten, hoTen, email, dienThoai, ghiChu, ...clb.map((c) => c.ten)].some((x) => x.trim() !== '');
   const hien = (f: string) => (loi[f] ? t(loi[f]) : loiMay?.fieldError(f));
 
   function doiTen(v: string) {
@@ -82,7 +87,7 @@ export function TaoTenantDrawer({ open, onClose, onMo }: Props) {
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      className="max-w-2xl"
+      size="lg"
       title={daTao ? t('tenant.tao.xongTieuDe') : t('tenant.tao.tieuDe')}
       description={daTao ? daTao.tenant.ten : t('tenant.tao.moTa')}
       footer={
@@ -104,7 +109,10 @@ export function TaoTenantDrawer({ open, onClose, onMo }: Props) {
           </>
         )
       }
+      focusODau
+      chuaLuu={chuaLuu && !tao.isPending}
     >
+      <VungNhap>
       {daTao ? (
         <ThongTinDangNhap tenant={daTao.tenant} email={email.trim().toLowerCase()} matKhau={daTao.matKhau} moi />
       ) : (
@@ -145,23 +153,14 @@ export function TaoTenantDrawer({ open, onClose, onMo }: Props) {
                 {t('tenant.tao.laDungThu')}
               </label>
               {dungThu ? (
-                <div className="flex flex-wrap items-center gap-1.5 pl-6" role="radiogroup" aria-label={t('tenant.truong.soNgay')}>
+                <div className="flex flex-wrap items-center gap-1.5 pl-6">
                   <span className="text-xs text-muted">{t('tenant.truong.soNgay')}:</span>
-                  {SO_NGAY.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      role="radio"
-                      aria-checked={soNgay === n}
-                      onClick={() => setSoNgay(n)}
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-xs font-medium',
-                        soNgay === n ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line text-ink hover:border-brand',
-                      )}
-                    >
-                      {t('tenant.tao.nNgay', { so: n })}
-                    </button>
-                  ))}
+                  <NhomChon
+                    aria-label={t('tenant.truong.soNgay')}
+                    value={String(soNgay)}
+                    onChange={(v) => setSoNgay(Number(v))}
+                    options={SO_NGAY.map((n) => ({ value: String(n), label: t('tenant.tao.nNgay', { so: n }) }))}
+                  />
                   {hien('soNgayDungThu') ? <span className="text-xs text-bad">{hien('soNgayDungThu')}</span> : null}
                 </div>
               ) : (
@@ -209,30 +208,26 @@ export function TaoTenantDrawer({ open, onClose, onMo }: Props) {
                       onChange={(e) => suaClb(i, { diaChi: e.target.value })}
                     />
                   </FormField>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     aria-label={t('tenant.tao.boClb')}
                     disabled={clb.length === 1}
                     onClick={() => setClb((cu) => cu.filter((_, k) => k !== i))}
-                    className={cn(
-                      'mt-0 h-10 rounded-control px-2 text-muted hover:bg-pill-bad-bg hover:text-bad disabled:invisible',
-                      i === 0 && 'sm:mt-6',
-                    )}
+                    className={cn('h-10 w-10 disabled:invisible', XOA_CLB, i === 0 && 'sm:mt-6')}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden />
-                  </button>
+                  </Button>
                 </div>
               ))}
-              <button
-                type="button"
+              <Button variant="link" className="min-h-0 gap-1 px-0 text-xs"
                 onClick={() =>
                   setClb((cu) => [...cu, { ma: `CLB${String(cu.length + 1).padStart(2, '0')}`, ten: '' }])
                 }
-                className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden />
                 {t('tenant.tao.themClb')}
-              </button>
+              </Button>
             </div>
           </Phan>
 
@@ -264,27 +259,21 @@ export function TaoTenantDrawer({ open, onClose, onMo }: Props) {
                     value={matKhau}
                     onChange={(e) => setMatKhau(e.target.value)}
                   />
-                  <button
-                    type="button"
-                    title={hienMk ? t('tenant.tao.anMk') : t('tenant.tao.hienMk')}
+                  <Button variant="ghost" size="icon" className="h-10 w-10 text-muted"
                     aria-label={hienMk ? t('tenant.tao.anMk') : t('tenant.tao.hienMk')}
                     onClick={() => setHienMk((v) => !v)}
-                    className="shrink-0 rounded-control border border-line px-2.5 text-muted hover:text-ink"
                   >
                     {hienMk ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-                  </button>
-                  <button
-                    type="button"
-                    title={t('tenant.tao.taoMk')}
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-10 w-10 text-muted"
                     aria-label={t('tenant.tao.taoMk')}
                     onClick={() => {
                       setMatKhau(taoMatKhau());
                       setHienMk(true);
                     }}
-                    className="shrink-0 rounded-control border border-line px-2.5 text-muted hover:text-ink"
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden />
-                  </button>
+                  </Button>
                 </div>
               </FormField>
             </div>
@@ -299,6 +288,7 @@ export function TaoTenantDrawer({ open, onClose, onMo }: Props) {
           </Phan>
         </form>
       )}
+      </VungNhap>
     </Drawer>
   );
 }
@@ -320,7 +310,7 @@ function Phan({
     <section className="space-y-3">
       <div>
         <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
-          <span className="grid h-5 w-5 place-items-center rounded-full bg-brand-soft text-[11px] text-brand-ink">{so}</span>
+          <span className="grid h-5 w-5 place-items-center rounded-full bg-brand-soft text-2xs text-brand-ink">{so}</span>
           {tieuDe}
         </h3>
         {moTa ? <p className="mt-0.5 pl-7 text-xs text-muted">{moTa}</p> : null}
