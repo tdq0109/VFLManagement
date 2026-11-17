@@ -7,6 +7,7 @@
 #   redis + backend + frontend   luôn chạy
 #   caddy                        HTTPS cho erp.vfl.vn — bật bằng COMPOSE_PROFILES=caddy trong .env
 #   cloudflared                  Cloudflare Tunnel (dự phòng) — COMPOSE_PROFILES=tunnel
+#   face-mqtt + face-bridge      máy chấm công khuôn mặt nối thẳng vào VPS — COMPOSE_PROFILES=face-device
 #
 # Biến lấy từ /opt/vfl/.env (KHÔNG commit). IMAGE_TAG do deploy.sh ghi mỗi lần deploy.
 
@@ -50,6 +51,8 @@ services:
       CRM_REDIS_PORT: "6379"
       APP_JWT_SECRET: ${APP_JWT_SECRET:?Thiếu APP_JWT_SECRET}
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
+      # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
+      CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
       # Frontend chuyển tiếp header Origin của trình duyệt; thiếu tên miền ở đây thì mọi
       # POST/PUT/DELETE bị 403 "Invalid CORS request".
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://erp.vfl.vn}
@@ -110,7 +113,60 @@ services:
     logging: *logging
     profiles: ["tunnel"]
 
+  # ── Máy chấm công khuôn mặt (production) ──
+  # Máy chấm công khuôn mặt (V60–V62) kết nối THẲNG vào máy này qua MQTT — bật bằng COMPOSE_PROFILES=face-device.
+  # Broker mở cổng FACE_MQTT_PORT ra ngoài: firewall chỉ nên mở cho IP public của CLB. Tài khoản bridge / máy dựng
+  # từ .env (không có file mật khẩu), ACL theo số serial. Bridge gọi backend trong mạng compose (không qua Caddy).
+  # Ảnh CI build từ face-bridge/ (tag theo nhánh). Hướng dẫn: face-bridge/docs/CHAY_TREN_SERVER.md.
+  face-mqtt:
+    image: ${FACE_MQTT_IMAGE:-ghcr.io/tdq0109/vflmanagement-face-mqtt}:${FACE_BRIDGE_TAG:-main}
+    profiles: ["face-device"]
+    restart: unless-stopped
+    environment:
+      MQTT_BRIDGE_USER: ${FACE_MQTT_BRIDGE_USER:-face-bridge}
+      MQTT_BRIDGE_PASS: ${FACE_MQTT_BRIDGE_PASS:-}
+      MQTT_DEVICE_USER: ${FACE_MQTT_DEVICE_USER:-faceagent}
+      MQTT_DEVICE_PASS: ${FACE_MQTT_DEVICE_PASS:-}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${FACE_MQTT_PORT:-1883}:1883"
+    volumes:
+      - face-mqtt-data:/mosquitto/data
+    mem_limit: 128m
+    logging: *logging
+
+  face-bridge:
+    image: ${FACE_BRIDGE_IMAGE:-ghcr.io/tdq0109/vflmanagement-face-bridge}:${FACE_BRIDGE_TAG:-main}
+    profiles: ["face-device"]
+    restart: unless-stopped
+    depends_on:
+      - face-mqtt
+    environment:
+      MQTT_HOST: face-mqtt
+      MQTT_PORT: "1883"
+      MQTT_USER: ${FACE_MQTT_BRIDGE_USER:-face-bridge}
+      MQTT_PASS: ${FACE_MQTT_BRIDGE_PASS:-}
+      MQTT_CLIENT_ID: face-bridge
+      DEVICE_TZ: ${FACE_DEVICE_TZ:-+07:00}
+      WEBHOOK_URL: http://backend:8080/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien
+      WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      DATABASE_URL: sqlite:////app/data/face_bridge.db
+      IMAGE_DIR: /app/data/images
+      # Log thô có tên người trên máy — tắt trừ khi cần khảo sát (vd /app/data/mqtt-log).
+      RAW_LOG_DIR: ${FACE_BRIDGE_RAW_LOG_DIR:-}
+      API_TOKEN: ${FACE_BRIDGE_API_TOKEN:-}
+      TZ: Asia/Ho_Chi_Minh
+    # API của bridge chỉ trong máy: curl http://127.0.0.1:<cổng>/health, /devices/status
+    ports:
+      - "127.0.0.1:${FACE_BRIDGE_API_PORT:-8090}:8080"
+    volumes:
+      - face-bridge-data:/app/data
+    mem_limit: 256m
+    logging: *logging
+
 volumes:
   redis-data:
   caddy-data:
   caddy-config:
+  face-mqtt-data:
+  face-bridge-data:
