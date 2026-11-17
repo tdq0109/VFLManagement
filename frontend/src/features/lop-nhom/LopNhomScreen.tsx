@@ -1,13 +1,14 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Search, UserPlus, XCircle } from 'lucide-react';
-import { Button, Card, Drawer, FormField, HopThoai, Pill, QueryState, Table, Td, Th, toast, NgayInput } from '@/components/ui';
+import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, UserPlus, XCircle } from 'lucide-react';
+import { Button, Card, ChonMot, ConfirmDialog, Drawer, FormField, HopThoai, NgayInput, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { ApiError } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { addDays, fmtDate, fmtDateTime, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { lopNhomApi } from './api';
@@ -69,7 +70,8 @@ export function LopNhomScreen() {
 function TabLop({ locationId, quanLy }: { locationId?: string; quanLy: boolean }) {
   const t = useT();
   const [q, setQ] = useState('');
-  const [tim, setTim] = useState('');
+  /* Gõ là lọc, 300ms sau khi dừng gõ — CHUAN_UI §5. */
+  const tim = useDebouncedValue(q.trim(), 300);
   const [danhMucId, setDanhMucId] = useState('');
   const [trangThai, setTrangThai] = useState('');
   const dm = useDanhMucLop();
@@ -100,20 +102,11 @@ function TabLop({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
             ))}
           </select>
         </FormField>
-        <form
-          className="flex flex-1 items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setTim(q.trim());
-          }}
-        >
+        <div className="flex-1">
           <FormField label={t('lopNhom.tim')} htmlFor="ln-q">
-            <input id="ln-q" className="field min-w-56" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('lopNhom.timGoiY')} />
+            <input id="ln-q" type="search" className="field min-w-56" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('lopNhom.timGoiY')} />
           </FormField>
-          <Button type="submit" variant="ghost">
-            <Search className="h-4 w-4" aria-hidden />
-          </Button>
-        </form>
+        </div>
         {quanLy ? (
           <Button onClick={() => setSua('moi')}>
             <Plus className="h-4 w-4" aria-hidden />
@@ -220,7 +213,8 @@ function FormLop({ locationId, lop, onDong, onXong }: { locationId: string; lop:
   const doi = <K extends keyof LuuLopInput>(k: K, v: LuuLopInput[K]) => setF((x) => ({ ...x, [k]: v }));
 
   return (
-    <HopThoai open onOpenChange={(m) => !m && onDong()} title={lop ? t('lopNhom.suaLop') : t('lopNhom.taoLop')} description={t('lopNhom.formMoTa')} size="lg">
+    <HopThoai open onOpenChange={(m) => !m && onDong()} title={lop ? t('lopNhom.suaLop') : t('lopNhom.taoLop')} description={t('lopNhom.formMoTa')} size="lg" focusODau>
+      <VungNhap>
       <div className="grid gap-3 md:grid-cols-2">
         <FormField label={t('lopNhom.tenLop')} htmlFor={`${uid}-ten`} required error={loi.ten}>
           <input id={`${uid}-ten`} className="field" value={f.ten} onChange={(e) => doi('ten', e.target.value)} />
@@ -236,14 +230,13 @@ function FormLop({ locationId, lop, onDong, onXong }: { locationId: string; lop:
           </select>
         </FormField>
         <FormField label={t('lopNhom.hlv')} htmlFor={`${uid}-hlv`} required error={loi.hlvId}>
-          <select id={`${uid}-hlv`} className="field" value={f.hlvId} onChange={(e) => doi('hlvId', e.target.value)}>
-            <option value="">{t('lopNhom.chon')}</option>
-            {(hlv.data ?? []).map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.hoTen}
-              </option>
-            ))}
-          </select>
+          <ChonMot
+            id={`${uid}-hlv`}
+            placeholder={t('lopNhom.chon')}
+            giaTri={f.hlvId}
+            onChange={(v) => doi('hlvId', v ?? '')}
+            muc={(hlv.data ?? []).map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
+          />
         </FormField>
         <FormField label={t('lopNhom.studio')} htmlFor={`${uid}-st`} required error={loi.studioId}>
           <select id={`${uid}-st`} className="field" value={f.studioId} onChange={(e) => doi('studioId', e.target.value)}>
@@ -313,6 +306,7 @@ function FormLop({ locationId, lop, onDong, onXong }: { locationId: string; lop:
           {t('action.huy')}
         </Button>
         <Button
+          data-nut-luu
           disabled={luu.isPending}
           onClick={() =>
             luu.mutate(f, {
@@ -326,6 +320,7 @@ function FormLop({ locationId, lop, onDong, onXong }: { locationId: string; lop:
           {luu.isPending ? t('state.dangLuu') : t('action.luu')}
         </Button>
       </div>
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -335,7 +330,8 @@ function ChiTietLop({ lop, quanLy, onDong, onSua }: { lop: Lop | null; quanLy: b
   const user = useSession();
   const dk = useDangKyLop(lop?.id ?? null);
   const [q, setQ] = useState('');
-  const [tim, setTim] = useState('');
+  /* Gõ là lọc, 300ms sau khi dừng gõ — CHUAN_UI §5. */
+  const tim = useDebouncedValue(q.trim(), 300);
   const [moThem, setMoThem] = useState(false);
   const [moNgung, setMoNgung] = useState(false);
   const [lyDo, setLyDo] = useState('');
@@ -343,6 +339,7 @@ function ChiTietLop({ lop, quanLy, onDong, onSua }: { lop: Lop | null; quanLy: b
   const hv = useHoiVienChon(lop?.locationId, tim, moThem);
   const them = useLenhLop((khachId: string) => lopNhomApi.taoDangKy(lop?.id as string, khachId));
   const huy = useLenhLop((id: string) => lopNhomApi.huyDangKy(id));
+  const [hoiHuy, setHoiHuy] = useState<{ id: string; khachTen: string } | null>(null);
   const ngung = useLenhLop((v: string) => lopNhomApi.ngungLop(lop?.id as string, v));
   const tuan = useMemo(() => {
     const d = mondayOf(new Date());
@@ -414,7 +411,7 @@ function ChiTietLop({ lop, quanLy, onDong, onSua }: { lop: Lop | null; quanLy: b
                       <span className="block text-xs text-muted">{t('lopNhom.dangKyLuc', { luc: fmtDateTime(d.dangKyLuc), nguoi: d.nguoiDangKy ?? '' })}</span>
                     </span>
                     {dangKyDuoc ? (
-                      <Button size="sm" variant="ghost" disabled={huy.isPending} onClick={() => huy.mutate(d.id, { onSuccess: () => toast.ok(t('lopNhom.daHuyDangKy')) })}>
+                      <Button size="sm" variant="ghost" disabled={huy.isPending} onClick={() => setHoiHuy(d)}>
                         {t('lopNhom.huyDangKy')}
                       </Button>
                     ) : null}
@@ -439,20 +436,28 @@ function ChiTietLop({ lop, quanLy, onDong, onSua }: { lop: Lop | null; quanLy: b
             </ul>
           </section>
 
+          <ConfirmDialog
+            open={hoiHuy !== null}
+            onOpenChange={(o) => !o && setHoiHuy(null)}
+            title={t('lopNhom.huyDangKy')}
+            description={hoiHuy ? `${hoiHuy.khachTen} · ${lop?.ten ?? ''}` : undefined}
+            confirmLabel={t('lopNhom.huyDangKy')}
+            danger
+            pending={huy.isPending}
+            onConfirm={() =>
+              hoiHuy &&
+              huy.mutate(hoiHuy.id, {
+                onSuccess: () => {
+                  setHoiHuy(null);
+                  toast.ok(t('lopNhom.daHuyDangKy'));
+                },
+              })
+            }
+          />
+
           <HopThoai open={moThem} onOpenChange={setMoThem} title={t('lopNhom.dangKyHoiVien')} description={t('lopNhom.dangKyMoTa', { con: conCho })}>
             <div className="space-y-3">
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setTim(q.trim());
-                }}
-              >
-                <input className="field flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('lopNhom.timHoiVien')} aria-label={t('lopNhom.timHoiVien')} />
-                <Button type="submit" variant="ghost">
-                  <Search className="h-4 w-4" aria-hidden />
-                </Button>
-              </form>
+              <input type="search" className="field w-full" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('lopNhom.timHoiVien')} aria-label={t('lopNhom.timHoiVien')} />
               <QueryState isLoading={hv.isLoading} isError={hv.isError} error={hv.error} isEmpty={(hv.data ?? []).length === 0} emptyText={t('lopNhom.khongCoHoiVien')}>
                 <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-control border border-line">
                   {(hv.data ?? []).map((h) => {
@@ -549,7 +554,7 @@ function TabLich({ locationId, quanLy }: { locationId?: string; quanLy: boolean 
                 <p className="text-xs font-bold text-ink">
                   {t(`lopNhom.thuNgan.${i + 1}`)} {fmtDate(d)}
                 </p>
-                {buoi.length === 0 ? <p className="text-[11px] text-muted">—</p> : null}
+                {buoi.length === 0 ? <p className="text-xs text-muted">—</p> : null}
                 {buoi.map((b) => (
                   <button
                     key={b.id}
@@ -603,7 +608,8 @@ function SuaBuoi({ buoi, locationId, onDong }: { buoi: BuoiLop; locationId: stri
   const loi = luu.error instanceof ApiError ? luu.error.fieldErrors : {};
 
   return (
-    <HopThoai open onOpenChange={(m) => !m && onDong()} title={t('lopNhom.suaBuoi', { ten: buoi.ten })} description={fmtDateTime(buoi.batDau)}>
+    <HopThoai open onOpenChange={(m) => !m && onDong()} title={t('lopNhom.suaBuoi', { ten: buoi.ten })} description={fmtDateTime(buoi.batDau)} focusODau>
+      <VungNhap>
       <div className="grid gap-3 md:grid-cols-2">
         <FormField label={t('lopNhom.ngay')} htmlFor="sb-ngay" error={loi.batDau}>
           <NgayInput id="sb-ngay" className="field" value={ngay} onChange={(e) => setNgay(e.target.value)} />
@@ -615,13 +621,12 @@ function SuaBuoi({ buoi, locationId, onDong }: { buoi: BuoiLop; locationId: stri
           <input id="sb-tl" type="number" min={15} max={240} className="field" value={tl} onChange={(e) => setTl(Number(e.target.value))} />
         </FormField>
         <FormField label={t('lopNhom.hlv')} htmlFor="sb-hlv" error={loi.hlvId}>
-          <select id="sb-hlv" className="field" value={hlvId} onChange={(e) => setHlvId(e.target.value)}>
-            {(hlv.data ?? []).map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.hoTen}
-              </option>
-            ))}
-          </select>
+          <ChonMot
+            id="sb-hlv"
+            giaTri={hlvId}
+            onChange={(v) => setHlvId(v ?? '')}
+            muc={(hlv.data ?? []).map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
+          />
         </FormField>
         <FormField label={t('lopNhom.studio')} htmlFor="sb-st" error={loi.studioId}>
           <select id="sb-st" className="field" value={studioId} onChange={(e) => setStudioId(e.target.value)}>
@@ -634,19 +639,21 @@ function SuaBuoi({ buoi, locationId, onDong }: { buoi: BuoiLop; locationId: stri
         </FormField>
       </div>
       <div className="mt-3 flex justify-end gap-2">
-        <Button disabled={luu.isPending} onClick={() => luu.mutate(undefined, { onSuccess: () => { toast.ok(t('lopNhom.daSuaBuoi')); onDong(); } })}>
+        <Button data-nut-luu disabled={luu.isPending} onClick={() => luu.mutate(undefined, { onSuccess: () => { toast.ok(t('lopNhom.daSuaBuoi')); onDong(); } })}>
           {t('action.luu')}
         </Button>
       </div>
       <div className="mt-4 space-y-2 border-t border-line pt-3">
         <p className="text-xs font-semibold text-muted">{t('lopNhom.huyBuoi')}</p>
         <div className="flex gap-2">
-          <input className="field flex-1" value={lyDo} onChange={(e) => setLyDo(e.target.value)} placeholder={t('lopNhom.lyDo')} />
+          {/* Ô lý do có nhãn (không chỉ placeholder); Enter ở đây không lưu buổi — nút Huỷ buổi bấm riêng. */}
+          <input className="field flex-1" data-enter="rieng" value={lyDo} onChange={(e) => setLyDo(e.target.value)} placeholder={t('lopNhom.lyDo')} aria-label={t('lopNhom.lyDo')} />
           <Button variant="danger" disabled={!lyDo.trim() || huy.isPending} onClick={() => huy.mutate(undefined, { onSuccess: () => { toast.ok(t('lopNhom.daHuyBuoi')); onDong(); } })}>
             {t('lopNhom.huyBuoi')}
           </Button>
         </div>
       </div>
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -677,7 +684,7 @@ function TabDanhMuc({ locationId, quanLy }: { locationId?: string; quanLy: boole
             }}
           >
             <input className="field flex-1" value={tenDm} onChange={(e) => setTenDm(e.target.value)} placeholder={t('lopNhom.tenDanhMuc')} aria-label={t('lopNhom.tenDanhMuc')} />
-            <Button type="submit" disabled={taoDm.isPending}>
+            <Button type="submit" size="icon" className="max-xl:h-11 max-xl:w-11 h-10 w-10" aria-label={`${t('action.them')} · ${t('lopNhom.tenDanhMuc')}`} disabled={taoDm.isPending}>
               <Plus className="h-4 w-4" aria-hidden />
             </Button>
           </form>
@@ -707,7 +714,7 @@ function TabDanhMuc({ locationId, quanLy }: { locationId?: string; quanLy: boole
           >
             <input className="field flex-1" value={tenSt} onChange={(e) => setTenSt(e.target.value)} placeholder={t('lopNhom.tenStudio')} aria-label={t('lopNhom.tenStudio')} />
             <input type="number" min={1} className="field w-24" value={sucChua} onChange={(e) => setSucChua(Number(e.target.value))} aria-label={t('lopNhom.sucChuaNhan')} />
-            <Button type="submit" disabled={taoSt.isPending}>
+            <Button type="submit" size="icon" className="max-xl:h-11 max-xl:w-11 h-10 w-10" aria-label={`${t('action.them')} · ${t('lopNhom.tenStudio')}`} disabled={taoSt.isPending}>
               <Plus className="h-4 w-4" aria-hidden />
             </Button>
           </form>

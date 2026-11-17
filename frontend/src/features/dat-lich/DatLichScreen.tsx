@@ -45,6 +45,7 @@ export function DatLichScreen() {
   const [loai, setLoai] = useState<LoaiBuoi | undefined>();
   const [panel, setPanel] = useState<Panel>({ mode: 'closed' });
   const [xacNhanHuy, setXacNhanHuy] = useState(false);
+  const [formChuaLuu, setFormChuaLuu] = useState(false);
 
   const locationId = locationScope === ALL_LOCATIONS ? undefined : locationScope;
 
@@ -115,7 +116,7 @@ export function DatLichScreen() {
 
         {duocSua ? (
           <Button onClick={() => setPanel({ mode: 'create' })}>
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden />
             {t('datLich.taoBuoi')}
           </Button>
         ) : null}
@@ -142,6 +143,7 @@ export function DatLichScreen() {
         }}
         title={t('datLich.taoBuoi')}
         description={t('datLich.baoTrungLich')}
+        chuaLuu={formChuaLuu && !createMut.isPending}
       >
         <BuoiForm
           hlvs={hlvs.data ?? []}
@@ -151,6 +153,7 @@ export function DatLichScreen() {
           submitLabel={t('action.tao')}
           onSubmit={submitCreate}
           onCancel={close}
+          onChuaLuu={setFormChuaLuu}
         />
       </Drawer>
 
@@ -161,6 +164,7 @@ export function DatLichScreen() {
           if (!open) close();
         }}
         title={panel.mode === 'edit' ? t('datLich.suaBuoi') : t('datLich.chiTietBuoi')}
+        chuaLuu={panel.mode === 'edit' && formChuaLuu && !updateMut.isPending}
       >
         <QueryState
           isLoading={detail.isLoading}
@@ -178,6 +182,7 @@ export function DatLichScreen() {
               submitting={updateMut.isPending}
               onSubmit={submitEdit}
               onCancel={() => setPanel({ mode: 'detail', id: buoi.id })}
+              onChuaLuu={setFormChuaLuu}
             />
           ) : null}
 
