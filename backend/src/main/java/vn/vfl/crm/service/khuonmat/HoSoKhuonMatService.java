@@ -34,7 +34,9 @@ import static vn.vfl.crm.service.khuonmat.ThietBiKhuonMatService.str;
  * </ul>
  *
  * Quyền: {@code FACE_PERSON_MAP} (hoặc FACE_DEVICE_MANAGE) tại CLB của từng máy được chọn; xem / đăng ký không kèm máy
- * cần quyền đó ở ít nhất một CLB. Đẩy lại toàn bộ lên một máy cần {@code FACE_DEVICE_MANAGE}.
+ * cần quyền đó ở ít nhất một CLB. Hồ sơ của KHÁCH (hội viên): lễ tân có {@code CHECKIN_PERFORM} cũng đăng ký / rút /
+ * xem được (chốt 17/11/2026 — đăng ký mặt hội viên ở màn Check-in). Đẩy lại toàn bộ lên một máy cần
+ * {@code FACE_DEVICE_MANAGE}.
  */
 @Service
 @RequiredArgsConstructor
@@ -53,7 +55,8 @@ public class HoSoKhuonMatService {
     @Transactional
     public KhuonMatViews.HoSoKhuonMat luu(KhuonMatViews.DangKyHoSo in) {
         var n = ThietBiKhuonMatService.nguoi();
-        if (tb.clbDuocXem(n, null).isEmpty()) throw ThietBiKhuonMatService.khongDuQuyen();
+        boolean laKhach = LeadFlow.trimToNull(in.khachId()) != null;
+        if (phamVi(n, laKhach, null).isEmpty()) throw ThietBiKhuonMatService.khongDuQuyen();
         if (!Boolean.TRUE.equals(in.dongY())) {
             throw ProblemException.field(400, "Chưa có đồng ý của người được đăng ký.", "dongY",
                     "Người được đăng ký phải đồng ý cho xử lý dữ liệu khuôn mặt.");
@@ -87,9 +90,9 @@ public class HoSoKhuonMatService {
         }
         List<Object[]> dsMay = new ArrayList<>();
         for (Long d : may) {
-            Object[] r = tb.thietBi(n, d);
+            Object[] r = tb.thietBi(n, d, khach != null);
             long clb = ((Number) r[1]).longValue();
-            canGhep(n, clb);
+            canGhep(n, clb, khach != null);
             if (!Boolean.TRUE.equals(r[7])) throw new ProblemException(409, "Máy " + tenMay(r) + " đang tắt trong CRM.", null, "FACE_DEVICE_INACTIVE");
             kiemMucDich(r, khach != null);
             dsMay.add(r);
@@ -138,8 +141,8 @@ public class HoSoKhuonMatService {
     @Transactional
     public KhuonMatViews.HoSoKhuonMat rutDongY(Long hoSoId) {
         var n = ThietBiKhuonMatService.nguoi();
-        if (tb.clbDuocXem(n, null).isEmpty()) throw ThietBiKhuonMatService.khongDuQuyen();
         Object[] h = hoSo(n.tenantId(), hoSoId);
+        if (phamVi(n, h[1] != null, null).isEmpty()) throw ThietBiKhuonMatService.khongDuQuyen();
         if ("revoked".equals(h[5])) throw new ProblemException(409, "Hồ sơ đã rút đồng ý.", null, "FACE_PROFILE_REVOKED");
         long khach = h[1] == null ? 0 : ((Number) h[1]).longValue();
         long nv = h[2] == null ? 0 : ((Number) h[2]).longValue();
@@ -225,21 +228,31 @@ public class HoSoKhuonMatService {
     /** Hồ sơ (mới cập nhật trước, tối đa 100), kèm trạng thái trên các máy thuộc CLB người dùng xem được. */
     @Transactional(readOnly = true)
     public List<KhuonMatViews.HoSoKhuonMat> ds(Long locationId, String q, Long khachId, Long nhanVienId) {
+        return ds(locationId, q, khachId, nhanVienId, null);
+    }
+
+    /** @param doiTuong "hoi-vien" = chỉ hồ sơ khách (lễ tân xem được), "nhan-vien" = chỉ nhân viên, null = cả hai. */
+    @Transactional(readOnly = true)
+    public List<KhuonMatViews.HoSoKhuonMat> ds(Long locationId, String q, Long khachId, Long nhanVienId, String doiTuong) {
         var n = ThietBiKhuonMatService.nguoi();
-        List<Long> clb = tb.clbDuocXem(n, locationId);
+        boolean chiKhach = "hoi-vien".equals(doiTuong);
+        List<Long> clb = phamVi(n, chiKhach, locationId);
         if (clb.isEmpty()) return List.of();
         String tu = LeadFlow.trimToNull(q);
         @SuppressWarnings("unchecked")
         List<Object> ids = em.createNativeQuery("""
                         select p.id from face_profiles p
                          where p.tenant_id = :t
+                           and (cast(:loai as text) is null
+                                or (cast(:loai as text) = 'hoi-vien' and p.customer_id is not null)
+                                or (cast(:loai as text) = 'nhan-vien' and p.employee_id is not null))
                            and (cast(:k as bigint) is null or p.customer_id = cast(:k as bigint))
                            and (cast(:e as bigint) is null or p.employee_id = cast(:e as bigint))
                            and (cast(:q as text) is null or lower(p.person_name) like lower('%' || cast(:q as text) || '%')
                                 or upper(p.custom_id) = upper(cast(:q as text)))
                          order by p.updated_at desc, p.id desc limit 100""")
                 .setParameter("t", n.tenantId()).setParameter("q", tu).setParameter("k", khachId)
-                .setParameter("e", nhanVienId).getResultList();
+                .setParameter("e", nhanVienId).setParameter("loai", doiTuong).getResultList();
         List<KhuonMatViews.HoSoKhuonMat> ra = new ArrayList<>();
         for (Object id : ids) ra.add(dung(n, ((Number) id).longValue(), clb));
         return ra;
@@ -248,7 +261,7 @@ public class HoSoKhuonMatService {
     @Transactional(readOnly = true)
     public byte[] anhChinh(Long hoSoId) {
         var n = ThietBiKhuonMatService.nguoi();
-        if (tb.clbDuocXem(n, null).isEmpty()) throw ThietBiKhuonMatService.khongDuQuyen();
+        if (phamVi(n, hoSo(n.tenantId(), hoSoId)[1] != null, null).isEmpty()) throw ThietBiKhuonMatService.khongDuQuyen();
         List<?> ds = em.createNativeQuery("""
                         select ph.photo from face_profiles p
                           join face_profile_photos ph on ph.profile_id = p.id and ph.seq = p.main_photo_seq
@@ -261,7 +274,12 @@ public class HoSoKhuonMatService {
     /* ════════════════════════ Nội bộ ════════════════════════ */
 
     private KhuonMatViews.HoSoKhuonMat motHoSo(ThietBiKhuonMatService.Nguoi n, long id) {
-        return dung(n, id, tb.clbDuocXem(n, null));
+        return dung(n, id, phamVi(n, hoSo(n.tenantId(), id)[1] != null, null));
+    }
+
+    /** CLB làm việc được với hồ sơ: của khách → cả lễ tân (CHECKIN_PERFORM); của nhân viên → chỉ quyền máy. */
+    private List<Long> phamVi(ThietBiKhuonMatService.Nguoi n, boolean laKhach, Long locationId) {
+        return laKhach ? tb.clbHoiVien(n, locationId) : tb.clbDuocXem(n, locationId);
     }
 
     private KhuonMatViews.HoSoKhuonMat dung(ThietBiKhuonMatService.Nguoi n, long id, List<Long> clb) {
@@ -318,7 +336,8 @@ public class HoSoKhuonMatService {
         return new Object[]{((String) r[0]).trim(), r[1]};
     }
 
-    private void canGhep(ThietBiKhuonMatService.Nguoi n, long clb) {
+    private void canGhep(ThietBiKhuonMatService.Nguoi n, long clb, boolean laKhach) {
+        if (laKhach && !tb.clbHoiVien(n, clb).isEmpty()) return;
         try {
             tb.can(n, MaQuyenSrs.FACE_PERSON_MAP, clb);
         } catch (ProblemException e) {

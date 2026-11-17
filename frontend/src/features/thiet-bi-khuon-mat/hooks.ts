@@ -1,13 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { invalidateAffected, keys } from '@/lib/query/keys';
-import { khuonMatApi } from './api';
-import type { DangKyHoSo, LocSuKien, LuuThietBi } from './types';
+import { khuonMatApi, type LocHoSo } from './api';
+import type { DangKyHoSo, DoiTuongKhuonMat, LocSuKien, LuuThietBi } from './types';
 
-export function useThietBi(locationId: string | undefined) {
+export function useThietBi(locationId: string | undefined, doiTuong?: DoiTuongKhuonMat) {
   return useQuery({
-    queryKey: keys.thietBiKhuonMat.thietBi(locationId ?? 'all'),
-    queryFn: () => khuonMatApi.dsThietBi(locationId),
+    queryKey: keys.thietBiKhuonMat.thietBi(`${locationId ?? 'all'}|${doiTuong ?? ''}`),
+    queryFn: () => khuonMatApi.dsThietBi(locationId, doiTuong),
     refetchInterval: 60_000,
   });
 }
@@ -29,11 +29,11 @@ export function useNguoiTrenMay(locationId: string | undefined, chiChuaGhep: boo
   });
 }
 
-export function useUngVien(q: string, locationId: string | undefined) {
+export function useUngVien(q: string, locationId: string | undefined, doiTuong?: DoiTuongKhuonMat) {
   const tu = q.trim();
   return useQuery({
-    queryKey: keys.thietBiKhuonMat.ungVien(tu, locationId ?? 'all'),
-    queryFn: () => khuonMatApi.ungVien(tu, locationId),
+    queryKey: keys.thietBiKhuonMat.ungVien(tu, `${locationId ?? 'all'}|${doiTuong ?? ''}`),
+    queryFn: () => khuonMatApi.ungVien(tu, locationId, doiTuong),
     enabled: tu.length >= 2,
     staleTime: 30_000,
   });
@@ -91,7 +91,7 @@ export function useDangKy(locationId: string | undefined) {
 }
 
 /** Hồ sơ khuôn mặt; làm mới 3 giây/lần khi còn lệnh đang chờ máy. */
-export function useHoSo(loc: { locationId?: string; q?: string; khachId?: string; nhanVienId?: string }, bat = true) {
+export function useHoSo(loc: LocHoSo, bat = true) {
   return useQuery({
     queryKey: keys.thietBiKhuonMat.hoSo(loc),
     queryFn: () => khuonMatApi.dsHoSo(loc),

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Camera, ImagePlus, ScanFace, Trash2, X } from 'lucide-react';
 import { keys } from '@/lib/query/keys';
-import { Button, HopThoai, Pill, toast } from '@/components/ui';
+import { Button, ConfirmDialog, HopThoai, Pill, toast } from '@/components/ui';
 import type { PillProps } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime } from '@/lib/format';
@@ -19,7 +19,7 @@ import {
 } from '@/features/check-in/khuonMat';
 import { khuonMatApi } from './api';
 import { useHoSo, useLuuHoSo, useRutDongY, useThietBi, useUngVien } from './hooks';
-import type { HoSoKhuonMat, HoSoTrenMay, ThietBi, TrangThaiDangKy } from './types';
+import type { HoSoKhuonMat, HoSoTrenMay, ThietBi, TrangThaiDangKy, DoiTuongKhuonMat } from './types';
 
 /* Đăng ký khuôn mặt MỘT lần (V62), dùng chung cho màn Máy khuôn mặt và màn Check-in tại quầy.
 
@@ -91,11 +91,14 @@ interface DongKetQua {
 export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; locationId?: string }) {
   const t = useT();
   const webcamBat = useKhuonMatBat();
-  const may = useThietBi(locationId);
+  /* Phạm vi theo loại người: hồ sơ hội viên thì lễ tân (CHECKIN_PERFORM) cũng đọc / ghi được. */
+  const doiTuong: DoiTuongKhuonMat = nguoi.loai === 'khach' ? 'hoi-vien' : 'nhan-vien';
+  const may = useThietBi(locationId, nguoi.loai === 'khach' ? 'hoi-vien' : undefined);
   const dsMay = (may.data ?? []).filter((m) => hopMucDich(m, nguoi.loai));
   const hoSo = useHoSo(
-    nguoi.loai === 'khach' ? { khachId: nguoi.id } : { nhanVienId: nguoi.id },
+    nguoi.loai === 'khach' ? { khachId: nguoi.id, doiTuong } : { nhanVienId: nguoi.id, doiTuong },
   );
+  const [hoiRut, setHoiRut] = useState(false);
   const hienCo: HoSoKhuonMat | undefined = hoSo.data?.find((h) => h.trangThai === 'active');
   const luu = useLuuHoSo();
   const rut = useRutDongY();
@@ -210,9 +213,10 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
   };
 
   const rutDongY = () => {
-    if (!hienCo || !window.confirm(t('khuonMat.hs.xacNhanRut', { ten: nguoi.ten }))) return;
+    if (!hienCo) return;
     rut.mutate(hienCo.id, {
       onSuccess: () => {
+        setHoiRut(false);
         if (coWebcam) void webcamApi.xoa(nguoi.id).catch(() => undefined);
         toast.ok(t('khuonMat.hs.daRut', { ten: nguoi.ten }));
       },
@@ -244,10 +248,20 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
                 ai: hienCo.nguoiGhiDongY,
               })}
             </span>
-            <Button size="sm" variant="ghost" disabled={rut.isPending || dangGui} onClick={rutDongY}>
+            <Button size="sm" variant="ghost" disabled={rut.isPending || dangGui} onClick={() => setHoiRut(true)}>
               <Trash2 className="h-3.5 w-3.5" aria-hidden />
               {t('khuonMat.hs.rutDongY')}
             </Button>
+            <ConfirmDialog
+              open={hoiRut}
+              onOpenChange={setHoiRut}
+              title={t('khuonMat.hs.rutDongY')}
+              description={t('khuonMat.hs.xacNhanRut', { ten: nguoi.ten })}
+              confirmLabel={t('khuonMat.hs.rutDongY')}
+              danger
+              pending={rut.isPending}
+              onConfirm={rutDongY}
+            />
           </div>
           {hienCo.trenMay.length ? (
             <div className="flex flex-wrap gap-1">
@@ -418,15 +432,18 @@ export function HopDangKyKhuonMat({
   locationId,
   nguoi: coSan,
   onDong,
+  doiTuong,
 }: {
   locationId?: string;
   nguoi?: NguoiDangKy;
   onDong: () => void;
+  /** Chỉ tìm hội viên / chỉ nhân viên (màn Check-in / Chấm công). Bỏ trống = cả hai. */
+  doiTuong?: DoiTuongKhuonMat;
 }) {
   const t = useT();
   const [nguoi, setNguoi] = useState<NguoiDangKy | null>(coSan ?? null);
   const [q, setQ] = useState('');
-  const uv = useUngVien(q, locationId);
+  const uv = useUngVien(q, locationId, doiTuong);
 
   return (
     <HopThoai open onOpenChange={(o) => !o && onDong()} title={t('khuonMat.dangKyMat')} description={t('khuonMat.hs.hopMoTa')} size="lg">

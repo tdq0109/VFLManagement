@@ -283,19 +283,20 @@ export const NAV: readonly NavItem[] = [
     nhom: 'nhanSu',
     permissionTenantAny: ['ROLE_PERMISSION_MANAGE'],
   },
-  /* Máy chấm công khuôn mặt (V60, ThietBiKhuonMatController /api/v1/thiet-bi-khuon-mat): nhật ký chấm công
-     nhân viên + vào cửa hội viên từ máy DAH1017, ghép người, khai báo máy. Backend kiểm theo CLB. */
-  {
-    labelKey: 'nav.khuonMat',
-    href: '/thiet-bi-khuon-mat',
-    nhom: 'nhanSu',
-    permissionAny: ['FACE_DEVICE_MANAGE', 'FACE_PERSON_MAP'],
-  },
   { labelKey: 'nav.sanPham', href: '/san-pham', nhom: 'caiDat', minRole: 'leader' },
   /* Quản lý CLB (SYS-02, ClbController /api/v1/clb): danh mục CLB, giờ hoạt động, tài khoản nhận CK,
      gói khả dụng, phạm vi truy cập. Tác nhân SRS là Quản trị viên — khớp `ClbService.QUYEN`
      (ADMIN được cấp BRANCH_MANAGE). */
   { labelKey: 'nav.clb', href: '/clb', nhom: 'caiDat', permissionAny: ['BRANCH_MANAGE'] },
+  /* Máy khuôn mặt (V60, ThietBiKhuonMatController): khai báo máy, ghép người máy chưa nhận ra, nhật ký đầy đủ.
+     Chỉ quản trị máy (FACE_DEVICE_MANAGE, kiểm theo CLB). Đăng ký mặt + nhật ký nằm ở nơi dùng (chốt 17/11/2026):
+     hội viên → Check-in, nhân viên → Nhân viên › Chấm công. */
+  {
+    labelKey: 'nav.khuonMat',
+    href: '/thiet-bi-khuon-mat',
+    nhom: 'caiDat',
+    permissionAny: ['FACE_DEVICE_MANAGE'],
+  },
   /* Tạo / quản lý doanh nghiệp (tenant) dùng thử — chỉ quản trị nền tảng; backend kiểm lại. */
   { labelKey: 'nav.quanTriTenant', href: '/quan-tri/doanh-nghiep', nhom: 'caiDat', chiNenTang: true },
 ];

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Link2, Link2Off, Plus, RefreshCw, ScanFace, Search, Settings2, Upload, Wifi, WifiOff, X } from 'lucide-react';
-import { Button, Card, FormField, HopThoai, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
+import { Button, Card, ConfirmDialog, FormField, HopThoai, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
 import type { PillProps } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -26,6 +26,7 @@ import {
 } from './hooks';
 import {
   TRANG_THAI_SU_KIEN,
+  type DoiTuongKhuonMat,
   type LoaiNguoiLoc,
   type HoSoKhuonMat,
   type LenhDangKy,
@@ -45,11 +46,14 @@ import { AnhHoSo, HopDangKyKhuonMat, TrangThaiTrenMay, type NguoiDangKy } from '
    hội viên → ghi lượt vào cửa theo luật check-in quầy; nhân viên → chấm công (lần đầu trong ngày là
    giờ vào, lần sau là giờ ra). MỌI sự kiện nằm trong nhật ký, kể cả chưa ghép người / bị từ chối.
 
-   Bốn tab: Nhật ký (lọc ngày, kết quả, loại người) · Người trên máy (ghép tay với khách / nhân viên —
-   ghép xong backend xử lý lại các sự kiện chưa ghép của người đó) · Hồ sơ khuôn mặt (V62: đăng ký một lần —
-   CRM giữ ảnh + đồng ý, đẩy xuống máy cửa qua face-bridge và sang webcam quầy; rút đồng ý xoá cả hai) · Thiết bị. */
+   Máy phục vụ HAI việc nên màn tách theo người dùng (chốt 17/11/2026):
+     · Hội viên → Check-in: tab Đăng ký khuôn mặt + Nhật ký vào cửa (HoSoKhuonMatTab / NhatKyKhuonMat
+       với đối tượng hội viên — lễ tân có CHECKIN_PERFORM dùng được);
+     · Nhân sự → Nhân viên → Chấm công: tab Đăng ký khuôn mặt + Nhật ký chấm công (đối tượng nhân viên);
+     · Cài đặt → Máy khuôn mặt (màn này, quyền FACE_DEVICE_MANAGE): Thiết bị · Người trên máy (ghép tay
+       người máy nhận ra mà CRM chưa biết là ai) · Nhật ký đầy đủ (mọi loại, gồm lỗi / bị từ chối). */
 
-type Tab = 'nhat-ky' | 'nguoi' | 'dang-ky' | 'may';
+type Tab = 'may' | 'nguoi' | 'nhat-ky';
 
 const TONE: Record<TrangThaiSuKien, PillProps['tone']> = {
   processed: 'ok',
@@ -69,7 +73,7 @@ export function ManThietBiKhuonMat() {
   const user = useSession();
   const { current } = useLocationScope();
   const locationId = current !== ALL_LOCATIONS ? current : undefined;
-  const [tab, setTab] = useState<Tab>('nhat-ky');
+  const [tab, setTab] = useState<Tab>('may');
   const quanLy = locationId
     ? coQuyenTaiClb(user, 'FACE_DEVICE_MANAGE', locationId)
     : coQuyenBatKy(user, 'FACE_DEVICE_MANAGE');
@@ -77,13 +81,14 @@ export function ManThietBiKhuonMat() {
     ? coQuyenTaiClb(user, 'FACE_PERSON_MAP', locationId) || quanLy
     : coQuyenBatKy(user, 'FACE_PERSON_MAP') || quanLy;
 
-  const tabs: Tab[] = ['nhat-ky', 'nguoi', 'dang-ky', 'may'];
+  const tabs: Tab[] = ['may', 'nguoi', 'nhat-ky'];
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1 border-b border-line" role="tablist">
         {tabs.map((x) => (
           <button
             key={x}
+            type="button"
             role="tab"
             aria-selected={tab === x}
             className={cn(
@@ -98,7 +103,6 @@ export function ManThietBiKhuonMat() {
       </div>
       {tab === 'nhat-ky' ? <NhatKy key={locationId ?? 'all'} locationId={locationId} quanLy={quanLy} /> : null}
       {tab === 'nguoi' ? <NguoiTab key={locationId ?? 'all'} locationId={locationId} duocGhep={duocGhep} /> : null}
-      {tab === 'dang-ky' ? <HoSoTab key={locationId ?? 'all'} locationId={locationId} duocGhep={duocGhep} /> : null}
       {tab === 'may' ? <MayTab key={locationId ?? 'all'} locationId={locationId} quanLy={quanLy} /> : null}
     </div>
   );
@@ -106,14 +110,16 @@ export function ManThietBiKhuonMat() {
 
 /* ═══════════════════════════════ Nhật ký ═══════════════════════════════ */
 
-function NhatKy({ locationId, quanLy }: { locationId?: string; quanLy: boolean }) {
+/** Nhật ký sự kiện máy. `loai` cố định → chỉ người loại đó, ẩn ô chọn loại (dùng ở Check-in / Chấm công). */
+function NhatKy({ locationId, quanLy, loai }: { locationId?: string; quanLy: boolean; loai?: 'khach' | 'nhan-vien' }) {
   const t = useT();
+  const [hoiCu, setHoiCu] = useState<SuKien | null>(null);
   const [loc, setLoc] = useState<LocSuKien>({
     locationId,
     tuNgay: homNay(),
     denNgay: homNay(),
     trangThai: '',
-    loaiNguoi: '',
+    loaiNguoi: loai ?? '',
     q: '',
     trang: 0,
     kichThuoc: 50,
@@ -149,6 +155,7 @@ function NhatKy({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
           {t('khuonMat.denNgay')}
           <NgayInput className="field mt-1 h-9 w-36" value={loc.denNgay ?? ''} onChange={(e) => doi({ denNgay: e.target.value })} />
         </label>
+        {loai ? null : (
         <label className="text-xs text-muted">
           {t('khuonMat.loaiNguoi')}
           <select
@@ -163,6 +170,7 @@ function NhatKy({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
             ))}
           </select>
         </label>
+        )}
         <form
           className="flex flex-1 items-end gap-2"
           onSubmit={(e) => {
@@ -278,9 +286,7 @@ function NhatKy({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
                         size="sm"
                         variant="ghost"
                         disabled={xuLyLai.isPending}
-                        onClick={() => {
-                          if (window.confirm(t('khuonMat.xacNhanSuKienCu'))) lai(s, true);
-                        }}
+                        onClick={() => setHoiCu(s)}
                       >
                         <RefreshCw className="h-3.5 w-3.5" aria-hidden />
                         {t('khuonMat.ghiLuotCu')}
@@ -294,8 +300,43 @@ function NhatKy({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
         </div>
         <Pagination page={(loc.trang ?? 0) + 1} pageCount={soTrang} onPageChange={(p) => doi({ trang: p - 1 })} />
       </QueryState>
+      <ConfirmDialog
+        open={hoiCu !== null}
+        onOpenChange={(o) => !o && setHoiCu(null)}
+        title={t('khuonMat.ghiLuotCu')}
+        description={t('khuonMat.xacNhanSuKienCu')}
+        pending={xuLyLai.isPending}
+        onConfirm={() => {
+          if (hoiCu) lai(hoiCu, true);
+          setHoiCu(null);
+        }}
+      />
     </Card>
   );
+}
+
+/** Nhật ký máy khuôn mặt cho một loại người — tự lấy CLB đang chọn và quyền xử lý lại. */
+export function NhatKyKhuonMat({ loai }: { loai: 'khach' | 'nhan-vien' }) {
+  const user = useSession();
+  const { current } = useLocationScope();
+  const locationId = current !== ALL_LOCATIONS ? current : undefined;
+  const quanLy = locationId
+    ? coQuyenTaiClb(user, 'FACE_DEVICE_MANAGE', locationId)
+    : coQuyenBatKy(user, 'FACE_DEVICE_MANAGE');
+  return <NhatKy key={`${locationId ?? 'all'}-${loai}`} locationId={locationId} quanLy={quanLy} loai={loai} />;
+}
+
+/** Hồ sơ khuôn mặt (đăng ký mặt) cho một loại người — tự lấy CLB đang chọn và quyền đăng ký. */
+export function HoSoKhuonMatTab({ doiTuong }: { doiTuong: DoiTuongKhuonMat }) {
+  const user = useSession();
+  const { current } = useLocationScope();
+  const locationId = current !== ALL_LOCATIONS ? current : undefined;
+  /* Hội viên: lễ tân (CHECKIN_PERFORM) cũng đăng ký được — backend kiểm cùng điều kiện (clbHoiVien). */
+  const ma = doiTuong === 'hoi-vien'
+    ? ['FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE', 'CHECKIN_PERFORM']
+    : ['FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE'];
+  const duocGhep = ma.some((q) => (locationId ? coQuyenTaiClb(user, q, locationId) : coQuyenBatKy(user, q)));
+  return <HoSoTab key={`${locationId ?? 'all'}-${doiTuong}`} locationId={locationId} duocGhep={duocGhep} doiTuong={doiTuong} />;
 }
 
 /* ═══════════════════════════════ Người trên máy ═══════════════════════════════ */
@@ -306,6 +347,7 @@ function NguoiTab({ locationId, duocGhep }: { locationId?: string; duocGhep: boo
   const ds = useNguoiTrenMay(locationId, chiChuaGhep);
   const [dangGhep, setDangGhep] = useState<NguoiTrenMay | null>(null);
   const boGhep = useBoGhep();
+  const [hoiBoGhep, setHoiBoGhep] = useState<NguoiTrenMay | null>(null);
 
   return (
     <Card className="space-y-3">
@@ -377,14 +419,11 @@ function NguoiTab({ locationId, duocGhep }: { locationId?: string; duocGhep: boo
                         </Button>
                         {n.loaiNguoi ? (
                           <Button
-                            size="sm"
+                            size="icon"
                             variant="ghost"
+                            aria-label={t('khuonMat.xacNhanBoGhep')}
                             disabled={boGhep.isPending}
-                            onClick={() => {
-                              if (window.confirm(t('khuonMat.xacNhanBoGhep'))) {
-                                boGhep.mutate({ thietBiId: n.thietBiId, maNguoiTrenMay: n.maNguoiTrenMay });
-                              }
-                            }}
+                            onClick={() => setHoiBoGhep(n)}
                           >
                             <Link2Off className="h-3.5 w-3.5" aria-hidden />
                           </Button>
@@ -399,6 +438,18 @@ function NguoiTab({ locationId, duocGhep }: { locationId?: string; duocGhep: boo
         </div>
       </QueryState>
       {dangGhep ? <HopGhep nguoi={dangGhep} locationId={locationId} onDong={() => setDangGhep(null)} /> : null}
+      <ConfirmDialog
+        open={hoiBoGhep !== null}
+        onOpenChange={(o) => !o && setHoiBoGhep(null)}
+        title={t('khuonMat.xacNhanBoGhep')}
+        description={hoiBoGhep ? `${hoiBoGhep.tenTrenMay ?? ''} #${hoiBoGhep.maNguoiTrenMay}` : undefined}
+        danger
+        pending={boGhep.isPending}
+        onConfirm={() => {
+          if (hoiBoGhep) boGhep.mutate({ thietBiId: hoiBoGhep.thietBiId, maNguoiTrenMay: hoiBoGhep.maNguoiTrenMay });
+          setHoiBoGhep(null);
+        }}
+      />
     </Card>
   );
 }
@@ -491,11 +542,11 @@ const TONE_DK: Record<TrangThaiDangKy, PillProps['tone']> = {
   cancelled: 'default',
 };
 
-function HoSoTab({ locationId, duocGhep }: { locationId?: string; duocGhep: boolean }) {
+function HoSoTab({ locationId, duocGhep, doiTuong }: { locationId?: string; duocGhep: boolean; doiTuong?: DoiTuongKhuonMat }) {
   const t = useT();
   const [o, setO] = useState('');
   const [q, setQ] = useState('');
-  const ds = useHoSo({ locationId, q });
+  const ds = useHoSo({ locationId, q, doiTuong });
   const [mo, setMo] = useState<NguoiDangKy | 'moi' | null>(null);
 
   return (
@@ -600,19 +651,26 @@ function HoSoTab({ locationId, duocGhep }: { locationId?: string; duocGhep: bool
           </div>
         </QueryState>
       </Card>
-      <NhatKyLenh locationId={locationId} duocGhep={duocGhep} />
+      <NhatKyLenh locationId={locationId} duocGhep={duocGhep} doiTuong={doiTuong} />
       {mo ? (
-        <HopDangKyKhuonMat locationId={locationId} nguoi={mo === 'moi' ? undefined : mo} onDong={() => setMo(null)} />
+        <HopDangKyKhuonMat
+          locationId={locationId}
+          nguoi={mo === 'moi' ? undefined : mo}
+          onDong={() => setMo(null)}
+          doiTuong={doiTuong}
+        />
       ) : null}
     </div>
   );
 }
 
 /** Nhật ký lệnh gửi máy (đăng ký / xoá) — để lần ra lệnh nào máy chưa nhận, máy báo lỗi gì. */
-function NhatKyLenh({ locationId, duocGhep }: { locationId?: string; duocGhep: boolean }) {
+function NhatKyLenh({ locationId, duocGhep, doiTuong }: { locationId?: string; duocGhep: boolean; doiTuong?: DoiTuongKhuonMat }) {
   const t = useT();
-  const ds = useDangKy(locationId);
+  const tatCa = useDangKy(locationId);
   const huy = useHuyDangKy();
+  const loai = doiTuong === 'hoi-vien' ? 'khach' : doiTuong === 'nhan-vien' ? 'nhan-vien' : null;
+  const ds = { data: tatCa.data?.filter((x) => !loai || x.loaiNguoi === loai) };
   if (!ds.data?.length) return null;
   return (
     <Card className="space-y-3">

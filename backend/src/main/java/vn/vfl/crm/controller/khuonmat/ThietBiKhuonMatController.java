@@ -51,8 +51,10 @@ public class ThietBiKhuonMatController {
     }
 
     @GetMapping
-    public List<KhuonMatViews.ThietBi> ds(@RequestParam(required = false) Long locationId) {
-        return service.dsThietBi(locationId);
+    public List<KhuonMatViews.ThietBi> ds(@RequestParam(required = false) Long locationId,
+                                         /* "hoi-vien": chỉ máy cho hội viên vào cửa — lễ tân xem được (màn Check-in). */
+                                         @RequestParam(required = false) String doiTuong) {
+        return service.dsThietBi(locationId, "hoi-vien".equals(doiTuong));
     }
 
     @PostMapping
@@ -87,8 +89,9 @@ public class ThietBiKhuonMatController {
 
     @GetMapping("/ung-vien")
     public List<KhuonMatViews.UngVienGhep> ungVien(@RequestParam(required = false) String q,
-                                                   @RequestParam(required = false) Long locationId) {
-        return service.ungVien(q, locationId);
+                                                   @RequestParam(required = false) Long locationId,
+                                                   @RequestParam(required = false) String doiTuong) {
+        return service.ungVien(q, locationId, doiTuong);
     }
 
     @PostMapping("/{id}/nguoi")
@@ -110,8 +113,9 @@ public class ThietBiKhuonMatController {
     public List<KhuonMatViews.HoSoKhuonMat> dsHoSo(@RequestParam(required = false) Long locationId,
                                                    @RequestParam(required = false) String q,
                                                    @RequestParam(required = false) Long khachId,
-                                                   @RequestParam(required = false) Long nhanVienId) {
-        return hoSo.ds(locationId, q, khachId, nhanVienId);
+                                                   @RequestParam(required = false) Long nhanVienId,
+                                                   @RequestParam(required = false) String doiTuong) {
+        return hoSo.ds(locationId, q, khachId, nhanVienId, doiTuong);
     }
 
     @PostMapping("/ho-so")
