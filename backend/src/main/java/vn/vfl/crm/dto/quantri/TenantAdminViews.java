@@ -17,6 +17,14 @@ public final class TenantAdminViews {
                          long sanPham) {}
 
     /** Một dòng trong danh sách. trangThai: active | suspended; hetHan = dùng thử đã quá hạn. */
+    /**
+     * Một trang doanh nghiệp — dạng {@code Paged} cộng {@code dem}: số doanh nghiệp theo từng bộ lọc nhanh
+     * (tat-ca, dung-thu, hoat-dong, dung) trên TOÀN BỘ danh sách, cho số trên các nút lọc.
+     */
+    public record DanhSachTenant(List<TenantTomTat> items, int page, int pageSize, long total, int totalPages,
+                                 java.util.Map<String, Long> dem) {
+    }
+
     public record TenantTomTat(String id, String ma, String ten, String trangThai, boolean nenTang,
                                boolean dungThu, String dungThuDen, boolean hetHan, String taoLuc,
                                String hoatDongGanNhat, SoLieu soLieu) {}

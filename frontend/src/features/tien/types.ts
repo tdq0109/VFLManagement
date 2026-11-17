@@ -171,6 +171,9 @@ export interface BoLocHoan {
   trangThai: LocTrangThaiHoan;
   orderId?: string;
   changeRequestId?: string;
+  /** Phân trang phía server (đếm từ 1); số dòng 20/50/100. */
+  page?: number;
+  pageSize?: number;
 }
 
 export const TRANG_THAI_HOAN_TONE: Record<TrangThaiHoan, 'default' | 'ok' | 'warn' | 'bad'> = {

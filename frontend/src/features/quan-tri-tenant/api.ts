@@ -1,12 +1,13 @@
 import { api } from '@/lib/api';
-import type { KetQuaXoa, SuaTenantInput, TaoTenantInput, TenantChiTiet, TenantTomTat, TrangThaiTenant } from './types';
+import type { BoLocTenant, DanhSachTenant, KetQuaXoa, SuaTenantInput, TaoTenantInput, TenantChiTiet, TrangThaiTenant } from './types';
 
 /* Nơi duy nhất biết endpoint /quan-tri/tenant (TenantAdminController.java). */
 
 const BASE = '/v1/quan-tri/tenant';
 
 export const tenantApi = {
-  danhSach: (): Promise<TenantTomTat[]> => api.get(BASE),
+  danhSach: (loc: BoLocTenant): Promise<DanhSachTenant> =>
+    api.get(BASE, { query: { q: loc.q || null, loc: loc.loc || null, page: loc.page ?? null, pageSize: loc.pageSize ?? null } }),
   chiTiet: (id: string): Promise<TenantChiTiet> => api.get(`${BASE}/${id}`),
   tao: (input: TaoTenantInput): Promise<TenantChiTiet> => api.post(BASE, input),
   sua: (id: string, input: SuaTenantInput): Promise<TenantChiTiet> => api.put(`${BASE}/${id}`, input),

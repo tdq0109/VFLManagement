@@ -1,14 +1,15 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, useRef } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, UserPlus, XCircle } from 'lucide-react';
-import { Button, Card, ChonMot, ConfirmDialog, Drawer, FormField, HopThoai, NgayInput, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
+import { Button, Card, ChonMot, ConfirmDialog, Drawer, FormField, HopThoai, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { ApiError } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { addDays, fmtDate, fmtDateTime, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { lopNhomApi } from './api';
@@ -67,15 +68,27 @@ export function LopNhomScreen() {
 
 /* ════════════════════════ Tab Lớp ════════════════════════ */
 
+/* Bộ lọc mặc định — hằng ngoài component (useTrangThaiUrl). */
+const LOC_LOP = { q: '', danhMucId: '', trangThai: '' };
+
 function TabLop({ locationId, quanLy }: { locationId?: string; quanLy: boolean }) {
   const t = useT();
-  const [q, setQ] = useState('');
-  /* Gõ là lọc, 300ms sau khi dừng gõ — CHUAN_UI §5. */
-  const tim = useDebouncedValue(q.trim(), 300);
-  const [danhMucId, setDanhMucId] = useState('');
-  const [trangThai, setTrangThai] = useState('');
+  /* Trang, số dòng, bộ lọc trên URL (CHUAN_UI §5); ô tìm giữ chữ tại chỗ, ghi URL sau 300ms. */
+  const dsUrl = useTrangThaiUrl({ phamVi: locationId ?? '', loc: LOC_LOP });
+  const [q, setQ] = useOTimUrl(dsUrl.loc.q, (v) => dsUrl.doiLoc({ q: v }));
+  const { danhMucId, trangThai } = dsUrl.loc;
+  const setDanhMucId = (v: string) => dsUrl.doiLoc({ danhMucId: v });
+  const setTrangThai = (v: string) => dsUrl.doiLoc({ trangThai: v });
   const dm = useDanhMucLop();
-  const ds = useDanhSachLop({ locationId, danhMucId: danhMucId || undefined, trangThai: trangThai || undefined, q: tim || undefined });
+  const ds = useDanhSachLop({
+    locationId,
+    danhMucId: danhMucId || undefined,
+    trangThai: trangThai || undefined,
+    q: dsUrl.loc.q || undefined,
+    page: dsUrl.trang,
+    pageSize: dsUrl.kichThuoc,
+  });
+  const khung = useRef<HTMLDivElement>(null);
   const [sua, setSua] = useState<Lop | 'moi' | null>(null);
   const [xem, setXem] = useState<Lop | null>(null);
 
@@ -115,12 +128,14 @@ function TabLop({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
         ) : null}
       </Card>
 
+      <div ref={khung}>
       <Card className="overflow-x-auto p-0">
         <QueryState
+          kieu="bang"
           isLoading={ds.isLoading}
           isError={ds.isError}
           error={ds.error}
-          isEmpty={(ds.data ?? []).length === 0}
+          isEmpty={(ds.data?.items ?? []).length === 0}
           emptyText={t('lopNhom.trong')}
           onRetry={() => void ds.refetch()}
         >
@@ -138,7 +153,7 @@ function TabLop({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
               </tr>
             </thead>
             <tbody>
-              {(ds.data ?? []).map((l) => (
+              {(ds.data?.items ?? []).map((l) => (
                 <tr key={l.id} className="cursor-pointer hover:bg-brand-soft" onClick={() => setXem(l)}>
                   <Td className="font-semibold">{l.ten}</Td>
                   <Td>{l.danhMucTen}</Td>
@@ -162,6 +177,18 @@ function TabLop({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
           </Table>
         </QueryState>
       </Card>
+      </div>
+      {ds.data ? (
+        <Pagination
+          page={ds.data.page}
+          pageCount={ds.data.totalPages}
+          onPageChange={dsUrl.doiTrang}
+          tongSo={ds.data.total}
+          kichThuoc={dsUrl.kichThuoc}
+          onKichThuoc={dsUrl.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
       {locationId && sua ? (
         <FormLop

@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { Paged } from '@/lib/api/types';
 import type {
   BienNhan,
   BoLocHoan,
@@ -36,13 +37,15 @@ export const tienApi = {
   },
 
   /* ── Hoàn tiền ── */
-  danhSachHoan(loc: BoLocHoan): Promise<YeuCauHoan[]> {
-    return api.get<YeuCauHoan[]>('/v1/refund-requests', {
+  danhSachHoan(loc: BoLocHoan): Promise<Paged<YeuCauHoan>> {
+    return api.get<Paged<YeuCauHoan>>('/v1/refund-requests', {
       query: {
         locationId: loc.locationId ?? null,
         trangThai: loc.trangThai,
         orderId: loc.orderId ?? null,
         changeRequestId: loc.changeRequestId ?? null,
+        page: loc.page ?? null,
+        pageSize: loc.pageSize ?? null,
       },
     });
   },

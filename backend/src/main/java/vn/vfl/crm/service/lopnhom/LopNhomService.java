@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.lopnhom.LopNhomViews;
 import vn.vfl.crm.exception.ProblemException;
@@ -239,30 +240,46 @@ public class LopNhomService {
              where cs.tenant_id = :t
             """;
 
+    /** Trạng thái lớp — cùng luật với {@link #lop(Object[])}; để lọc và đếm trong SQL. */
+    private static final String SQL_TRANG_THAI_LOP = """
+            (case when not cs.is_active then 'ngung'
+                  when (now() at time zone cs.timezone)::date < cast(cs.starts_local as date) then 'sap-dien-ra'
+                  when cs.effective_until is not null and (now() at time zone cs.timezone)::date > cs.effective_until
+                       then 'da-ket-thuc'
+                  else 'dang-dien-ra' end)""";
+
+    /** Một trang lớp: đang mở trước, rồi theo ngày bắt đầu mới nhất (ổn định theo id). */
     @Transactional(readOnly = true)
-    public List<LopNhomViews.Lop> danhSachLop(String locationId, String danhMucId, String trangThai, String q) {
+    public Paged<LopNhomViews.Lop> danhSachLop(String locationId, String danhMucId, String trangThai, String q,
+                                               Integer page, Integer pageSize) {
         Nguoi n = Nguoi.hienTai();
+        int trang = Paged.trang(page);
+        int co = Paged.co(pageSize);
         List<Long> clb = clbXem(n, locationId);
-        if (clb.isEmpty()) return List.of();
+        if (clb.isEmpty()) return Paged.of(List.of(), trang, co, 0);
         String tim = LeadFlow.trimToNull(q);
         Long dm = LeadFlow.parseIdOrNull(danhMucId);
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = em.createNativeQuery(SQL_LOP + """
+        String tt = LeadFlow.trimToNull(trangThai);
+        String dk = """
                            and cs.branch_id = any(cast(:ds as bigint[]))
                            and (:dm = 0 or cs.category_id = :dm)
                            and (:q = '' or cs.name ilike :tim or coalesce(e.full_name, '') ilike :tim)
-                         order by cs.is_active desc, cs.starts_local desc, cs.id desc limit 300""")
+                           and (:tt = '' or %s = :tt)
+                """.formatted(SQL_TRANG_THAI_LOP);
+        java.util.function.Function<String, jakarta.persistence.Query> cau = sql -> em.createNativeQuery(sql)
                 .setParameter("t", n.t()).setParameter("ds", clb.toArray(new Long[0]))
                 .setParameter("dm", dm == null ? 0L : dm)
                 .setParameter("q", tim == null ? "" : tim).setParameter("tim", "%" + (tim == null ? "" : tim) + "%")
+                .setParameter("tt", tt == null ? "" : tt);
+        long total = ((Number) cau.apply("select count(*) from (" + SQL_LOP + dk + ") z").getSingleResult()).longValue();
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = cau.apply(SQL_LOP + dk
+                        + " order by cs.is_active desc, cs.starts_local desc, cs.id desc limit :lim offset :off")
+                .setParameter("lim", co).setParameter("off", Paged.boQua(trang, co))
                 .getResultList();
-        String tt = LeadFlow.trimToNull(trangThai);
         List<LopNhomViews.Lop> kq = new ArrayList<>();
-        for (Object[] r : rows) {
-            LopNhomViews.Lop l = lop(r);
-            if (tt == null || tt.equals(l.trangThai())) kq.add(l);
-        }
-        return kq;
+        for (Object[] r : rows) kq.add(lop(r));
+        return Paged.of(kq, trang, co, total);
     }
 
     @Transactional(readOnly = true)

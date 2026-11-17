@@ -89,6 +89,13 @@ public final class PhieuThuViews {
                            boolean suaDuoc, boolean coAnhBill) {}
 
     /** Hợp đồng còn phải thu — để chọn khi lập phiếu nhiều hợp đồng. */
+    /**
+     * Một trang danh sách phiếu thu — dạng {@code Paged} cộng {@code tongTien}: tổng tiền còn hiệu lực của
+     * MỌI phiếu khớp bộ lọc (không chỉ trang đang xem), cho dòng "N phiếu · Tổng …" dưới bảng.
+     */
+    public record DanhSach(List<PhieuThu> items, int page, int pageSize, long total, int totalPages, long tongTien) {
+    }
+
     public record HopDongConNo(String hopDongId, String maHopDong, String khachHangId, String khachHangTen,
                                String sdt, String locationId, long tongHopDong, long daThu, long conPhaiThu,
                                List<String> sanPham) {}

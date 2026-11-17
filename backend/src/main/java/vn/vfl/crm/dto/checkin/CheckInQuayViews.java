@@ -85,6 +85,14 @@ public final class CheckInQuayViews {
      * @param quyen mã gói / mã vé đã dùng
      * @param ghiChu lượt ngoại lệ: lý do của Quản lý; lượt từ chối: lý do đọc được
      */
+    /**
+     * Một trang lượt trong ngày — dạng {@code Paged} cộng số lượt vào / bị từ chối CẢ NGÀY tại CLB (không theo
+     * bộ lọc {@code chi}), cho dòng tóm tắt trên bảng.
+     */
+    public record TrangLuot(List<Luot> items, int page, int pageSize, long total, int totalPages,
+                            long soVao, long soTuChoi) {
+    }
+
     public record Luot(String id, String loai, String kieu, String luc, String clbId, String clb, String maLyDo,
                        String ghiChu, String quyen, int truLuot, String nguoiThaoTac, String khachId,
                        String khachTen, String khachMa) {

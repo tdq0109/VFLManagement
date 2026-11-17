@@ -2,9 +2,9 @@
 
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Printer, X, XCircle } from 'lucide-react';
-import { Button, Card, Drawer, FormField, GioInput, HopThoai, MoneyInput, NgayInput, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
+import { Button, Card, Drawer, FormField, GioInput, HopThoai, MoneyInput, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -102,11 +102,15 @@ export function PhieuThuScreen() {
     nguoiThuId: nguoiThu || undefined,
     soTienTu: tienTu || undefined,
     soTienDen: tienDen || undefined,
+    page: loc.trang,
+    pageSize: loc.kichThuoc,
   });
+  const khung = useRef<HTMLDivElement>(null);
+  const dsPhieu = ds.data?.items ?? [];
   /* Người thu chọn được: gom từ mọi lần tải danh sách (không có API riêng), để lọc theo một người
      rồi vẫn đổi sang người khác được. */
   const [daGap, setDaGap] = useState<Record<string, string>>({});
-  const nguoiThuMoi = (ds.data ?? []).filter((p) => p.nguoiThuId && !daGap[p.nguoiThuId]);
+  const nguoiThuMoi = dsPhieu.filter((p) => p.nguoiThuId && !daGap[p.nguoiThuId]);
   if (nguoiThuMoi.length > 0) {
     setDaGap((cu) => {
       const ra = { ...cu };
@@ -121,7 +125,8 @@ export function PhieuThuScreen() {
     loc.doiLoc({ tuGio: '', denGio: '', loaiTT: '', nguoiThu: '', tienTu: '', tienDen: '' });
   }
   const lapDuoc = Boolean(locationId) && coQuyenTaiClb(user, 'PAYMENT_COLLECT', locationId);
-  const tong = (ds.data ?? []).filter((p) => p.trangThai !== 'da-huy').reduce((s, p) => s + p.tongTien, 0);
+  /* Tổng của MỌI phiếu khớp bộ lọc (server cộng), không chỉ trang đang xem. */
+  const tong = ds.data?.tongTien ?? 0;
 
   return (
     <div className="space-y-4">
@@ -220,12 +225,13 @@ export function PhieuThuScreen() {
 
       {!locationId ? <p className="text-xs text-muted">{t('phieuThu.chonClbDeLap')}</p> : null}
 
+      <div ref={khung}>
       <Card className="overflow-x-auto p-0">
         <QueryState
           isLoading={ds.isLoading}
           isError={ds.isError}
           error={ds.error}
-          isEmpty={(ds.data ?? []).length === 0}
+          isEmpty={dsPhieu.length === 0}
           emptyText={t('phieuThu.trong')}
           onRetry={() => void ds.refetch()}
           kieu="bang"
@@ -245,7 +251,7 @@ export function PhieuThuScreen() {
               </tr>
             </thead>
             <tbody>
-              {(ds.data ?? []).map((p) => (
+              {dsPhieu.map((p) => (
                 <tr key={p.id} className="cursor-pointer hover:bg-brand-soft" onClick={() => setChon(p.id)}>
                   <Td className="font-mono text-xs font-semibold">{p.soPhieu}</Td>
                   <Td className="whitespace-nowrap text-xs">{fmtDateTime(p.lucThu)}</Td>
@@ -263,11 +269,23 @@ export function PhieuThuScreen() {
             </tbody>
           </Table>
           <p className="border-t border-line px-3 py-2 text-right text-sm text-muted">
-            {t('phieuThu.tongCong', { so: (ds.data ?? []).length })}{' '}
+            {t('phieuThu.tongCong', { so: ds.data?.total ?? 0 })}{' '}
             <span className="font-bold tabular-nums text-ink">{money(tong)}</span>
           </p>
         </QueryState>
       </Card>
+      </div>
+      {ds.data ? (
+        <Pagination
+          page={ds.data.page}
+          pageCount={ds.data.totalPages}
+          onPageChange={loc.doiTrang}
+          tongSo={ds.data.total}
+          kichThuoc={loc.kichThuoc}
+          onKichThuoc={loc.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
       <ChiTietPhieu id={chon} onDong={() => setChon(null)} />
       {locationId ? (

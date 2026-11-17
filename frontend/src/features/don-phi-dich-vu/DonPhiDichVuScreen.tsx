@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { Button, Drawer, FormField, Pill, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
+import { Button, Drawer, FormField, Pagination, Pill, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { ApiError } from '@/lib/api';
@@ -33,7 +34,14 @@ const TONE: Record<ThanhToanDonPhi, 'ok' | 'warn' | 'default'> = {
 export function DonPhiDichVuScreen() {
   const t = useT();
   const { current } = useLocationScope();
-  const ds = useDonPhiList({ locationId: current !== ALL_LOCATIONS ? current : undefined });
+  /* Trang + số dòng trên URL (CHUAN_UI §5); đổi CLB về trang 1. */
+  const dsUrl = useTrangThaiUrl({ phamVi: current });
+  const ds = useDonPhiList({
+    locationId: current !== ALL_LOCATIONS ? current : undefined,
+    page: dsUrl.trang,
+    pageSize: dsUrl.kichThuoc,
+  });
+  const khung = useRef<HTMLDivElement>(null);
   const [moTao, setMoTao] = useState(false);
 
   return (
@@ -45,12 +53,13 @@ export function DonPhiDichVuScreen() {
         </Button>
       </div>
 
-      <div className="rounded-card border border-line bg-surface shadow-card">
+      <div ref={khung} className="rounded-card border border-line bg-surface shadow-card">
         <QueryState
+          kieu="bang"
           isLoading={ds.isLoading}
           isError={ds.isError}
           error={ds.error}
-          isEmpty={(ds.data ?? []).length === 0}
+          isEmpty={(ds.data?.items ?? []).length === 0}
           emptyText={t('donPhi.chuaCo')}
           onRetry={() => void ds.refetch()}
         >
@@ -67,13 +76,24 @@ export function DonPhiDichVuScreen() {
               </tr>
             </thead>
             <tbody>
-              {(ds.data ?? []).map((d) => (
+              {(ds.data?.items ?? []).map((d) => (
                 <DongDon key={d.id} don={d} />
               ))}
             </tbody>
           </Table>
         </QueryState>
       </div>
+      {ds.data ? (
+        <Pagination
+          page={ds.data.page}
+          pageCount={ds.data.totalPages}
+          onPageChange={dsUrl.doiTrang}
+          tongSo={ds.data.total}
+          kichThuoc={dsUrl.kichThuoc}
+          onKichThuoc={dsUrl.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
       <Drawer open={moTao} onOpenChange={setMoTao} title={t('donPhi.lapDon')} description={t('donPhi.lapDonMoTa')} focusODau>
         {moTao ? (

@@ -1,18 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { Plus, Search, ShieldAlert } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
-import { Button, NhomChon, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, NhomChon, Pagination, QueryState, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { normalize } from '@/lib/format/text';
 import { cn } from '@/lib/utils';
 import { NhanTinhTrang } from './components/NhanTinhTrang';
 import { TaoTenantDrawer } from './components/TaoTenantDrawer';
 import { TenantDrawer } from './components/TenantDrawer';
 import { useDanhSachTenant } from './hooks/useTenant';
-import { tinhTrang, type TenantTomTat } from './types';
 
 /* Quản trị doanh nghiệp (tenant) — chỉ quản trị nền tảng.
 
@@ -22,30 +21,23 @@ import { tinhTrang, type TenantTomTat } from './types';
 const LOC = ['tat-ca', 'dung-thu', 'hoat-dong', 'dung'] as const;
 type Loc = (typeof LOC)[number];
 
-function khopLoc(tn: TenantTomTat, loc: Loc): boolean {
-  const tt = tinhTrang(tn);
-  if (loc === 'dung-thu') return tn.dungThu;
-  if (loc === 'hoat-dong') return tt === 'hoat-dong';
-  if (loc === 'dung') return tt !== 'hoat-dong';
-  return true;
-}
+/* Bộ lọc mặc định — hằng ngoài component (useTrangThaiUrl). Lọc + đếm do server làm (cùng luật tinhTrang). */
+const LOC_TENANT = { q: '', loc: 'tat-ca' };
 
 export function TenantScreen() {
   const t = useT();
   const user = useSession();
   const duocXem = Boolean(user.platformAdmin);
-  const q = useDanhSachTenant(duocXem);
-  const [tim, setTim] = useState('');
-  const [loc, setLoc] = useState<Loc>('tat-ca');
+  const dsUrl = useTrangThaiUrl({ loc: LOC_TENANT });
+  const [tim, setTim] = useOTimUrl(dsUrl.loc.q, (v) => dsUrl.doiLoc({ q: v }));
+  const loc = (LOC as readonly string[]).includes(dsUrl.loc.loc) ? (dsUrl.loc.loc as Loc) : 'tat-ca';
+  const setLoc = (v: Loc) => dsUrl.doiLoc({ loc: v });
+  const q = useDanhSachTenant({ q: dsUrl.loc.q, loc, page: dsUrl.trang, pageSize: dsUrl.kichThuoc }, duocXem);
+  const khung = useRef<HTMLDivElement>(null);
   const [moId, setMoId] = useState<string | null>(null);
   const [moTao, setMoTao] = useState(0);
 
-  const ds = useMemo(() => {
-    const k = normalize(tim);
-    return (q.data ?? []).filter(
-      (tn) => khopLoc(tn, loc) && (!k || normalize(`${tn.ten} ${tn.ma}`).includes(k)),
-    );
-  }, [q.data, tim, loc]);
+  const ds = q.data?.items ?? [];
 
   if (!duocXem) {
     return (
@@ -56,7 +48,7 @@ export function TenantScreen() {
     );
   }
 
-  const dem = (l: Loc) => (q.data ?? []).filter((tn) => khopLoc(tn, l)).length;
+  const dem = (l: Loc) => q.data?.dem[l] ?? 0;
 
   return (
     <div className="space-y-3">
@@ -64,7 +56,7 @@ export function TenantScreen() {
         <label className="relative min-w-[220px] flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <span className="sr-only">{t('tenant.timGoiY')}</span>
-          <input className="field pl-8" value={tim} onChange={(e) => setTim(e.target.value)} placeholder={t('tenant.timGoiY')} />
+          <input type="search" className="field pl-8" value={tim} onChange={(e) => setTim(e.target.value)} placeholder={t('tenant.timGoiY')} />
         </label>
         <NhomChon
           aria-label={t('tenant.loc.nhan')}
@@ -79,7 +71,7 @@ export function TenantScreen() {
       </div>
 
       <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
-        <div className="overflow-hidden rounded-card border border-line bg-surface">
+        <div ref={khung} className="overflow-hidden rounded-card border border-line bg-surface">
           <Table className="min-w-[860px]">
             <thead className="bg-bg/70">
               <tr>
@@ -97,7 +89,7 @@ export function TenantScreen() {
               {ds.length === 0 ? (
                 <tr>
                   <Td colSpan={8} className="py-8 text-center text-sm text-muted">
-                    {q.data?.length ? t('tenant.khongKhop') : t('tenant.trong')}
+                    {(q.data?.dem['tat-ca'] ?? 0) > 0 ? t('tenant.khongKhop') : t('tenant.trong')}
                   </Td>
                 </tr>
               ) : (
@@ -141,6 +133,17 @@ export function TenantScreen() {
           </Table>
         </div>
       </QueryState>
+      {q.data ? (
+        <Pagination
+          page={q.data.page}
+          pageCount={q.data.totalPages}
+          onPageChange={dsUrl.doiTrang}
+          tongSo={q.data.total}
+          kichThuoc={dsUrl.kichThuoc}
+          onKichThuoc={dsUrl.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
       <TenantDrawer tenantId={moId} onClose={() => setMoId(null)} />
 

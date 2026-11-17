@@ -86,7 +86,7 @@ export const keys = {
   /* Quản trị doanh nghiệp (tenant) — chỉ quản trị nền tảng. */
   quanTriTenant: {
     all: ['quan-tri-tenant'] as const,
-    list: ['quan-tri-tenant', 'list'] as const,
+    list: (params: object) => ['quan-tri-tenant', 'list', params] as const,
     detail: (id: string) => ['quan-tri-tenant', 'detail', id] as const,
   },
   /* "Tài khoản của tôi" — tài khoản của chính người đăng nhập. */
@@ -165,7 +165,8 @@ export const keys = {
   checkIn: {
     all: ['check-in'] as const,
     hoSo: (khachId: string, locationId: string) => ['check-in', 'ho-so', locationId, khachId] as const,
-    luot: (locationId: string, chi: string) => ['check-in', 'luot', locationId, chi] as const,
+    luot: (locationId: string, chi: string, trang = 1, soDong = 20) =>
+      ['check-in', 'luot', locationId, chi, trang, soDong] as const,
     maQr: (khachId: string, locationId: string) => ['check-in', 'ma-qr', locationId, khachId] as const,
     /** POC khuôn mặt: môi trường này có đặt FACE_URL không. */
     khuonMatBat: ['check-in', 'khuon-mat', 'bat'] as const,

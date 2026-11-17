@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { Button, Card, ConfirmDialog, FormField, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { useId, useRef, useState } from 'react';
+import { useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
+import { Button, Card, ConfirmDialog, FormField, Pagination, Pill, QueryState, Table, Td, Th } from '@/components/ui';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -25,13 +26,20 @@ const PHUONG_THUC: PhuongThucTien[] = ['tien-mat', 'chuyen-khoan', 'the'];
 
 type Lenh = { loai: HanhDongHoan; yc: YeuCauHoan };
 
+/* Bộ lọc mặc định — hằng ngoài component (useTrangThaiUrl). Mặc định: yêu cầu còn mở. */
+const LOC_HOAN = { trangThai: 'dang-mo' };
+
 export function HoanTienScreen() {
   const t = useT();
   const uid = useId();
   const { current } = useLocationScope();
   const locationId = current === ALL_LOCATIONS ? undefined : current;
-  const [trangThai, setTrangThai] = useState<LocTrangThaiHoan>('dang-mo');
-  const q = useDanhSachHoan({ locationId, trangThai });
+  /* Trang, số dòng, trạng thái trên URL (CHUAN_UI §5); đổi CLB về trang 1. */
+  const dsUrl = useTrangThaiUrl({ phamVi: current, loc: LOC_HOAN });
+  const trangThai = dsUrl.loc.trangThai as LocTrangThaiHoan;
+  const setTrangThai = (v: LocTrangThaiHoan) => dsUrl.doiLoc({ trangThai: v });
+  const q = useDanhSachHoan({ locationId, trangThai, page: dsUrl.trang, pageSize: dsUrl.kichThuoc });
+  const khung = useRef<HTMLDivElement>(null);
   const lenh = useLenhHoan();
 
   const [dang, setDang] = useState<Lenh | null>(null);
@@ -87,7 +95,7 @@ export function HoanTienScreen() {
     }
   }
 
-  const ds = q.data ?? [];
+  const ds = q.data?.items ?? [];
 
   return (
     <div className="space-y-3">
@@ -109,8 +117,10 @@ export function HoanTienScreen() {
         <p className="pb-2 text-xs text-muted">{t('dcTien.hoan.moTaHangCho')}</p>
       </Card>
 
+      <div ref={khung}>
       <Card className="p-0">
         <QueryState
+          kieu="bang"
           isLoading={q.isLoading}
           isError={q.isError}
           error={q.error}
@@ -197,6 +207,18 @@ export function HoanTienScreen() {
           </Table>
         </QueryState>
       </Card>
+      </div>
+      {q.data ? (
+        <Pagination
+          page={q.data.page}
+          pageCount={q.data.totalPages}
+          onPageChange={dsUrl.doiTrang}
+          tongSo={q.data.total}
+          kichThuoc={dsUrl.kichThuoc}
+          onKichThuoc={dsUrl.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={dang !== null}

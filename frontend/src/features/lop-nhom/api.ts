@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
-import type { BuoiLop, DangKyLop, DanhMucLop, HlvLop, HoiVienChon, Lop, LuuLopInput, Studio } from './types';
+import type { Paged } from '@/lib/api/types';
+import type { BoLocLop, BuoiLop, DangKyLop, DanhMucLop, HlvLop, HoiVienChon, Lop, LuuLopInput, Studio } from './types';
 
 /* Nơi duy nhất biết đường dẫn của Lớp nhóm. Backend: LopNhomController (/api/v1/lop-nhom). */
 
@@ -14,13 +15,15 @@ export const lopNhomApi = {
   taoStudio: (input: { locationId: string; ten: string; ma?: string; sucChua?: number }): Promise<Studio> =>
     api.post<Studio>(`${BASE}/studio`, input),
   hlv: (locationId: string): Promise<HlvLop[]> => api.get<HlvLop[]>(`${BASE}/hlv`, { query: { locationId } }),
-  lop: (loc: { locationId?: string; danhMucId?: string; trangThai?: string; q?: string }): Promise<Lop[]> =>
-    api.get<Lop[]>(`${BASE}/lop`, {
+  lop: (loc: BoLocLop): Promise<Paged<Lop>> =>
+    api.get<Paged<Lop>>(`${BASE}/lop`, {
       query: {
         locationId: loc.locationId ?? null,
         danhMucId: loc.danhMucId ?? null,
         trangThai: loc.trangThai ?? null,
         q: loc.q ?? null,
+        page: loc.page ?? null,
+        pageSize: loc.pageSize ?? null,
       },
     }),
   taoLop: (input: LuuLopInput): Promise<Lop> => api.post<Lop>(`${BASE}/lop`, input),

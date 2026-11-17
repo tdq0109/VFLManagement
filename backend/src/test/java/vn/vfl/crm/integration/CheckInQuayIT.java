@@ -262,10 +262,18 @@ class CheckInQuayIT {
         assertThat(so("SELECT count(*) FROM audit_logs WHERE tenant_id = " + TENANT
                 + " AND (coalesce(after_data::text, '') LIKE '%" + MAT_KHAU + "%'"
                 + " OR coalesce(before_data::text, '') LIKE '%" + MAT_KHAU + "%')")).as("mật khẩu không vào audit").isZero();
-        assertThat(quay.luotTrongNgay(b1, null, "ngoai-le")).singleElement()
+        assertThat(quay.luotTrongNgay(b1, null, "ngoai-le", null, null).items()).singleElement()
                 .satisfies(l -> assertThat(l.khachId()).isEqualTo(String.valueOf(a)));
-        assertThat(quay.luotTrongNgay(b1, null, null)).extracting(CheckInQuayViews.Luot::loai)
-                .containsExactly("vao", "tu-choi");
+        var ngay = quay.luotTrongNgay(b1, null, null, null, null);
+        assertThat(ngay.items()).extracting(CheckInQuayViews.Luot::loai).containsExactly("vao", "tu-choi");
+        assertThat(ngay.total()).isEqualTo(2);
+        assertThat(ngay.soVao()).isEqualTo(1);
+        assertThat(ngay.soTuChoi()).isEqualTo(1);
+        // Đợt 8b — trang 2 cỡ 1 là lượt cũ hơn; số tóm tắt vẫn tính cả ngày.
+        var trang2 = quay.luotTrongNgay(b1, null, null, 2, 1);
+        assertThat(trang2.items()).extracting(CheckInQuayViews.Luot::loai).containsExactly("tu-choi");
+        assertThat(trang2.totalPages()).isEqualTo(2);
+        assertThat(quay.luotTrongNgay(b1, null, "vao", null, null).soTuChoi()).isEqualTo(1);
 
         // Không có lượt bị từ chối gần đây → không cho vào ngoại lệ.
         long b = khach("Chưa bị từ chối", "0909971402");

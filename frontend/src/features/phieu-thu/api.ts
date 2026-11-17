@@ -7,6 +7,7 @@ import type {
   PhieuThu,
   SoBienNhan,
   SuaPhieuInput,
+  DanhSachPhieu,
 } from './types';
 
 /* Nơi duy nhất biết đường dẫn của Phiếu thu + Đối soát tháng. Backend: PhieuThuController
@@ -17,8 +18,8 @@ export function khoaChongLap(): string {
 }
 
 export const phieuThuApi = {
-  danhSach(loc: BoLocPhieu): Promise<PhieuThu[]> {
-    return api.get<PhieuThu[]>('/v1/phieu-thu', {
+  danhSach(loc: BoLocPhieu): Promise<DanhSachPhieu> {
+    return api.get<DanhSachPhieu>('/v1/phieu-thu', {
       query: {
         locationId: loc.locationId ?? null,
         tuNgay: loc.tuNgay ?? null,
@@ -32,6 +33,8 @@ export const phieuThuApi = {
         nguoiThuId: loc.nguoiThuId ?? null,
         soTienTu: loc.soTienTu ?? null,
         soTienDen: loc.soTienDen ?? null,
+        page: loc.page ?? null,
+        pageSize: loc.pageSize ?? null,
       },
     });
   },

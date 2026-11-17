@@ -157,7 +157,7 @@ class SauDemoIT {
 
         // Bộ lọc 04/11/2026: loại thanh toán, khoảng tiền, người thu, khung giờ trong ngày (kể cả qua nửa đêm).
         java.util.function.Function<PhieuThuService.BoLocThem, List<String>> loc = bt ->
-                phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, bt).stream()
+                phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, bt, null, null).items().stream()
                         .map(PhieuThuViews.PhieuThu::soPhieu).toList();
         assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, "dat_coc", null, null, null)))
                 .containsExactly(ph.soPhieu());
@@ -201,6 +201,23 @@ class SauDemoIT {
         huy.duyet(String.valueOf(yeuCau), new PosViews.GhiChu("OK"));
         assertThat(phieuThu.xem(ph2.id()).trangThai()).isEqualTo("da-huy");
         assertThat(soThongBao("canh_bao.huy_phieu", admin)).isEqualTo(1);
+
+        // Đợt 8b — phân trang trong SQL: total / tongTien theo bộ lọc, trang không chồng nhau, lọc trạng thái.
+        var haiPhieu = new PhieuThuService.BoLocThem(null, null, null, ph.nguoiThuId(), null, null);
+        var tr1 = phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, haiPhieu, 1, 1);
+        var tr2 = phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, haiPhieu, 2, 1);
+        assertThat(tr1.total()).isEqualTo(2);
+        assertThat(tr1.totalPages()).isEqualTo(2);
+        assertThat(tr1.items()).hasSize(1);
+        assertThat(tr2.items()).hasSize(1);
+        assertThat(List.of(tr1.items().getFirst().soPhieu(), tr2.items().getFirst().soPhieu()))
+                .containsExactlyInAnyOrder(ph.soPhieu(), ph2.soPhieu());
+        assertThat(tr1.tongTien()).as("phiếu đã huỷ không cộng vào tổng").isEqualTo(phieuThu.xem(ph.id()).tongTien());
+        var daHuy = phieuThu.danhSach(String.valueOf(b1), null, null, null, "da-huy", null, haiPhieu, 1, 20);
+        assertThat(daHuy.total()).isEqualTo(1);
+        assertThat(daHuy.items()).extracting(PhieuThuViews.PhieuThu::soPhieu).containsExactly(ph2.soPhieu());
+        assertThat(phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, haiPhieu, 1, 500).pageSize())
+                .as("pageSize kẹp trong 1..100").isEqualTo(100);
     }
 
     @Test
@@ -382,6 +399,14 @@ class SauDemoIT {
                 List.of(1, 3), "đổi lịch"));
         assertThat(sua.gioBatDau()).isEqualTo("22:00");
         assertThat(sua.thu()).containsExactly(1, 3);
+
+        // Đợt 8b — danh sách lớp phân trang, trạng thái lọc trong SQL.
+        var ds = lopNhom.danhSachLop(String.valueOf(b1), null, null, "Yoga sáng", 1, 20);
+        assertThat(ds.total()).isEqualTo(1);
+        assertThat(ds.items()).extracting(LopNhomViews.Lop::id).containsExactly(lop.id());
+        assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, "dang-dien-ra", "Yoga sáng", 1, 20).total()).isEqualTo(1);
+        assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, "ngung", "Yoga sáng", 1, 20).items()).isEmpty();
+        assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, null, "Yoga sáng", 2, 20).items()).isEmpty();
     }
 
     // ═══════════════════════════════ RPT-09, MEM-16 ═══════════════════════════════

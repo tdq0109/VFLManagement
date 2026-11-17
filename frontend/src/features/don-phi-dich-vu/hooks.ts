@@ -8,7 +8,7 @@ import { invalidateAffected, keys } from '@/lib/query/keys';
 import { donPhiApi } from './api';
 import type { PhuongThucThu, TaoDonPhiInput } from './types';
 
-export function useDonPhiList(params: { khachHangId?: string; locationId?: string }) {
+export function useDonPhiList(params: { khachHangId?: string; locationId?: string; page?: number; pageSize?: number }) {
   return useQuery({
     queryKey: keys.donPhi.list(params),
     queryFn: () => donPhiApi.list(params),

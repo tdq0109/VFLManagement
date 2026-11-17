@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { BoLocLop } from './types';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { lopNhomApi } from './api';
@@ -25,7 +26,7 @@ export function useHlvLop(locationId: string | undefined) {
   });
 }
 
-export function useDanhSachLop(loc: { locationId?: string; danhMucId?: string; trangThai?: string; q?: string }) {
+export function useDanhSachLop(loc: BoLocLop) {
   return useQuery({ queryKey: keys.lopNhom.lop(loc), queryFn: () => lopNhomApi.lop(loc) });
 }
 
