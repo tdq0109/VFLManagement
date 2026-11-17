@@ -21,8 +21,8 @@ Quy ước nhóm (git, commit, PR): `../CONTRIBUTING.md`. Backend đi kèm: `../
 5. **Ô nhập**: bọc `FormField` (nhãn hiển thị); không dùng placeholder làm nhãn. Lỗi API: `error={loi?.fieldError('truong')}`; `useFocusLoiDau(formRef, loi)` để con trỏ tới ô lỗi đầu.
 6. **Bàn phím trong form**: Enter sang ô kế; ô cuối Enter → nhảy tới nút Lưu, **không tự lưu**; Ctrl+Enter lưu; bỏ qua Enter khi `e.isComposing || e.keyCode === 229` (bộ gõ tiếng Việt). Dùng `useEnterChuyenO(formRef)` (`@/lib/hooks/useEnterChuyenO`), không tự viết lại; nút Lưu ở chân Drawer gắn `form="<id form>"`. Ô tự dùng Enter thì `e.preventDefault()`. Không áp cho form đăng nhập.
 7. **Ô chọn**: ≤15 lựa chọn → `<select className="field">`; >15 hoặc danh sách người → `<ChonMot>`; chọn nhiều → `MultiSelect`.
-8. **Danh sách**: có thể vượt ~50 dòng → phân trang phía server, 20/50/100 (mặc định 20), dùng `Pagination`; đổi lọc / tìm / CLB → về trang 1. Trang + lọc + sắp xếp đưa lên URL khi đã có `useTrangThaiUrl`.
-9. **Tìm kiếm**: gõ là lọc, `useDebouncedValue` 300ms. Không bắt bấm nút kính lúp.
+8. **Danh sách**: có thể vượt ~50 dòng → phân trang phía server. Trạng thái bằng `useTrangThaiUrl({ phamVi, loc: HANG_LOC, sapXep })` (trang/lọc/sắp xếp/số dòng trên URL, tự về trang 1). `Pagination` truyền đủ `tongSo`, `kichThuoc`, `onKichThuoc`, `cuonToi`. Bảng dài `<Table dinhTieuDe>`, ≥8 cột `dinhCotDau`, sắp xếp bằng `<Th sapXep onSapXep>`. Chờ tải bảng: `QueryState kieu="bang"`.
+9. **Tìm kiếm**: gõ là lọc, debounce 300ms — trong danh sách dùng `useOTimUrl` (giữ chữ tại chỗ, ghi URL sau 300ms), chỗ khác `useDebouncedValue`. Không bắt bấm nút kính lúp.
 10. **Tải / lỗi / rỗng**: bọc `QueryState`. Nút gửi `disabled={m.isPending}`; xong `toast.ok`.
 11. **Thao tác nguy hiểm** (xoá, huỷ, ngừng, thu hồi): `ConfirmDialog danger` nêu rõ đối tượng. Cấm `window.confirm`, `alert`.
 12. **Khung**: form một thao tác → `HopThoai`; thêm/sửa/xem chi tiết → `Drawer`. Có form thì truyền `size` (≤8 ô `md`, 9–15 ô `lg` + 2 cột, >15 ô `xl` + chia nhóm), `chuaLuu={useChuaLuu(banDau, form, id)}`, `focusODau`. Không tự dựng modal.

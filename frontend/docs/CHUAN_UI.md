@@ -66,13 +66,13 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 |---|---|
 | Phân trang | Danh sách có thể vượt ~50 dòng **phải** phân trang **phía server**. Danh mục nhỏ cố định (CLB, khu, vai trò) thì không cần |
 | Số dòng | Chọn **20 / 50 / 100**, mặc định 20 |
-| Thanh phân trang | `Pagination` — có tổng bản ghi, số trang, đầu/cuối, đến trang **(Đợt 2)**. Tạm thời: `Pagination` hiện tại |
-| Giữ trạng thái | Trang, bộ lọc, sắp xếp nằm trên URL (`?trang=&...`) để F5 / quay lại / gửi link không mất — `useTrangThaiUrl` **(Đợt 2)**. Tạm thời: `useTrangTheoPhamVi` (về trang 1 khi đổi CLB) |
+| Thanh phân trang | `Pagination` truyền đủ `tongSo`, `kichThuoc`, `onKichThuoc`, `cuonToi` (ref khung bảng) — hiện "41–60 / 1.234", số trang, đầu/cuối, đến trang, chọn số dòng |
+| Giữ trạng thái | `useTrangThaiUrl({ phamVi: clbDangChon, loc: LOC_MAC_DINH, sapXep })` (`lib/hooks`) — trang, số dòng, lọc, sắp xếp nằm trên URL; F5 / quay lại / gửi link không mất; đổi CLB, lọc, sắp xếp, số dòng tự về trang 1; số dòng nhớ theo màn. `LOC_MAC_DINH` khai báo là hằng ngoài component. Không dùng `useTrangTheoPhamVi` cho màn mới |
 | Về trang 1 | Khi đổi bộ lọc, chuỗi tìm, CLB đang xem |
-| Tìm kiếm | Gõ là lọc, debounce 300ms (`useDebouncedValue`), Enter lọc ngay, có nút xoá. Không bắt bấm nút kính lúp |
-| Bảng | `Table`, `Th`, `Td`. Cột số / tiền `align="right"`. Bảng dài: tiêu đề dính; bảng ≥8 cột: cột đầu dính **(Đợt 2)** |
-| Sắp xếp | Bấm tiêu đề cột, có mũi tên và `aria-sort` **(Đợt 2)**. Tạm thời: một ô chọn "Sắp xếp" cạnh bộ lọc |
-| Tải / lỗi / rỗng | Bọc trong `QueryState` (có nút Thử lại). Rỗng ghi rõ lý do ("Chưa có hội viên khớp bộ lọc") |
+| Tìm kiếm | Gõ là lọc, debounce 300ms, có nút xoá. Danh sách dùng `useTrangThaiUrl`: `const [chu, setChu] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }))`; danh sách khác: `useDebouncedValue`. Không bắt bấm nút kính lúp |
+| Bảng | `Table`, `Th`, `Td`. Cột số / tiền `align="right"`. Bảng dài (>20 dòng): `<Table dinhTieuDe>`; bảng ≥8 cột: `<Table dinhCotDau>` |
+| Sắp xếp | Bấm tiêu đề cột: `<Th sapXep={huong} onSapXep={…}>` (mũi tên + `aria-sort` có sẵn). Không thêm ô chọn "Sắp xếp" riêng |
+| Tải / lỗi / rỗng | Bọc trong `QueryState` (có nút Thử lại). Bảng: `kieu="bang"` để chờ bằng dòng giữ chỗ. Rỗng ghi rõ lý do ("Chưa có hội viên khớp bộ lọc") và `emptyAction` nếu có việc nên làm tiếp ("Thêm hội viên") |
 | Khối thống kê trên danh sách | Không đẩy danh sách xuống khỏi màn đầu: khối phụ cho thu gọn và nhớ lựa chọn. Bảng phụ dài (vd. xếp hạng người bán) mặc định hiện 5 dòng + "Xem tất cả (N)" |
 
 ## 6. Phản hồi và thao tác nguy hiểm
@@ -117,7 +117,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 2. Mọi ô có nhãn qua `FormField` hoặc `aria-label`; lỗi API gắn vào ô.
 3. Form: `useEnterChuyenO(formRef)`; nút Lưu tìm được (`form=` / `data-nut-luu`); `useFocusLoiDau(formRef, loi)`.
 4. Drawer / HopThoai có form: `size` theo số ô, `chuaLuu`, `focusODau`.
-5. Danh sách lớn phân trang phía server, 20/50/100; trang + lọc + sắp xếp trên URL (Đợt 2).
+5. Danh sách lớn phân trang phía server; `useTrangThaiUrl` + `Pagination` đủ props (tổng, 20/50/100); bảng dài `dinhTieuDe`, rộng `dinhCotDau`; sắp xếp bằng `Th onSapXep`.
 6. Tìm kiếm: gõ là lọc, debounce 300ms.
 7. Xoá / huỷ / ngừng có `ConfirmDialog`; không `window.confirm` / `alert`.
 8. Chỉ dùng `Button` (`size="icon"` có `aria-label`), `NhomChon` cho nhóm chọn một.
