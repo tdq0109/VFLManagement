@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Archive, Ban, RotateCcw } from 'lucide-react';
-import { Button, ConfirmDialog, FormField, Pill } from '@/components/ui';
+import { Button, ConfirmDialog, FormField, Pill, ThanhTab } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useSession } from '@/components/auth/SessionProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { MaQrVaoCua } from '@/features/check-in';
 import { fmtDate } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import {
   GIOI_TINH_KHOA,
   HOI_VIEN_STATUS_KHOA,
@@ -122,23 +121,15 @@ export function HoiVienDetail({
         ) : null}
       </div>
 
-      <div className="flex gap-1 overflow-x-auto border-b border-line">
-        {(['profile', 'packages'] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setTab(item)}
-            className={cn(
-              '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm',
-              tab === item
-                ? 'border-brand font-semibold text-brand-ink'
-                : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            {t(item === 'profile' ? 'membership.tab.profile' : 'membership.tab.packages')}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={t('hoiVien.chiTiet')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'profile', label: t('membership.tab.profile') },
+          { id: 'packages', label: t('membership.tab.packages') },
+        ]}
+      />
 
       {tab === 'profile' ? (
         <>

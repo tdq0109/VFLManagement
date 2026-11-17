@@ -376,7 +376,7 @@ function DongQuyen({ q, chon }: { q: QuyenVaoCua; chon: boolean }) {
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-ink">{t(`checkIn.loaiQuyen.${q.loai}`)}</span>
             <span className="text-sm text-ink">{q.ten}</span>
-            {q.ma ? <span className="font-mono text-[11px] text-muted">{q.ma}</span> : null}
+            {q.ma ? <span className="font-mono text-xs text-muted">{q.ma}</span> : null}
           </span>
           <span className="block text-xs text-muted">
             {q.loai === 'lich-pt'
@@ -468,7 +468,7 @@ function DanhSachGoi({ goi }: { goi: GoiKhach[] }) {
           <li key={`${g.loai}-${g.id}`} className="rounded-control border border-line px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-ink">{g.ten}</span>
-              {g.ma ? <span className="font-mono text-[11px] text-muted">{g.ma}</span> : null}
+              {g.ma ? <span className="font-mono text-xs text-muted">{g.ma}</span> : null}
               <Pill tone={toneTrangThai(g.trangThai)}>{t(`checkIn.trangThai.${g.trangThai}`)}</Pill>
             </div>
             <div className="text-xs text-muted">
@@ -701,18 +701,18 @@ function LuotHomNay({ locationId, onChon }: { locationId: string; onChon: (khach
                 <Td className="whitespace-nowrap">{gio(l.luc)}</Td>
                 <Td>
                   {l.khachId ? (
-                    <button type="button" className="text-left text-brand-ink hover:underline" onClick={() => onChon(l.khachId as string)}>
+                    <Button variant="link" className="min-h-0 justify-start px-0 text-left text-brand-ink" onClick={() => onChon(l.khachId as string)}>
                       {l.khachTen}
-                    </button>
+                    </Button>
                   ) : (
                     <span className="text-muted">{t('checkIn.khongNhanDien')}</span>
                   )}
-                  {l.nguoiThaoTac ? <span className="block text-[11px] text-muted">{l.nguoiThaoTac}</span> : null}
+                  {l.nguoiThaoTac ? <span className="block text-xs text-muted">{l.nguoiThaoTac}</span> : null}
                 </Td>
                 <Td>
                   <NhanLuot l={l} />
                   {l.ghiChu && l.kieu === 'exception' ? (
-                    <span className="block text-[11px] text-muted">{l.ghiChu}</span>
+                    <span className="block text-xs text-muted">{l.ghiChu}</span>
                   ) : null}
                 </Td>
               </tr>

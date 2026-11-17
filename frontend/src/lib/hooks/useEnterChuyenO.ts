@@ -1,7 +1,21 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
-import { xuLyEnter } from './enterChuyenO';
+import { oNhapDau, xuLyEnter } from './enterChuyenO';
+
+/**
+ * Form hiện ra TRONG một khung đã mở sẵn (bấm "Sửa" trong Drawer chi tiết) thì `focusODau` của Drawer
+ * không chạy lại — gọi hook này trong form để con trỏ vào ô nhập đầu ngay khi form hiện. Chỉ trên máy
+ * có chuột (tablet không bật bàn phím ảo che nửa màn).
+ */
+export function useFocusODau(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const vung = ref.current;
+    if (!vung || !window.matchMedia('(pointer: fine)').matches) return;
+    if (vung.contains(document.activeElement)) return;
+    oNhapDau(vung)?.focus();
+  }, [ref]);
+}
 
 /**
  * Bật "Enter chuyển ô" cho một form (hoặc một vùng chứa các ô).

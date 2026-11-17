@@ -26,10 +26,11 @@ Quy ước nhóm (git, commit, PR): `../CONTRIBUTING.md`. Backend đi kèm: `../
 10. **Tải / lỗi / rỗng**: bọc `QueryState`. Nút gửi `disabled={m.isPending}`; xong `toast.ok`.
 11. **Thao tác nguy hiểm** (xoá, huỷ, ngừng, thu hồi): `ConfirmDialog danger` nêu rõ đối tượng. Cấm `window.confirm`, `alert`.
 12. **Khung**: form một thao tác → `HopThoai`; thêm/sửa/xem chi tiết → `Drawer`. Có form thì truyền `size` (≤8 ô `md`, 9–15 ô `lg` + 2 cột, >15 ô `xl` + chia nhóm), `chuaLuu={useChuaLuu(banDau, form, id)}`, `focusODau`. Không tự dựng modal.
-13. **Màn mới**: `PageHeader` (một `h1`) + một dòng trong `NAV` (`src/components/shell/navigation.ts`) kèm quyền và `nhom` thuộc 8 nhóm (`nav.nhom.*`).
-14. **Khối phụ trên danh sách** (thống kê, xếp hạng) không đẩy danh sách khỏi màn đầu: cho thu gọn; bảng phụ dài mặc định 5 dòng + "Xem tất cả (N)".
-15. **Chữ giao diện**: qua `t()`, thêm vào **cả** `src/lib/i18n/vi.json` và `en.json`, trong khối khoá của nhóm màn mình. Dùng lại khoá chung `action.*`, `nen.*`, `phanTrang.*` trước khi tạo khoá mới.
-16. `title=` chỉ để bổ sung; thông tin cần cho thao tác phải hiện thành chữ.
+13. **Tab**: các phần của màn / hồ sơ dùng `<ThanhTab>` (có role tab sẵn); tab cấp màn đưa lên URL `?tab=`.
+14. **Màn mới**: `PageHeader` (một `h1`) + một dòng trong `NAV` (`src/components/shell/navigation.ts`) kèm quyền và `nhom` thuộc 8 nhóm (`nav.nhom.*`).
+15. **Khối phụ trên danh sách** (thống kê, xếp hạng) không đẩy danh sách khỏi màn đầu: cho thu gọn; bảng phụ dài mặc định 5 dòng + "Xem tất cả (N)".
+16. **Chữ giao diện**: qua `t()`, thêm vào **cả** `src/lib/i18n/vi.json` và `en.json`, trong khối khoá của nhóm màn mình. Dùng lại khoá chung `action.*`, `nen.*`, `phanTrang.*` trước khi tạo khoá mới.
+17. `title=` chỉ để bổ sung; thông tin cần cho thao tác phải hiện thành chữ.
 
 ## Trước khi báo xong
 

@@ -66,7 +66,7 @@ function MotVe({ lead, ve }: { lead: LeadChiTiet; ve: VeTraiNghiem }) {
             <Ticket className="h-3.5 w-3.5 text-brand" aria-hidden />
             <span className="truncate">{ve.tenLoai}</span>
           </p>
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             <span className="font-mono">{ve.ma}</span> · {moTaLoaiVe(t, ve)} · {ve.locationTen}
           </p>
         </div>
@@ -84,9 +84,9 @@ function MotVe({ lead, ve }: { lead: LeadChiTiet; ve: VeTraiNghiem }) {
         {ve.gia > 0 ? ` · ${money(ve.gia)}` : ` · ${t('veTraiNghiem.mienPhi')}`}
         {ve.conPhaiThu > 0 ? ` · ${t('veTraiNghiem.conPhaiThu', { soTien: money(ve.conPhaiThu) })}` : null}
       </p>
-      {ve.lyDoHuy ? <p className="mt-0.5 text-[11px] text-muted">{ve.lyDoHuy}</p> : null}
+      {ve.lyDoHuy ? <p className="mt-0.5 text-xs text-muted">{ve.lyDoHuy}</p> : null}
       {ve.lichSu.length > 0 ? (
-        <p className="mt-0.5 text-[11px] text-muted">
+        <p className="mt-0.5 text-xs text-muted">
           {t('veTraiNghiem.lanDungGanNhat', { luc: ve.lichSu[0]!.luc, clb: ve.lichSu[0]!.locationTen })}
         </p>
       ) : null}

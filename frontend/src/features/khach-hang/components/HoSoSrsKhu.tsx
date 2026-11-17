@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Card, FormField, Pill, QueryState } from '@/components/ui';
+import { Button, Card, FormField, Pill, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useHoSoSrs, useTraCuuKhach } from '../hooks/useKhachHang';
 import { useDuyetDoiTen, useGanGiamHo, useGhiDongY, useNgungDung } from '../hooks/useKhachHangMutations';
@@ -29,6 +29,7 @@ export function HoSoSrsKhu({ khachHang, scope, canEdit, onMoHoSo }: Props) {
   const hs = q.data;
 
   return (
+    <VungNhap>
     <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
       {hs ? (
         <div className="space-y-4">
@@ -40,6 +41,7 @@ export function HoSoSrsKhu({ khachHang, scope, canEdit, onMoHoSo }: Props) {
         </div>
       ) : null}
     </QueryState>
+    </VungNhap>
   );
 }
 
@@ -109,9 +111,9 @@ function DongYThe({ khachId, hs, canEdit }: { khachId: string; hs: HoSoSrs; canE
       <p className="text-xs text-muted">{t('khachHang.srs.tiepThiGoiY')}</p>
       {hs.lichSuDongY.length > 0 ? (
         <div>
-          <button type="button" className="text-xs font-medium text-brand" onClick={() => setMoLichSu((v) => !v)}>
+          <Button variant="link" className="text-xs" aria-expanded={moLichSu} onClick={() => setMoLichSu((v) => !v)}>
             {moLichSu ? t('khachHang.srs.anLichSu') : t('khachHang.srs.xemLichSu', { so: hs.lichSuDongY.length })}
-          </button>
+          </Button>
           {moLichSu ? (
             <ul className="mt-2 space-y-1 text-xs text-muted">
               {hs.lichSuDongY.map((d) => (
@@ -229,11 +231,11 @@ function GiamHoThe({
       {hs.canGiamHo && !hs.giamHo ? <p className="text-bad">{t('khachHang.srs.canGiamHo')}</p> : null}
       {hs.giamHo ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" className="text-left text-brand" onClick={() => onMoHoSo(hs.giamHo!.id)}>
+          <Button variant="link" className="justify-start px-0 text-left" onClick={() => onMoHoSo(hs.giamHo!.id)}>
             {hs.giamHo.hoTen} · {hs.giamHo.maKhach}
             {hs.giamHo.quanHe ? ` (${hs.giamHo.quanHe})` : ''}
             {hs.giamHo.soDienThoai ? ` · ${hs.giamHo.soDienThoai}` : ''}
-          </button>
+          </Button>
           {canEdit ? (
             <Button size="sm" variant="ghost" disabled={gan.isPending} onClick={() => gan.mutate({ id: khachId, input: {} })}>
               {t('khachHang.srs.boGiamHo')}
@@ -247,9 +249,9 @@ function GiamHoThe({
           {hs.duocGiamHo.map((k, i) => (
             <span key={k.id}>
               {i > 0 ? ', ' : ''}
-              <button type="button" className="text-brand" onClick={() => onMoHoSo(k.id)}>
+              <Button variant="link" className="px-0" onClick={() => onMoHoSo(k.id)}>
                 {k.hoTen}
-              </button>
+              </Button>
             </span>
           ))}
         </p>
@@ -314,9 +316,9 @@ function NgungDungThe({ hs, onMoHoSo }: { hs: HoSoSrs; onMoHoSo: (id: string) =>
       {n.giuLai ? (
         <p className="text-muted">
           {t('khachHang.srs.hoSoGiuLai')}{' '}
-          <button type="button" className="text-brand" onClick={() => onMoHoSo(n.giuLai!.id)}>
+          <Button variant="link" className="px-0" onClick={() => onMoHoSo(n.giuLai!.id)}>
             {n.giuLai.hoTen} · {n.giuLai.maKhach}
-          </button>
+          </Button>
         </p>
       ) : null}
     </Card>

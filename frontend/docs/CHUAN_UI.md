@@ -40,6 +40,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Chữ dạng liên kết (Xem tất cả, Bỏ lọc) | `variant="link"` | |
 | Nút chỉ có icon | `size="icon"` + `aria-label` | TypeScript bắt buộc `aria-label`; nhãn tự hiện khi rê chuột |
 | Chọn một trong ≤5 giá trị ngắn (Tất cả / Sale / PT) | `<NhomChon>` | Không ghép tay cụm `<button aria-pressed>` |
+| Các phần của một màn / hồ sơ (Hồ sơ · Gói, Tại quầy · Đăng ký mặt · Nhật ký) | `<ThanhTab>` | Có sẵn `role="tablist"` / `role="tab"` / `aria-selected`. Tab cấp màn đưa lên URL (`?tab=`) |
 | Chọn một, ≤15 lựa chọn | `<select className="field">` | |
 | Chọn một, >15 lựa chọn hoặc danh sách người (nhân viên, sale, khách) | `<ChonMot>` | Gõ không dấu để lọc, ↓/↑ + Enter chọn, `coTheXoa` để bỏ chọn |
 | Chọn nhiều | `MultiSelect` / `ChonNhieuThe` | |
@@ -55,7 +56,8 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Bàn phím | **Enter sang ô kế**; ở ô cuối Enter **nhảy tới nút Lưu, không tự lưu**; Enter tại nút Lưu hoặc **Ctrl+Enter** mới lưu; Shift+Enter lùi một ô; textarea Enter xuống dòng. Bộ gõ đang ghép chữ thì không chuyển ô. Dùng `useEnterChuyenO(formRef)` (`lib/hooks`), không tự viết lại. Nút Lưu ở chân Drawer: `type="submit" form="<id form>"` (hoặc `data-nut-luu`) để Enter ở ô cuối tìm được |
 | Ô có Enter riêng | Ô tự dùng Enter (nhập mã, thêm thẻ…) gọi `e.preventDefault()` trong `onKeyDown`, hoặc gắn `data-enter="rieng"` — hook sẽ bỏ qua. Form đăng nhập không dùng hook (Enter = gửi) |
 | Khi gửi | Nút Lưu `disabled={mutation.isPending}`; xong thì `toast.ok(...)` |
-| Mở form | Drawer / HopThoai có form truyền `focusODau` — mở ra con trỏ ở ô nhập đầu (chỉ trên máy có chuột, tablet không bật bàn phím ảo) |
+| Mở form | Drawer / HopThoai có form truyền `focusODau` — mở ra con trỏ ở ô nhập đầu (chỉ trên máy có chuột, tablet không bật bàn phím ảo). Form hiện ra trong khung đã mở sẵn (bấm "Sửa" trong Drawer chi tiết) thì gọi `useFocusODau(formRef)` trong form |
+| Khối nhập không phải `<form>` (mở tại chỗ, lưu bằng nút) | Bọc `<VungNhap>`, nút gửi của khối gắn `data-nut-luu` |
 | Đóng khi chưa lưu | `const chuaLuu = useChuaLuu(banDau, form, idBanGhi)` rồi truyền `chuaLuu` cho Drawer / HopThoai: Esc / bấm nền / ✕ thì hỏi "Bỏ thay đổi?", tải lại trang thì trình duyệt hỏi. Lưu xong đóng bằng `setMo(false)` |
 | Lỗi sau khi lưu | `useFocusLoiDau(formRef, mutation.error)` — con trỏ tới ô lỗi đầu. `FormField` tự gắn `aria-invalid` / `aria-describedby` khi con là một ô nhập |
 | Kích thước | Prop `size` của Drawer / HopThoai. ≤8 ô: `md` (mặc định); 9–15 ô: `lg`, lưới 2 cột; >15 ô: `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2` |

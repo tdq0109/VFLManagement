@@ -40,9 +40,9 @@ function DongYeuCau({ yc, onMoHoSo }: { yc: YeuCauDoiTen; onMoHoSo: (id: string)
   const [ghiChu, setGhiChu] = useState('');
   return (
     <li className="space-y-2 rounded-card border border-line p-3 text-sm">
-      <button type="button" className="text-left font-medium text-brand" onClick={() => onMoHoSo(yc.khachHangId)}>
+      <Button variant="link" className="justify-start px-0 text-left font-medium" onClick={() => onMoHoSo(yc.khachHangId)}>
         {yc.maKhach ?? yc.khachHangId}
-      </button>
+      </Button>
       <p className="text-ink">{t('khachHang.srs.yeuCauCho', { cu: yc.hoTenCu ?? '—', moi: yc.hoTenMoi })}</p>
       <p className="text-xs text-muted">
         {t('khachHang.srs.yeuCauBoi', {

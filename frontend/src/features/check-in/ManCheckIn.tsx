@@ -1,9 +1,9 @@
 'use client';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { ThanhTab } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { HoSoKhuonMatTab, NhatKyKhuonMat } from '@/features/thiet-bi-khuon-mat';
-import { cn } from '@/lib/utils';
 import { CheckInScreen } from './CheckInScreen';
 
 /* Màn Check-in của HỘI VIÊN (chốt 17/11/2026): máy khuôn mặt phục vụ cả hội viên lẫn nhân viên, nên phần
@@ -35,23 +35,12 @@ export function ManCheckIn() {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('checkIn.tab.nhan')} className="flex gap-1 overflow-x-auto border-b border-line">
-        {TABS.map((x) => (
-          <button
-            key={x}
-            type="button"
-            role="tab"
-            aria-selected={tab === x}
-            onClick={() => chon(x)}
-            className={cn(
-              '-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors max-xl:min-h-10',
-              tab === x ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            {t(`checkIn.tab.${x}`)}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={t('checkIn.tab.nhan')}
+        value={tab}
+        onChange={chon}
+        items={TABS.map((x) => ({ id: x, label: t(`checkIn.tab.${x}`) }))}
+      />
       <div role="tabpanel">
         {tab === 'quay' ? <CheckInScreen /> : null}
         {tab === 'dang-ky-mat' ? <HoSoKhuonMatTab doiTuong="hoi-vien" /> : null}
