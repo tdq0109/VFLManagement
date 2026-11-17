@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Eye, EyeOff } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { internalPath } from '@/lib/auth/paths';
 import { Button } from '@/components/ui';
@@ -15,6 +16,7 @@ export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [loading, setLoading] = useState(false);
+  const [hienMk, setHienMk] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   /* Mã doanh nghiệp: chỉ cần khi cùng email có tài khoản ở nhiều doanh nghiệp
@@ -93,14 +95,27 @@ export function LoginForm() {
         <label htmlFor="password" className="text-sm font-medium text-ink">
           {t('chung.matKhau')}
         </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className="field"
-        />
+        {/* Nút mắt (F12): xem lại mật khẩu vừa gõ trên tablet, nơi gõ sai khó nhận ra. */}
+        <div className="relative">
+          <input
+            id="password"
+            name="password"
+            type={hienMk ? 'text' : 'password'}
+            autoComplete="current-password"
+            required
+            className="field pr-11"
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={hienMk ? t('chung.anMatKhau') : t('chung.hienMatKhau')}
+            aria-pressed={hienMk}
+            onClick={() => setHienMk((v) => !v)}
+            className="absolute right-1 top-1/2 -translate-y-1/2 border-0 bg-transparent text-muted hover:text-ink"
+          >
+            {hienMk ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+          </Button>
+        </div>
         {fieldErrors.password ? <p className="text-xs text-bad">{fieldErrors.password}</p> : null}
       </div>
 
@@ -119,13 +134,11 @@ export function LoginForm() {
           <p className="text-xs text-muted">{t('dangNhap.maDoanhNghiepGoiY')}</p>
         </div>
       ) : (
-        <button
-          type="button"
+        <Button variant="link" className="min-h-0 px-0 text-xs"
           onClick={() => setCoMa(true)}
-          className="text-xs font-semibold text-brand hover:underline"
         >
           {t('dangNhap.dangNhapDoanhNghiepKhac')}
-        </button>
+        </Button>
       )}
 
       <Button type="submit" disabled={loading} className="w-full">

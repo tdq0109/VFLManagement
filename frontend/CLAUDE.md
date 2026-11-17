@@ -17,7 +17,7 @@ Quy ước nhóm (git, commit, PR): `../CONTRIBUTING.md`. Backend đi kèm: `../
 1. **Thiết bị**: máy tính ≥1280px + tablet ngang 1024px. Cỡ máy tính là gốc, nâng cho tablet bằng `max-xl:` (vd. `h-8 max-xl:h-10`), **không** viết `xl:` để thu nhỏ.
 2. **Màu**: chỉ token trong `tailwind.config.ts`. Không `#hex`, không `red-700` / `slate-500`… Viền ô nhập dùng `.field` (đã có `line-strong`).
 3. **Chữ**: tối thiểu `text-xs`. `text-2xs` chỉ cho pill/badge. Cấm `text-[10px]`, `text-[11px]`.
-4. **Nút**: luôn `<Button>`. Nút chỉ có icon: `size="icon"` + `aria-label`. Liên kết dạng chữ: `variant="link"`. Nhóm chọn một (≤5 giá trị, có thể kèm icon): `<NhomChon>`. Không tự style `<button>` — ngoại lệ duy nhất là thẻ bấm được nhiều dòng (CHUAN_UI §3).
+4. **Nút**: luôn `<Button>`. Nút chỉ có icon: `size="icon"` + `aria-label`. Liên kết dạng chữ: `variant="link"`. Nhóm chọn một (≤5 giá trị, có thể kèm icon): `<NhomChon>`. Chip gợi ý / bật-tắt: `<Chip>`. Không tự style `<button>` — ngoại lệ là thẻ bấm được nhiều dòng và các trường hợp liệt kê ở CHUAN_UI §3.
 5. **Ô nhập**: bọc `FormField` (nhãn hiển thị); không dùng placeholder làm nhãn. Lỗi API: `error={loi?.fieldError('truong')}`; `useFocusLoiDau(formRef, loi)` để con trỏ tới ô lỗi đầu.
 6. **Bàn phím trong form**: Enter sang ô kế; ô cuối Enter → nhảy tới nút Lưu, **không tự lưu**; Ctrl+Enter lưu; bỏ qua Enter khi `e.isComposing || e.keyCode === 229` (bộ gõ tiếng Việt). Dùng `useEnterChuyenO(formRef)` (`@/lib/hooks/useEnterChuyenO`), không tự viết lại; nút Lưu ở chân Drawer gắn `form="<id form>"`. Ô tự dùng Enter thì `e.preventDefault()`. Không áp cho form đăng nhập.
 7. **Ô chọn**: ≤15 lựa chọn → `<select className="field">`; >15 hoặc danh sách người → `<ChonMot>`; chọn nhiều → `MultiSelect`.

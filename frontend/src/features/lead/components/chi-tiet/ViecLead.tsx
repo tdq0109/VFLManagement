@@ -66,9 +66,9 @@ export function ViecLeadPanel({ lead, danhMuc, now }: Props) {
           )}
           {daDong.length ? (
             <div className="pt-2">
-              <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => setXemDaXong((x) => !x)}>
+              <Button variant="link" className="min-h-0 px-0 text-xs" onClick={() => setXemDaXong((x) => !x)}>
                 {xemDaXong ? t('lead.viecLead.anDaXong') : t('lead.viecLead.xemDaXong', { so: daDong.length })}
-              </button>
+              </Button>
               {xemDaXong ? (
                 <ul className="mt-2 space-y-1.5">
                   {daDong.map((v) => (
@@ -194,9 +194,9 @@ export function DongViec({ v, now, hienKhach, onMoLead }: { v: ViecLead; now: Da
         <p className={cn('text-sm font-medium text-ink', !mo && 'line-through')}>{v.tieuDe}</p>
         {hienKhach ? (
           onMoLead ? (
-            <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => onMoLead(v.leadId)}>
+            <Button variant="link" className="min-h-0 px-0 text-xs" onClick={() => onMoLead(v.leadId)}>
               {v.khachTen}
-            </button>
+            </Button>
           ) : (
             <p className="text-xs font-semibold text-ink">{v.khachTen}</p>
           )
@@ -220,16 +220,13 @@ export function DongViec({ v, now, hienKhach, onMoLead }: { v: ViecLead; now: Da
         </p>
       </div>
       {mo ? (
-        <button
-          type="button"
-          className="rounded p-1 text-muted hover:bg-pill-bad-bg hover:text-bad"
+        <Button variant="ghost" size="icon" className="h-7 w-7 border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
           aria-label={t('lead.viecLead.huy', { ten: v.tieuDe })}
-          title={t('lead.viecLead.huy', { ten: v.tieuDe })}
           disabled={sua.isPending}
           onClick={() => sua.mutate({ viecId: v.id, input: { trangThai: 'cancelled' } })}
         >
           <X className="h-3.5 w-3.5" aria-hidden />
-        </button>
+        </Button>
       ) : v.trangThai === 'cancelled' ? (
         <button
           type="button"

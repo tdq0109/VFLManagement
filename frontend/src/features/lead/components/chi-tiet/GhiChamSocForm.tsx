@@ -2,10 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 import { MessageCircle, Phone, StickyNote, Users, type LucideIcon } from 'lucide-react';
-import { Button, FormField, NgayGioInput } from '@/components/ui';
+import { Button, Chip, FormField, NgayGioInput, NhomChon } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { dangMo } from '../../flow';
 import { useGhiHoatDong } from '../../hooks/useLeadMutations';
 import { mocGoiY, sangODatetime, tuODatetime } from '../../thoiGian';
@@ -100,44 +99,16 @@ export function GhiChamSocForm({
   if (gon) {
     return (
       <form onSubmit={gui} className="rounded-card border border-line bg-surface p-3" noValidate>
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('lead.tl.loai')}>
-          {loaiCho.map((l) => {
-            const Icon = ICON_HD[l];
-            return (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={loaiHieuLuc === l}
-                onClick={() => {
-                  setLoai(l);
-                  setKetQua('');
-                }}
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-xs font-semibold transition-colors',
-                  loaiHieuLuc === l ? 'bg-brand text-white' : 'bg-brand-tint text-brand-ink hover:bg-brand-soft',
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden />
-                {t(`lead.hd.${l}`)}
-              </button>
-            );
-          })}
-          {KET_QUA[loaiHieuLuc].length ? (
-            <select
-              aria-label={t('lead.tl.ketQua')}
-              className="field ml-auto h-8 w-auto py-1 text-xs"
-              value={ketQua}
-              onChange={(e) => setKetQua(e.target.value as KetQuaHoatDong | '')}
-            >
-              <option value="">{t('lead.tl.ketQua')}</option>
-              {KET_QUA[loaiHieuLuc].map((k) => (
-                <option key={k} value={k}>
-                  {t(`lead.kq.${k}`)}
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </div>
+        <NhomChon
+          aria-label={t('lead.tl.loai')}
+          className="flex-wrap"
+          value={loaiHieuLuc}
+          onChange={(l) => {
+            setLoai(l);
+            setKetQua('');
+          }}
+          options={loaiCho.map((l) => ({ value: l, label: t(`lead.hd.${l}`), icon: ICON_HD[l] }))}
+        />
 
         <textarea
           id="gcs-nd"
@@ -165,14 +136,9 @@ export function GhiChamSocForm({
                 className="field h-8 w-auto py-1 text-xs"
               />
               {goiY.map((g) => (
-                <button
-                  key={g.nhan}
-                  type="button"
-                  onClick={() => setHenLai(g.gia())}
-                  className="rounded-full border border-line px-2 py-0.5 text-xs text-muted hover:border-brand hover:text-brand-ink"
-                >
+                <Chip key={g.nhan} onClick={() => setHenLai(g.gia())}>
                   {g.nhan}
-                </button>
+                </Chip>
               ))}
             </>
           ) : null}
@@ -193,22 +159,18 @@ export function GhiChamSocForm({
             const Icon = ICON_HD[l];
             const dang = loaiHieuLuc === l;
             return (
-              <button
+              <Button
                 key={l}
-                type="button"
+                variant={dang ? 'primary' : 'ghost'}
                 aria-pressed={dang}
                 onClick={() => {
                   setLoai(l);
                   setKetQua('');
                 }}
-                className={cn(
-                  'inline-flex h-10 items-center justify-center gap-1.5 rounded-control border text-sm font-semibold transition-colors',
-                  dang ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:border-brand hover:text-brand-ink',
-                )}
               >
                 <Icon className="h-4 w-4" aria-hidden />
                 {t(`lead.hd.${l}`)}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -217,21 +179,11 @@ export function GhiChamSocForm({
       {KET_QUA[loaiHieuLuc].length ? (
         <div>
           <p className="mb-1.5 text-xs font-semibold text-muted">{t('lead.tl.ketQua')}</p>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('lead.tl.ketQua')}>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('lead.tl.ketQua')}>
             {KET_QUA[loaiHieuLuc].map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={ketQua === k}
-                onClick={() => setKetQua(ketQua === k ? '' : k)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                  ketQua === k ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line text-ink hover:border-brand',
-                )}
-              >
+              <Chip key={k} chon={ketQua === k} onClick={() => setKetQua(ketQua === k ? '' : k)}>
                 {t(`lead.kq.${k}`)}
-              </button>
+              </Chip>
             ))}
           </div>
         </div>
@@ -263,14 +215,9 @@ export function GhiChamSocForm({
               className="field w-auto text-sm"
             />
             {goiY.map((g) => (
-              <button
-                key={g.nhan}
-                type="button"
-                onClick={() => setHenLai(g.gia())}
-                className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:border-brand hover:text-brand-ink"
-              >
+              <Chip key={g.nhan} onClick={() => setHenLai(g.gia())}>
                 {g.nhan}
-              </button>
+              </Chip>
             ))}
           </div>
         </FormField>

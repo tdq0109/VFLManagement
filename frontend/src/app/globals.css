@@ -39,3 +39,16 @@
            xl:py-2 xl:text-base;
   }
 }
+/* Người dùng bật "giảm chuyển động" trong hệ điều hành (WCAG 2.3.3): tắt vòng xoay, nhấp nháy
+   skeleton, hiệu ứng trượt / mờ dần. Phủ toàn cục để mọi animate-* và transition-* đều theo,
+   không phải gắn motion-reduce:* từng chỗ. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

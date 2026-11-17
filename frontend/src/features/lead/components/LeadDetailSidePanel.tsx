@@ -13,7 +13,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, Chip } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -94,20 +94,14 @@ export function LeadDetailSidePanel({ lead, onMo, onGiaoSale, onMoLead, onGhiCha
               {chip.map((p) => {
                 const Icon = ICON_THAO_TAC[p.id];
                 return (
-                  <button
+                  <Chip
                     key={p.id}
-                    type="button"
+                    icon={Icon}
                     onClick={() => chay(p)}
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
-                      p.nguyHiem
-                        ? 'border-line text-muted hover:border-bad/50 hover:text-bad'
-                        : 'border-line text-ink hover:border-brand hover:text-brand-ink',
-                    )}
+                    className={p.nguyHiem ? 'text-muted hover:border-bad/50 hover:text-bad' : undefined}
                   >
-                    <Icon className="h-3.5 w-3.5" aria-hidden />
                     {t(p.nhanKhoa)}
-                  </button>
+                  </Chip>
                 );
               })}
             </div>

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Database, MapPin, MessagesSquare, UserRound } from 'lucide-react';
-import { Button, ChonMot, Drawer, FormField } from '@/components/ui';
+import { Button, ChonMot, Drawer, FormField, NhomChon } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { ApiError } from '@/lib/api';
@@ -178,29 +178,19 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
           <legend className="text-sm font-medium text-ink">
             {t('lead.truong.nguon')} <span className="text-bad">*</span>
           </legend>
-          <div className="grid grid-cols-2 gap-2">
-            {nguonFlow.map((n) => {
-              const Icon = n.ma === 'PAGE' ? MessagesSquare : Database;
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  aria-pressed={nguonId === n.id}
-                  onClick={() => {
-                    setNguonId(n.id);
-                    setNguonChiTietId('');
-                  }}
-                  className={cn(
-                    'flex items-center gap-2 rounded-control border px-3 py-2.5 text-left text-sm font-semibold transition-colors',
-                    nguonId === n.id ? 'border-brand bg-brand-soft text-brand-ink ring-1 ring-brand' : 'border-line hover:border-brand/50',
-                  )}
-                >
-                  <Icon className="h-4 w-4" aria-hidden />
-                  {n.ma === 'PAGE' ? t('lead.nguon.page') : t('lead.nguon.data')}
-                </button>
-              );
-            })}
-          </div>
+          <NhomChon
+            aria-label={t('lead.truong.nguon')}
+            value={nguonId}
+            onChange={(v) => {
+              setNguonId(v);
+              setNguonChiTietId('');
+            }}
+            options={nguonFlow.map((n) => ({
+              value: n.id,
+              label: n.ma === 'PAGE' ? t('lead.nguon.page') : t('lead.nguon.data'),
+              icon: n.ma === 'PAGE' ? MessagesSquare : Database,
+            }))}
+          />
           {nguonKhac.length ? (
             <select
               aria-label={t('lead.them.nguonKhac')}

@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { Check, Lock, Pencil, Plus, X } from 'lucide-react';
-import { Button, Drawer, QueryState } from '@/components/ui';
+import { Button, Chip, Drawer, QueryState } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -276,22 +276,15 @@ function CongTac({
 }) {
   const t = useT();
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={dangDung}
+    <Chip
+      chon={dangDung}
+      icon={goiY ? Lock : undefined}
       disabled={khoa || dangGui}
       title={goiY}
       onClick={() => onDoi(!dangDung)}
-      className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold',
-        dangDung ? 'bg-pill-ok-bg text-pill-ok-fg' : 'bg-bg text-muted',
-        khoa ? 'cursor-default' : 'hover:brightness-95',
-      )}
     >
-      {goiY ? <Lock className="h-3 w-3" aria-hidden /> : null}
       {dangDung ? t('lead.nguonQl.dangDung') : t('lead.nguonQl.daAn')}
-    </button>
+    </Chip>
   );
 }
 

@@ -9,6 +9,7 @@ import { fmtDate, initials } from '@/lib/format';
 import { ALL_LOCATIONS, useLocationScope } from './LocationProvider';
 import { useT } from './NgonNguProvider';
 import { NutDoiNgonNgu } from './NutDoiNgonNgu';
+import { TimMan } from './TimMan';
 import { ChuongThongBao } from '@/features/thong-bao';
 
 /** Số ngày dùng thử còn lại (làm tròn lên); null = không giới hạn. */
@@ -68,6 +69,7 @@ export function Topbar({ onMoMenu }: { onMoMenu?: () => void }) {
       </div>
 
       <div className="flex items-center gap-3">
+        <TimMan />
         <ChuongThongBao />
         {/* Bấm tên → "Tài khoản của tôi" (xem thông tin, đổi mật khẩu). */}
         <Link

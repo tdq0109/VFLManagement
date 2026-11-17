@@ -109,12 +109,10 @@ export function HieuSuatTheoNguon({ ky, locationId }: Props) {
                       <Fragment key={khoa}>
                         <tr className={cn(n.leadMoi === 0 && 'text-muted')}>
                           <Td>
-                            <button
-                              type="button"
+                            <Button variant="link" className="min-h-0 gap-1 px-0 text-ink hover:no-underline disabled:opacity-100"
                               disabled={!coChiTiet}
                               aria-expanded={coChiTiet ? mo : undefined}
                               onClick={() => setMoNguon((m) => ({ ...m, [khoa]: !mo }))}
-                              className="inline-flex items-center gap-1 font-semibold text-ink disabled:cursor-default"
                             >
                               {coChiTiet ? (
                                 mo ? (
@@ -126,7 +124,7 @@ export function HieuSuatTheoNguon({ ky, locationId }: Props) {
                                 <span className="inline-block w-3.5" aria-hidden />
                               )}
                               {tenNguon(n.ma, n.ten)}
-                            </button>
+                            </Button>
                           </Td>
                           <CotSo c={n} />
                         </tr>

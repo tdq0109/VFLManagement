@@ -2,9 +2,8 @@
 
 import { useState } from 'react';
 import { AlertTriangle, AtSign, Phone } from 'lucide-react';
-import { Drawer, QueryState, VungNhap } from '@/components/ui';
+import { Drawer, QueryState, ThanhTab, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { cn } from '@/lib/utils';
 import { kiemTraLech } from '../flow';
 import { tinhDayDu } from '../hoSoMoRong';
 import { useLeadDetail } from '../hooks/useLead';
@@ -144,26 +143,23 @@ export function LeadDetailDrawer({ leadId, onClose, danhMuc, onGiaoSale, onMoLea
 
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
               <div className="order-2 min-w-0 lg:order-1">
-                <div role="tablist" className="mb-3 flex gap-1 overflow-x-auto border-b border-line">
-                  {TABS.map((id) => (
-                    <button
-                      key={id}
-                      role="tab"
-                      type="button"
-                      aria-selected={tab === id}
-                      onClick={() => setTab(id)}
-                      className={cn(
-                        '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-semibold transition-colors',
-                        tab === id ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-                      )}
-                    >
-                      {t(`lead.chiTiet.tab.${id}`)}
-                      {id === 'ho-so' ? (
-                        <span className="ml-1 text-xs font-normal tabular-nums text-muted">{tinhDayDu(lead).baoGia.phanTram}%</span>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
+                <ThanhTab
+                  aria-label={t('lead.chiTiet.tieuDe')}
+                  className="mb-3"
+                  value={tab}
+                  onChange={setTab}
+                  items={TABS.map((id) => ({
+                    id,
+                    label: (
+                      <>
+                        {t(`lead.chiTiet.tab.${id}`)}
+                        {id === 'ho-so' ? (
+                          <span className="text-xs font-normal tabular-nums text-muted">{tinhDayDu(lead).baoGia.phanTram}%</span>
+                        ) : null}
+                      </>
+                    ),
+                  }))}
+                />
                 {tab === 'dong-thoi-gian' ? (
                   <DongThoiGian key={lead.id} lead={lead} now={now} />
                 ) : tab === 'ho-so' ? (

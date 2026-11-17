@@ -33,13 +33,14 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Trường hợp | Dùng | Ghi chú |
 |---|---|---|
 | Mọi nút | `<Button>` | Không tự style `<button>`. Cần kiểu mới thì thêm biến thể vào `Button.tsx` |
-| Thẻ bấm được nhiều dòng (ô phễu, thẻ chỉ số, thẻ kanban, tab dạng thẻ, ô tên khách 2 dòng trong bảng) | `<button type="button">` tự dựng — **ngoại lệ duy nhất** | Bắt buộc: có trạng thái (`aria-pressed` / `role="tab"` + `aria-selected`) nếu là lựa chọn, giữ viền focus, chữ ≥ `text-xs`. Nút một dòng thì vẫn dùng `Button` |
+| Thẻ bấm được nhiều dòng (ô phễu, thẻ chỉ số, thẻ kanban, tab dạng thẻ, ô tên khách 2 dòng trong bảng, dòng chọn trong danh sách gợi ý / kết quả tìm, ô ca / buổi trong lịch, ảnh chọn được) | `<button type="button">` tự dựng — **ngoại lệ** | Bắt buộc: có trạng thái (`aria-pressed` / `role="tab"` + `aria-selected`) nếu là lựa chọn, giữ viền focus, chữ ≥ `text-xs` (`text-2xs` trong ô lịch). Nút một dòng thì vẫn dùng `Button`. Ngoại lệ nhỏ khác: nút ✕ nằm trong chip, nút nhóm của cây menu (`AppShell`) |
 | Nút chính của màn / form | `variant="primary"` | Mỗi vùng **một** nút primary |
 | Nút phụ | `variant="ghost"` hoặc `"subtle"` | |
 | Xoá, huỷ, ngừng | `variant="danger"` | Luôn qua `ConfirmDialog` (mục 6) |
 | Chữ dạng liên kết (Xem tất cả, Bỏ lọc) | `variant="link"` | |
 | Nút chỉ có icon | `size="icon"` + `aria-label` | TypeScript bắt buộc `aria-label`; nhãn tự hiện khi rê chuột |
 | Chọn một trong ≤5 giá trị ngắn (Tất cả / Sale / PT) | `<NhomChon>` | Không ghép tay cụm `<button aria-pressed>` |
+| Chip: gợi ý chọn nhanh (+1 ngày, + Ngày sinh), bật/tắt trong nhóm chọn nhiều hoặc danh sách dài xuống dòng (lý do, chuyên sâu, kết quả gọi) | `<Chip>` (`chon` → `aria-pressed`, `tone="bad"` cho cảnh báo) | Chọn một trong ≤5 giá trị ngắn trên một hàng thì dùng `NhomChon` |
 | Các phần của một màn / hồ sơ (Hồ sơ · Gói, Tại quầy · Đăng ký mặt · Nhật ký) | `<ThanhTab>` | Có sẵn `role="tablist"` / `role="tab"` / `aria-selected`. Tab cấp màn đưa lên URL (`?tab=`) |
 | Mục con bên trong một tab (Bảng lương: BHXH · Lương cơ bản…, Nghỉ & OFF: Chờ duyệt · Đơn nghỉ…) | `<ThanhTab kieu="khoi">` | Dạng khối nền xám để hai tầng tab không trông như một; số đếm qua `dem` |
 | Chọn một, ≤15 lựa chọn | `<select className="field">` | |
@@ -57,7 +58,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Bàn phím | **Enter sang ô kế**; ở ô cuối Enter **nhảy tới nút Lưu, không tự lưu**; Enter tại nút Lưu hoặc **Ctrl+Enter** mới lưu; Shift+Enter lùi một ô; textarea Enter xuống dòng. Bộ gõ đang ghép chữ thì không chuyển ô. Dùng `useEnterChuyenO(formRef)` (`lib/hooks`), không tự viết lại. Nút Lưu ở chân Drawer: `type="submit" form="<id form>"` (hoặc `data-nut-luu`) để Enter ở ô cuối tìm được |
 | Ô có Enter riêng | Ô tự dùng Enter (nhập mã, thêm thẻ…) gọi `e.preventDefault()` trong `onKeyDown`, hoặc gắn `data-enter="rieng"` — hook sẽ bỏ qua. Form đăng nhập không dùng hook (Enter = gửi) |
 | Khi gửi | Nút Lưu `disabled={mutation.isPending}`; xong thì `toast.ok(...)` |
-| Mở form | Drawer / HopThoai có form truyền `focusODau` — mở ra con trỏ ở ô nhập đầu (chỉ trên máy có chuột, tablet không bật bàn phím ảo). Form hiện ra trong khung đã mở sẵn (bấm "Sửa" trong Drawer chi tiết) thì gọi `useFocusODau(formRef)` trong form |
+| Mở form | Drawer / HopThoai có form truyền `focusODau` — mở ra con trỏ ở ô nhập đầu (chỉ trên máy có chuột, tablet không bật bàn phím ảo). Form hiện ra trong khung đã mở sẵn (bấm "Sửa" trong Drawer chi tiết) thì gọi `useFocusODau(formRef)` trong form. `focusODau` cố ý là tuỳ chọn (không bật mặc định): Drawer xem chi tiết không nên giành con trỏ vào ô ghi chú / ô tìm đầu tiên |
 | Khối nhập không phải `<form>` (mở tại chỗ, lưu bằng nút) | Bọc `<VungNhap>`, nút gửi của khối gắn `data-nut-luu` |
 | Đóng khi chưa lưu | `const chuaLuu = useChuaLuu(banDau, form, idBanGhi)` rồi truyền `chuaLuu` cho Drawer / HopThoai: Esc / bấm nền / ✕ thì hỏi "Bỏ thay đổi?", tải lại trang thì trình duyệt hỏi. Lưu xong đóng bằng `setMo(false)` |
 | Lỗi sau khi lưu | `useFocusLoiDau(formRef, mutation.error)` — con trỏ tới ô lỗi đầu. `FormField` tự gắn `aria-invalid` / `aria-describedby` khi con là một ô nhập |
@@ -71,7 +72,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Phân trang | Danh sách có thể vượt ~50 dòng **phải** phân trang **phía server**. Danh mục nhỏ cố định (CLB, khu, vai trò) thì không cần |
 | Số dòng | Chọn **20 / 50 / 100**, mặc định 20 |
 | Thanh phân trang | `Pagination` truyền đủ `tongSo`, `kichThuoc`, `onKichThuoc`, `cuonToi` (ref khung bảng) — hiện "41–60 / 1.234", số trang, đầu/cuối, đến trang, chọn số dòng |
-| Giữ trạng thái | `useTrangThaiUrl({ phamVi: clbDangChon, loc: LOC_MAC_DINH, sapXep })` (`lib/hooks`) — trang, số dòng, lọc, sắp xếp nằm trên URL; F5 / quay lại / gửi link không mất; đổi CLB, lọc, sắp xếp, số dòng tự về trang 1; số dòng nhớ theo màn. `LOC_MAC_DINH` khai báo là hằng ngoài component. Không dùng `useTrangTheoPhamVi` cho màn mới |
+| Giữ trạng thái | `useTrangThaiUrl({ phamVi: clbDangChon, loc: LOC_MAC_DINH, sapXep })` (`lib/hooks`) — trang, số dòng, lọc, sắp xếp nằm trên URL; F5 / quay lại / gửi link không mất; đổi CLB, lọc, sắp xếp, số dòng tự về trang 1; số dòng nhớ theo màn. `LOC_MAC_DINH` khai báo là hằng ngoài component. |
 | Về trang 1 | Khi đổi bộ lọc, chuỗi tìm, CLB đang xem |
 | Tìm kiếm | Gõ là lọc, debounce 300ms, có nút xoá. Danh sách dùng `useTrangThaiUrl`: `const [chu, setChu] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }))`; danh sách khác: `useDebouncedValue`. Không bắt bấm nút kính lúp |
 | Bảng | `Table`, `Th`, `Td`. Cột số / tiền `align="right"`. Bảng dài (>20 dòng): `<Table dinhTieuDe>`; bảng ≥8 cột: `<Table dinhCotDau>` |
@@ -96,6 +97,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Nhóm menu | 8 nhóm: Tổng quan & báo cáo · Khách tiềm năng · Hội viên · Bán hàng · Thu chi · Lịch & lớp · Nhân sự · Cài đặt (khoá `nav.nhom.*`, icon ở `AppShell`). Nhóm chỉ còn 1 mục thấy được thì hiện thẳng mục đó. Không thêm nhóm mới khi chưa cập nhật chuẩn này |
 | Khung | `AppShell` lo sẵn: menu đứng yên, thu gọn còn icon (tự động dưới 1280px, nhớ lựa chọn), menu ngăn kéo dưới 768px, link "Bỏ qua đến nội dung", đổi màn thì con trỏ về `h1`. Màn không tự dựng menu / thanh điều hướng riêng |
 | Tiêu đề màn | `PageHeader` — đúng một `h1`, mô tả, nút hành động bên phải |
+| Tìm màn | Ctrl+K / ⌘K hoặc nút kính lúp trên thanh trên (`TimMan`): liệt kê đúng các mục `NAV` người dùng thấy. Thêm màn vào `NAV` là tự tìm được |
 | Đường dẫn | Màn chi tiết có URL riêng; trạng thái danh sách nằm trên URL (mục 5) |
 | Màn bị tắt / thiếu quyền | Báo lý do, không để trang trắng |
 
@@ -106,6 +108,8 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Focus | Không gỡ viền focus (`:focus-visible` toàn cục đã có) |
 | `title=` | Chỉ để **bổ sung**. Thông tin cần cho thao tác phải hiện thành chữ (bàn phím và tablet không rê chuột được) |
 | Hộp thoại | Dùng `Drawer` / `HopThoai` / `ConfirmDialog` (Radix: khoá focus, Esc đóng). Không tự dựng modal |
+| Màu | Màu không là kênh duy nhất: trạng thái / mức (đạt, quá hạn, lỗi) kèm chữ hoặc biểu tượng có nhãn |
+| Chuyển động | `globals.css` tắt animation / transition khi hệ điều hành bật "giảm chuyển động" — không cần gắn `motion-reduce:` từng chỗ; đừng dùng JS để chạy hiệu ứng lặp |
 
 ## 9. Chuỗi giao diện (i18n)
 

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
-import { Button, NgayInput } from '@/components/ui';
+import { Button, Chip, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -124,14 +124,9 @@ export function HoSoMoRongForm({ lead, onMoHoSoKhach }: Props) {
             <p className="mb-1 text-xs text-muted">{t('lead.hsmr.conThieuBaoGia')}</p>
             <div className="flex flex-wrap gap-1">
               {dayDu.baoGia.thieu.map((m) => (
-                <button
-                  key={m.khoa}
-                  type="button"
-                  onClick={() => toiO(m.khoa, m.coBan)}
-                  className="rounded-full border border-bad/30 bg-pill-bad-bg px-2 py-0.5 text-2xs font-medium text-pill-bad-fg hover:border-bad"
-                >
+                <Chip key={m.khoa} tone="bad" onClick={() => toiO(m.khoa, m.coBan)}>
                   {t(khoaNhan(m.khoa))}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
@@ -168,17 +163,15 @@ export function HoSoMoRongForm({ lead, onMoHoSoKhach }: Props) {
                       {t(`lead.hsmr.o.${o.khoa}`)}
                     </label>
                     {na[o.khoa] ? (
-                      <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => boNa(o.khoa)}>
+                      <Button variant="link" className="min-h-0 px-0 text-xs" onClick={() => boNa(o.khoa)}>
                         {t('lead.hsmr.boNa')}
-                      </button>
+                      </Button>
                     ) : naDangNhap?.khoa === o.khoa ? null : (
-                      <button
-                        type="button"
-                        className="text-xs text-muted hover:text-brand hover:underline"
+                      <Button variant="link" className="min-h-0 px-0 text-xs text-muted hover:text-brand"
                         onClick={() => setNaDangNhap({ khoa: o.khoa, lyDo: '' })}
                       >
                         {t('lead.hsmr.danhDauNa')}
-                      </button>
+                      </Button>
                     )}
                   </div>
                   {na[o.khoa] ? (

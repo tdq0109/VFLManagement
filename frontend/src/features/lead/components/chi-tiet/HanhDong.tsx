@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import { Button, FormField, MoneyInput, NgayGioInput, NgayInput } from '@/components/ui';
+import { Button, Chip, FormField, MoneyInput, NgayGioInput, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { money } from '@/lib/format';
@@ -527,13 +527,11 @@ function ThuTienNhanh({ lead, hopDong }: { lead: LeadChiTiet; hopDong: HopDongRu
 
   if (!mo) {
     return (
-      <button
-        type="button"
-        className="text-xs font-semibold text-brand hover:underline"
+      <Button variant="link" className="min-h-0 px-0 text-xs"
         onClick={() => setMo(true)}
       >
         {t('lead.hopDong.thuTienNut')}
-      </button>
+      </Button>
     );
   }
   return (
@@ -678,13 +676,11 @@ export function ChotForm({ lead, danhMuc, onXong, lapNgay }: FormProps & { lapNg
           }}
         />
       ) : (
-        <button
-          type="button"
-          className="text-xs font-semibold text-brand hover:underline"
+        <Button variant="link" className="min-h-0 px-0 text-xs"
           onClick={() => setDangLap(true)}
         >
           + {t('lead.hanhDong.lapHopDong')}
-        </button>
+        </Button>
       )}
 
       <p className="text-xs text-muted">{t('lead.hanhDong.chotMbsGoiY')}</p>
@@ -728,18 +724,10 @@ export function DongLeadForm({ lead, danhMuc, onXong }: FormProps) {
         <p className="text-sm text-muted">{t('lead.hanhDong.dongGoiY')}</p>
         <div className="flex flex-wrap gap-1.5">
           {[...(danhMuc?.lyDoKhongDangKy ?? []), '__khac'].map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={chon === l}
-              onClick={() => setChon(l)}
-              className={cn(
-                'rounded-full border px-2.5 py-1 text-xs transition-colors',
-                chon === l ? 'border-bad bg-bad text-white' : 'border-line bg-surface text-ink hover:border-bad/50',
-              )}
-            >
+            <Chip key={l} tone="bad" chon={chon === l} onClick={() => setChon(l)}
+              className={chon === l ? undefined : 'border-line bg-surface text-ink'}>
               {l === '__khac' ? t('lead.hanhDong.lyDoKhac') : l}
-            </button>
+            </Chip>
           ))}
         </div>
         {chon === '__khac' ? (

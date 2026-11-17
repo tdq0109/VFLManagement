@@ -84,15 +84,13 @@ export function ChonAnhBill({ value, onChange, error, disabled, label }: Props) 
           </div>
         </div>
       ) : (
-        <button
-          type="button"
-          className="flex w-full items-center justify-center gap-2 rounded-control border border-dashed border-line px-3 py-3 text-sm text-muted hover:border-brand hover:text-brand disabled:opacity-50"
+        <Button variant="ghost" className="h-auto w-full border-dashed py-3 font-normal text-muted hover:text-brand"
           disabled={disabled || dangXuLy}
           onClick={() => input.current?.click()}
         >
           <ImagePlus size={16} aria-hidden />
           {dangXuLy ? t('phieuThu.anhBill.dangXuLy') : t('phieuThu.anhBill.chon')}
-        </button>
+        </Button>
       )}
       {baoLoi ? (
         <p className="text-xs text-bad">{baoLoi}</p>

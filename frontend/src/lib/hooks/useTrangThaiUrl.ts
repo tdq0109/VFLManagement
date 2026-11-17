@@ -21,8 +21,8 @@ import { useDebouncedValue } from './useDebouncedValue';
 
    Đổi phạm vi (CLB trên thanh trên) → về trang 1: số trang chỉ có hiệu lực khi
    `pv` trên URL khớp phạm vi hiện tại, nên không cần effect đặt lại — tránh một
-   nhịp vẽ trang 3 của CLB mới rồi mới nhảy về trang 1 (lý do của
-   useTrangTheoPhamVi trước đây). Đổi bộ lọc / sắp xếp / số dòng cũng về trang 1.
+   nhịp vẽ trang 3 của CLB mới rồi mới nhảy về trang 1. Đổi bộ lọc / sắp xếp /
+   số dòng cũng về trang 1.
 
    Số dòng mỗi trang còn được nhớ theo màn (localStorage): vào lại màn không có
    `soDong` trên URL thì dùng lựa chọn lần trước. */

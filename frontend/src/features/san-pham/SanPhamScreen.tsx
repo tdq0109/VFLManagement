@@ -60,7 +60,7 @@ import type {
    và kéo người đọc sang một câu hỏi khác.
 
    Hai tab còn lại: Bảng giá (giá sau từng chương trình, xuất Excel) và Khuyến
-   mãi. CLB lấy từ thanh trên cùng; đổi CLB thì về trang 1 (useTrangTheoPhamVi).
+   mãi. CLB lấy từ thanh trên cùng; đổi CLB thì về trang 1 (useTrangThaiUrl).
 
    Số đếm trên thanh nhóm KHÔNG tính từ trang đang xem mà lấy ở
    `/san-pham/tong-quan`, nếu không thì bấm lọc xong số lại tự đổi theo chính bộ

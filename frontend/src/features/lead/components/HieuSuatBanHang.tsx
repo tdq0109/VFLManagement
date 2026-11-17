@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronUp, Pencil, Search, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, Pencil, Search, TrendingUp, X } from 'lucide-react';
 import { Button, MoneyInput, NhomChon, Table, Td, Th, ThangInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { normalize } from '@/lib/format';
@@ -155,7 +155,8 @@ export function HieuSuatBanHang({
               {doi && doi.chiTieu ? (
                 <>
                   <ThanhTienDo pct={phanTramChiTieu(doi)} />
-                  <span>
+                  <span className="inline-flex items-center gap-1">
+                    <MucChiTieu pct={phanTramChiTieu(doi)} />
                     {t('lead.hieuSuat.chiTieuPct', { pct: phanTram(phanTramChiTieu(doi)), chiTieu: trieu(doi.chiTieu) })}
                   </span>
                 </>
@@ -432,6 +433,7 @@ function OChiTieu({
   return (
     <span className="flex items-center gap-2" title={nguoi.chiTieu ? t('lead.chiTieu.la', { so: trieu(nguoi.chiTieu) }) : t('lead.hieuSuat.chuaCoChiTieu')}>
       <ThanhTienDo pct={pct} className="flex-1" />
+      <MucChiTieu pct={pct} />
       <span className="w-10 text-right font-semibold tabular-nums">{phanTram(pct)}</span>
       {duocSua ? (
         <Button
@@ -459,6 +461,15 @@ function O({ tieuDe, so, mauSo, children }: { tieuDe: string; so: string; mauSo?
       <span className="flex flex-col gap-0.5 text-xs text-muted">{children}</span>
     </div>
   );
+}
+
+/* Mức đạt chỉ tiêu không chỉ bằng màu thanh (A3): đạt ≥90% → dấu ✓, dưới 65% → cảnh báo, kèm nhãn đọc được. */
+function MucChiTieu({ pct }: { pct: number | null }) {
+  const t = useT();
+  const muc = mucChiTieu(pct);
+  if (muc === 'ok') return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-ok" role="img" aria-label={t('lead.hieuSuat.mucDat')} />;
+  if (muc === 'bad') return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-bad" role="img" aria-label={t('lead.hieuSuat.mucThap')} />;
+  return null;
 }
 
 function ThanhTienDo({ pct, className }: { pct: number | null; className?: string }) {

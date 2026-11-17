@@ -2,13 +2,12 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { Button, Drawer, FormField, Pill, QueryState, VungNhap } from '@/components/ui';
+import { Button, Chip, Drawer, FormField, Pill, QueryState, VungNhap } from '@/components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { money } from '@/lib/format';
 import { keys } from '@/lib/query/keys';
-import { cn } from '@/lib/utils';
 import { useLuuProSkill } from '../../hooks/useNhanSuMutations';
 import { nhanSuApi } from '../../nhanSuApi';
 import { HANG_HLV, type BangCap, type LoaiHlv, type ProSkill, type ProSkillInput } from '../../nhanSuTypes';
@@ -340,16 +339,9 @@ function FormProSkill({ p, loaiHlv, onXong }: { p: ProSkill; loaiHlv: readonly L
               {goiY.map((c) => {
                 const chon = chuyenSau.includes(c);
                 return (
-                  <Button
-                    key={c}
-                    size="sm"
-                    variant={chon ? 'subtle' : 'ghost'}
-                    aria-pressed={chon}
-                    onClick={() => setChuyenSau(doiTrongMang(chuyenSau, c))}
-                    className={cn('rounded-full font-medium', chon ? 'border border-brand' : 'text-muted')}
-                  >
+                  <Chip key={c} chon={chon} onClick={() => setChuyenSau(doiTrongMang(chuyenSau, c))}>
                     {c}
-                  </Button>
+                  </Chip>
                 );
               })}
             </div>

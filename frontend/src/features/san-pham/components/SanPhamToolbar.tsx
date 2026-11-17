@@ -1,10 +1,9 @@
 'use client';
 
 import { Download, LayoutGrid, List, Plus, Search, X } from 'lucide-react';
-import { Button, MultiSelect } from '@/components/ui';
+import { Button, MultiSelect, NhomChon } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
-import { cn } from '@/lib/utils';
 import {
   LOAI_HINH_KHOA,
   LOAI_HINH_ORDER,
@@ -166,32 +165,15 @@ export function SanPhamToolbar({
       ) : null}
 
       <div className="ml-auto flex items-center gap-2">
-        <div
-          role="group"
+        <NhomChon
           aria-label={t('sanPham.xem.nhan')}
-          className="flex rounded-control border border-line bg-surface p-0.5"
-        >
-          {(
-            [
-              { id: 'bang', icon: List },
-              { id: 'the', icon: LayoutGrid },
-            ] as const
-          ).map(({ id, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={cheDoXem === id}
-              onClick={() => onCheDoXem(id)}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-semibold transition-colors',
-                cheDoXem === id ? 'bg-brand text-white' : 'text-muted hover:text-ink',
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden />
-              {t(`sanPham.xem.${id}`)}
-            </button>
-          ))}
-        </div>
+          value={cheDoXem}
+          onChange={onCheDoXem}
+          options={[
+            { value: 'bang', label: t('sanPham.xem.bang'), icon: List },
+            { value: 'the', label: t('sanPham.xem.the'), icon: LayoutGrid },
+          ]}
+        />
 
         <Button variant="ghost" className="h-9" disabled={!xuatDuoc} onClick={onXuatExcel}>
           <Download className="h-4 w-4" aria-hidden />

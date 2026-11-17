@@ -262,7 +262,7 @@ export function MultiSelect<T extends string>({
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-ink">{m.nhan}</span>
-                      {m.phu ? <span className="block truncate text-[11px] text-muted">{m.phu}</span> : null}
+                      {m.phu ? <span className="block truncate text-xs text-muted">{m.phu}</span> : null}
                     </span>
                   </label>
                 </li>

@@ -20,6 +20,7 @@ import { ThemLeadDrawer } from './components/ThemLeadDrawer';
 import { useDanhMucLead, useLeadList, usePheuLead } from './hooks/useLead';
 import type { BoLocLead, CheDoXem, LeadListParams, SapXepLead } from './types';
 import { HREF_HIEU_SUAT_CUA_TOI, KHONG_CO_NHAN_VIEN, TONG_VIEC, VIEC_SALE, boLocCuaViec, soViec, type ViecSale } from './viecSale';
+import { ThanhTab } from '@/components/ui';
 
 /* Màn làm việc của Sale/PT (/lead/cua-toi/lam-viec) — nơi thao tác lead.
 
@@ -149,32 +150,15 @@ export function ViecCuaToiScreen({
       </div>
 
       {coSapHetHan ? (
-      <div role="tablist" aria-label={t('lead.lamViec.phan')} className="flex flex-wrap gap-1 border-b border-line">
-        {(
-          [
-            { k: 'lead', icon: Users, nhan: t('lead.lamViec.phan.lead'), so: undefined },
-            { k: 'sap-het-han', icon: Hourglass, nhan: t('lead.lamViec.phan.sapHetHan'), so: goiSapHet.data?.length },
-          ] as const
-        ).map(({ k, icon: Icon, nhan, so }) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={phan === k}
-            onClick={() => setPhan(k)}
-            className={cn(
-              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium',
-              phan === k ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            <Icon className="h-4 w-4" aria-hidden />
-            {nhan}
-            {so ? (
-              <span className="rounded-full bg-pill-warn-bg px-1.5 text-xs font-semibold tabular-nums text-warn">{so}</span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={t('lead.lamViec.phan')}
+        value={phan}
+        onChange={setPhan}
+        items={[
+          { id: 'lead', icon: Users, label: t('lead.lamViec.phan.lead') },
+          { id: 'sap-het-han', icon: Hourglass, label: t('lead.lamViec.phan.sapHetHan'), dem: goiSapHet.data?.length },
+        ]}
+      />
       ) : null}
 
       {phan === 'sap-het-han' ? (

@@ -75,7 +75,7 @@ export function KhoangNgayGio({ value, onChange, idPrefix, className }: Props) {
           value={value.denGio ?? ''}
           onChange={(e) => doi({ denGio: e.target.value })}
         />
-        {quaDem ? <span className="text-[11px] text-warn">{t('loc.quaDem')}</span> : null}
+        {quaDem ? <span className="text-xs text-warn">{t('loc.quaDem')}</span> : null}
       </div>
     </div>
   );

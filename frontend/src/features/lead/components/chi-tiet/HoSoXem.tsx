@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, Pencil } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, Chip } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -169,14 +169,12 @@ export function HoSoXem({ lead, danhMuc, onSua }: Props) {
       {moRongTrong ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line px-3 py-2.5 text-sm text-muted">
           <span>{t('lead.hoSo.xem.moRongTrong')}</span>
-          <button
-            type="button"
+          <Button variant="link" className="min-h-0 gap-1 px-0 text-xs"
             onClick={() => onSua('gioiTinh')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
           >
             <Pencil className="h-3 w-3" aria-hidden />
             {t('lead.hoSo.xem.boSung')}
-          </button>
+          </Button>
         </div>
       ) : (
         nhomMoRong
@@ -286,14 +284,9 @@ export function MucDayDu({
             {t(baoGia.dat ? 'lead.hoSo.thieuTapThu' : 'lead.hoSo.thieuBaoGia', { nguong: NGUONG_DAT })}
           </span>
           {thieu.slice(0, CHIP_TOI_DA).map((m) => (
-            <button
-              key={m.khoa}
-              type="button"
-              onClick={() => onChip(m.khoa, m.coBan)}
-              className="rounded-full border border-dashed border-line bg-surface px-2 py-0.5 font-medium text-ink hover:border-brand hover:text-brand"
-            >
+            <Chip key={m.khoa} className="border-dashed" onClick={() => onChip(m.khoa, m.coBan)}>
               + {t(khoaNhan(m.khoa))}
-            </button>
+            </Chip>
           ))}
           {thieu.length > CHIP_TOI_DA ? (
             <span className="text-muted">{t('lead.hoSo.themN', { so: thieu.length - CHIP_TOI_DA })}</span>
