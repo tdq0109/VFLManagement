@@ -261,6 +261,31 @@ class ThietBiKhuonMatIT {
     }
 
     @Test
+    @DisplayName("device.online (máy kết nối / heartbeat) → máy 'đang kết nối' khi chưa có ai quét; lost rồi online lại")
+    void trangThaiKetNoi() throws Exception {
+        assertThat(so("SELECT count(*) FROM face_devices WHERE id = " + deviceId + " AND online IS NULL"
+                + " AND last_seen_at IS NULL")).as("vừa khai báo: chưa thấy tín hiệu").isEqualTo(1);
+
+        var r = nhan.nhan(null, ("{\"type\":\"device.online\",\"device_sn\":\"" + SN
+                + "\",\"ip\":\"192.168.1.183\",\"at\":\"2026-11-17T03:34:55+00:00\"}").getBytes(StandardCharsets.UTF_8));
+        assertThat(r.getBody().status()).isEqualTo("processed");
+        assertThat(r.getBody().thongBao()).contains("192.168.1.183");
+        assertThat(so("SELECT count(*) FROM face_devices WHERE id = " + deviceId + " AND online"
+                + " AND last_seen_at > now() - interval '1 minute'")).isEqualTo(1);
+
+        nhan.nhan("device.lost", ("{\"device_sn\":\"" + SN + "\",\"silent_seconds\":200,\"ip\":\"x\"}")
+                .getBytes(StandardCharsets.UTF_8));
+        assertThat(so("SELECT count(*) FROM face_devices WHERE id = " + deviceId + " AND NOT online")).isEqualTo(1);
+
+        nhan.nhan("device.online", ("{\"device_sn\":\"" + SN + "\"}").getBytes(StandardCharsets.UTF_8));
+        assertThat(so("SELECT count(*) FROM face_devices WHERE id = " + deviceId + " AND online")).isEqualTo(1);
+
+        var khac = nhan.nhan(null, "{\"type\":\"device.online\",\"device_sn\":\"999999\"}"
+                .getBytes(StandardCharsets.UTF_8));
+        assertThat(khac.getBody().status()).as("máy chưa khai báo").isEqualTo("ignored");
+    }
+
+    @Test
     @DisplayName("người lạ / máy không xác thực → ignored, vẫn có trong nhật ký")
     void boQua() throws Exception {
         var r = nhan.nhan(null, than(SN, "950", "p-x", null, OffsetDateTime.now(), false, "1", "0"));
@@ -276,6 +301,10 @@ class ThietBiKhuonMatIT {
     void hoSoKhuonMat() throws Exception {
         long a = khach("Đỗ Hội Viên", "0909976010");
         String ma = chuoi("SELECT customer_code FROM customers WHERE id = " + a);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("UPDATE customers SET date_of_birth = '1995-03-08', gender = 'female' WHERE id = " + a);
+        }
         String k = String.valueOf(a);
         List<String> mot = List.of(String.valueOf(deviceId));
         dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
@@ -309,7 +338,9 @@ class ThietBiKhuonMatIT {
         var lay = lenh.lay(may, 3);
         assertThat(lay).singleElement().satisfies(x -> {
             assertThat(x.operator()).isEqualTo("EditPerson");
-            assertThat(x.info()).containsEntry("customId", ma).containsEntry("name", "Do Hoi Vien");
+            assertThat(x.info()).containsEntry("customId", ma).containsEntry("name", "Do Hoi Vien")
+                    .as("ngày sinh / SĐT / giới tính lên máy").containsEntry("birthday", "1995-03-08")
+                    .containsEntry("telnum1", "0909976010").containsEntry("gender", 1);
             assertThat((String) x.info().get("pic")).isEqualTo("data:image/jpeg;base64," + ba.get(1));
         });
         assertThat(lenh.lay(may, 3)).as("đã sent — chưa quá hạn thì không trả lại").isEmpty();

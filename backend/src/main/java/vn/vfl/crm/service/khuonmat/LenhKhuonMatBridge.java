@@ -60,7 +60,7 @@ public class LenhKhuonMatBridge {
                                            and (status = 'pending'
                                                 or (status = 'sent' and sent_at < now() - make_interval(secs => :g)))
                                          order by id limit :n for update skip locked)
-                        returning c.id, c.custom_id, c.person_name, c.photo, c.command""")
+                        returning c.id, c.custom_id, c.person_name, c.photo, c.command, c.customer_id, c.employee_id""")
                 .setParameter("t", may.tenantId()).setParameter("d", may.id())
                 .setParameter("g", GIAY_GUI_LAI).setParameter("n", Math.max(1, Math.min(toiDa, 5)))
                 .getResultList();
@@ -75,6 +75,7 @@ public class LenhKhuonMatBridge {
             }
             info.put("name", tenTrenMay((String) r[2]));
             info.put("personType", 0);
+            thongTinNguoi(may.tenantId(), (Number) r[5], (Number) r[6], info);
             info.put("pic", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString((byte[]) r[3]));
             ra.add(new LenhChoBridge(String.valueOf(r[0]), may.sn(), "EditPerson", info));
         }
@@ -143,6 +144,49 @@ public class LenhKhuonMatBridge {
     }
 
     /** Tên ghi lên máy: bỏ dấu tiếng Việt, gọn khoảng trắng, tối đa {@value #TEN_TOI_DA} ký tự. */
+    /**
+     * Ngày sinh, SĐT, giới tính của khách / nhân viên lên máy (trường {@code birthday}, {@code telnum1},
+     * {@code gender} của EditPerson — cùng tên trường SearchPersonList trả về). Không gửi thì máy tự lấy ngày sinh
+     * = ngày đăng ký và để trống SĐT. Thiếu dữ liệu trong CRM thì bỏ trường đó.
+     */
+    void thongTinNguoi(long tenantId, Number khachId, Number nhanVienId, Map<String, Object> info) {
+        if (khachId == null && nhanVienId == null) return;
+        String bang = khachId != null ? "customers" : "employees";
+        @SuppressWarnings("unchecked")
+        List<Object[]> ds = em.createNativeQuery("select date_of_birth, phone, gender from " + bang
+                        + " where tenant_id = :t and id = :id")
+                .setParameter("t", tenantId).setParameter("id", (khachId != null ? khachId : nhanVienId).longValue())
+                .getResultList();
+        if (ds.isEmpty()) return;
+        Object[] r = ds.getFirst();
+        if (r[0] != null) info.put("birthday", r[0].toString().substring(0, 10));
+        String sdt = soDienThoai((String) r[1]);
+        if (sdt != null) info.put("telnum1", sdt);
+        Integer gt = gioiTinh((String) r[2]);
+        if (gt != null) info.put("gender", gt);
+    }
+
+    /** Chỉ giữ chữ số và dấu + đầu; tối đa 20 ký tự. */
+    static String soDienThoai(String sdt) {
+        if (sdt == null) return null;
+        String s = sdt.strip();
+        String so = (s.startsWith("+") ? "+" : "") + s.replaceAll("[^0-9]", "");
+        if (so.replace("+", "").isEmpty()) return null;
+        return so.length() > 20 ? so.substring(0, 20) : so;
+    }
+
+    /** Máy: 0 = Nam, 1 = Nữ. CRM: male / female (dữ liệu cũ có thể là Nam / Nữ). Khác / trống → không gửi. */
+    static Integer gioiTinh(String g) {
+        if (g == null) return null;
+        String s = java.text.Normalizer.normalize(g.strip().toLowerCase(java.util.Locale.ROOT),
+                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return switch (s) {
+            case "male", "m", "nam" -> 0;
+            case "female", "f", "nu" -> 1;
+            default -> null;
+        };
+    }
+
     static String tenTrenMay(String ten) {
         if (ten == null) return "";
         String s = Normalizer.normalize(ten.replace('Đ', 'D').replace('đ', 'd'), Normalizer.Form.NFD)
