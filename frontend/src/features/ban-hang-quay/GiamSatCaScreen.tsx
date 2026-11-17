@@ -1,12 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Card, Drawer, QueryState } from '@/components/ui';
+import { Card, Drawer, NhomChon, QueryState, ThanhTab } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { toIsoDate } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { BoLocGiamSatCa } from './components/BoLocGiamSatCa';
 import { BangCa } from './components/BangCa';
 import { ChiTietCa } from './components/ChiTietCa';
@@ -103,21 +102,15 @@ export function GiamSatCaScreen() {
 
         <div className="flex items-center gap-2 border-t border-line pt-3 text-sm">
           <span className="text-muted">{t('quay.giamSat.caTrongNgay')}</span>
-          {(['2-ca', '3-ca'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKieuKhung(k)}
-              className={cn(
-                'rounded-control border px-2.5 py-1 text-xs font-semibold',
-                kieuKhung === k
-                  ? 'border-brand bg-brand-soft text-brand-ink'
-                  : 'border-line text-muted hover:text-ink',
-              )}
-            >
-              {t(k === '2-ca' ? 'quay.giamSat.haiCa' : 'quay.giamSat.baCa')}
-            </button>
-          ))}
+          <NhomChon
+            aria-label={t('quay.giamSat.caTrongNgay')}
+            value={kieuKhung}
+            onChange={setKieuKhung}
+            options={[
+              { value: '2-ca', label: t('quay.giamSat.haiCa') },
+              { value: '3-ca', label: t('quay.giamSat.baCa') },
+            ]}
+          />
           <span className="text-xs text-muted">
             {KHUNG_THEO_KIEU[kieuKhung]
               .map((x) => `${t(x.nhanKhoa)} ${x.batDau}–${x.ketThuc}`)
@@ -140,27 +133,16 @@ export function GiamSatCaScreen() {
         <div className="space-y-4">
           <TongHopGiamSatCards tongHop={tongHop} />
 
-          <div className="flex gap-1 border-b border-line">
-            {(['theo-ngay', 'ca', 'so-giao-dich'] as const).map((x) => (
-              <button
-                key={x}
-                type="button"
-                onClick={() => setTab(x)}
-                className={cn(
-                  '-mb-px border-b-2 px-3 py-2 text-sm font-semibold',
-                  tab === x
-                    ? 'border-brand text-brand-ink'
-                    : 'border-transparent text-muted hover:text-ink',
-                )}
-              >
-                {x === 'theo-ngay'
-                  ? t('quay.giamSat.tabTheoNgay', { so: theoNgay.length })
-                  : x === 'ca'
-                    ? t('quay.giamSat.tabCa', { so: dong.length })
-                    : t('quay.giamSat.tabSoGiaoDich', { so: so.length })}
-              </button>
-            ))}
-          </div>
+          <ThanhTab
+            aria-label={t('nav.giamSatCa')}
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: 'theo-ngay', label: t('quay.giamSat.tabTheoNgay', { so: theoNgay.length }) },
+              { id: 'ca', label: t('quay.giamSat.tabCa', { so: dong.length }) },
+              { id: 'so-giao-dich', label: t('quay.giamSat.tabSoGiaoDich', { so: so.length }) },
+            ]}
+          />
 
           {tab === 'theo-ngay' ? (
             <div className="space-y-3">

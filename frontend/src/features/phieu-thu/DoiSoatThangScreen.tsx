@@ -105,7 +105,7 @@ export function DoiSoatThangScreen() {
 
             <Card className="overflow-x-auto p-0">
               <h3 className="px-3 pt-3 text-sm font-semibold text-ink">{t('doiSoatThang.caTrongThang')}</h3>
-              <Table>
+              <Table dinhCotDau>
                 <thead>
                   <tr>
                     <Th>{t('doiSoatThang.ca')}</Th>
@@ -169,7 +169,7 @@ export function DoiSoatThangScreen() {
                   </span>
                 ) : null}
               </div>
-              <Table>
+              <Table dinhCotDau>
                 <thead>
                   <tr>
                     {sua ? (

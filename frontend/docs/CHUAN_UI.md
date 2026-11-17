@@ -23,7 +23,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 |---|---|
 | Màu | Chỉ dùng token trong `tailwind.config.ts` (`brand`, `ink`, `muted`, `line`, `ok`, `warn`, `bad`, `pill-*`…). Không mã màu thô (`#…`), không bảng màu Tailwind (`red-700`, `slate-500`) trong component. Ngoại lệ: canvas (chữ ký, QR, khung camera) |
 | Viền | `line` (1,26:1) để kẻ bảng, chia khối. `line-strong` (3,13:1) cho viền **ô nhập** — `.field` đã dùng sẵn |
-| Cỡ chữ | Nền 15px. Chữ đọc được (bảng, ghi chú, gợi ý, lỗi) tối thiểu `text-xs` (12px). `text-2xs` (11px) **chỉ** cho nhãn pill / badge. Cấm `text-[10px]`, `text-[11px]` |
+| Cỡ chữ | Nền 15px. Chữ đọc được (bảng, ghi chú, gợi ý, lỗi) tối thiểu `text-xs` (12px). `text-2xs` (11px) **chỉ** cho nhãn pill / badge. Cấm `text-[10px]`, `text-[11px]` — ngoại lệ: trang **in** (biên nhận `/bien-nhan/…`) giữ cỡ riêng cho vừa khổ giấy |
 | Số | Cột số, tiền, giờ: `tabular-nums` (`Td align="right"` tự bật) |
 | Màu mang nghĩa | Không chỉ dùng màu để báo trạng thái: kèm chữ hoặc icon (▲▼, "Quá hạn") |
 | Icon | `lucide-react`. Không dùng emoji làm icon. Icon đứng cạnh chữ: `aria-hidden` |

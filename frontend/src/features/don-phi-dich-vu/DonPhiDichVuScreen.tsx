@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { Button, Drawer, FormField, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Drawer, FormField, Pill, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { ApiError } from '@/lib/api';
@@ -75,8 +75,12 @@ export function DonPhiDichVuScreen() {
         </QueryState>
       </div>
 
-      <Drawer open={moTao} onOpenChange={setMoTao} title={t('donPhi.lapDon')} description={t('donPhi.lapDonMoTa')}>
-        {moTao ? <TaoDonForm onXong={() => setMoTao(false)} /> : null}
+      <Drawer open={moTao} onOpenChange={setMoTao} title={t('donPhi.lapDon')} description={t('donPhi.lapDonMoTa')} focusODau>
+        {moTao ? (
+          <VungNhap>
+            <TaoDonForm onXong={() => setMoTao(false)} />
+          </VungNhap>
+        ) : null}
       </Drawer>
     </div>
   );
@@ -98,11 +102,11 @@ function DongDon({ don }: { don: DonPhi }) {
       <tr className="border-b border-line align-top">
         <Td>
           <span className="font-mono text-xs">{don.maDon}</span>
-          <span className="block text-[11px] text-muted">{don.ngayTao} · {don.locationTen}</span>
+          <span className="block text-xs text-muted">{don.ngayTao} · {don.locationTen}</span>
         </Td>
         <Td>
           <span className="block">{don.khachHangTen}</span>
-          {don.khachHangSdt ? <span className="block text-[11px] text-muted">{don.khachHangSdt}</span> : null}
+          {don.khachHangSdt ? <span className="block text-xs text-muted">{don.khachHangSdt}</span> : null}
         </Td>
         <Td>
           {don.dong.map((d) => (
@@ -112,7 +116,7 @@ function DongDon({ don }: { don: DonPhi }) {
             </span>
           ))}
           {don.yeuCauId ? (
-            <span className="block text-[11px] text-muted">{t('donPhi.yeuCauSo', { so: don.yeuCauId })}</span>
+            <span className="block text-xs text-muted">{t('donPhi.yeuCauSo', { so: don.yeuCauId })}</span>
           ) : null}
         </Td>
         <Td align="right">{money(don.tongTien)}</Td>
@@ -326,7 +330,7 @@ function TaoDonForm({ onXong }: { onXong: () => void }) {
               <li key={sp.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="min-w-0">
                   <span className="block truncate text-sm text-ink">{sp.ten}</span>
-                  <span className="text-[11px] text-muted">
+                  <span className="text-xs text-muted">
                     {money(sp.giaNiemYet)}
                     {sp.thueSuat ? ` ${t('quay.congVat', { phanTram: Math.round(sp.thueSuat * 100) })}` : ''}
                   </span>

@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui';
 import { useId, useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -66,22 +67,20 @@ export function ChonAnhBill({ value, onChange, error, disabled, label }: Props) 
             className="h-24 w-auto max-w-[10rem] rounded-control border border-line object-contain"
           />
           <div className="flex flex-col items-start gap-1.5 text-xs">
-            <button
-              type="button"
-              className="font-medium text-brand hover:underline disabled:opacity-50"
+            <Button variant="link"
+              className="min-h-0 px-0 text-xs"
               disabled={disabled || dangXuLy}
               onClick={() => input.current?.click()}
             >
               {t('phieuThu.anhBill.doi')}
-            </button>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-muted hover:text-bad disabled:opacity-50"
+            </Button>
+            <Button variant="link"
+              className="min-h-0 px-0 text-xs text-muted hover:text-bad"
               disabled={disabled || dangXuLy}
               onClick={() => onChange(null)}
             >
               <Trash2 size={12} aria-hidden /> {t('phieuThu.anhBill.bo')}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (

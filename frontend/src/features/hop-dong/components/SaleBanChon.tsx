@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import { UserPlus, X } from 'lucide-react';
-import { FormField } from '@/components/ui';
+import { ChonMot, FormField } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 
 /* Nhân viên tư vấn (người bán) của hợp đồng (phản hồi 30/10/2026).
@@ -75,7 +75,7 @@ export function SaleBanChon({ value, onChange, options, saleChinhId, tenDaBiet =
             >
               {ten(id)}
               {khoa ? (
-                <span className="text-[10px] font-normal text-muted">{t('hopDong.saleBan.phuTrachLead')}</span>
+                <span className="text-2xs font-normal text-muted">{t('hopDong.saleBan.phuTrachLead')}</span>
               ) : (
                 <button
                   type="button"
@@ -91,28 +91,22 @@ export function SaleBanChon({ value, onChange, options, saleChinhId, tenDaBiet =
           );
         })}
         {coTheThem ? (
-          <label className="inline-flex items-center gap-1 text-xs text-brand-ink">
+          <span className="inline-flex items-center gap-1 text-xs text-brand-ink">
             <UserPlus className="h-3.5 w-3.5" aria-hidden />
-            <span className="sr-only">{t('hopDong.saleBan.them')}</span>
-            <select
+            {/* Danh sách người → ô chọn có tìm (CHUAN_UI §3). Chọn xong ô tự trống lại để thêm người kế. */}
+            <ChonMot
               id={`${uid}-them`}
-              className="field h-8 w-auto py-1 text-xs"
-              value=""
+              aria-label={t('hopDong.saleBan.them')}
+              className="w-56"
+              placeholder={value.length === 0 ? t('hopDong.saleBan.chon') : t('hopDong.saleBan.them')}
+              giaTri={null}
               disabled={disabled}
-              onChange={(e) => {
-                if (e.target.value) onChange([...value, e.target.value]);
+              onChange={(v) => {
+                if (v) onChange([...value, v]);
               }}
-            >
-              <option value="">
-                {value.length === 0 ? t('hopDong.saleBan.chon') : t('hopDong.saleBan.them')}
-              </option>
-              {conChon.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {nhan(o)}
-                </option>
-              ))}
-            </select>
-          </label>
+              muc={conChon.map((o) => ({ giaTri: o.id, nhan: nhan(o) }))}
+            />
+          </span>
         ) : null}
       </div>
     </FormField>

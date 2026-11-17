@@ -87,7 +87,7 @@ export function BienNhanTrang({ phieuThuId }: BienNhanTrangProps) {
       </header>
 
       {bn.banSao ? (
-        <div className="my-3 border-2 border-red-700 py-1 text-center font-bold tracking-widest text-red-700">
+        <div className="my-3 border-2 border-bad py-1 text-center font-bold tracking-widest text-bad">
           {t('dcTien.bienNhan.banSao')}
         </div>
       ) : null}
@@ -95,7 +95,7 @@ export function BienNhanTrang({ phieuThuId }: BienNhanTrangProps) {
       <h1 className="mt-3 text-center font-serif text-[28px] font-bold leading-none">BIÊN NHẬN</h1>
       <p className="text-center font-serif text-[17px]">OFFICIAL RECEIPT</p>
       <p className="mb-3 text-center">Ngày / date: {fmtDateTime(bn.lucThu)}</p>
-      {bn.daHuy ? <p className="text-center font-bold text-red-700">KHOẢN THU ĐÃ HUỶ</p> : null}
+      {bn.daHuy ? <p className="text-center font-bold text-bad">KHOẢN THU ĐÃ HUỶ</p> : null}
 
       <dl className="space-y-1">
         <DongMau nhan="TÊN HỘI VIÊN" en="Customer Name" giaTri={bn.nguoiTraTen} />

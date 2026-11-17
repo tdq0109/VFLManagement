@@ -94,8 +94,10 @@ export function useTrangThaiUrl<L extends GiaTriLoc = GiaTriLoc>({
   const ghi = useCallback(
     (doi: Record<string, string | number | null>) => {
       const moi = new URLSearchParams(params.toString());
+      /* null = bỏ khỏi URL (về mặc định). Chuỗi rỗng vẫn ghi (`?tuNgay=`): bộ lọc có mặc định khác rỗng
+         (vd. từ đầu tháng) mà người dùng bỏ trống thì phải nhớ được là "không giới hạn". */
       for (const [k, v] of Object.entries(doi)) {
-        if (v === null || v === '') moi.delete(k);
+        if (v === null) moi.delete(k);
         else moi.set(k, String(v));
       }
       const qs = moi.toString();

@@ -22,7 +22,7 @@ export function BangCa({ dong, onChonCa }: Props) {
   const t = useT();
 
   return (
-    <Table>
+    <Table dinhCotDau>
       <thead>
         <tr>
           <Th>{t('quay.giamSat.maCa')}</Th>

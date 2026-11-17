@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui';
 import { Printer } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -36,9 +37,8 @@ export function BienNhanNut({ phieuThuId, daHuy, nhanDai }: BienNhanNutProps) {
     return <span className="shrink-0 text-xs text-muted">{bn.soBienNhan}</span>;
   }
   return (
-    <button
-      type="button"
-      className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand hover:underline"
+    <Button variant="link"
+      className="min-h-0 shrink-0 gap-1 px-0 text-xs"
       title={t(bn.soLanIn > 0 ? 'dcTien.bienNhan.inLaiTitle' : 'dcTien.bienNhan.inTitle', {
         so: bn.soBienNhan,
         lan: bn.soLanIn,
@@ -47,6 +47,6 @@ export function BienNhanNut({ phieuThuId, daHuy, nhanDai }: BienNhanNutProps) {
     >
       <Printer className="h-3.5 w-3.5" aria-hidden />
       {nhanDai ? t('dcTien.bienNhan.inBienNhan') : bn.soBienNhan}
-    </button>
+    </Button>
   );
 }
