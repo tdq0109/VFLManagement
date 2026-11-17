@@ -88,8 +88,9 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 
 | | Quy định |
 |---|---|
-| Thêm màn | Thêm một dòng vào `NAV` (`components/shell/navigation.ts`) kèm quyền (`permissionAny` / `minRole`) và `nhom`. Mục cùng nhóm đứng liền nhau |
-| Nhóm menu | 8 nhóm: Tổng quan & báo cáo · Khách tiềm năng · Hội viên · Bán hàng · Thu chi · Lịch & lớp · Nhân sự · Cài đặt (khoá `nav.nhom.*`) **(Đợt 3 chuyển menu sang)** |
+| Thêm màn | Thêm một dòng vào `NAV` (`components/shell/navigation.ts`) kèm quyền (`permissionAny` / `minRole`) và `nhom` (bắt buộc). Đặt dòng cạnh các mục cùng nhóm cho dễ đọc; menu tự gom. Tên mục trùng tên nhóm thì thêm `labelConKey` |
+| Nhóm menu | 8 nhóm: Tổng quan & báo cáo · Khách tiềm năng · Hội viên · Bán hàng · Thu chi · Lịch & lớp · Nhân sự · Cài đặt (khoá `nav.nhom.*`, icon ở `AppShell`). Nhóm chỉ còn 1 mục thấy được thì hiện thẳng mục đó. Không thêm nhóm mới khi chưa cập nhật chuẩn này |
+| Khung | `AppShell` lo sẵn: menu đứng yên, thu gọn còn icon (tự động dưới 1280px, nhớ lựa chọn), menu ngăn kéo dưới 768px, link "Bỏ qua đến nội dung", đổi màn thì con trỏ về `h1`. Màn không tự dựng menu / thanh điều hướng riêng |
 | Tiêu đề màn | `PageHeader` — đúng một `h1`, mô tả, nút hành động bên phải |
 | Đường dẫn | Màn chi tiết có URL riêng; trạng thái danh sách nằm trên URL (mục 5) |
 | Màn bị tắt / thiếu quyền | Báo lý do, không để trang trắng |

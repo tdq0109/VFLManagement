@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { Menu } from 'lucide-react';
 import { LogoutButton } from '@/components/auth/LogoutButton';
+import { Button } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { fmtDate, initials } from '@/lib/format';
 import { ALL_LOCATIONS, useLocationScope } from './LocationProvider';
@@ -14,7 +16,8 @@ function soNgayCon(den: string | null | undefined): number | null {
   return den ? Math.ceil((Date.parse(den) - Date.now()) / 86_400_000) : null;
 }
 
-export function Topbar() {
+/** `onMoMenu`: nút ☰ (chỉ hiện <768px) mở ngăn kéo menu của AppShell. */
+export function Topbar({ onMoMenu }: { onMoMenu?: () => void }) {
   const user = useSession();
   /* fullName chỉ có khi tài khoản đã gắn nhân viên; lùi về login để ô tên và
      chữ viết tắt không bao giờ rỗng. */
@@ -28,6 +31,11 @@ export function Topbar() {
   return (
     <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2">
       <div className="flex min-w-0 items-center gap-2">
+        {onMoMenu ? (
+          <Button variant="ghost" size="icon" className="md:hidden" aria-label={t('nav.moMenu')} onClick={onMoMenu}>
+            <Menu className="h-4 w-4" aria-hidden />
+          </Button>
+        ) : null}
         {user.tenantName ? (
           <span
             className="hidden max-w-48 truncate text-sm font-semibold text-ink lg:inline"
