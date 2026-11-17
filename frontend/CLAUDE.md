@@ -18,14 +18,14 @@ Quy ước nhóm (git, commit, PR): `../CONTRIBUTING.md`. Backend đi kèm: `../
 2. **Màu**: chỉ token trong `tailwind.config.ts`. Không `#hex`, không `red-700` / `slate-500`… Viền ô nhập dùng `.field` (đã có `line-strong`).
 3. **Chữ**: tối thiểu `text-xs`. `text-2xs` chỉ cho pill/badge. Cấm `text-[10px]`, `text-[11px]`.
 4. **Nút**: luôn `<Button>`. Nút chỉ có icon: `size="icon"` + `aria-label`. Liên kết dạng chữ: `variant="link"`. Nhóm chọn một (≤5 giá trị): `<NhomChon>`. Không tự style `<button>`.
-5. **Ô nhập**: bọc `FormField` (nhãn hiển thị); không dùng placeholder làm nhãn. Lỗi API: `error={loi?.fieldError('truong')}`.
-6. **Bàn phím trong form**: Enter sang ô kế; ô cuối Enter → nhảy tới nút Lưu, **không tự lưu**; Ctrl+Enter lưu; bỏ qua Enter khi `e.isComposing || e.keyCode === 229` (bộ gõ tiếng Việt). Có hook `useEnterChuyenO` thì dùng hook, không tự viết lại.
-7. **Ô chọn**: ≤15 lựa chọn → `<select className="field">`; >15 hoặc danh sách người → combobox có tìm (tạm thời `MultiSelect`).
+5. **Ô nhập**: bọc `FormField` (nhãn hiển thị); không dùng placeholder làm nhãn. Lỗi API: `error={loi?.fieldError('truong')}`; `useFocusLoiDau(formRef, loi)` để con trỏ tới ô lỗi đầu.
+6. **Bàn phím trong form**: Enter sang ô kế; ô cuối Enter → nhảy tới nút Lưu, **không tự lưu**; Ctrl+Enter lưu; bỏ qua Enter khi `e.isComposing || e.keyCode === 229` (bộ gõ tiếng Việt). Dùng `useEnterChuyenO(formRef)` (`@/lib/hooks/useEnterChuyenO`), không tự viết lại; nút Lưu ở chân Drawer gắn `form="<id form>"`. Ô tự dùng Enter thì `e.preventDefault()`. Không áp cho form đăng nhập.
+7. **Ô chọn**: ≤15 lựa chọn → `<select className="field">`; >15 hoặc danh sách người → `<ChonMot>`; chọn nhiều → `MultiSelect`.
 8. **Danh sách**: có thể vượt ~50 dòng → phân trang phía server, 20/50/100 (mặc định 20), dùng `Pagination`; đổi lọc / tìm / CLB → về trang 1. Trang + lọc + sắp xếp đưa lên URL khi đã có `useTrangThaiUrl`.
 9. **Tìm kiếm**: gõ là lọc, `useDebouncedValue` 300ms. Không bắt bấm nút kính lúp.
 10. **Tải / lỗi / rỗng**: bọc `QueryState`. Nút gửi `disabled={m.isPending}`; xong `toast.ok`.
 11. **Thao tác nguy hiểm** (xoá, huỷ, ngừng, thu hồi): `ConfirmDialog danger` nêu rõ đối tượng. Cấm `window.confirm`, `alert`.
-12. **Khung**: form một thao tác → `HopThoai`; thêm/sửa/xem chi tiết → `Drawer` (≤8 ô mặc định, 9–15 ô rộng hơn + 2 cột, >15 ô chia nhóm); không tự dựng modal.
+12. **Khung**: form một thao tác → `HopThoai`; thêm/sửa/xem chi tiết → `Drawer`. Có form thì truyền `size` (≤8 ô `md`, 9–15 ô `lg` + 2 cột, >15 ô `xl` + chia nhóm), `chuaLuu={useChuaLuu(banDau, form, id)}`, `focusODau`. Không tự dựng modal.
 13. **Màn mới**: `PageHeader` (một `h1`) + một dòng trong `NAV` (`src/components/shell/navigation.ts`) kèm quyền và `nhom` thuộc 8 nhóm (`nav.nhom.*`).
 14. **Khối phụ trên danh sách** (thống kê, xếp hạng) không đẩy danh sách khỏi màn đầu: cho thu gọn; bảng phụ dài mặc định 5 dòng + "Xem tất cả (N)".
 15. **Chữ giao diện**: qua `t()`, thêm vào **cả** `src/lib/i18n/vi.json` và `en.json`, trong khối khoá của nhóm màn mình. Dùng lại khoá chung `action.*`, `nen.*`, `phanTrang.*` trước khi tạo khoá mới.

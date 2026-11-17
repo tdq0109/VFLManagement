@@ -1041,6 +1041,8 @@
   "chon.boChonHet": "Clear selection",
   "chon.khongCoMuc": "Nothing matches.",
   "chon.timTrongDanhSach": "Search the list…",
+  "chon.goDeTim": "Type to search…",
+  "chon.boChon": "Clear selection",
   "khuyenMai.conLaiNgay": "{so} days left",
   "khuyenMai.ketThucHomNay": "Ends today",
   "khuyenMai.batDauSau": "Starts in {so} days",

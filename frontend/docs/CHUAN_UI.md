@@ -40,7 +40,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Nút chỉ có icon | `size="icon"` + `aria-label` | TypeScript bắt buộc `aria-label`; nhãn tự hiện khi rê chuột |
 | Chọn một trong ≤5 giá trị ngắn (Tất cả / Sale / PT) | `<NhomChon>` | Không ghép tay cụm `<button aria-pressed>` |
 | Chọn một, ≤15 lựa chọn | `<select className="field">` | |
-| Chọn một, >15 lựa chọn hoặc danh sách người (nhân viên, sale, khách) | Combobox có tìm **(Đợt 1)** | Tạm thời: `MultiSelect` |
+| Chọn một, >15 lựa chọn hoặc danh sách người (nhân viên, sale, khách) | `<ChonMot>` | Gõ không dấu để lọc, ↓/↑ + Enter chọn, `coTheXoa` để bỏ chọn |
 | Chọn nhiều | `MultiSelect` / `ChonNhieuThe` | |
 | Tiền | `MoneyInput` | |
 | Ngày / giờ / tháng | `NgayInput`, `NgayGioInput`, `ThangInput`, `GioInput` | Không dùng `<input type="date">` trần |
@@ -51,12 +51,13 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 |---|---|
 | Ô nhập | Mọi ô bọc `FormField` (nhãn hiển thị, `*` nếu bắt buộc, gợi ý, lỗi). Ô không thể có nhãn hiển thị thì `aria-label`. **Không** dùng placeholder thay nhãn |
 | Lỗi | Lỗi từ API: `error={loi?.fieldError('tenTruong')}` (BE trả ProblemDetails `errors`). Lỗi ở ngay dưới ô, không chỉ báo toast |
-| Bàn phím | **Enter sang ô kế**; ở ô cuối Enter **nhảy tới nút Lưu, không tự lưu**; Enter tại nút Lưu hoặc **Ctrl+Enter** mới lưu; Shift+Enter lùi một ô; textarea Enter xuống dòng. Phải bỏ qua Enter khi bộ gõ đang ghép chữ (`e.isComposing`, `keyCode 229`) — hook `useEnterChuyenO` **(Đợt 1)** |
-| Ô có Enter riêng | Ô tìm-và-chọn, ô nhập mã… gắn `data-enter="rieng"` để hook bỏ qua **(Đợt 1)** |
+| Bàn phím | **Enter sang ô kế**; ở ô cuối Enter **nhảy tới nút Lưu, không tự lưu**; Enter tại nút Lưu hoặc **Ctrl+Enter** mới lưu; Shift+Enter lùi một ô; textarea Enter xuống dòng. Bộ gõ đang ghép chữ thì không chuyển ô. Dùng `useEnterChuyenO(formRef)` (`lib/hooks`), không tự viết lại. Nút Lưu ở chân Drawer: `type="submit" form="<id form>"` (hoặc `data-nut-luu`) để Enter ở ô cuối tìm được |
+| Ô có Enter riêng | Ô tự dùng Enter (nhập mã, thêm thẻ…) gọi `e.preventDefault()` trong `onKeyDown`, hoặc gắn `data-enter="rieng"` — hook sẽ bỏ qua. Form đăng nhập không dùng hook (Enter = gửi) |
 | Khi gửi | Nút Lưu `disabled={mutation.isPending}`; xong thì `toast.ok(...)` |
-| Mở form | Con trỏ ở ô nhập đầu tiên **(Đợt 1)**. Tạm thời: `autoFocus` cho ô đầu |
-| Đóng khi chưa lưu | Drawer / HopThoai có form truyền `chuaLuu` để hỏi "Bỏ thay đổi?" **(Đợt 1)** |
-| Kích thước | ≤8 ô: Drawer mặc định; 9–15 ô: rộng `lg`, lưới 2 cột; >15 ô: rộng `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2` |
+| Mở form | Drawer / HopThoai có form truyền `focusODau` — mở ra con trỏ ở ô nhập đầu (chỉ trên máy có chuột, tablet không bật bàn phím ảo) |
+| Đóng khi chưa lưu | `const chuaLuu = useChuaLuu(banDau, form, idBanGhi)` rồi truyền `chuaLuu` cho Drawer / HopThoai: Esc / bấm nền / ✕ thì hỏi "Bỏ thay đổi?", tải lại trang thì trình duyệt hỏi. Lưu xong đóng bằng `setMo(false)` |
+| Lỗi sau khi lưu | `useFocusLoiDau(formRef, mutation.error)` — con trỏ tới ô lỗi đầu. `FormField` tự gắn `aria-invalid` / `aria-describedby` khi con là một ô nhập |
+| Kích thước | Prop `size` của Drawer / HopThoai. ≤8 ô: `md` (mặc định); 9–15 ô: `lg`, lưới 2 cột; >15 ô: `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2` |
 | Chọn khung | Form một thao tác giữa màn → `HopThoai`; xem chi tiết / form thêm-sửa bên phải → `Drawer`; chỉ hỏi có/không → `ConfirmDialog` |
 
 ## 5. Danh sách và bảng
@@ -114,8 +115,8 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 
 1. Màn cấp 1 dùng `PageHeader`, một `h1`; màn mới đã thêm vào `NAV` có quyền + nhóm.
 2. Mọi ô có nhãn qua `FormField` hoặc `aria-label`; lỗi API gắn vào ô.
-3. Form: Enter chuyển ô, ô cuối → nút Lưu, Ctrl+Enter lưu (Đợt 1: hook; trước đó ít nhất không để Enter lưu nhầm form dài).
-4. Drawer / HopThoai có form: đúng độ rộng theo số ô; truyền `chuaLuu` (Đợt 1).
+3. Form: `useEnterChuyenO(formRef)`; nút Lưu tìm được (`form=` / `data-nut-luu`); `useFocusLoiDau(formRef, loi)`.
+4. Drawer / HopThoai có form: `size` theo số ô, `chuaLuu`, `focusODau`.
 5. Danh sách lớn phân trang phía server, 20/50/100; trang + lọc + sắp xếp trên URL (Đợt 2).
 6. Tìm kiếm: gõ là lọc, debounce 300ms.
 7. Xoá / huỷ / ngừng có `ConfirmDialog`; không `window.confirm` / `alert`.
