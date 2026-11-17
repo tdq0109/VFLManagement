@@ -118,6 +118,9 @@ app:
     refresh-token-expiry-days: 7
   cors:
     allowed-origins: http://localhost:3000,http://localhost:5173
+  face-webhook:
+    # V60: khoá HMAC chung với face-bridge (WEBHOOK_SECRET). Trống = từ chối mọi webhook máy khuôn mặt (401).
+    secret: ${CRM_FACE_WEBHOOK_SECRET:}
   pii:
     # Khoá AES-256 (Base64, 32 byte) mã hoá CCCD. Môi trường thật đặt APP_PII_KEY; mất khoá = không giải mã được CCCD đã lưu.
     key: ${APP_PII_KEY:wwg5Pw6Sw6W742aMUxsf4oXZVyxp7eW6UIwAV8iSGnA=}

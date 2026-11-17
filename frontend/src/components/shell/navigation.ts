@@ -35,10 +35,11 @@ export interface NavItem {
 
 /* Nhóm thả xuống trên menu: chỉ là cách HIỆN, không đổi quyền. Nhóm hiện khi thấy ít nhất một mục
    con; mục con vẫn lọc quyền riêng như mục thường. */
-export type NhomNav = 'nhanSu';
+export type NhomNav = 'nhanSu' | 'checkIn';
 
 export const NHOM_NAV: Readonly<Record<NhomNav, { labelKey: string }>> = {
   nhanSu: { labelKey: 'nav.nhom.nhanSu' },
+  checkIn: { labelKey: 'nav.nhom.checkIn' },
 };
 
 /** Một dòng trên menu: mục lẻ, hoặc một nhóm thả xuống gom các mục con liền nhau. */
@@ -104,7 +105,23 @@ export const NAV: readonly NavItem[] = [
   /* Check-in tại quầy (CheckInQuayController /api/v1/check-in — CHK-01…07, CHK-10). Mã khớp
      `CheckInQuayService.QUYEN_VAO`, kiểm theo CLB; ACCESS_CHECKIN là mã cũ, backend tính là giữ
      CHECKIN_PERFORM (MaQuyenSrs). Cho vào ngoại lệ (CHECKIN_OVERRIDE) là nút trong màn. */
-  { labelKey: 'nav.checkIn', href: '/check-in', permissionAny: ['CHECKIN_PERFORM', 'ACCESS_CHECKIN'] },
+  /* Nhóm Check-in: quầy + máy khuôn mặt (cùng việc vào cửa; đăng ký khuôn mặt dùng chung — V62). */
+  {
+    labelKey: 'nav.checkIn',
+    labelConKey: 'nav.nhom.checkIn.quay',
+    href: '/check-in',
+    permissionAny: ['CHECKIN_PERFORM', 'ACCESS_CHECKIN'],
+    nhom: 'checkIn',
+  },
+  /* Máy chấm công khuôn mặt (V60, ThietBiKhuonMatController /api/v1/thiet-bi-khuon-mat): nhật ký chấm công
+     nhân viên + vào cửa hội viên từ máy DAH1017, ghép người, khai báo máy. Backend kiểm theo CLB. */
+  {
+    labelKey: 'nav.khuonMat',
+    href: '/thiet-bi-khuon-mat',
+    permissionAny: ['FACE_DEVICE_MANAGE', 'FACE_PERSON_MAP'],
+    nhom: 'checkIn',
+    labelConKey: 'nav.nhom.checkIn.khuonMat',
+  },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
   /* RPT-07 — gói sắp hết hạn & Lead tái tục (đợt F). Mã quyền khớp `GoiSapHetHanService.READ`
      (Quản lý trở lên luôn thấy — backend cho hasAnyRole ADMIN/DIRECTOR/MANAGER). */

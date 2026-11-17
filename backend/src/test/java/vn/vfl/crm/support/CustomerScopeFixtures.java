@@ -162,6 +162,14 @@ public class CustomerScopeFixtures {
                     // ledger is append-only) but the fixture runs as a superuser and must
                     // clear its own trail or the user delete below hits fk_v2_012.
                     "DELETE FROM audit_logs WHERE tenant_id = " + tenantId,
+                    // V60 — máy khuôn mặt: nhật ký trỏ vào lượt vào / chấm công / khách / nhân viên; máy trỏ vào users.
+                    "DELETE FROM face_device_events WHERE tenant_id = " + tenantId,
+                    "DELETE FROM face_device_commands WHERE tenant_id = " + tenantId,
+                    "DELETE FROM face_profile_photos WHERE tenant_id = " + tenantId,
+                    "DELETE FROM face_profiles WHERE tenant_id = " + tenantId,
+                    "DELETE FROM face_device_persons WHERE tenant_id = " + tenantId,
+                    "DELETE FROM face_devices WHERE tenant_id = " + tenantId,
+                    "DELETE FROM employee_attendance WHERE tenant_id = " + tenantId,
                     // Child-before-parent, derived from the foreign keys that reference
                     // memberships / orders / customers. Getting this order wrong shows up as a
                     // cleanup failure on an unrelated test, so it is written out in full.
