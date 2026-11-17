@@ -1,0 +1,18 @@
+# Thêm vào khi backend chạy trong stack deploy/ (không mở cổng 8080 ra host): nối face-bridge vào mạng của stack
+# đó để gọi http://backend:8080 (production, mạng vfl_default) hoặc http://vfl-test-backend:8080 (bản test,
+# mạng vfl-test_default).
+#
+#   docker compose -f docker-compose.server.yml -f docker-compose.server.crm-net.yml --env-file .env.server up -d --build
+#
+# CRM_NETWORK trong .env.server: tên mạng (xem bằng `docker network ls`), mặc định vfl_default.
+
+services:
+  face-bridge:
+    networks:
+      - default
+      - crm
+
+networks:
+  crm:
+    name: ${CRM_NETWORK:-vfl_default}
+    external: true

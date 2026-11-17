@@ -5,7 +5,16 @@
 # rồi: docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 {$DOMAIN} {
 	encode zstd gzip
-	reverse_proxy frontend:3000
+	# V60: webhook thiết bị (face-bridge) đi THẲNG vào backend — giữ nguyên byte của thân để kiểm chữ ký HMAC.
+	handle /api/v1/tich-hop/* {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy backend:8080
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
 }
 
 # Site phụ (vd test.erp.vfl.vn) đặt thành file *.caddy trong /opt/vfl/caddy-sites/.

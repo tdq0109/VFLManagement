@@ -53,6 +53,7 @@ jobs:
       frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true' }}
       deploy: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.deploy == 'true' }}
       face: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.face == 'true' }}
+      bridge: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bridge == 'true' }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
@@ -68,6 +69,8 @@ jobs:
               - '.github/workflows/**'
             face:
               - 'poc/face-checkin/**'
+            bridge:
+              - 'face-bridge/**'
 
   # ───────────────────────── Backend: build + unit test ─────────────────────────
   backend-test:
@@ -267,13 +270,76 @@ jobs:
           cache-from: type=gha,scope=face
           cache-to: type=gha,mode=max,scope=face
 
+  # ───────────────────────── face-bridge (máy chấm công khuôn mặt) ─────────────────────────
+  bridge-test:
+    name: face-bridge — unit test
+    needs: changes
+    if: needs.changes.outputs.bridge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: face-bridge
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+
+  # Ảnh cho chế độ máy chấm công nối thẳng vào VPS (COMPOSE_PROFILES=face-device). Tag theo nhánh (FACE_BRIDGE_TAG).
+  bridge-images:
+    name: Ảnh Docker — ${{ matrix.name }}
+    needs: [changes, bridge-test]
+    if: >-
+      needs.changes.outputs.bridge == 'true' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: face-bridge
+            context: face-bridge
+          - name: face-mqtt
+            context: face-bridge/mosquitto/server
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tên ảnh (ghcr bắt buộc chữ thường)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ github.sha }}
+            ${{ steps.img.outputs.name }}:${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
   # ───────────────────────── Deploy lên VPS ─────────────────────────
   deploy:
     name: Deploy VPS
-    needs: [changes, images, backend-it]
+    needs: [changes, images, backend-it, bridge-images]
     if: >-
       always() && !cancelled() &&
       needs.images.result == 'success' &&
+      needs.bridge-images.result != 'failure' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || inputs.deploy) &&
       (vars.IT_BAT_BUOC != 'true' || needs.backend-it.result != 'failure')
@@ -372,11 +438,12 @@ jobs:
   deploy-test:
     name: Deploy bản test
     # face-image: đổi POC thì chờ ảnh mới lên GHCR rồi mới deploy (không đổi thì job bị bỏ qua).
-    needs: [changes, images, backend-it, face-image]
+    needs: [changes, images, backend-it, face-image, bridge-images]
     if: >-
       always() && !cancelled() &&
       needs.images.result == 'success' &&
       needs.face-image.result != 'failure' &&
+      needs.bridge-images.result != 'failure' &&
       github.ref == 'refs/heads/develop' &&
       (github.event_name == 'push' || inputs.deploy)
     runs-on: ubuntu-latest

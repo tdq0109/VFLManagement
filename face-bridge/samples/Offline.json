@@ -1,0 +1,10 @@
+{
+  "topic": "mqtt/face/basic",
+  "qos": 1,
+  "payload": {
+    "operator": "Offline",
+    "info": {
+      "facesluiceId": "2568049"
+    }
+  }
+}

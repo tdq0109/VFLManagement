@@ -1,0 +1,11 @@
+{
+  "topic": "mqtt/face/heartbeat",
+  "qos": 1,
+  "payload": {
+    "operator": "HeartBeat",
+    "info": {
+      "facesluiceId": "2568049",
+      "time": "2026-11-12 00:00:27"
+    }
+  }
+}

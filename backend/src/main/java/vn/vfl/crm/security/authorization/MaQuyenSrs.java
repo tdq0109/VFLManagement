@@ -97,6 +97,10 @@ public final class MaQuyenSrs {
     public static final String REFUND_PAY = "REFUND_PAY";
     /** MEM-06: mở lại gói tạm khoá sớm. */
     public static final String PACKAGE_RESUME = "PACKAGE_RESUME";
+    /** V60: máy khuôn mặt — khai báo máy, xem nhật ký, xử lý lại sự kiện. */
+    public static final String FACE_DEVICE_MANAGE = "FACE_DEVICE_MANAGE";
+    /** V60: máy khuôn mặt — ghép người trên máy với khách / nhân viên. */
+    public static final String FACE_PERSON_MAP = "FACE_PERSON_MAP";
 
     /**
      * Mọi mã ở trên, viết dạng chuỗi. Tên bắt đầu bằng QUYEN để
@@ -114,7 +118,9 @@ public final class MaQuyenSrs {
             "ORDER_CANCEL_CONFIRMED", "RECEIPT_PRINT", "PAYMENT_COLLECT", "PAYMENT_CONFIRM", "REFUND_REQUEST",
             "REFUND_APPROVE", "REFUND_APPROVE_EXEC", "REFUND_PAY", "PACKAGE_RESUME",
             // Đợt D
-            "CHECKIN_OVERRIDE");
+            "CHECKIN_OVERRIDE",
+            // V60 — máy khuôn mặt
+            "FACE_DEVICE_MANAGE", "FACE_PERSON_MAP");
 
     /** Mã cũ → các mã SRS thay thế nó (đã đóng bắc cầu). */
     static final Map<String, Set<String>> CU_SANG_SRS = Map.ofEntries(

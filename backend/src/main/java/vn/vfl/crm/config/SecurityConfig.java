@@ -51,6 +51,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/auth/**", "/api/auth/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                /* V60/V61: webhook + lấy lệnh của face-bridge — xác thực bằng chữ ký HMAC trong controller, không JWT. */
+                .requestMatchers(HttpMethod.POST, "/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien",
+                        "/api/v1/tich-hop/thiet-bi-khuon-mat/lenh/lay", "/api/v1/tich-hop/thiet-bi-khuon-mat/lenh/ket-qua").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .anyRequest().authenticated()
             )

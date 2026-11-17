@@ -76,12 +76,18 @@ services:
       CRM_REDIS_PORT: "6379"
       APP_JWT_SECRET: ${APP_JWT_SECRET:?Thiếu APP_JWT_SECRET}
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
+      # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
+      CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://test.vfl.vn}
       JAVA_TOOL_OPTIONS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -Djava.awt.headless=true -Duser.timezone=Asia/Ho_Chi_Minh}
       LOGGING_LEVEL_VN_VFL_CRM: ${BACKEND_LOG_LEVEL:-INFO}
       LOGGING_LEVEL_ORG_HIBERNATE_SQL: WARN
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: INFO
       TZ: Asia/Ho_Chi_Minh
+    # V60: Caddy (mạng production) gọi thẳng /api/v1/tich-hop/* vào đây cho webhook máy khuôn mặt (test.caddy).
+    networks:
+      - default
+      - production
     mem_limit: ${BACKEND_MEM_LIMIT:-1536m}
     logging: *logging
 
@@ -122,6 +128,57 @@ services:
     mem_limit: ${FACE_MEM_LIMIT:-768m}
     logging: *logging
 
+  # ── Máy chấm công khuôn mặt (bản test — cổng 1884 để không đụng production) ──
+  # Máy chấm công khuôn mặt (V60–V62) kết nối THẲNG vào máy này qua MQTT — bật bằng COMPOSE_PROFILES=face-device.
+  # Broker mở cổng FACE_MQTT_PORT ra ngoài: firewall chỉ nên mở cho IP public của CLB. Tài khoản bridge / máy dựng
+  # từ .env (không có file mật khẩu), ACL theo số serial. Bridge gọi backend trong mạng compose (không qua Caddy).
+  # Ảnh CI build từ face-bridge/ (tag theo nhánh). Hướng dẫn: face-bridge/docs/CHAY_TREN_SERVER.md.
+  vfl-test-face-mqtt:
+    image: ${FACE_MQTT_IMAGE:-ghcr.io/tdq0109/vflmanagement-face-mqtt}:${FACE_BRIDGE_TAG:-develop}
+    profiles: ["face-device"]
+    restart: unless-stopped
+    environment:
+      MQTT_BRIDGE_USER: ${FACE_MQTT_BRIDGE_USER:-face-bridge}
+      MQTT_BRIDGE_PASS: ${FACE_MQTT_BRIDGE_PASS:-}
+      MQTT_DEVICE_USER: ${FACE_MQTT_DEVICE_USER:-faceagent}
+      MQTT_DEVICE_PASS: ${FACE_MQTT_DEVICE_PASS:-}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${FACE_MQTT_PORT:-1884}:1883"
+    volumes:
+      - face-mqtt-data:/mosquitto/data
+    mem_limit: 128m
+    logging: *logging
+
+  vfl-test-face-bridge:
+    image: ${FACE_BRIDGE_IMAGE:-ghcr.io/tdq0109/vflmanagement-face-bridge}:${FACE_BRIDGE_TAG:-develop}
+    profiles: ["face-device"]
+    restart: unless-stopped
+    depends_on:
+      - vfl-test-face-mqtt
+    environment:
+      MQTT_HOST: vfl-test-face-mqtt
+      MQTT_PORT: "1883"
+      MQTT_USER: ${FACE_MQTT_BRIDGE_USER:-face-bridge}
+      MQTT_PASS: ${FACE_MQTT_BRIDGE_PASS:-}
+      MQTT_CLIENT_ID: vfl-test-face-bridge
+      DEVICE_TZ: ${FACE_DEVICE_TZ:-+07:00}
+      WEBHOOK_URL: http://vfl-test-backend:8080/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien
+      WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      DATABASE_URL: sqlite:////app/data/face_bridge.db
+      IMAGE_DIR: /app/data/images
+      # Log thô có tên người trên máy — tắt trừ khi cần khảo sát (vd /app/data/mqtt-log).
+      RAW_LOG_DIR: ${FACE_BRIDGE_RAW_LOG_DIR:-}
+      API_TOKEN: ${FACE_BRIDGE_API_TOKEN:-}
+      TZ: Asia/Ho_Chi_Minh
+    # API của bridge chỉ trong máy: curl http://127.0.0.1:<cổng>/health, /devices/status
+    ports:
+      - "127.0.0.1:${FACE_BRIDGE_API_PORT:-8190}:8080"
+    volumes:
+      - face-bridge-data:/app/data
+    mem_limit: 256m
+    logging: *logging
+
 networks:
   # Mạng của project production (`vfl`): Caddy ở đó gọi vfl-test-frontend:3000 cho test.vfl.vn.
   production:
@@ -132,3 +189,5 @@ volumes:
   db-data:
   redis-data:
   face-data:
+  face-mqtt-data:
+  face-bridge-data:
