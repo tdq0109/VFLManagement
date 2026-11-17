@@ -74,7 +74,7 @@ export function SanPhamTable({ rows, hienClb, activeId, onRowClick }: Props) {
                   <span className="font-semibold tabular-nums text-ink">
                     {money(giaBanCua(sp))}
                   </span>
-                  <span className="text-[11px] text-muted">
+                  <span className="text-xs text-muted">
                     {thue > 0
                       ? t('sanPham.chuaVatLa', { soTien: money(sp.giaNiemYet) })
                       : t('sanPham.khongChiuThue')}

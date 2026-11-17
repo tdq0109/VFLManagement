@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { History } from 'lucide-react';
-import { Button, Pill } from '@/components/ui';
+import { Button, ConfirmDialog, Pill } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, money } from '@/lib/format';
 import { usePhienBanGia } from '../hooks/useSanPham';
@@ -24,6 +25,7 @@ export function PhienBanGiaPanel({ sanPham, duocSua }: { sanPham: SanPham; duocS
   const t = useT();
   const ds = usePhienBanGia(sanPham.id);
   const xoa = useXoaPhienBanNhap();
+  const [hoiXoa, setHoiXoa] = useState(false);
 
   return (
     <section className="space-y-2">
@@ -45,11 +47,29 @@ export function PhienBanGiaPanel({ sanPham, duocSua }: { sanPham: SanPham; duocS
               size="sm"
               variant="ghost"
               disabled={xoa.isPending}
-              onClick={() => xoa.mutate({ id: sanPham.id, versionId: sanPham.phienBanNhap!.id })}
+              onClick={() => setHoiXoa(true)}
             >
               {t('sanPham.phienBan.boNhap')}
             </Button>
           ) : null}
+          <ConfirmDialog
+            open={hoiXoa}
+            onOpenChange={setHoiXoa}
+            title={t('sanPham.phienBan.boNhap')}
+            description={t('sanPham.phienBan.lichDoiGia', {
+              soTien: money(sanPham.phienBanNhap.giaNiemYet),
+              ngay: fmtDate(sanPham.phienBanNhap.hieuLucTu),
+            })}
+            confirmLabel={t('sanPham.phienBan.boNhap')}
+            danger
+            pending={xoa.isPending}
+            onConfirm={() =>
+              xoa.mutate(
+                { id: sanPham.id, versionId: sanPham.phienBanNhap!.id },
+                { onSuccess: () => setHoiXoa(false) },
+              )
+            }
+          />
         </div>
       ) : null}
 
@@ -63,7 +83,7 @@ export function PhienBanGiaPanel({ sanPham, duocSua }: { sanPham: SanPham; duocS
                 <span className="block text-sm text-ink">
                   {t('sanPham.phienBan.so', { so: pb.soPhienBan })} · {money(pb.giaNiemYet)}
                 </span>
-                <span className="block text-[11px] text-muted">
+                <span className="block text-xs text-muted">
                   {pb.hieuLucDen
                     ? t('sanPham.phienBan.tuDen', { tu: pb.hieuLucTu, den: pb.hieuLucDen })
                     : t('sanPham.phienBan.tu', { tu: pb.hieuLucTu })}

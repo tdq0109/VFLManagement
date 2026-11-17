@@ -1,6 +1,9 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useChuaLuu } from '@/lib/hooks/useChuaLuu';
+import { useEnterChuyenO, useFocusODau } from '@/lib/hooks/useEnterChuyenO';
+import { useFocusLoiDau } from '@/lib/hooks/useFocusLoiDau';
 import { Button, FormField, MoneyInput, MultiSelect, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { money } from '@/lib/format';
@@ -27,6 +30,8 @@ interface Props {
   /** Bỏ trống thì dùng "Lưu". */
   submitLabel?: string;
   onSubmit: (input: KhuyenMaiInput) => void;
+  /** Báo màn cha form đang sửa dở (để Drawer hỏi "Bỏ thay đổi?" khi đóng). */
+  onChuaLuu?: (chuaLuu: boolean) => void;
   onCancel: () => void;
 }
 
@@ -37,6 +42,7 @@ export function KhuyenMaiForm({
   submitting = false,
   submitLabel,
   onSubmit,
+  onChuaLuu,
   onCancel,
 }: Props) {
   const t = useT();
@@ -79,8 +85,18 @@ export function KhuyenMaiForm({
     });
   }
 
+  /* CHUAN_UI §4: Enter chuyển ô, con trỏ vào ô đầu, lỗi máy chủ → về ô lỗi đầu, báo đang sửa dở. */
+  const formRef = useRef<HTMLFormElement>(null);
+  useEnterChuyenO(formRef);
+  useFocusODau(formRef);
+  useFocusLoiDau(formRef, fieldErrors && Object.keys(fieldErrors).length > 0 ? fieldErrors : null);
+  const chuaLuu = useChuaLuu(v, v);
+  useEffect(() => {
+    onChuaLuu?.(chuaLuu);
+  }, [chuaLuu, onChuaLuu]);
+  useEffect(() => () => onChuaLuu?.(false), [onChuaLuu]);
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4" noValidate>
       <FormField
         label={t('khuyenMai.maChuongTrinh')}
         htmlFor={`${uid}-ma`}

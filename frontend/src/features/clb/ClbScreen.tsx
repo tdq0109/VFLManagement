@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Building2, CalendarClock, Plus } from 'lucide-react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, ConfirmDialog, Drawer, FormField, HopThoai, PageHeader, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
+import { Button, Card, ConfirmDialog, Drawer, FormField, HopThoai, PageHeader, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
 import { GioMoCuaDialog } from '@/features/nhan-vien';
 import { ApiError } from '@/lib/api';
 import { keys } from '@/lib/query/keys';
@@ -123,8 +123,16 @@ function TaoClbDialog({ onClose, onTao }: { onClose: () => void; onTao: (id: str
   const tao = useLenhClb((v: TaoClbInput) => clbApi.tao(v), 'clb.tb.daTao');
   const loi = loiCua(tao.error, t);
   return (
-    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('clb.them')} description={t('clb.themMoTa')}>
-      <div className="space-y-3">
+    <HopThoai
+      open
+      onOpenChange={(o) => (!o ? onClose() : undefined)}
+      title={t('clb.them')}
+      description={t('clb.themMoTa')}
+      size="lg"
+      focusODau
+      chuaLuu={Boolean(f.ma.trim() || f.ten.trim() || f.diaChi?.trim() || f.dienThoai?.trim()) && !tao.isPending}
+    >
+      <VungNhap className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('clb.cot.ma')} htmlFor="clb-ma" required hint={t('clb.maGoiY')}>
             <input id="clb-ma" className="field text-sm uppercase" maxLength={30} value={f.ma} onChange={(e) => setF({ ...f, ma: e.target.value })} />
@@ -156,6 +164,7 @@ function TaoClbDialog({ onClose, onTao }: { onClose: () => void; onTao: (id: str
             {t('xepCa.dong')}
           </Button>
           <Button
+            data-nut-luu
             disabled={tao.isPending || !f.ma.trim() || !f.ten.trim()}
             onClick={() =>
               tao.mutate(f, {
@@ -169,7 +178,7 @@ function TaoClbDialog({ onClose, onTao }: { onClose: () => void; onTao: (id: str
             {t('clb.taoNut')}
           </Button>
         </div>
-      </div>
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -181,7 +190,7 @@ function ClbDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const q = useQuery({ queryKey: keys.clb.chiTiet(id), queryFn: () => clbApi.chiTiet(id) });
   const d = q.data;
   return (
-    <Drawer open onOpenChange={(o) => (!o ? onClose() : undefined)} title={d ? d.clb.ten : t('clb.tieuDe')} description={d ? `${d.clb.ma} · ${d.clb.muiGio}` : undefined}>
+    <Drawer open size="lg" onOpenChange={(o) => (!o ? onClose() : undefined)} title={d ? d.clb.ten : t('clb.tieuDe')} description={d ? `${d.clb.ma} · ${d.clb.muiGio}` : undefined}>
       <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {d ? <NoiDung key={`${d.clb.id}-${d.clb.hoatDong}`} d={d} /> : null}
       </QueryState>
@@ -204,7 +213,7 @@ function NoiDung({ d }: { d: ClbChiTiet }) {
     <div className="space-y-6">
       {loi ? <p className="rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">{loi}</p> : null}
 
-      <section className="space-y-3">
+      <VungNhap className="space-y-3">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Building2 className="h-4 w-4" aria-hidden />
           {t('clb.thongTin')}
@@ -239,13 +248,13 @@ function NoiDung({ d }: { d: ClbChiTiet }) {
           <Button variant={c.hoatDong ? 'danger' : 'subtle'} size="sm" onClick={() => setHoiTat(true)} disabled={sua.isPending}>
             {t(c.hoatDong ? 'clb.tat' : 'clb.bat')}
           </Button>
-          <Button size="sm" disabled={sua.isPending || !f.ten.trim()} onClick={() => sua.mutate(f)}>
+          <Button data-nut-luu size="sm" disabled={sua.isPending || !f.ten.trim()} onClick={() => sua.mutate(f)}>
             {t('xepCa.luu')}
           </Button>
         </div>
-      </section>
+      </VungNhap>
 
-      <section className="space-y-3">
+      <VungNhap className="space-y-3">
         <h3 className="text-sm font-semibold text-ink">{t('clb.nganHang')}</h3>
         <p className="text-xs text-muted">{t('clb.nganHangMoTa')}</p>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -265,11 +274,11 @@ function NoiDung({ d }: { d: ClbChiTiet }) {
               {t('clb.xoaTk')}
             </Button>
           ) : null}
-          <Button size="sm" disabled={sua.isPending} onClick={() => sua.mutate({ nganHangBin: nh.bin, soTaiKhoan: nh.so, tenTaiKhoan: nh.ten })}>
+          <Button data-nut-luu size="sm" disabled={sua.isPending} onClick={() => sua.mutate({ nganHangBin: nh.bin, soTaiKhoan: nh.so, tenTaiKhoan: nh.ten })}>
             {t('clb.luuTk')}
           </Button>
         </div>
-      </section>
+      </VungNhap>
 
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
