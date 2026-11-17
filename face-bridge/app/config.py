@@ -55,6 +55,9 @@ class Settings:
 
     offline_alert_seconds: int = int(os.getenv("OFFLINE_ALERT_SECONDS", "180"))
     monitor_interval: int = int(os.getenv("MONITOR_INTERVAL", "20"))
+    # Bao CRM "may con song" (device.online): ngay khi may Online / lan dau thay sau khi bridge khoi dong,
+    # sau do toi da 1 lan moi DEVICE_SEEN_SECONDS theo heartbeat. 0 = tat.
+    device_seen_seconds: int = int(os.getenv("DEVICE_SEEN_SECONDS", "300"))
 
     @property
     def command_url(self) -> str:

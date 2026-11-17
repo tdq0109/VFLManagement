@@ -13,6 +13,7 @@ import binascii
 import io
 import json
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -235,8 +236,10 @@ def handle_status(engine: Engine, topic: str, payload: dict) -> None:
             if old is not None and not old["online"]:
                 c.execute(insert(device_status_log).values(sn=sn, status="online", detail=clean(info.get("ip")), at=now))
                 log.info("Thiet bi %s online (%s)", sn, info.get("ip"))
+            _bao_con_song(c, sn, now, old, ip=ip, force=True)
         elif op == "HeartBeat":
-            _touch_device(c, sn, now, last_heartbeat_at=now)
+            old = _touch_device(c, sn, now, last_heartbeat_at=now)
+            _bao_con_song(c, sn, now, old, ip=(old or {}).get("ip"))
         elif op == "Offline":
             # Last Will: broker bao may rot. Chua canh bao ngay - monitor se canh bao neu > OFFLINE_ALERT_SECONDS
             exists = c.execute(select(devices.c.sn).where(devices.c.sn == sn)).first()
@@ -247,6 +250,30 @@ def handle_status(engine: Engine, topic: str, payload: dict) -> None:
                 c.execute(insert(devices).values(sn=sn, online=False, alerted=False, last_offline_at=now, updated_at=now))
             c.execute(insert(device_status_log).values(sn=sn, status="offline", detail="Last Will", at=now))
             log.warning("Thiet bi %s bao Offline (Last Will)", sn)
+
+
+_lan_bao_cuoi: dict[str, datetime] = {}
+_lan_bao_lock = threading.Lock()
+
+
+def _bao_con_song(c, sn: str, now: datetime, old: dict | None, ip: str | None, force: bool = False) -> None:
+    """Gui device.online sang CRM de man Thiet bi biet may dang ket noi (heartbeat khong di qua webhook).
+
+    Gui khi: may bao Online (force), lan dau thay may tu luc bridge khoi dong, hoac da qua DEVICE_SEEN_SECONDS
+    tu lan gui truoc. Bo qua neu _touch_device vua gui device.recovered (may dang 'mat ket noi' -> co lai).
+    """
+    if not settings.webhook_url or settings.device_seen_seconds <= 0:
+        return
+    with _lan_bao_lock:
+        truoc = _lan_bao_cuoi.get(sn)
+        vua_phuc_hoi = old is not None and old.get("alerted")
+        if not force and not vua_phuc_hoi and truoc is not None                 and (now - truoc).total_seconds() < settings.device_seen_seconds:
+            return
+        _lan_bao_cuoi[sn] = now
+    if vua_phuc_hoi:
+        return
+    _enqueue(c, "device.online", {"type": "device.online", "device_sn": sn, "ip": ip,
+                                  "at": now.replace(tzinfo=timezone.utc).isoformat()})
 
 
 def _enqueue(c, kind: str, payload: dict) -> None:

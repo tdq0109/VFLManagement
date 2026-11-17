@@ -67,7 +67,7 @@ public class ThietBiKhuonMatNhan {
         try {
             return switch (loai == null ? "" : loai) {
                 case "attendance.recognized" -> nhanSuKien(goc);
-                case "device.lost", "device.recovered" -> ketNoi(goc, "device.recovered".equals(loai));
+                case "device.lost", "device.recovered", "device.online" -> ketNoi(goc, !"device.lost".equals(loai));
                 default -> {
                     log.info("Webhook khuôn mặt: loại '{}' chưa hỗ trợ — bỏ qua", loai);
                     yield ResponseEntity.ok(KetQuaNhan.chi("ignored", "Loại sự kiện chưa hỗ trợ: " + loai));
@@ -158,15 +158,24 @@ public class ThietBiKhuonMatNhan {
         }
     }
 
-    /* ════════════════════════ device.lost / device.recovered ════════════════════════ */
-
+    /*
+     * ═══════════ device.lost / device.recovered / device.online ═══════════
+     * device.online: bridge báo máy đang kết nối (máy gửi Online, hoặc heartbeat — tối đa 1 lần / 5 phút), để màn
+     * Thiết bị không còn "Chưa thấy tín hiệu" khi máy đã kết nối mà chưa có ai quét mặt.
+     */
     private ResponseEntity<KetQuaNhan> ketNoi(JsonNode goc, boolean online) {
         String sn = text(goc, "device_sn");
         ThietBiKhuonMatGhi.May may = sn == null ? null : traMay(sn);
         if (may == null) return ResponseEntity.ok(KetQuaNhan.chi("ignored", "Máy chưa khai báo trong CRM"));
-        String chiTiet = online
-                ? "Kết nối lại sau ~" + goc.path("down_seconds").asLong(0) + " giây."
-                : "Không thấy tín hiệu ~" + goc.path("silent_seconds").asLong(0) + " giây (IP " + text(goc, "ip") + ").";
+        String ip = text(goc, "ip");
+        String chiTiet;
+        if (!online) {
+            chiTiet = "Không thấy tín hiệu ~" + goc.path("silent_seconds").asLong(0) + " giây (IP " + ip + ").";
+        } else if (goc.has("down_seconds")) {
+            chiTiet = "Kết nối lại sau ~" + goc.path("down_seconds").asLong(0) + " giây.";
+        } else {
+            chiTiet = "Máy đang kết nối" + (ip == null ? "." : " (IP " + ip + ").");
+        }
         ghi.capNhatKetNoi(may, online, chiTiet);
         return ResponseEntity.ok(KetQuaNhan.chi("processed", chiTiet));
     }

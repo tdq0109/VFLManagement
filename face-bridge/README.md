@@ -122,6 +122,7 @@ Khi chạy trong Docker, `docker-compose.yml` ghi đè `MQTT_HOST`, `DATABASE_UR
 | `COMMAND_ACK_TIMEOUT` | `20` | Giây chờ máy trả `<op>-Ack`; quá thì báo CRM `timeout` |
 | `OFFLINE_ALERT_SECONDS` | `180` | Cảnh báo khi máy im lặng quá số giây này |
 | `MONITOR_INTERVAL` | `20` | Chu kỳ kiểm tra (giây) |
+| `DEVICE_SEEN_SECONDS` | `300` | Gửi `device.online` theo heartbeat tối đa 1 lần / số giây này (`0` = tắt) |
 | `SNIFF_TOPICS`, `SNIFF_AUTO_ACK` | `#`, `0` | Chỉ dùng cho sniffer. **Không bật `SNIFF_AUTO_ACK=1` khi service đang chạy** |
 
 Đổi `.env` xong thì chạy `docker compose up -d` để áp dụng.
@@ -194,6 +195,7 @@ Header: `Content-Type: application/json`, `X-Event-Kind`, `X-Outbox-Id`, và
 | `attendance.recognized` | Mỗi bản ghi mới (kể cả gửi bù) | `{"type", "event": {… như API …}}` |
 | `device.lost` | Máy im lặng > `OFFLINE_ALERT_SECONDS` | `{"type", "device_sn", "name", "ip", "silent_seconds", "last_seen_at"}` |
 | `device.recovered` | Máy có tín hiệu lại sau khi đã cảnh báo | `{"type", "device_sn", "down_seconds", "at"}` |
+| `device.online` | Máy báo Online; lần đầu thấy máy từ khi bridge khởi động; rồi theo heartbeat, tối đa 1 lần / `DEVICE_SEEN_SECONDS` | `{"type", "device_sn", "ip", "at"}` |
 
 Kiểm tra chữ ký phía nhận (Python):
 ```python

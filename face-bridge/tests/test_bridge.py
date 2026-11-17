@@ -137,6 +137,48 @@ class T2Devices(unittest.TestCase):
         self.assertIn("device.recovered", kinds)
 
 
+class T2bDeviceOnline(unittest.TestCase):
+    """CRM chi biet may dang ket noi qua webhook -> bridge bao device.online (heartbeat thi thua dan)."""
+
+    def _kinds(self, sn):
+        with engine.connect() as c:
+            return [r.kind for r in c.execute(select(outbox.c.kind).where(outbox.c.payload.like(f'%"{sn}"%')))]
+
+    def test_heartbeat_dau_tien_bao_ngay_sau_do_thua(self):
+        sn = "DEV-HB"
+        hb = {"operator": "HeartBeat", "info": {"facesluiceId": sn}}
+        ingest.handle_status(engine, "mqtt/face/heartbeat", hb)
+        ingest.handle_status(engine, "mqtt/face/heartbeat", hb)
+        self.assertEqual(self._kinds(sn).count("device.online"), 1)
+        # qua DEVICE_SEEN_SECONDS -> bao lai
+        ingest._lan_bao_cuoi[sn] = utcnow() - timedelta(seconds=ingest.settings.device_seen_seconds + 1)
+        ingest.handle_status(engine, "mqtt/face/heartbeat", hb)
+        self.assertEqual(self._kinds(sn).count("device.online"), 2)
+
+    def test_online_luon_bao_kem_ip(self):
+        sn = "DEV-ON"
+        info = {"facesluiceId": sn, "ip": "", "wifiIp": "192.168.1.183", "facesname": "Face1"}
+        ingest.handle_status(engine, "mqtt/face/basic", {"operator": "Online", "info": info})
+        ingest.handle_status(engine, "mqtt/face/basic", {"operator": "Online", "info": info})
+        self.assertEqual(self._kinds(sn).count("device.online"), 2)
+        with engine.connect() as c:
+            p = json.loads(c.execute(select(outbox.c.payload).where(outbox.c.kind == "device.online")
+                                     .where(outbox.c.payload.like(f'%"{sn}"%'))).first().payload)
+        self.assertEqual(p["ip"], "192.168.1.183")
+        self.assertEqual(p["device_sn"], sn)
+
+    def test_phuc_hoi_khong_bao_trung(self):
+        sn = "DEV-RC"
+        ingest.handle_status(engine, "mqtt/face/heartbeat", {"operator": "HeartBeat", "info": {"facesluiceId": sn}})
+        with engine.begin() as c:
+            c.execute(update(devices).where(devices.c.sn == sn).values(alerted=True, online=False))
+        ingest._lan_bao_cuoi.pop(sn, None)
+        ingest.handle_status(engine, "mqtt/face/heartbeat", {"operator": "HeartBeat", "info": {"facesluiceId": sn}})
+        kinds = self._kinds(sn)
+        self.assertEqual(kinds.count("device.recovered"), 1)
+        self.assertEqual(kinds.count("device.online"), 1)
+
+
 class _Hook(BaseHTTPRequestHandler):
     received = []
     fail_first = True

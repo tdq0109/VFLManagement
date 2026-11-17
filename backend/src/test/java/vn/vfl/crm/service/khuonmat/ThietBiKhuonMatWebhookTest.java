@@ -76,4 +76,19 @@ class ThietBiKhuonMatWebhookTest {
         assertThat(ThietBiKhuonMatXuLy.khoaChongLap("x".repeat(40), "y".repeat(40), t).length()).isLessThan(150);
         assertThat(ThietBiKhuonMatXuLy.maThietBi("DAH1017", "2568049")).isEqualTo("DAH1017:2568049");
     }
+
+    @Test
+    @DisplayName("EditPerson: SĐT chỉ giữ số (và + đầu), giới tính male/female/Nam/Nữ → 0/1")
+    void thongTinLenMay() {
+        assertThat(LenhKhuonMatBridge.soDienThoai(" 0909.976-010 ")).isEqualTo("0909976010");
+        assertThat(LenhKhuonMatBridge.soDienThoai("+84 909 976 010")).isEqualTo("+84909976010");
+        assertThat(LenhKhuonMatBridge.soDienThoai("chưa có")).isNull();
+        assertThat(LenhKhuonMatBridge.soDienThoai(null)).isNull();
+        assertThat(LenhKhuonMatBridge.gioiTinh("male")).isZero();
+        assertThat(LenhKhuonMatBridge.gioiTinh("Nam")).isZero();
+        assertThat(LenhKhuonMatBridge.gioiTinh("FEMALE")).isEqualTo(1);
+        assertThat(LenhKhuonMatBridge.gioiTinh("Nữ")).isEqualTo(1);
+        assertThat(LenhKhuonMatBridge.gioiTinh("other")).isNull();
+        assertThat(LenhKhuonMatBridge.gioiTinh(null)).isNull();
+    }
 }
