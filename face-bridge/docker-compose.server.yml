@@ -1,0 +1,73 @@
+# face-bridge chạy TRÊN MÁY CHẠY CRM (VPS / server) — máy chấm công kết nối qua mạng ngoài vào cổng MQTT.
+#
+#   face-mqtt     broker (mosquitto/server): tài khoản bridge + tài khoản máy từ .env, ACL theo số serial
+#   face-bridge   nhận sự kiện → webhook backend (gọi trong máy, không qua internet); hỏi lệnh đăng ký / xoá mặt
+#
+# Chạy (trong thư mục face-bridge, build ngay trên server — không cần ảnh CI):
+#   cp .env.server.example .env.server   # điền giá trị
+#   docker compose -f docker-compose.server.yml --env-file .env.server up -d --build
+#
+# Khác bản chạy trên PC trong CLB (docker-compose.yml): broker mở ra mạng ngoài nên có 2 tài khoản + ACL,
+# API của bridge chỉ mở trong máy (127.0.0.1), không ghi log thô (có tên người) trừ khi bật.
+# Cách gắn vào stack deploy/ (dùng tên dịch vụ backend:8080): xem docs/CHAY_TREN_SERVER.md.
+
+name: face-server
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  face-mqtt:
+    build: ./mosquitto/server
+    image: vfl-face-mqtt:local
+    restart: unless-stopped
+    environment:
+      MQTT_BRIDGE_USER: ${FACE_MQTT_BRIDGE_USER:-face-bridge}
+      MQTT_BRIDGE_PASS: ${FACE_MQTT_BRIDGE_PASS:-}
+      MQTT_DEVICE_USER: ${FACE_MQTT_DEVICE_USER:-faceagent}
+      MQTT_DEVICE_PASS: ${FACE_MQTT_DEVICE_PASS:-}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      # Máy chấm công trỏ vào <IP server>:<cổng này>. Mở firewall cổng này, nên chỉ cho IP public của CLB.
+      - "${FACE_MQTT_PORT:-1883}:1883"
+    volumes:
+      - mqtt-data:/mosquitto/data
+    logging: *logging
+
+  face-bridge:
+    build: .
+    image: vfl-face-bridge:local
+    restart: unless-stopped
+    depends_on:
+      - face-mqtt
+    environment:
+      MQTT_HOST: face-mqtt
+      MQTT_PORT: "1883"
+      MQTT_USER: ${FACE_MQTT_BRIDGE_USER:-face-bridge}
+      MQTT_PASS: ${FACE_MQTT_BRIDGE_PASS:-}
+      MQTT_CLIENT_ID: face-bridge
+      DEVICE_TZ: ${FACE_DEVICE_TZ:-+07:00}
+      # Backend nhìn từ container. Mặc định: backend chạy trên chính máy này, cổng 8080.
+      # Cùng stack deploy/: http://backend:8080/... (bản test: http://vfl-test-backend:8080/...) + nối mạng, xem docs.
+      WEBHOOK_URL: ${FACE_BRIDGE_WEBHOOK_URL:-http://host.docker.internal:8080/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien}
+      WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      DATABASE_URL: sqlite:////app/data/face_bridge.db
+      IMAGE_DIR: /app/data/images
+      RAW_LOG_DIR: ${FACE_BRIDGE_RAW_LOG_DIR:-}
+      API_TOKEN: ${FACE_BRIDGE_API_TOKEN:-}
+      TZ: Asia/Ho_Chi_Minh
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Chỉ trong máy: http://127.0.0.1:8090/health, /devices/status
+      - "127.0.0.1:${FACE_BRIDGE_API_PORT:-8090}:8080"
+    volumes:
+      - bridge-data:/app/data
+    logging: *logging
+
+volumes:
+  mqtt-data:
+  bridge-data:

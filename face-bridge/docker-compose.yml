@@ -1,0 +1,39 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: face-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    logging: *logging
+
+  face-bridge:
+    build: .
+    image: face-bridge:1.0
+    container_name: face-bridge
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    env_file: .env
+    environment:
+      # Trong Docker: noi broker qua ten service; DB/anh nam trong volume ./data
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      DATABASE_URL: sqlite:////app/data/face_bridge.db
+      IMAGE_DIR: /app/data/images
+      RAW_LOG_DIR: /app/data/mqtt-log
+    ports:
+      - "${API_PORT:-8080}:8080"
+    volumes:
+      - ./data:/app/data
+    logging: *logging
