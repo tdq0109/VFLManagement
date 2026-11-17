@@ -18,3 +18,4 @@ export { toast, Toaster, type ToastItem, type ToastTone } from './Toast';
 export { ErrorBoundary } from './ErrorBoundary';
 export { NgayInput, NgayGioInput, ThangInput } from './NgayInput';
 export { GioInput } from './GioInput';
+export { NhomChon, type LuaChonNhom } from './NhomChon';

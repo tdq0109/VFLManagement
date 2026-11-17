@@ -1,0 +1,129 @@
+# Chuẩn giao diện CRM VFL
+
+Chuẩn chung cho mọi màn của `frontend/`. Màn mới làm theo đúng chuẩn này; màn cũ được đưa về chuẩn theo kế hoạch các đợt (Đợt 1–9, xem `Danh_gia_UI_UX_toan_bo_va_ke_hoach_sua_2026-11-17.md`).
+Bản rút gọn để kiểm khi code nằm ở `frontend/CLAUDE.md`.
+
+Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung cấp, chưa có thì làm theo dòng "Tạm thời".
+
+---
+
+## 1. Thiết bị mục tiêu
+
+| | Quy định |
+|---|---|
+| Thiết bị | Máy tính ≥1280px và **tablet ngang 1024px** (iPad ở quầy lễ tân). Điện thoại chỉ cần dùng được, không tối ưu |
+| Mốc | `xl` = 1280px. Dưới `xl` là chế độ tablet |
+| Tablet | Nút cao ≥40px, ô nhập chữ 16px (Safari không tự phóng to), khoảng cách giữa hai nút bấm được ≥8px (`gap-2`) |
+| Viết class | Cỡ máy tính là cỡ gốc, chỉ nâng ở tablet bằng `max-xl:` (vd. `h-8 max-xl:h-10`). Không viết `h-10 xl:h-8`: `className` truyền vào sẽ thua `xl:` ở máy tính |
+| Kiểm | Mở màn ở 1024px: không cuộn ngang **cả trang** (bảng cuộn ngang trong khung được), lưới form 2 cột tự về 1 cột khi hẹp |
+
+## 2. Màu và chữ
+
+| | Quy định |
+|---|---|
+| Màu | Chỉ dùng token trong `tailwind.config.ts` (`brand`, `ink`, `muted`, `line`, `ok`, `warn`, `bad`, `pill-*`…). Không mã màu thô (`#…`), không bảng màu Tailwind (`red-700`, `slate-500`) trong component. Ngoại lệ: canvas (chữ ký, QR, khung camera) |
+| Viền | `line` (1,26:1) để kẻ bảng, chia khối. `line-strong` (3,13:1) cho viền **ô nhập** — `.field` đã dùng sẵn |
+| Cỡ chữ | Nền 15px. Chữ đọc được (bảng, ghi chú, gợi ý, lỗi) tối thiểu `text-xs` (12px). `text-2xs` (11px) **chỉ** cho nhãn pill / badge. Cấm `text-[10px]`, `text-[11px]` |
+| Số | Cột số, tiền, giờ: `tabular-nums` (`Td align="right"` tự bật) |
+| Màu mang nghĩa | Không chỉ dùng màu để báo trạng thái: kèm chữ hoặc icon (▲▼, "Quá hạn") |
+| Icon | `lucide-react`. Không dùng emoji làm icon. Icon đứng cạnh chữ: `aria-hidden` |
+
+## 3. Nút và điều khiển
+
+| Trường hợp | Dùng | Ghi chú |
+|---|---|---|
+| Mọi nút | `<Button>` | Không tự style `<button>`. Cần kiểu mới thì thêm biến thể vào `Button.tsx` |
+| Nút chính của màn / form | `variant="primary"` | Mỗi vùng **một** nút primary |
+| Nút phụ | `variant="ghost"` hoặc `"subtle"` | |
+| Xoá, huỷ, ngừng | `variant="danger"` | Luôn qua `ConfirmDialog` (mục 6) |
+| Chữ dạng liên kết (Xem tất cả, Bỏ lọc) | `variant="link"` | |
+| Nút chỉ có icon | `size="icon"` + `aria-label` | TypeScript bắt buộc `aria-label`; nhãn tự hiện khi rê chuột |
+| Chọn một trong ≤5 giá trị ngắn (Tất cả / Sale / PT) | `<NhomChon>` | Không ghép tay cụm `<button aria-pressed>` |
+| Chọn một, ≤15 lựa chọn | `<select className="field">` | |
+| Chọn một, >15 lựa chọn hoặc danh sách người (nhân viên, sale, khách) | Combobox có tìm **(Đợt 1)** | Tạm thời: `MultiSelect` |
+| Chọn nhiều | `MultiSelect` / `ChonNhieuThe` | |
+| Tiền | `MoneyInput` | |
+| Ngày / giờ / tháng | `NgayInput`, `NgayGioInput`, `ThangInput`, `GioInput` | Không dùng `<input type="date">` trần |
+
+## 4. Form
+
+| | Quy định |
+|---|---|
+| Ô nhập | Mọi ô bọc `FormField` (nhãn hiển thị, `*` nếu bắt buộc, gợi ý, lỗi). Ô không thể có nhãn hiển thị thì `aria-label`. **Không** dùng placeholder thay nhãn |
+| Lỗi | Lỗi từ API: `error={loi?.fieldError('tenTruong')}` (BE trả ProblemDetails `errors`). Lỗi ở ngay dưới ô, không chỉ báo toast |
+| Bàn phím | **Enter sang ô kế**; ở ô cuối Enter **nhảy tới nút Lưu, không tự lưu**; Enter tại nút Lưu hoặc **Ctrl+Enter** mới lưu; Shift+Enter lùi một ô; textarea Enter xuống dòng. Phải bỏ qua Enter khi bộ gõ đang ghép chữ (`e.isComposing`, `keyCode 229`) — hook `useEnterChuyenO` **(Đợt 1)** |
+| Ô có Enter riêng | Ô tìm-và-chọn, ô nhập mã… gắn `data-enter="rieng"` để hook bỏ qua **(Đợt 1)** |
+| Khi gửi | Nút Lưu `disabled={mutation.isPending}`; xong thì `toast.ok(...)` |
+| Mở form | Con trỏ ở ô nhập đầu tiên **(Đợt 1)**. Tạm thời: `autoFocus` cho ô đầu |
+| Đóng khi chưa lưu | Drawer / HopThoai có form truyền `chuaLuu` để hỏi "Bỏ thay đổi?" **(Đợt 1)** |
+| Kích thước | ≤8 ô: Drawer mặc định; 9–15 ô: rộng `lg`, lưới 2 cột; >15 ô: rộng `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2` |
+| Chọn khung | Form một thao tác giữa màn → `HopThoai`; xem chi tiết / form thêm-sửa bên phải → `Drawer`; chỉ hỏi có/không → `ConfirmDialog` |
+
+## 5. Danh sách và bảng
+
+| | Quy định |
+|---|---|
+| Phân trang | Danh sách có thể vượt ~50 dòng **phải** phân trang **phía server**. Danh mục nhỏ cố định (CLB, khu, vai trò) thì không cần |
+| Số dòng | Chọn **20 / 50 / 100**, mặc định 20 |
+| Thanh phân trang | `Pagination` — có tổng bản ghi, số trang, đầu/cuối, đến trang **(Đợt 2)**. Tạm thời: `Pagination` hiện tại |
+| Giữ trạng thái | Trang, bộ lọc, sắp xếp nằm trên URL (`?trang=&...`) để F5 / quay lại / gửi link không mất — `useTrangThaiUrl` **(Đợt 2)**. Tạm thời: `useTrangTheoPhamVi` (về trang 1 khi đổi CLB) |
+| Về trang 1 | Khi đổi bộ lọc, chuỗi tìm, CLB đang xem |
+| Tìm kiếm | Gõ là lọc, debounce 300ms (`useDebouncedValue`), Enter lọc ngay, có nút xoá. Không bắt bấm nút kính lúp |
+| Bảng | `Table`, `Th`, `Td`. Cột số / tiền `align="right"`. Bảng dài: tiêu đề dính; bảng ≥8 cột: cột đầu dính **(Đợt 2)** |
+| Sắp xếp | Bấm tiêu đề cột, có mũi tên và `aria-sort` **(Đợt 2)**. Tạm thời: một ô chọn "Sắp xếp" cạnh bộ lọc |
+| Tải / lỗi / rỗng | Bọc trong `QueryState` (có nút Thử lại). Rỗng ghi rõ lý do ("Chưa có hội viên khớp bộ lọc") |
+| Khối thống kê trên danh sách | Không đẩy danh sách xuống khỏi màn đầu: khối phụ cho thu gọn và nhớ lựa chọn. Bảng phụ dài (vd. xếp hạng người bán) mặc định hiện 5 dòng + "Xem tất cả (N)" |
+
+## 6. Phản hồi và thao tác nguy hiểm
+
+| | Quy định |
+|---|---|
+| Xác nhận | Xoá / huỷ / ngừng / thu hồi → `ConfirmDialog danger` nêu rõ đối tượng ("Huỷ đăng ký của Nguyễn An?"). **Cấm** `window.confirm`, `alert` |
+| Thao tác hàng loạt | Xác nhận kèm số lượng ("Chia 12 lead cho…") |
+| Thông báo | Thành công: `toast.ok`; lỗi không gắn được vào ô: `toast.error` với câu nêu nguyên nhân + cách xử lý |
+| Đang xử lý | Nút đang gửi bị khoá; tải dữ liệu dùng `QueryState` |
+
+## 7. Điều hướng và khung màn
+
+| | Quy định |
+|---|---|
+| Thêm màn | Thêm một dòng vào `NAV` (`components/shell/navigation.ts`) kèm quyền (`permissionAny` / `minRole`) và `nhom`. Mục cùng nhóm đứng liền nhau |
+| Nhóm menu | 8 nhóm: Tổng quan & báo cáo · Khách tiềm năng · Hội viên · Bán hàng · Thu chi · Lịch & lớp · Nhân sự · Cài đặt (khoá `nav.nhom.*`) **(Đợt 3 chuyển menu sang)** |
+| Tiêu đề màn | `PageHeader` — đúng một `h1`, mô tả, nút hành động bên phải |
+| Đường dẫn | Màn chi tiết có URL riêng; trạng thái danh sách nằm trên URL (mục 5) |
+| Màn bị tắt / thiếu quyền | Báo lý do, không để trang trắng |
+
+## 8. Tiếp cận
+
+| | Quy định |
+|---|---|
+| Focus | Không gỡ viền focus (`:focus-visible` toàn cục đã có) |
+| `title=` | Chỉ để **bổ sung**. Thông tin cần cho thao tác phải hiện thành chữ (bàn phím và tablet không rê chuột được) |
+| Hộp thoại | Dùng `Drawer` / `HopThoai` / `ConfirmDialog` (Radix: khoá focus, Esc đóng). Không tự dựng modal |
+
+## 9. Chuỗi giao diện (i18n)
+
+| | Quy định |
+|---|---|
+| Không viết cứng | Mọi chữ người dùng thấy đi qua `t('khoa')`, thêm vào **cả** `vi.json` và `en.json` |
+| Khoá | Theo nhóm màn: `lead.*`, `hoiVien.*`… Khoá dùng chung đã có: `action.*` (Lưu, Huỷ, Tìm, Thêm, Bỏ thay đổi, Tiếp tục sửa, Xoá tìm kiếm), `nen.*`, `phanTrang.*`, `nav.nhom.*` — dùng lại, không tạo trùng |
+| Vị trí | Chỉ thêm khoá vào khối của nhóm màn mình sửa (tránh xung đột khi nhiều nhánh cùng sửa file) |
+| Kiểm | `npm run i18n-con-lai` không được tăng |
+
+## 10. Checklist trước khi mở PR có giao diện
+
+1. Màn cấp 1 dùng `PageHeader`, một `h1`; màn mới đã thêm vào `NAV` có quyền + nhóm.
+2. Mọi ô có nhãn qua `FormField` hoặc `aria-label`; lỗi API gắn vào ô.
+3. Form: Enter chuyển ô, ô cuối → nút Lưu, Ctrl+Enter lưu (Đợt 1: hook; trước đó ít nhất không để Enter lưu nhầm form dài).
+4. Drawer / HopThoai có form: đúng độ rộng theo số ô; truyền `chuaLuu` (Đợt 1).
+5. Danh sách lớn phân trang phía server, 20/50/100; trang + lọc + sắp xếp trên URL (Đợt 2).
+6. Tìm kiếm: gõ là lọc, debounce 300ms.
+7. Xoá / huỷ / ngừng có `ConfirmDialog`; không `window.confirm` / `alert`.
+8. Chỉ dùng `Button` (`size="icon"` có `aria-label`), `NhomChon` cho nhóm chọn một.
+9. Không `text-[10px]` / `text-[11px]`; `text-2xs` chỉ cho pill.
+10. Chỉ dùng token màu; không emoji làm icon.
+11. Ô chọn >15 lựa chọn có tìm được.
+12. Thông tin cần thiết không chỉ nằm trong `title=`.
+13. Mở ở 1024px: không cuộn ngang cả trang, nút ≥40px.
+14. Chữ mới có trong `vi.json` + `en.json`, đúng khối của nhóm màn.
+15. `npm run kiem-tra` sạch.

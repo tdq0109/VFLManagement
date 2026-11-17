@@ -28,9 +28,14 @@
    lặp lại thì bọc thành component React, đừng bọc thành class CSS.
    ============================================================================ */
 @layer components {
+  /* Thiết bị mục tiêu: máy tính ≥1280px và tablet ngang 1024px (CHUAN_UI.md §1).
+     Dưới 1280px ô nhập chữ 16px, cao ~44px: Safari trên iPad tự phóng to khi
+     chạm ô có chữ <16px, và ô thấp khó chạm. Từ 1280px giữ mật độ cũ (15px).
+     Viền dùng line-strong (≥3:1) để ô nhập nhìn ra được. */
   .field {
-    @apply w-full rounded-control border border-line bg-white px-2.5 py-2
-           text-ink placeholder:text-muted
-           focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand;
+    @apply w-full rounded-control border border-line-strong bg-white px-2.5 py-2.5
+           text-[16px] text-ink placeholder:text-muted
+           focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand
+           xl:py-2 xl:text-base;
   }
 }
