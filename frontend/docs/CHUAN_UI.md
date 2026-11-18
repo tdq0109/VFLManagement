@@ -63,7 +63,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Đóng khi chưa lưu | `const chuaLuu = useChuaLuu(banDau, form, idBanGhi)` rồi truyền `chuaLuu` cho Drawer / HopThoai: Esc / bấm nền / ✕ thì hỏi "Bỏ thay đổi?", tải lại trang thì trình duyệt hỏi. Lưu xong đóng bằng `setMo(false)` |
 | Lỗi sau khi lưu | `useFocusLoiDau(formRef, mutation.error)` — con trỏ tới ô lỗi đầu. `FormField` tự gắn `aria-invalid` / `aria-describedby` khi con là một ô nhập |
 | Kích thước | Prop `size` của Drawer / HopThoai. ≤8 ô: `md` (mặc định); 9–15 ô: `lg`, lưới 2 cột; >15 ô: `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2` |
-| Chọn khung | Form một thao tác giữa màn → `HopThoai`; xem chi tiết / form thêm-sửa bên phải → `Drawer`; chỉ hỏi có/không → `ConfirmDialog` |
+| Chọn khung | Form một thao tác giữa màn → `HopThoai`; xem chi tiết / form thêm-sửa (hộp giữa màn, rộng theo `size`) → `Drawer`; chỉ hỏi có/không → `ConfirmDialog` |
 
 ## 5. Danh sách và bảng
 
