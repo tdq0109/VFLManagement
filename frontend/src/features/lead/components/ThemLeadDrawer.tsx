@@ -422,6 +422,37 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
 
         </fieldset>
 
+        {/* Thêm thông tin — đủ ô hồ sơ bước 1–2 (mốc báo giá); thu gọn để form tiếp nhận nhanh vẫn ngắn. */}
+        <fieldset className="space-y-3">
+          <legend className="sr-only">{t('lead.them.themThongTin')}</legend>
+          <Button
+            variant="ghost"
+            className="w-full justify-between"
+            aria-expanded={moThem}
+            aria-controls="tl-them"
+            onClick={() => setMoThem((m) => !m)}
+          >
+            <span>
+              {t('lead.them.themThongTin')}
+              <span className="ml-2 text-xs font-normal text-muted">
+                {t('lead.them.daDien', { so: soThemDaDien, tong: O_THEM.length })}
+              </span>
+            </span>
+            <ChevronDown className={cn('h-4 w-4 transition-transform', moThem && 'rotate-180')} aria-hidden />
+          </Button>
+          {moThem ? (
+            <div id="tl-them" className="grid gap-3 sm:grid-cols-2">
+              {O_THEM.map((o) => (
+                <div key={o.khoa} className={cn(o.kieu === 'textarea' && 'sm:col-span-2')}>
+                  <FormField label={t(`lead.hsmr.o.${o.khoa}`)} htmlFor={`hsmr-${o.khoa}`} error={hien(o.khoa)}>
+                    <ONhapHoSo o={o} giaTri={gt[o.khoa] ?? ''} onChange={(v) => doiGt(o.khoa, v)} />
+                  </FormField>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </fieldset>
+
         {/* Nhu cầu */}
         <fieldset className="space-y-3">
           <legend className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-ink">
@@ -490,37 +521,6 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
               </FormField>
             </div>
           </div>
-        </fieldset>
-
-        {/* Thêm thông tin — đủ ô hồ sơ bước 1–2 (mốc báo giá); thu gọn để form tiếp nhận nhanh vẫn ngắn. */}
-        <fieldset className="space-y-3">
-          <legend className="sr-only">{t('lead.them.themThongTin')}</legend>
-          <Button
-            variant="ghost"
-            className="w-full justify-between"
-            aria-expanded={moThem}
-            aria-controls="tl-them"
-            onClick={() => setMoThem((m) => !m)}
-          >
-            <span>
-              {t('lead.them.themThongTin')}
-              <span className="ml-2 text-xs font-normal text-muted">
-                {t('lead.them.daDien', { so: soThemDaDien, tong: O_THEM.length })}
-              </span>
-            </span>
-            <ChevronDown className={cn('h-4 w-4 transition-transform', moThem && 'rotate-180')} aria-hidden />
-          </Button>
-          {moThem ? (
-            <div id="tl-them" className="grid gap-3 sm:grid-cols-2">
-              {O_THEM.map((o) => (
-                <div key={o.khoa} className={cn(o.kieu === 'textarea' && 'sm:col-span-2')}>
-                  <FormField label={t(`lead.hsmr.o.${o.khoa}`)} htmlFor={`hsmr-${o.khoa}`} error={hien(o.khoa)}>
-                    <ONhapHoSo o={o} giaTri={gt[o.khoa] ?? ''} onChange={(v) => doiGt(o.khoa, v)} />
-                  </FormField>
-                </div>
-              ))}
-            </div>
-          ) : null}
         </fieldset>
 
         {/* Phân bổ */}
