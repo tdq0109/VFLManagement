@@ -201,11 +201,11 @@ function BangHlv({ d, dong }: { d: BangLuongLop; dong: DongHlv[] }) {
   };
 
   return (
-    <Table>
+    <Table dinhTieuDe dinhCotDau>
       <thead>
         <tr>
-          <Th>{t('nhanSu.luong.cot.maNv')}</Th>
           <Th>{t('nhanSu.lop.hlv')}</Th>
+          <Th>{t('nhanSu.luong.cot.maNv')}</Th>
           <Th>{t('nhanSu.lop.monDay')}</Th>
           <Th align="right">{t('nhanSu.lop.gia60')}</Th>
           <Th align="right">{t('nhanSu.lop.gia45')}</Th>
@@ -226,19 +226,19 @@ function BangHlv({ d, dong }: { d: BangLuongLop; dong: DongHlv[] }) {
           const loi = loiCua(r);
           return (
             <tr key={r.nhanVien.id}>
-              <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
               <Td>
                 <TenNguoi
                   nv={r.nhanVien}
                   phu={
                     r.hang ? (
-                      <Pill className="ml-1.5 px-1.5 py-0 text-[10px]" tone={r.hang === 'Master' ? 'ok' : 'default'}>
+                      <Pill className="ml-1.5 px-1.5 py-0 text-2xs" tone={r.hang === 'Master' ? 'ok' : 'default'}>
                         {r.hang}
                       </Pill>
                     ) : null
                   }
                 />
               </Td>
+              <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
               <Td className="max-w-[220px] text-xs">
                 <MonDay mon={r.monDay} />
               </Td>
@@ -254,7 +254,7 @@ function BangHlv({ d, dong }: { d: BangLuongLop; dong: DongHlv[] }) {
                 ) : (
                   money(r.donGiaLop)
                 )}
-                {loi ? <p className="mt-0.5 text-[11px] text-bad">{loi}</p> : null}
+                {loi ? <p className="mt-0.5 text-xs text-bad">{loi}</p> : null}
               </Td>
               <Td align="right" className="text-muted">
                 {money(giaTheoHeSo(g.lop, d, '45'))}

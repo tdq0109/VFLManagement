@@ -27,7 +27,7 @@ export function DaiSo({ o, className }: { o: readonly OSo[]; className?: string 
         >
           <p className="text-xs text-muted">{x.nhan}</p>
           <p className="text-lg font-bold tabular-nums text-ink">{x.giaTri}</p>
-          {x.phu ? <p className="text-[11px] text-muted">{x.phu}</p> : null}
+          {x.phu ? <p className="text-xs text-muted">{x.phu}</p> : null}
         </div>
       ))}
     </div>

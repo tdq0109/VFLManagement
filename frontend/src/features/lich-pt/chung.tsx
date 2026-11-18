@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Button, Drawer, FormField, HopThoai, Pill, type PillProps, NgayGioInput } from '@/components/ui';
+import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, Pill, type PillProps, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
@@ -112,7 +112,8 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
   const hopLe = Number.isInteger(so(mo)) && Number.isInteger(so(anHan)) && (theoGoi || so(hanGio) >= 0);
 
   return (
-    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('lichPt.cauHinh.tieuDe')} size="lg">
+    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('lichPt.cauHinh.tieuDe')} size="lg" focusODau>
+      <VungNhap>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -187,6 +188,7 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
           </Button>
         </div>
       </form>
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -316,7 +318,8 @@ export function DatLichDialog({
   const chonThu = laThu && (doiTuong === 'hoi-vien' ? Boolean(hoiVien) && !lechSuat : Boolean(lead));
 
   return (
-    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('lichPt.dat.tieuDe')} size="lg">
+    <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('lichPt.dat.tieuDe')} size="lg" focusODau>
+      <VungNhap>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -371,7 +374,7 @@ export function DatLichDialog({
               )}
             >
               <span className="block font-semibold text-ink">{t(`lichPt.loaiBuoi.${x}`)}</span>
-              <span className="block text-[11px] text-muted">{t(`lichPt.loaiBuoi.goiY.${x}`)}</span>
+              <span className="block text-xs text-muted">{t(`lichPt.loaiBuoi.goiY.${x}`)}</span>
             </button>
           ))}
         </div>
@@ -570,15 +573,17 @@ export function DatLichDialog({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('lichPt.hlv')} htmlFor="pt-hlv" required>
-            <select id="pt-hlv" className="field text-sm" value={hlvId} onChange={(e) => setHlvId(e.target.value)} required>
-              <option value="">{t('lichPt.dat.chonHlv')}</option>
-              {hlv.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.hoTen}
-                  {goi?.hlvPhuTrachId === h.id ? ` (${t('lichPt.phuTrach')})` : ''}
-                </option>
-              ))}
-            </select>
+            <ChonMot
+              id="pt-hlv"
+              placeholder={t('lichPt.dat.chonHlv')}
+              giaTri={hlvId}
+              onChange={(v) => setHlvId(v ?? '')}
+              muc={hlv.map((h) => ({
+                giaTri: h.id,
+                nhan: h.hoTen,
+                phu: goi?.hlvPhuTrachId === h.id ? t('lichPt.phuTrach') : undefined,
+              }))}
+            />
           </FormField>
           <FormField label={t('lichPt.dat.batDau')} htmlFor="pt-bd" required>
             <NgayGioInput id="pt-bd" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
@@ -607,6 +612,7 @@ export function DatLichDialog({
           </Button>
         </div>
       </form>
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -800,13 +806,12 @@ function DoiLichForm({ b, danhMuc, onXong }: { b: BuoiPt; danhMuc?: DanhMucPt; o
     <KhungForm tieuDe={t('lichPt.tt.doi-lich')}>
       <div className="grid gap-2 sm:grid-cols-2">
         <NgayGioInput aria-label={t('lichPt.dat.batDau')} className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} />
-        <select aria-label={t('lichPt.hlv')} className="field text-sm" value={hlvId} onChange={(e) => setHlvId(e.target.value)}>
-          {hlv.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.hoTen}
-            </option>
-          ))}
-        </select>
+        <ChonMot
+          aria-label={t('lichPt.hlv')}
+          giaTri={hlvId}
+          onChange={(v) => setHlvId(v ?? '')}
+          muc={hlv.map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
+        />
       </div>
       <input className="field text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {doi.error ? <p className="text-sm text-bad">{loiCua(doi.error, t)}</p> : null}

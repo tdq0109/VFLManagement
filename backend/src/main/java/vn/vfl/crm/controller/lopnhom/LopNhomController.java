@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.dto.lopnhom.LopNhomViews;
 import vn.vfl.crm.service.lopnhom.LopNhomService;
 
@@ -70,11 +71,13 @@ public class LopNhomController {
     }
 
     @GetMapping("/lop")
-    public List<LopNhomViews.Lop> lop(@RequestParam(required = false) String locationId,
-                                      @RequestParam(required = false) String danhMucId,
-                                      @RequestParam(required = false) String trangThai,
-                                      @RequestParam(required = false) String q) {
-        return service.danhSachLop(locationId, danhMucId, trangThai, q);
+    public Paged<LopNhomViews.Lop> lop(@RequestParam(required = false) String locationId,
+                                       @RequestParam(required = false) String danhMucId,
+                                       @RequestParam(required = false) String trangThai,
+                                       @RequestParam(required = false) String q,
+                                       @RequestParam(required = false) Integer page,
+                                       @RequestParam(required = false) Integer pageSize) {
+        return service.danhSachLop(locationId, danhMucId, trangThai, q, page, pageSize);
     }
 
     @GetMapping("/lop/{id}")

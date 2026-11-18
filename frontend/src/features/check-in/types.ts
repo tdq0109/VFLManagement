@@ -125,6 +125,17 @@ export interface KetQuaVaoCua {
 
 export type LocLuot = 'tat-ca' | 'vao' | 'tu-choi' | 'ngoai-le';
 
+/** Một trang lượt trong ngày + số lượt vào / bị từ chối CẢ NGÀY (không theo bộ lọc). */
+export interface TrangLuot {
+  items: Luot[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  soVao: number;
+  soTuChoi: number;
+}
+
 /** Mã QR vào cửa vừa cấp. `ma` chỉ có ở lần cấp này — backend chỉ giữ bản băm. */
 export interface MaQrVaoCua {
   ma: string;

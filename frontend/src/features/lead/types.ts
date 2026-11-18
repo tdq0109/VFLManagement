@@ -575,6 +575,12 @@ export interface TaoLeadInput {
   /** SYS-01: SĐT trùng hồ sơ khác, người tạo xác nhận là NGƯỜI KHÁC (kèm lý do). */
   nguoiKhac?: boolean;
   lyDoNguoiKhac?: string;
+  /** F13 — nhập hồ sơ ngay khi tiếp nhận (đều tuỳ chọn, cùng kiểm tra với Sửa hồ sơ). */
+  email?: string;
+  quanTam?: string[];
+  mucTieu?: string[];
+  nganSachThang?: Vnd | null;
+  hoSoMoRong?: HoSoMoRongInput;
 }
 
 export interface HoSoInput {

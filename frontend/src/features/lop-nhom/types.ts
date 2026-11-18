@@ -104,3 +104,13 @@ export interface HoiVienChon {
   tenGoi: string | null;
   hetHan: string | null;
 }
+
+/** Bộ lọc danh sách lớp; phân trang phía server (đếm từ 1, số dòng 20/50/100). */
+export interface BoLocLop {
+  locationId?: string;
+  danhMucId?: string;
+  trangThai?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}

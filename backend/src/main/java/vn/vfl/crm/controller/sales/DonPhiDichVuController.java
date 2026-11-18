@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.dto.sales.DonPhiDichVuDtos;
 import vn.vfl.crm.service.sales.DonPhiDichVuService;
 
@@ -35,9 +36,11 @@ public class DonPhiDichVuController {
     }
 
     @GetMapping
-    public List<DonPhiDichVuDtos.DonPhi> list(@RequestParam(required = false) String khachHangId,
-                                              @RequestParam(required = false) String locationId) {
-        return service.danhSach(khachHangId, locationId);
+    public Paged<DonPhiDichVuDtos.DonPhi> list(@RequestParam(required = false) String khachHangId,
+                                               @RequestParam(required = false) String locationId,
+                                               @RequestParam(required = false) Integer page,
+                                               @RequestParam(required = false) Integer pageSize) {
+        return service.danhSach(khachHangId, locationId, page, pageSize);
     }
 
     @GetMapping("/{id}")

@@ -5,16 +5,27 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
+import { useKhungForm } from './khungForm';
 
 /* Khung xem chi tiết / form thêm-sửa. Từ 10/11/2026 hiện thành hộp giữa màn
-   (trước là ngăn trượt từ phải) — giữ tên Drawer để 27 chỗ dùng không phải
+   (trước là ngăn trượt từ phải) — giữ tên Drawer để các chỗ dùng không phải
    đổi. Dựng trên Radix Dialog nên đúng ARIA (focus trap, Esc, khoá cuộn nền).
    - Cao tối đa 90vh: tiêu đề và footer đứng yên, thân tự cuộn.
-   - `className` của màn chỉ nên là độ rộng (max-w-xl … max-w-5xl); mặc định
-     max-w-lg. tailwind-merge để class của màn đè mặc định.
    - Màn hẹp: bám đáy như bottom sheet, giống HopThoai.
    - HopThoai / ConfirmDialog mở chồng lên vẫn nằm trên (cùng z-50, portal
-     sau thì đè lên). */
+     sau thì đè lên).
+
+   Chứa form thì (CHUAN_UI.md §4):
+   - `size` theo số ô: ≤8 ô "md" (mặc định), 9–15 ô "lg" + lưới 2 cột, >15 ô "xl" + chia nhóm;
+     `className` của màn (max-w-…) vẫn đè được `size` nhờ tailwind-merge;
+   - `chuaLuu` để hỏi "Bỏ thay đổi?" khi đóng lúc đang sửa dở (xem useChuaLuu);
+   - `focusODau` để mở ra là gõ được ngay. */
+
+const RONG = {
+  md: 'max-w-md',
+  lg: 'max-w-2xl',
+  xl: 'max-w-3xl',
+} as const;
 
 interface DrawerProps {
   open: boolean;
@@ -24,6 +35,12 @@ interface DrawerProps {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** Độ rộng. Mặc định md (448px). */
+  size?: keyof typeof RONG;
+  /** Đang có thay đổi chưa lưu: đóng thì hỏi trước. */
+  chuaLuu?: boolean;
+  /** Mở ra thì đặt con trỏ vào ô nhập đầu tiên (máy có chuột). */
+  focusODau?: boolean;
 }
 
 export function Drawer({
@@ -34,17 +51,24 @@ export function Drawer({
   children,
   footer,
   className,
+  size = 'md',
+  chuaLuu,
+  focusODau,
 }: DrawerProps) {
   const t = useT();
+  const khung = useKhungForm({ open, onOpenChange, chuaLuu, focusODau });
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={khung.doiMo}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40" />
         <Dialog.Content
+          onOpenAutoFocus={khung.khiMoTuFocus}
+          onEscapeKeyDown={khung.khiEsc}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-card bg-surface shadow-menu focus:outline-none',
+            'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90vh] w-full flex-col rounded-t-card bg-surface shadow-menu focus:outline-none',
             'sm:bottom-auto sm:left-1/2 sm:right-auto sm:mx-0 sm:top-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-card',
+            RONG[size],
             className,
           )}
         >
@@ -59,7 +83,7 @@ export function Drawer({
             </div>
             <Dialog.Close
               aria-label={t('action.dong')}
-              className="shrink-0 rounded-control p-1 text-muted hover:bg-brand-tint hover:text-ink"
+              className="shrink-0 rounded-control p-1 text-muted hover:bg-brand-tint hover:text-ink max-xl:p-2.5"
             >
               <X className="h-4 w-4" />
             </Dialog.Close>
@@ -72,6 +96,7 @@ export function Drawer({
           ) : null}
         </Dialog.Content>
       </Dialog.Portal>
+      {khung.hoiBoThayDoi}
     </Dialog.Root>
   );
 }

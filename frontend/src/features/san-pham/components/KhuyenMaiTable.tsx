@@ -79,10 +79,10 @@ export function KhuyenMaiTable({ rows, sanPhams, canEdit, togglingId, onEdit, on
                     {km.loaiGiam === 'phan-tram' ? `${km.giaTri}%` : money(km.giaTri)}
                   </span>
                 ) : null}
-                <span className="block text-[11px] text-muted">{t(LOAI_GIAM_KHOA[km.loaiGiam])}</span>
+                <span className="block text-xs text-muted">{t(LOAI_GIAM_KHOA[km.loaiGiam])}</span>
                 {/* V48: quà tặng kèm (tháng / buổi / vật phẩm). */}
                 {coQuaTang(km) ? (
-                  <span className="block text-[11px] font-medium text-brand-ink">{moTaQuaTang(km, t)}</span>
+                  <span className="block text-xs font-medium text-brand-ink">{moTaQuaTang(km, t)}</span>
                 ) : null}
               </Td>
               <Td className="whitespace-nowrap">
@@ -90,14 +90,14 @@ export function KhuyenMaiTable({ rows, sanPhams, canEdit, togglingId, onEdit, on
                   {fmtDate(km.tuNgay)} – {fmtDate(km.denNgay)}
                 </span>
                 {status === 'dang-chay' ? (
-                  <span className={cn('text-[11px]', conLai <= 7 ? 'font-medium text-warn' : 'text-muted')}>
+                  <span className={cn('text-xs', conLai <= 7 ? 'font-medium text-warn' : 'text-muted')}>
                     {conLai <= 0
                       ? t('khuyenMai.ketThucHomNay')
                       : t('khuyenMai.conLaiNgay', { so: conLai })}
                   </span>
                 ) : null}
                 {status === 'sap-toi' ? (
-                  <span className="text-[11px] text-muted">
+                  <span className="text-xs text-muted">
                     {t('khuyenMai.batDauSau', { so: Math.max(0, soNgayConLai(km.tuNgay)) })}
                   </span>
                 ) : null}

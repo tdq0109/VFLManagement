@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.vfl.crm.dto.quantri.TenantAdminViews.*;
@@ -30,8 +31,11 @@ public class TenantAdminController {
     }
 
     @GetMapping
-    public List<TenantTomTat> danhSach() {
-        return service.danhSach();
+    public DanhSachTenant danhSach(@RequestParam(required = false) String q,
+                                   @RequestParam(required = false) String loc,
+                                   @RequestParam(required = false) Integer page,
+                                   @RequestParam(required = false) Integer pageSize) {
+        return service.danhSach(q, loc, page, pageSize);
     }
 
     @GetMapping("/{id}")

@@ -2,7 +2,7 @@
 
 import { Fragment, useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { Button, Table, Td, Th, NgayInput } from '@/components/ui';
+import { Button, NgayInput, Table, Td, Th } from '@/components/ui';
 import { NGAY_MOI_BUOI_PT, type SanPham } from '@/features/san-pham';
 import type { KhachHang } from '@/features/khach-hang/types';
 import { money } from '@/lib/format';
@@ -229,14 +229,13 @@ export function DongSanPham({
                   {money(thanhTienDong(d))}
                 </Td>
                 <Td align="right">
-                  <button
-                    type="button"
+                  <Button variant="ghost" size="icon"
                     aria-label={t('hopDong.xoaDong', { ten: d.ten })}
-                    className="rounded-control p-1 text-muted hover:bg-pill-bad-bg hover:text-bad"
+                    className="border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
                     onClick={() => onChange(dong.filter((x) => x.sanPhamId !== d.sanPhamId))}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  </Button>
                 </Td>
               </tr>
               {/* Mỗi gói một ngày bắt đầu, ngày kết thúc tự nhảy theo thời hạn của gói. Dòng không có
@@ -321,14 +320,13 @@ export function DongSanPham({
                     {n.relationshipLabel ? <span className="text-muted"> ({n.relationshipLabel})</span> : null}
                     {n.moi ? <span className="ml-1 text-xs text-brand-ink">{t('hopDong.family.nhanMoi')}</span> : null}
                   </span>
-                  <button
-                    type="button"
-                    className="rounded-control p-1 text-muted hover:bg-pill-bad-bg hover:text-bad"
+                  <Button variant="ghost" size="icon"
+                    className="border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
                     aria-label={t('hopDong.xoaNguoi', { ten: n.hoTen })}
                     onClick={() => sua(d.sanPhamId, { nguoiThamGia: extras.filter((x) => x.customerId !== n.customerId) })}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
               ))}
               {count < max && dangThemMoi === d.sanPhamId ? (

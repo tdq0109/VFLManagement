@@ -1,9 +1,8 @@
 'use client';
 
 import { Columns3, List, Plus, Search, X } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, NhomChon } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { cn } from '@/lib/utils';
 import type { BoLocLead, CheDoXem, DanhMucLead, SapXepLead } from '../types';
 import { KhoangNgayLoc } from './KhoangNgayLoc';
 import { LeadFilters } from './LeadFilters';
@@ -74,28 +73,16 @@ export function LeadFilterBar({
       ) : null}
 
       <div className="ml-auto flex items-center gap-2">
-        <div role="group" aria-label={t('lead.xem.nhan')} className="flex rounded-control border border-line bg-surface p-0.5">
-          {(
-            [
-              { id: 'bang', icon: List },
-              { id: 'kanban', icon: Columns3 },
-            ] as const
-          ).map(({ id, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={cheDoXem === id}
-              onClick={() => onCheDoXem(id)}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-semibold transition-colors',
-                cheDoXem === id ? 'bg-brand text-white' : 'text-muted hover:text-ink',
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden />
-              {t(`lead.xem.${id}`)}
-            </button>
-          ))}
-        </div>
+        <NhomChon
+          aria-label={t('lead.xem.nhan')}
+          value={cheDoXem}
+          onChange={onCheDoXem}
+          options={[
+            { value: 'bang', label: t('lead.xem.bang'), icon: List },
+            { value: 'kanban', label: t('lead.xem.kanban'), icon: Columns3 },
+          ]}
+          className="[&>button]:h-8"
+        />
         <Button onClick={onThemLead} className="h-9">
           <Plus className="h-4 w-4" aria-hidden />
           {t('lead.them.nut')}

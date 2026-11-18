@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { UserRoundPlus } from 'lucide-react';
-import { Button, FormField, QueryState, NgayGioInput } from '@/components/ui';
+import { Button, ChonMot, FormField, NgayGioInput, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -61,7 +61,7 @@ export function MembershipAssignmentsPanel({
         </div>
       ) : null}
       {showForm ? (
-        <div className="space-y-3 border-b border-line pb-4">
+        <VungNhap className="space-y-3 border-b border-line pb-4">
           <FormField label={t('membership.assignment.role')} htmlFor="assignment-role" error={fields.assignmentRole} required>
             <select id="assignment-role" className="field" value={role} onChange={(event) => setRole(event.target.value as 'care_sale' | 'trainer')}>
               <option value="care_sale">{t('membership.assignment.careSale')}</option>
@@ -69,12 +69,20 @@ export function MembershipAssignmentsPanel({
             </select>
           </FormField>
           <FormField label={t('membership.assignment.employee')} htmlFor="assignment-employee" error={fields.employeeId} hint={t('membership.assignment.employeeHint')} required>
-            <select id="assignment-employee" className="field" value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
-              <option value="">{t('membership.assignment.chooseEmployee')}</option>
-              {(employees ?? []).filter((employee) => employee.employmentStatus !== 'terminated').map((employee) => (
-                <option key={employee.id} value={employee.id}>{employee.employeeCode} · {employee.displayName ?? employee.fullName} · {employee.homeBranchName ?? '—'}</option>
-              ))}
-            </select>
+            {/* Danh sách người → ô chọn có tìm (CHUAN_UI §3): gõ tên / mã, không dấu cũng được. */}
+            <ChonMot
+              id="assignment-employee"
+              placeholder={t('membership.assignment.chooseEmployee')}
+              giaTri={employeeId}
+              onChange={(v) => setEmployeeId(v ?? '')}
+              muc={(employees ?? [])
+                .filter((employee) => employee.employmentStatus !== 'terminated')
+                .map((employee) => ({
+                  giaTri: employee.id,
+                  nhan: employee.displayName ?? employee.fullName,
+                  phu: `${employee.employeeCode} · ${employee.homeBranchName ?? '—'}`,
+                }))}
+            />
           </FormField>
           <FormField label={t('membership.assignment.validFrom')} htmlFor="assignment-valid-from" error={fields.validFrom} required>
             <NgayGioInput id="assignment-valid-from" className="field" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} />
@@ -82,12 +90,12 @@ export function MembershipAssignmentsPanel({
           <FormField label={t('membership.assignment.reason')} htmlFor="assignment-reason" error={fields.reason} required>
             <textarea id="assignment-reason" className="field min-h-20" value={reason} onChange={(event) => setReason(event.target.value)} />
           </FormField>
-          <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={reset}>{t('action.huy')}</Button><Button size="sm" disabled={!ready || assign.isPending} onClick={() => {
+          <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={reset}>{t('action.huy')}</Button><Button data-nut-luu size="sm" disabled={!ready || assign.isPending} onClick={() => {
             const from = toIso(validFrom);
             if (!from) return;
             assign.mutate({ id: membershipId, command: { employeeId, assignmentRole: role, validFrom: from, reason: reason.trim() } }, { onSuccess: reset });
           }}>{t('chung.xacNhan')}</Button></div>
-        </div>
+        </VungNhap>
       ) : null}
       <QueryState isLoading={isLoading} isError={error != null} error={error} isEmpty={assignments?.length === 0} emptyText={t('membership.assignment.empty')} onRetry={onRetry}>
         <div className="divide-y divide-line">

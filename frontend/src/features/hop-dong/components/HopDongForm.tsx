@@ -1,6 +1,9 @@
 'use client';
 
-import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useChuaLuu } from '@/lib/hooks/useChuaLuu';
+import { useEnterChuyenO, useFocusODau } from '@/lib/hooks/useEnterChuyenO';
+import { useFocusLoiDau } from '@/lib/hooks/useFocusLoiDau';
 import { useQuery } from '@tanstack/react-query';
 import { Button, FormField, NgayInput } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -65,6 +68,8 @@ interface Props {
   /** Sale phụ trách lead — đứng đầu ô "Sale bán", không gỡ được. */
   saleChinh?: NguoiBan;
   onSubmit: (input: HopDongInput) => void;
+  /** Báo màn cha form đang sửa dở (để Drawer hỏi "Bỏ thay đổi?" khi đóng). */
+  onChuaLuu?: (chuaLuu: boolean) => void;
   onCancel: () => void;
 }
 
@@ -94,6 +99,7 @@ export function HopDongForm({
   saleOptions,
   saleChinh,
   onSubmit,
+  onChuaLuu,
   onCancel,
 }: Props) {
   const t = useT();
@@ -373,8 +379,20 @@ export function HopDongForm({
     preview.isError ||
     !preview.data;
 
+
+  /* CHUAN_UI §4: Enter chuyển ô, con trỏ vào ô đầu, lỗi máy chủ → về ô lỗi đầu, báo đang sửa dở. */
+  const formRef = useRef<HTMLFormElement>(null);
+  useEnterChuyenO(formRef);
+  useFocusODau(formRef);
+  useFocusLoiDau(formRef, fieldErrors && Object.keys(fieldErrors).length > 0 ? fieldErrors : null);
+  const giaTriForm = { khachHangId, cheDoKhach, khachMoi, loaiHopDong, locationId, dong, gia, ghiChu, saleBanIds };
+  const chuaLuu = useChuaLuu(giaTriForm, giaTriForm);
+  useEffect(() => {
+    onChuaLuu?.(chuaLuu);
+  }, [chuaLuu, onChuaLuu]);
+  useEffect(() => () => onChuaLuu?.(false), [onChuaLuu]);
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4" noValidate>
       {choKhachMoi ? (
         <div role="radiogroup" aria-label={t('hopDong.khachMoi.chonLoaiKhach')} className="flex gap-2">
           {(['co-san', 'moi'] as const).map((c) => (

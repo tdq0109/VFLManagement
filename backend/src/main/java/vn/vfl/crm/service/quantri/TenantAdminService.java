@@ -8,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.quantri.TenantAdminViews.*;
 import vn.vfl.crm.exception.ProblemException;
@@ -69,15 +70,47 @@ public class TenantAdminService {
 
     /* ═════════════════════════ đọc ═════════════════════════ */
 
+    /** Điều kiện SQL của từng bộ lọc nhanh — cùng luật với {@code tinhTrang} của màn (types.ts). */
+    private static final Map<String, String> LOC_TENANT = Map.of(
+            "tat-ca", "true",
+            "dung-thu", "t.is_trial",
+            "hoat-dong", "(t.status <> 'suspended' and not (t.is_trial and t.trial_ends_at < now()))",
+            "dung", "(t.status = 'suspended' or (t.is_trial and t.trial_ends_at < now()))");
+
+    /** Một trang doanh nghiệp: nền tảng trước, rồi mới tạo trước (ổn định theo id). {@code q}: tên hoặc mã. */
     @Transactional(readOnly = true)
-    public List<TenantTomTat> danhSach() {
+    public DanhSachTenant danhSach(String q, String loc, Integer page, Integer pageSize) {
         kiemQuyen();
+        int trang = Paged.trang(page);
+        int co = Paged.co(pageSize);
+        String l = loc == null || loc.isBlank() ? "tat-ca" : loc.trim();
+        String dkLoc = LOC_TENANT.get(l);
+        if (dkLoc == null) throw ProblemException.field(400, "Bộ lọc không hợp lệ.", "loc",
+                "Chọn tat-ca, dung-thu, hoat-dong hoặc dung.");
+        String tim = trim(q);
+        String dk = " where " + dkLoc + " and (:q = '' or t.name ilike :tim or t.code ilike :tim)";
+        long total = ((Number) em.createNativeQuery("select count(*) from tenants t" + dk)
+                .setParameter("q", tim == null ? "" : tim).setParameter("tim", "%" + (tim == null ? "" : tim) + "%")
+                .getSingleResult()).longValue();
         @SuppressWarnings("unchecked")
-        List<Object[]> rows = em.createNativeQuery(SQL_TENANT + " order by t.is_platform desc, t.created_at desc")
+        List<Object[]> rows = em.createNativeQuery(SQL_TENANT + dk
+                        + " order by t.is_platform desc, t.created_at desc, t.id desc limit :lim offset :off")
+                .setParameter("q", tim == null ? "" : tim).setParameter("tim", "%" + (tim == null ? "" : tim) + "%")
+                .setParameter("lim", co).setParameter("off", Paged.boQua(trang, co))
                 .getResultList();
-        return rows.stream().map(r -> new TenantTomTat(
+        List<TenantTomTat> items = rows.stream().map(r -> new TenantTomTat(
                 str(r[0]), (String) r[1], (String) r[2], (String) r[3], bool(r[4]), bool(r[5]),
                 iso(r[6]), hetHan(r), iso(r[7]), iso(r[8]), soLieu(r))).toList();
+        Object[] d = (Object[]) em.createNativeQuery("select count(*), count(*) filter (where "
+                        + LOC_TENANT.get("dung-thu") + "), count(*) filter (where " + LOC_TENANT.get("hoat-dong")
+                        + "), count(*) filter (where " + LOC_TENANT.get("dung") + ") from tenants t")
+                .getSingleResult();
+        Map<String, Long> dem = new java.util.LinkedHashMap<>();
+        dem.put("tat-ca", ((Number) d[0]).longValue());
+        dem.put("dung-thu", ((Number) d[1]).longValue());
+        dem.put("hoat-dong", ((Number) d[2]).longValue());
+        dem.put("dung", ((Number) d[3]).longValue());
+        return new DanhSachTenant(items, trang, co, total, Paged.soTrang(total, co), dem);
     }
 
     @Transactional(readOnly = true)

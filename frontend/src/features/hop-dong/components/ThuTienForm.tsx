@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { Button, FormField, MoneyInput } from '@/components/ui';
+import { Button, FormField, MoneyInput, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import {
   PHUONG_THUC_KHOA,
@@ -106,7 +106,7 @@ export function ThuTienForm({
     <div className="flex items-center justify-between gap-2 text-xs text-muted">
       <span>{t('dcTien.bienNhan.phieuVuaThu', { soTien: money(phieuMoiNhat.soTien) })}</span>
       <span className="flex items-center gap-3">
-        <a className="font-medium text-brand hover:underline" href={`/ban-hang/phieu-thu?q=${encodeURIComponent(hopDong.maHopDong)}`}>
+        <a className="font-medium text-brand hover:underline" href={`/ban-hang/phieu-thu?q=${encodeURIComponent(hopDong.maHopDong)}&tuNgay=`}>
           {t('phieuThu.xemPhieuCuaHopDong')}
         </a>
         <BienNhanNut phieuThuId={phieuMoiNhat.id} nhanDai />
@@ -139,7 +139,7 @@ export function ThuTienForm({
   }
 
   return (
-    <div className="space-y-3 rounded-control border border-line p-3">
+    <VungNhap className="space-y-3 rounded-control border border-line p-3">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-bold text-ink">{t('hopDong.ghiPhieuThu')}</h3>
         <span className="text-sm text-muted">
@@ -223,6 +223,7 @@ export function ThuTienForm({
       {lyDo ? <p className="text-xs text-warn">{lyDoThanhChu(t, lyDo)}</p> : null}
 
       <Button
+        data-nut-luu
         className="w-full"
         disabled={lyDo !== null || submitting || kiemSo.chan}
         onClick={() => {
@@ -243,10 +244,10 @@ export function ThuTienForm({
       </Button>
 
       {/* SRS v2.2 (sau demo): mỗi lần thu sinh một phiếu thu BN- và người thu xác nhận ngay, không chờ kế toán. */}
-      <p className="text-[11px] text-muted">{t('phieuThu.thuTienHopDong')}</p>
+      <p className="text-xs text-muted">{t('phieuThu.thuTienHopDong')}</p>
 
       {dongPhieuMoiNhat}
-    </div>
+    </VungNhap>
   );
 }
 

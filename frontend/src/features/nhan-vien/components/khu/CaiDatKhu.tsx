@@ -145,14 +145,12 @@ function BoPhanThe() {
                     }}
                   />
                 ) : (
-                  <button
-                    type="button"
+                  <Button variant="link" className="min-h-0 px-0 text-ink"
                     title={t('nhanSu.cd.doiTen')}
-                    className="font-semibold text-ink hover:underline"
                     onClick={() => setDangSua({ id: b.id, ten: b.ten })}
                   >
                     {b.ten}
-                  </button>
+                  </Button>
                 )}
                 <p className="text-xs text-muted">
                   {b.locationName ?? t('nhanSu.cd.toanCongTy')} · {t('nhanSu.chung.nguoi', { so: b.soNguoi })}
@@ -378,14 +376,12 @@ function LoaiHlvThe({ cd }: { cd: CaiDatHr }) {
                 onChange={(e) => dat(i, { chuyenSauChu: e.target.value })}
               />
               {cd.suaDuoc && l.moi ? (
-                <button
-                  type="button"
+                <Button variant="ghost" size="icon" className="h-9 w-9 border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
                   aria-label={t('nhanSu.cd.xoaLoai')}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-control text-muted hover:bg-pill-bad-bg hover:text-bad"
                   onClick={() => setDs(ds.filter((_, j) => j !== i))}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden />
-                </button>
+                </Button>
               ) : (
                 <span />
               )}

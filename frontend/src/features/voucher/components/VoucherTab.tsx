@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, Ticket } from 'lucide-react';
-import { Button, Drawer, FormField, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Drawer, FormField, Pill, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate, money } from '@/lib/format';
@@ -227,7 +227,7 @@ export function VoucherTab({ sanPhams, canEdit }: Props) {
                         {t(TRANG_THAI_MA_KHOA[m.trangThai])}
                       </Pill>
                       {m.lyDoThuHoi ? (
-                        <span className="mt-0.5 block text-[11px] text-muted">{m.lyDoThuHoi}</span>
+                        <span className="mt-0.5 block text-xs text-muted">{m.lyDoThuHoi}</span>
                       ) : null}
                     </Td>
                     <Td className="whitespace-nowrap text-xs text-muted">{fmtDate(m.phatHanhLuc)}</Td>
@@ -267,8 +267,10 @@ export function VoucherTab({ sanPhams, canEdit }: Props) {
           if (!open) close();
         }}
         title={dangSua ? t('voucher.suaDot') : t('voucher.themDot')}
-        className="max-w-xl"
+        size="lg"
+        focusODau
       >
+        <VungNhap>
         <DotVoucherForm
           defaultValue={dangSua ?? undefined}
           sanPhams={sanPhams}
@@ -285,6 +287,7 @@ export function VoucherTab({ sanPhams, canEdit }: Props) {
             }
           }}
         />
+        </VungNhap>
       </Drawer>
 
       {/* Phát hành mã lẻ */}
@@ -295,6 +298,7 @@ export function VoucherTab({ sanPhams, canEdit }: Props) {
         }}
         title={t('voucher.phatHanhMa')}
         description={dangPhat ? `${dangPhat.ma} · ${dangPhat.ten}` : undefined}
+        focusODau
       >
         <div className="space-y-3">
           <FormField

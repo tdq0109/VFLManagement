@@ -23,6 +23,10 @@ const config: Config = {
         ink: "#0F2733",
         muted: "#5B7280",
         line: "#DBE7EE",
+        /* Viền của Ô NHẬP (ô, ô chọn, ô ngày…): 3,13:1 trên nền trắng — đạt WCAG
+           1.4.11 (≥3:1 cho ranh giới thành phần). `line` 1,26:1 chỉ dùng kẻ bảng,
+           chia khối; dùng nó làm viền ô thì ô nhập gần như vô hình. */
+        "line-strong": "#7F95A1",
 
         /* Thương hiệu */
         brand: {
@@ -71,6 +75,10 @@ const config: Config = {
         // Hệ cũ chạy nền 15px chứ không phải 16px — giữ nguyên để mật độ bảng
         // biểu không đổi, người vận hành nhìn quen mắt.
         base: ["15px", "1.45"],
+        // Cỡ nhỏ nhất được phép, CHỈ cho nhãn pill / badge. Chữ đọc được (bảng,
+        // ghi chú, gợi ý) tối thiểu text-xs (12px). Không dùng text-[10px] /
+        // text-[11px] — xem frontend/docs/CHUAN_UI.md.
+        "2xs": ["11px", "1.35"],
       },
     },
   },

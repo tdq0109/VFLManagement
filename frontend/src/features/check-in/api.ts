@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { HoSoVaoCua, KetQuaTim, KetQuaVaoCua, LocLuot, Luot, MaQrVaoCua, TrangThaiMaQr } from './types';
+import type { HoSoVaoCua, KetQuaTim, KetQuaVaoCua, LocLuot, MaQrVaoCua, TrangLuot, TrangThaiMaQr } from './types';
 
 /* Nơi duy nhất biết đường dẫn của màn check-in tại quầy.
      CheckInQuayController  @RequestMapping("/api/v1/check-in") */
@@ -52,7 +52,9 @@ export const checkInApi = {
     return api.post<KetQuaVaoCua>(`${BASE}/ngoai-le`, input);
   },
 
-  luot(locationId: string, chi: LocLuot): Promise<Luot[]> {
-    return api.get<Luot[]>(`${BASE}/luot`, { query: { locationId, chi: chi === 'tat-ca' ? undefined : chi } });
+  luot(locationId: string, chi: LocLuot, page = 1, pageSize = 20): Promise<TrangLuot> {
+    return api.get<TrangLuot>(`${BASE}/luot`, {
+      query: { locationId, chi: chi === 'tat-ca' ? undefined : chi, page, pageSize },
+    });
   },
 };

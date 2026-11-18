@@ -172,6 +172,9 @@ export interface HoSoTrenMay {
   luc: string | null;
 }
 
+/** Phạm vi màn đang làm: hội viên (màn Check-in — lễ tân dùng được) hay nhân viên (Nhân sự → Chấm công). */
+export type DoiTuongKhuonMat = 'hoi-vien' | 'nhan-vien';
+
 export interface HoSoKhuonMat {
   id: string;
   loaiNguoi: 'khach' | 'nhan-vien';

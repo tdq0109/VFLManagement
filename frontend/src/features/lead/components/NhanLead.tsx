@@ -44,7 +44,7 @@ export function StagePill({
       <span className={cn('h-1.5 w-1.5 rounded-full', tone.dot)} />
       {t(`lead.stage.${stage}`)}
       {stage === 'won' && laHoiVien ? (
-        <span className="rounded bg-ok px-1 text-[10px] font-bold text-white">MBS</span>
+        <span className="rounded bg-ok px-1 text-2xs font-bold text-white">MBS</span>
       ) : null}
     </span>
   );
@@ -58,13 +58,13 @@ export function NguonBadge({ nguon, chiTiet }: { nguon?: NguonLead; chiTiet?: st
     <div className="min-w-0">
       <span
         className={cn(
-          'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold',
+          'inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-semibold',
           laFlow ? 'border-brand/30 bg-brand-tint text-brand-ink' : 'border-line bg-surface text-muted',
         )}
       >
         {nguon.ma === 'PAGE' ? t('lead.nguon.page') : nguon.ma === 'DATA_REPORT' ? t('lead.nguon.data') : nguon.ten}
       </span>
-      {chiTiet ? <div className="mt-0.5 truncate text-[11px] text-muted">{chiTiet}</div> : null}
+      {chiTiet ? <div className="mt-0.5 truncate text-xs text-muted">{chiTiet}</div> : null}
     </div>
   );
 }
@@ -80,7 +80,7 @@ export function LienHe({ khach, gon = false }: { khach: KhachHang; gon?: boolean
           {khach.soDienThoai}
         </span>
       ) : (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-pill-warn-bg px-1.5 py-0.5 text-[11px] font-semibold text-pill-warn-fg">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-pill-warn-bg px-1.5 py-0.5 text-2xs font-semibold text-pill-warn-fg">
           <PhoneOff className="h-3 w-3" aria-hidden />
           {t('lead.lienHe.chuaCoSo')}
         </span>

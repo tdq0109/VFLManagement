@@ -1,14 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Card, ConfirmDialog, Pill, QueryState, toast } from '@/components/ui';
+import { Card, ConfirmDialog, Pill, QueryState, ThanhTab, toast } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDateTime, money } from '@/lib/format';
 import { taiKhoanNhanTienCua } from '@/lib/locations';
-import { cn } from '@/lib/utils';
 import { BienNhanNut } from '@/features/tien';
 import { BangHang } from './components/BangHang';
 import { ChotNgayPanel } from './components/ChotNgayPanel';
@@ -240,24 +239,12 @@ export function BanHangQuayScreen() {
             </div>
           </Card>
 
-          <div className="flex gap-1 border-b border-line">
-            {/* Biến vòng lặp KHÔNG đặt tên `t` — `t` nay là hàm dịch của `useT()`. */}
-            {tabs.map((muc) => (
-              <button
-                key={muc.id}
-                type="button"
-                onClick={() => setTab(muc.id)}
-                className={cn(
-                  '-mb-px border-b-2 px-3 py-2 text-sm',
-                  tab === muc.id
-                    ? 'border-brand font-semibold text-brand-ink'
-                    : 'border-transparent text-muted hover:text-ink',
-                )}
-              >
-                {muc.label}
-              </button>
-            ))}
-          </div>
+          <ThanhTab
+            aria-label={t('nav.banHangQuay')}
+            value={tab}
+            onChange={setTab}
+            items={tabs.map((muc) => ({ id: muc.id, label: muc.label }))}
+          />
 
           {tab === 'ban-hang' ? (
             <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">

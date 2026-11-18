@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
-import { Button, ConfirmDialog, Drawer, FormField, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, ConfirmDialog, Drawer, FormField, Pill, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDateTime, money } from '@/lib/format';
@@ -58,7 +58,7 @@ export function PhieuLuongDrawer({ mo, id, ky, loaiTru, onDong }: Props) {
   if (!mo) return null;
   if (id !== null && !ct.data) {
     return (
-      <Drawer open onOpenChange={(o) => !o && onDong()} title={t('nhanSu.phieu.tieuDe')} className="max-w-3xl">
+      <Drawer open onOpenChange={(o) => !o && onDong()} title={t('nhanSu.phieu.tieuDe')} size="xl">
         <QueryState isLoading={ct.isLoading} isError={ct.isError} error={ct.error} onRetry={() => ct.refetch()}>
           {null}
         </QueryState>
@@ -176,7 +176,9 @@ function SoanPhieu({
       }
       footer={footer}
       className="max-w-3xl"
+      size="xl" focusODau
     >
+      <VungNhap>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
           <FormField label={t('nhanSu.luong.cot.nhanVien')} htmlFor={`${uid}-nv`} required={!phieu} error={loiO('nhanVienId')}>
@@ -265,7 +267,7 @@ function SoanPhieu({
                             maxLength={200}
                             onChange={(e) => suaDong(d.khoa, { noiDung: e.target.value })}
                           />
-                          {lNd ? <p className="mt-0.5 text-[11px] text-bad">{lNd}</p> : null}
+                          {lNd ? <p className="mt-0.5 text-xs text-bad">{lNd}</p> : null}
                         </Td>
                         <Td className="align-top">
                           <input
@@ -279,7 +281,7 @@ function SoanPhieu({
                             value={Number.isFinite(d.soLuong) ? d.soLuong : ''}
                             onChange={(e) => suaDong(d.khoa, { soLuong: e.target.value === '' ? 0 : Number(e.target.value) })}
                           />
-                          {lSl ? <p className="mt-0.5 text-[11px] text-bad">{lSl}</p> : null}
+                          {lSl ? <p className="mt-0.5 text-xs text-bad">{lSl}</p> : null}
                         </Td>
                         <Td className="align-top">
                           <SoTienCoDau
@@ -289,20 +291,18 @@ function SoanPhieu({
                             value={d.donGia}
                             onValueChange={(v) => suaDong(d.khoa, { donGia: v })}
                           />
-                          {lDg ? <p className="mt-0.5 text-[11px] text-bad">{lDg}</p> : null}
+                          {lDg ? <p className="mt-0.5 text-xs text-bad">{lDg}</p> : null}
                         </Td>
                         <Td align="right" className={cn('pt-3 align-top font-semibold', tt < 0 && 'text-bad')}>
                           {money(tt)}
                         </Td>
                         <Td className="align-top">
-                          <button
-                            type="button"
+                          <Button variant="ghost" size="icon" className="mt-1 border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
                             aria-label={t('nhanSu.phieu.xoaDong', { so: i + 1 })}
                             onClick={() => setDong((ds) => ds.filter((x) => x.khoa !== d.khoa))}
-                            className="mt-1 rounded-control p-1.5 text-muted hover:bg-pill-bad-bg hover:text-bad"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden />
-                          </button>
+                          </Button>
                         </Td>
                       </tr>
                     );
@@ -374,6 +374,7 @@ function SoanPhieu({
           });
         }}
       />
+      </VungNhap>
     </Drawer>
   );
 }

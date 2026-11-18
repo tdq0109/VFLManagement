@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.sales.DonPhiDichVuDtos;
 import vn.vfl.crm.entity.customer.Customer;
@@ -144,21 +145,24 @@ public class DonPhiDichVuService {
     /** Đơn phí mới nhất trước; lọc theo khách hoặc CLB nếu có. Tối đa 200 dòng. */
     @Transactional(readOnly = true)
     @PreAuthorize(READ)
-    public List<DonPhiDichVuDtos.DonPhi> danhSach(String khachHangId, String locationId) {
+    /** Một trang đơn phí, mới nhất trước (id giảm dần). */
+    public Paged<DonPhiDichVuDtos.DonPhi> danhSach(String khachHangId, String locationId, Integer page, Integer pageSize) {
         Long tenantId = TenantContext.getCurrentTenantId();
-        StringBuilder jpql = new StringBuilder(
-                "select o.id from Order o where o.tenant.id = :t and o.orderKind = 'service_fee'");
+        int trang = Paged.trang(page);
+        int co = Paged.co(pageSize);
+        StringBuilder dk = new StringBuilder(" from Order o where o.tenant.id = :t and o.orderKind = 'service_fee'");
         Long kh = khachHangId == null || khachHangId.isBlank() ? null : id(khachHangId, "khachHangId", "Khách hàng không hợp lệ.");
         Long clb = locationId == null || locationId.isBlank() ? null : id(locationId, "locationId", "CLB không hợp lệ.");
-        if (kh != null) jpql.append(" and o.customer.id = :kh");
-        if (clb != null) jpql.append(" and o.branch.id = :clb");
-        jpql.append(" order by o.id desc");
-        var q = em.createQuery(jpql.toString(), Long.class).setParameter("t", tenantId).setMaxResults(200);
-        if (kh != null) q.setParameter("kh", kh);
-        if (clb != null) q.setParameter("clb", clb);
+        if (kh != null) dk.append(" and o.customer.id = :kh");
+        if (clb != null) dk.append(" and o.branch.id = :clb");
+        var dem = em.createQuery("select count(o)" + dk, Long.class).setParameter("t", tenantId);
+        var q = em.createQuery("select o.id" + dk + " order by o.id desc", Long.class).setParameter("t", tenantId)
+                .setFirstResult(Paged.boQua(trang, co)).setMaxResults(co);
+        if (kh != null) { q.setParameter("kh", kh); dem.setParameter("kh", kh); }
+        if (clb != null) { q.setParameter("clb", clb); dem.setParameter("clb", clb); }
         List<DonPhiDichVuDtos.DonPhi> ra = new ArrayList<>();
         for (Long oid : q.getResultList()) ra.add(chiTiet(oid));
-        return ra;
+        return Paged.of(ra, trang, co, dem.getSingleResult());
     }
 
     /* ════════════════════════ Nội bộ ════════════════════════ */

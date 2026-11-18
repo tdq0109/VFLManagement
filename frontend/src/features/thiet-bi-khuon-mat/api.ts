@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { DangKyHoSo, HoSoKhuonMat, KetQuaGhep, LenhDangKy, LocSuKien, LuuThietBi, NguoiTrenMay, ThietBi, TrangSuKien, UngVienGhep } from './types';
+import type { DangKyHoSo, DoiTuongKhuonMat, HoSoKhuonMat, KetQuaGhep, LenhDangKy, LocSuKien, LuuThietBi, NguoiTrenMay, ThietBi, TrangSuKien, UngVienGhep } from './types';
 
 /* Nơi duy nhất biết đường dẫn của màn Máy chấm công khuôn mặt.
      ThietBiKhuonMatController  @RequestMapping("/api/v1/thiet-bi-khuon-mat")
@@ -7,11 +7,21 @@ import type { DangKyHoSo, HoSoKhuonMat, KetQuaGhep, LenhDangKy, LocSuKien, LuuTh
 
 const BASE = '/v1/thiet-bi-khuon-mat';
 
+/** Lọc danh sách hồ sơ. */
+export interface LocHoSo {
+  locationId?: string;
+  q?: string;
+  khachId?: string;
+  nhanVienId?: string;
+  doiTuong?: DoiTuongKhuonMat;
+}
+
 const rong = (s?: string) => (s && s.trim() ? s.trim() : undefined);
 
 export const khuonMatApi = {
-  dsThietBi(locationId?: string): Promise<ThietBi[]> {
-    return api.get<ThietBi[]>(BASE, { query: { locationId } });
+  /** `doiTuong: 'hoi-vien'` → chỉ máy cho hội viên vào cửa (lễ tân xem được). */
+  dsThietBi(locationId?: string, doiTuong?: DoiTuongKhuonMat): Promise<ThietBi[]> {
+    return api.get<ThietBi[]>(BASE, { query: { locationId, doiTuong } });
   },
 
   taoThietBi(input: LuuThietBi): Promise<ThietBi> {
@@ -42,8 +52,8 @@ export const khuonMatApi = {
     return api.get<NguoiTrenMay[]>(`${BASE}/nguoi`, { query: { locationId, chiChuaGhep } });
   },
 
-  ungVien(q: string, locationId?: string): Promise<UngVienGhep[]> {
-    return api.get<UngVienGhep[]>(`${BASE}/ung-vien`, { query: { q, locationId } });
+  ungVien(q: string, locationId?: string, doiTuong?: DoiTuongKhuonMat): Promise<UngVienGhep[]> {
+    return api.get<UngVienGhep[]>(`${BASE}/ung-vien`, { query: { q, locationId, doiTuong } });
   },
 
   /** Ghép tay rồi backend xử lý lại sự kiện chưa ghép của người đó (chấm công / lượt vào). */
@@ -62,9 +72,9 @@ export const khuonMatApi = {
 
   /* V62 — hồ sơ khuôn mặt (ảnh + đồng ý). Lưu xong backend xếp lệnh cho từng máy được chọn; face-bridge trong
      LAN lấy lệnh và gửi xuống máy. Webcam quầy (POC) do màn gọi riêng qua /api/khuon-mat. */
-  dsHoSo(loc: { locationId?: string; q?: string; khachId?: string; nhanVienId?: string }): Promise<HoSoKhuonMat[]> {
+  dsHoSo(loc: LocHoSo): Promise<HoSoKhuonMat[]> {
     return api.get<HoSoKhuonMat[]>(`${BASE}/ho-so`, {
-      query: { locationId: loc.locationId, q: rong(loc.q), khachId: loc.khachId, nhanVienId: loc.nhanVienId },
+      query: { locationId: loc.locationId, q: rong(loc.q), khachId: loc.khachId, nhanVienId: loc.nhanVienId, doiTuong: loc.doiTuong },
     });
   },
 

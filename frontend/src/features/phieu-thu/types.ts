@@ -102,6 +102,19 @@ export interface BoLocPhieu {
   nguoiThuId?: string;
   soTienTu?: number;
   soTienDen?: number;
+  /** Phân trang phía server (đếm từ 1); số dòng 20/50/100. */
+  page?: number;
+  pageSize?: number;
+}
+
+/** Một trang phiếu thu — dạng Paged + tổng tiền còn hiệu lực của MỌI phiếu khớp bộ lọc. */
+export interface DanhSachPhieu {
+  items: PhieuThu[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  tongTien: number;
 }
 
 export interface HopDongConNo {

@@ -17,6 +17,8 @@ interface Props {
   page: number;
   pageCount: number;
   onPage: (p: number) => void;
+  kichThuoc?: number;
+  onKichThuoc?: (n: number) => void;
   isLoading: boolean;
   isError: boolean;
   error: unknown;
@@ -33,6 +35,7 @@ export function SanPhamDanhSach(p: Props) {
   return (
     <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
       <QueryState
+        kieu="bang"
         isLoading={p.isLoading}
         isError={p.isError}
         error={p.error}
@@ -54,7 +57,15 @@ export function SanPhamDanhSach(p: Props) {
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-muted">
         <span>{t('sanPham.tongSo', { so: p.total })}</span>
-        <Pagination page={p.page} pageCount={p.pageCount} onPageChange={p.onPage} className="text-xs" />
+        <Pagination
+          page={p.page}
+          pageCount={p.pageCount}
+          onPageChange={p.onPage}
+          tongSo={p.total}
+          kichThuoc={p.kichThuoc}
+          onKichThuoc={p.onKichThuoc}
+          className="text-xs"
+        />
       </div>
     </div>
   );

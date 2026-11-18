@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, QrCode, Search, ShieldAlert, XCircle } from 'lucide-react';
-import { Button, Card, HopThoai, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
+import { Button, Card, HopThoai, Pagination, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { fmtDate, fmtDateTime, initials } from '@/lib/format';
@@ -376,7 +376,7 @@ function DongQuyen({ q, chon }: { q: QuyenVaoCua; chon: boolean }) {
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-ink">{t(`checkIn.loaiQuyen.${q.loai}`)}</span>
             <span className="text-sm text-ink">{q.ten}</span>
-            {q.ma ? <span className="font-mono text-[11px] text-muted">{q.ma}</span> : null}
+            {q.ma ? <span className="font-mono text-xs text-muted">{q.ma}</span> : null}
           </span>
           <span className="block text-xs text-muted">
             {q.loai === 'lich-pt'
@@ -468,7 +468,7 @@ function DanhSachGoi({ goi }: { goi: GoiKhach[] }) {
           <li key={`${g.loai}-${g.id}`} className="rounded-control border border-line px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-ink">{g.ten}</span>
-              {g.ma ? <span className="font-mono text-[11px] text-muted">{g.ma}</span> : null}
+              {g.ma ? <span className="font-mono text-xs text-muted">{g.ma}</span> : null}
               <Pill tone={toneTrangThai(g.trangThai)}>{t(`checkIn.trangThai.${g.trangThai}`)}</Pill>
             </div>
             <div className="text-xs text-muted">
@@ -648,16 +648,22 @@ function NgoaiLeForm({
 
 function LuotHomNay({ locationId, onChon }: { locationId: string; onChon: (khachId: string) => void }) {
   const t = useT();
-  const [chi, setChi] = useState<LocLuot>('tat-ca');
-  const ds = useLuotHomNay(locationId, chi);
-  const dem = useMemo(() => {
-    const d = ds.data ?? [];
-    return { vao: d.filter((l) => l.loai === 'vao').length, tuChoi: d.filter((l) => l.loai === 'tu-choi').length };
-  }, [ds.data]);
+  const [chi, setChiGoc] = useState<LocLuot>('tat-ca');
+  /* Khung nhỏ trong màn quầy → trang giữ tại chỗ, không đưa lên URL (URL của màn đã có ?tab=). */
+  const [trang, setTrang] = useState(1);
+  const [soDong, setSoDong] = useState(20);
+  const setChi = (v: LocLuot) => {
+    setChiGoc(v);
+    setTrang(1);
+  };
+  const ds = useLuotHomNay(locationId, chi, trang, soDong);
+  const khung = useRef<HTMLDivElement>(null);
+  /* Số cả ngày do server đếm — không phụ thuộc trang đang xem. */
+  const dem = { vao: ds.data?.soVao ?? 0, tuChoi: ds.data?.soTuChoi ?? 0 };
 
   return (
     <Card className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div ref={khung} className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink">
           {t('checkIn.luotHomNay')}
           {chi === 'tat-ca' && ds.data ? (
@@ -683,7 +689,7 @@ function LuotHomNay({ locationId, onChon }: { locationId: string; onChon: (khach
         isLoading={ds.isLoading}
         isError={ds.isError}
         error={ds.error}
-        isEmpty={(ds.data ?? []).length === 0}
+        isEmpty={(ds.data?.items ?? []).length === 0}
         emptyText={t('checkIn.chuaCoLuot')}
         onRetry={() => void ds.refetch()}
       >
@@ -696,23 +702,23 @@ function LuotHomNay({ locationId, onChon }: { locationId: string; onChon: (khach
             </tr>
           </thead>
           <tbody>
-            {(ds.data ?? []).map((l) => (
+            {(ds.data?.items ?? []).map((l) => (
               <tr key={`${l.loai}-${l.id}`} className="border-b border-line align-top">
                 <Td className="whitespace-nowrap">{gio(l.luc)}</Td>
                 <Td>
                   {l.khachId ? (
-                    <button type="button" className="text-left text-brand-ink hover:underline" onClick={() => onChon(l.khachId as string)}>
+                    <Button variant="link" className="min-h-0 justify-start px-0 text-left text-brand-ink" onClick={() => onChon(l.khachId as string)}>
                       {l.khachTen}
-                    </button>
+                    </Button>
                   ) : (
                     <span className="text-muted">{t('checkIn.khongNhanDien')}</span>
                   )}
-                  {l.nguoiThaoTac ? <span className="block text-[11px] text-muted">{l.nguoiThaoTac}</span> : null}
+                  {l.nguoiThaoTac ? <span className="block text-xs text-muted">{l.nguoiThaoTac}</span> : null}
                 </Td>
                 <Td>
                   <NhanLuot l={l} />
                   {l.ghiChu && l.kieu === 'exception' ? (
-                    <span className="block text-[11px] text-muted">{l.ghiChu}</span>
+                    <span className="block text-xs text-muted">{l.ghiChu}</span>
                   ) : null}
                 </Td>
               </tr>
@@ -720,6 +726,20 @@ function LuotHomNay({ locationId, onChon }: { locationId: string; onChon: (khach
           </tbody>
         </Table>
       </QueryState>
+      {ds.data ? (
+        <Pagination
+          page={ds.data.page}
+          pageCount={ds.data.totalPages}
+          onPageChange={setTrang}
+          tongSo={ds.data.total}
+          kichThuoc={soDong}
+          onKichThuoc={(n) => {
+            setSoDong(n);
+            setTrang(1);
+          }}
+          cuonToi={khung}
+        />
+      ) : null}
     </Card>
   );
 }

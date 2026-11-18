@@ -52,7 +52,7 @@ export function SanPhamGrid({ rows, hienClb, activeId, onOpen }: Props) {
             <div className="flex items-end justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-lg font-bold leading-6 tabular-nums text-ink">{money(giaBanCua(sp))}</p>
-                <p className="truncate text-[11px] text-muted">
+                <p className="truncate text-xs text-muted">
                   {thue > 0
                     ? t('sanPham.chuaVatLa', { soTien: money(sp.giaNiemYet) })
                     : t('sanPham.khongChiuThue')}

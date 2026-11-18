@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useChuaLuu } from '@/lib/hooks/useChuaLuu';
 import { Button, FormField, NgayInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
@@ -34,6 +35,8 @@ interface Props {
   submitLabel?: string;
   onSubmit: (input: NhanVienInput) => void;
   onCancel: () => void;
+  /** Báo màn cha form đang sửa dở — để Drawer hỏi "Bỏ thay đổi?" khi đóng. */
+  onChuaLuu?: (chuaLuu: boolean) => void;
 }
 
 function Nhom({ tieuDe, children }: { tieuDe: string; children: ReactNode }) {
@@ -56,6 +59,7 @@ export function NhanVienForm({
   submitLabel,
   onSubmit,
   onCancel,
+  onChuaLuu,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -78,6 +82,12 @@ export function NhanVienForm({
   /* CCCD tách khỏi v: luôn bắt đầu trống, không bao giờ nạp số cũ vào form. */
   const [cccd, setCccd] = useState('');
   const [xoaCccd, setXoaCccd] = useState(false);
+  const hienTai = { v, cccd, xoaCccd };
+  const chuaLuu = useChuaLuu(hienTai, hienTai);
+  useEffect(() => {
+    onChuaLuu?.(chuaLuu);
+  }, [chuaLuu, onChuaLuu]);
+  useEffect(() => () => onChuaLuu?.(false), [onChuaLuu]);
 
   const boPhanCu = defaultValue?.boPhanId;
   const boPhanHop = (b: BoPhan, clb: string) =>

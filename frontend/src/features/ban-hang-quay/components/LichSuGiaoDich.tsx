@@ -1,4 +1,4 @@
-import { Pill, Table, Td, Th } from '@/components/ui';
+import { Button, Pill, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime, money } from '@/lib/format';
 import { BienNhanNut } from '@/features/tien';
@@ -73,13 +73,12 @@ export function LichSuGiaoDich({ giaoDich, canHuy, onHuy }: Props) {
                 <span className="inline-flex items-center gap-2">
                   {/* Đợt C — PAY-08: in / in lại biên nhận của phiếu thu. */}
                   <BienNhanNut phieuThuId={g.id} />
-                  <button
-                    type="button"
+                  <Button variant="link"
                     onClick={() => onHuy(g)}
-                    className="text-xs font-medium text-bad hover:underline"
+                    className="min-h-0 px-0 text-xs text-bad"
                   >
                     {t('quay.huyGd')}
-                  </button>
+                  </Button>
                 </span>
               ) : g.tongTien > 0 ? (
                 <BienNhanNut phieuThuId={g.id} />

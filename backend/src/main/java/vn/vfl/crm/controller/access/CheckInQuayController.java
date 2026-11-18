@@ -77,9 +77,11 @@ public class CheckInQuayController {
     }
 
     @GetMapping("/luot")
-    public List<CheckInQuayViews.Luot> luot(@RequestParam Long locationId,
-                                            @RequestParam(required = false) String ngay,
-                                            @RequestParam(required = false) String chi) {
-        return service.luotTrongNgay(locationId, ngay, chi);
+    public CheckInQuayViews.TrangLuot luot(@RequestParam Long locationId,
+                                           @RequestParam(required = false) String ngay,
+                                           @RequestParam(required = false) String chi,
+                                           @RequestParam(required = false) Integer page,
+                                           @RequestParam(required = false) Integer pageSize) {
+        return service.luotTrongNgay(locationId, ngay, chi, page, pageSize);
     }
 }

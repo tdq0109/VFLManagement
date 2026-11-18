@@ -125,7 +125,7 @@ function DongSuKien({ e, now }: { e: SuKienLead; now: Date }) {
       {e.noiDung ? (
         <p className="mt-1 whitespace-pre-line rounded-control bg-bg px-2.5 py-1.5 text-sm text-ink">{e.noiDung}</p>
       ) : null}
-      <p className="mt-0.5 text-[11px] text-muted" title={fmtDateTime(e.luc)}>
+      <p className="mt-0.5 text-xs text-muted" title={fmtDateTime(e.luc)}>
         {e.nguoiThucHien ? `${e.nguoiThucHien} · ` : ''}
         {t(qua.khoa, qua.thamSo)}
       </p>

@@ -180,23 +180,21 @@ export function TabHoSo({ nv, duocSua, locations, boPhan }: Props) {
                     <span className="font-medium tabular-nums">
                       {soDay ? nhomSo(soDay) : `•••• •••• ${nv.cccdCuoi4}`}
                     </span>
-                    <button
-                      type="button"
+                    <Button variant="link" className="min-h-0 gap-1 px-0 text-xs"
                       onClick={batTatCccd}
                       disabled={xemCccd.isPending}
                       aria-pressed={hienCccd}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline disabled:opacity-50"
                     >
                       {hienCccd ? <EyeOff className="h-3.5 w-3.5" aria-hidden /> : <Eye className="h-3.5 w-3.5" aria-hidden />}
                       {xemCccd.isPending ? t('state.dangTai') : hienCccd ? t('nhanSu.ds.an') : t('nhanSu.ds.xem')}
-                    </button>
+                    </Button>
                   </span>
                 ) : (
                   <span className="text-muted">{t('nhanSu.ds.chuaCo')}</span>
                 )}
               </Dong>
             </dl>
-            {nv.cccdCuoi4 ? <p className="pt-1 text-[11px] text-muted">{t('nhanSu.ds.cccdNhatKy')}</p> : null}
+            {nv.cccdCuoi4 ? <p className="pt-1 text-xs text-muted">{t('nhanSu.ds.cccdNhatKy')}</p> : null}
           </The>
         ) : null}
 

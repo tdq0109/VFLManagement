@@ -22,6 +22,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -106,6 +107,49 @@ class LeadAssignedScopeIT {
                 "CUSTOMER_CREATE", "CUSTOMER_READ_ASSIGNED"));
         assertThat(ids(queries)).containsExactly(lead.id());
         assertThat(customers.search("0913000003", PageRequest.of(0, 10)).getContent()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("F13: tiếp nhận lead kèm email, quan tâm, mục tiêu, ngân sách, hồ sơ mở rộng — lưu ngay; ô sai báo đúng ô, không tạo lead")
+    void tiepNhanKemHoSo() {
+        dongVai(CustomerScopeFixtures.ROLE_LEADER, Set.of("LEAD_CREATE", "LEAD_VIEW", "LEAD_ASSIGN"));
+        var ct = commands.create(taoLeadDu("Khách Đủ Hồ Sơ", "0913000004", " Khach@Mail.VN ", List.of("gym", "pt"),
+                List.of("giam-can"), 1_500_000L, Map.of("gioiTinh", "nu", "vanDe", "Đau lưng", "khuVuc", "Quận 7")));
+        var l = ct.lead();
+        assertThat(l.khachHang().email()).as("email chuẩn hoá chữ thường").isEqualTo("khach@mail.vn");
+        assertThat(l.quanTam()).containsExactly("gym", "pt");
+        assertThat(l.mucTieu()).containsExactly("giam-can");
+        assertThat(l.nganSachThang()).isEqualTo(1_500_000L);
+        assertThat(ct.hoSoMoRong().giaTri()).containsEntry("gioiTinh", "nu").containsEntry("vanDe", "Đau lưng")
+                .containsEntry("khuVuc", "Quận 7");
+
+        // Bỏ trống các ô mới: vẫn tạo như cũ.
+        var trong = commands.create(taoLeadDu("Khách Tối Thiểu", "0913000005", null, null, null, null, null)).lead();
+        assertThat(trong.quanTam()).isEmpty();
+        assertThat(trong.nganSachThang()).isNull();
+
+        // Ô sai: lỗi gắn đúng tên ô, không tạo khách / lead nửa vời.
+        assertThatThrownBy(() -> commands.create(taoLeadDu("Khách Email Sai", "0913000006", "khong-phai-email",
+                null, null, null, null)))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors().toString()).contains("email"));
+        assertThatThrownBy(() -> commands.create(taoLeadDu("Khách Mã Lạ", "0913000007", null, List.of("khong-co"),
+                null, null, null)))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors().toString()).contains("quanTam"));
+        assertThatThrownBy(() -> commands.create(taoLeadDu("Khách Giới Tính Lạ", "0913000008", null, null, null, null,
+                Map.of("gioiTinh", "xyz"))))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors().toString()).contains("gioiTinh"));
+        assertThat(customers.search("0913000006", PageRequest.of(0, 10)).getContent()).isEmpty();
+        assertThat(customers.search("0913000007", PageRequest.of(0, 10)).getContent()).isEmpty();
+    }
+
+    private LeadCommands.TaoLead taoLeadDu(String ten, String sdt, String email, List<String> quanTam,
+                                           List<String> mucTieu, Long nganSach, Map<String, Object> hoSo) {
+        return new LeadCommands.TaoLead(ten, sdt, null, null, String.valueOf(sourceId), null, null, null,
+                String.valueOf(world.branch1(TENANT)), null, false, null, null, null, email, quanTam, mucTieu, nganSach,
+                hoSo == null ? null : new LeadCommands.HoSoMoRong(hoSo, null));
     }
 
     // ═══════════════════════════════════════════════════════════════

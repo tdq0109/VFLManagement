@@ -7,7 +7,7 @@ import { useSession } from '@/components/auth/SessionProvider';
 import { hasMinRole } from '@/lib/auth/permissions';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, QueryState, NgayInput } from '@/components/ui';
+import { Button, Card, ChonMot, NgayInput, NhomChon, QueryState } from '@/components/ui';
 import { addDays, fmtDate, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, mauBuoi, type DatLichMacDinh } from './chung';
@@ -86,19 +86,12 @@ export function LichHlvScreen() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-control border border-line bg-surface p-0.5">
-          {(['ngay', 'tuan'] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={cheDo === c}
-              onClick={() => setCheDo(c)}
-              className={cn('rounded-control px-3 py-1 text-sm font-medium', cheDo === c ? 'bg-brand text-white' : 'text-muted hover:text-ink')}
-            >
-              {t(`lichPt.cheDo.${c}`)}
-            </button>
-          ))}
-        </div>
+        <NhomChon
+          aria-label={t('lichPt.cheDo.nhan')}
+          value={cheDo}
+          onChange={setCheDo}
+          options={(['ngay', 'tuan'] as const).map((c) => ({ value: c, label: t(`lichPt.cheDo.${c}`) }))}
+        />
         <Button size="sm" variant="ghost" aria-label={t('lichPt.truoc')} onClick={() => setMoc((d) => addDays(d, -soNgay))}>
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </Button>
@@ -120,19 +113,16 @@ export function LichHlvScreen() {
         <span className="text-sm font-semibold text-ink">
           {cheDo === 'tuan' ? `${fmtDate(dau)} – ${fmtDate(addDays(dau, 6))}` : fmtDate(dau)}
         </span>
-        <select
-          className="field ml-auto h-9 w-auto py-1.5 text-sm"
+        {/* Danh sách người → ô chọn có tìm (CHUAN_UI §3); bỏ chọn = mọi HLV. */}
+        <ChonMot
           aria-label={t('lichPt.locHlv')}
-          value={hlvId}
-          onChange={(e) => setHlvChon(e.target.value)}
-        >
-          <option value="">{t('lichPt.moiHlv')}</option>
-          {(dm.data?.hlv ?? []).map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.hoTen}
-            </option>
-          ))}
-        </select>
+          className="ml-auto w-56"
+          placeholder={t('lichPt.moiHlv')}
+          coTheXoa
+          giaTri={hlvId}
+          onChange={(v) => setHlvChon(v ?? '')}
+          muc={(dm.data?.hlv ?? []).map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
+        />
       </div>
 
       <QueryState isLoading={q.isLoading || dm.isLoading} isError={q.isError || dm.isError} error={q.error ?? dm.error} onRetry={() => void q.refetch()}>
@@ -295,7 +285,7 @@ function LuoiNgay({
                   <div
                     key={`ban${i}`}
                     title={k.ghiChu ?? t(`lichPt.ban.${k.loai}`)}
-                    className="pointer-events-none absolute inset-x-1 rounded bg-pill-muted-bg px-1 text-[11px] text-pill-muted-fg"
+                    className="pointer-events-none absolute inset-x-1 rounded bg-pill-muted-bg px-1 text-2xs text-pill-muted-fg"
                     style={{ top: viTri(k.batDau), height: Math.max(14, viTri(k.ketThuc) - viTri(k.batDau)) }}
                   >
                     {t(`lichPt.ban.${k.loai}`)}
@@ -315,7 +305,7 @@ function LuoiNgay({
                     <span className="block truncate text-xs font-semibold text-ink">
                       {gio(b.batDau)} {b.khachTen}
                     </span>
-                    <span className="block truncate text-[11px] text-muted">{t(`lichPt.trangThai.${b.trangThai}`)}</span>
+                    <span className="block truncate text-2xs text-muted">{t(`lichPt.trangThai.${b.trangThai}`)}</span>
                   </button>
                 ))}
               </div>

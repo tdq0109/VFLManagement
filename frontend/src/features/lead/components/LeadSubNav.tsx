@@ -106,7 +106,7 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
               <div key={b.so} className="flex min-w-[176px] flex-1 flex-col rounded-control border border-line bg-bg/60 p-1">
                 <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5">
                   <SoBuoc so={b.so} />
-                  <span className="truncate text-[11px] font-semibold text-muted">{t(b.nhanKhoa)}</span>
+                  <span className="truncate text-xs font-semibold text-muted">{t(b.nhanKhoa)}</span>
                 </div>
                 <div className="grid flex-1 grid-cols-2 gap-1">
                   <O
@@ -182,7 +182,7 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
 
 function SoBuoc({ so }: { so: number }) {
   return (
-    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink text-[10px] font-bold text-white">
+    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink text-2xs font-bold text-white">
       {so}
     </span>
   );
@@ -227,12 +227,12 @@ function O({
       {vien ? <span className={cn('absolute inset-x-2 top-0 h-0.5 rounded-full', vien.dot)} aria-hidden /> : null}
       <span className="flex w-full items-center gap-1.5">
         {soBuoc ? <SoBuoc so={soBuoc} /> : null}
-        <span title={tieuDe} className={cn('truncate font-semibold', nho ? 'text-[11px]' : 'text-xs', active ? 'text-brand-ink' : 'text-muted group-hover:text-ink')}>
+        <span title={tieuDe} className={cn('truncate text-xs font-semibold', active ? 'text-brand-ink' : 'text-muted group-hover:text-ink')}>
           {tieuDe}
         </span>
       </span>
       <span className={cn('font-bold tabular-nums text-ink', nho ? 'text-lg leading-6' : 'mt-0.5 text-2xl leading-7')}>{so}</span>
-      {phu ? <span className="truncate text-[11px] text-muted">{phu}</span> : null}
+      {phu ? <span className="truncate text-xs text-muted">{phu}</span> : null}
     </button>
   );
 }

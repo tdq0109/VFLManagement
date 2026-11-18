@@ -5,13 +5,13 @@ import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { useMotLuot } from '@/lib/query/motLuot';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { tenantApi } from '../api';
-import type { SuaTenantInput, TaoTenantInput, TrangThaiTenant } from '../types';
+import type { SuaTenantInput, TaoTenantInput, TrangThaiTenant, BoLocTenant } from '../types';
 
 /* Đọc + ghi của màn Quản trị doanh nghiệp. Ghi xong invalidate cả nhánh
    'quan-tri-tenant' (danh sách + chi tiết) rồi toast. */
 
-export function useDanhSachTenant(batDau = true) {
-  return useQuery({ queryKey: keys.quanTriTenant.list, queryFn: tenantApi.danhSach, enabled: batDau });
+export function useDanhSachTenant(loc: BoLocTenant, batDau = true) {
+  return useQuery({ queryKey: keys.quanTriTenant.list(loc), queryFn: () => tenantApi.danhSach(loc), enabled: batDau });
 }
 
 export function useChiTietTenant(id: string | null) {

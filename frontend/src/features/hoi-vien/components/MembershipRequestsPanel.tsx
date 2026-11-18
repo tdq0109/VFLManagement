@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Snowflake, Send, X } from 'lucide-react';
-import { Button, ConfirmDialog, Drawer, FormField, Pill, QueryState, NgayGioInput, NgayInput } from '@/components/ui';
+import { Button, ConfirmDialog, Drawer, FormField, NgayGioInput, NgayInput, Pill, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate, fmtDateTime, money } from '@/lib/format';
@@ -190,7 +190,7 @@ export function MembershipRequestsPanel({
           ) : null}
         </div>
         {showFreeze ? (
-          <div className="space-y-3 border-b border-line pb-4">
+          <VungNhap className="space-y-3 border-b border-line pb-4">
             <FormField label={t('chung.tuNgay')} htmlFor="freeze-from" error={freezeFields.freezeFrom} required>
               <NgayInput id="freeze-from" min={homNay()} className="field" value={freezeFrom} onChange={(event) => { setFreezeFrom(event.target.value); setFreezeKey(newMembershipCommandKey('freeze')); }} />
             </FormField>
@@ -202,14 +202,14 @@ export function MembershipRequestsPanel({
             </FormField>
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={resetFreeze}>{t('action.huy')}</Button>
-              <Button size="sm" disabled={!freezeFrom || !freezeTo || !freezeReason.trim() || freezeMut.isPending} onClick={() => {
+              <Button data-nut-luu size="sm" disabled={!freezeFrom || !freezeTo || !freezeReason.trim() || freezeMut.isPending} onClick={() => {
                 const from = ngayIso(freezeFrom);
                 const to = ngayIso(freezeTo, 1);
                 if (!from || !to) return;
                 freezeMut.mutate({ id: membership.id, command: { freezeFrom: from, freezeTo: to, reason: freezeReason.trim(), idempotencyKey: freezeKey } }, { onSuccess: resetFreeze });
               }}><Send className="h-4 w-4" />{t('action.gui')}</Button>
             </div>
-          </div>
+          </VungNhap>
         ) : null}
         <QueryState isLoading={freezesLoading} isError={freezesError != null} error={freezesError} isEmpty={freezes?.length === 0} emptyText={t('membership.freeze.empty')} onRetry={onRetryFreezes}>
           <div className="divide-y divide-line">
@@ -251,7 +251,7 @@ export function MembershipRequestsPanel({
           </div>
         </div>
         {showChange ? (
-          <div className="space-y-3 border-b border-line pb-4">
+          <VungNhap className="space-y-3 border-b border-line pb-4">
             <FormField label={t('membership.change.type')} htmlFor="change-type" required>
               <select id="change-type" className="field" value={changeType} onChange={(event) => { setChangeType(event.target.value as MembershipChangeType); changePayloadChanged(); }}>
                 {(['extension', 'transfer', 'upgrade', 'cancellation', 'free_activation'] as const).map((value) => <option key={value} value={value}>{t(`membership.change.type.${value}`)}</option>)}
@@ -301,19 +301,27 @@ export function MembershipRequestsPanel({
             <FormField label={t('membership.field.reason')} htmlFor="change-reason" error={changeFields.reason} required><textarea id="change-reason" className="field min-h-20" value={reason} onChange={(event) => { setReason(event.target.value); changePayloadChanged(); }} /></FormField>
             {!hasVersion ? <p className="text-xs text-warn">{t('membership.change.missingVersion')}</p> : null}
             {changeAllowed && !changeAllowed.allowed ? <p className="text-xs text-warn">{lyDoKhongDuoc(t, changeAllowed.reason)}</p> : null}
-            <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={resetChange}>{t('action.huy')}</Button><Button size="sm" disabled={!changeReady || changeMut.isPending} onClick={() => {
+            <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={resetChange}>{t('action.huy')}</Button><Button data-nut-luu size="sm" disabled={!changeReady || changeMut.isPending} onClick={() => {
               if (!membership.updatedAt) return;
               changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: changeType === 'cancellation' ? (ngayHuy === homNay() ? undefined : ngayIso(ngayHuy)) : toIsoOffset(effectiveAt), cancelInitiator: changeType === 'cancellation' && benKhoiXuong !== '' ? benKhoiXuong : undefined, extensionReason: changeType === 'extension' && lyDoGiaHan !== '' ? lyDoGiaHan : undefined, proposedValidUntil: toIsoOffset(proposedValidUntil), newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: targetProductVersionId.trim() || undefined, transferFeeAmount: changeType === 'transfer' && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
             }}><Send className="h-4 w-4" />{t('action.gui')}</Button></div>
-          </div>
+          </VungNhap>
         ) : null}
         <QueryState isLoading={changesLoading} isError={changesError != null} error={changesError} isEmpty={changes?.length === 0} emptyText={t('membership.change.empty')} onRetry={onRetryChanges}>
           <div className="divide-y divide-line">
             {(changes ?? []).map((request) => (
               <div
                 key={request.id}
+                role="button"
+                tabIndex={0}
                 className="space-y-1 rounded p-2 text-sm transition-colors hover:bg-brand-tint cursor-pointer"
                 onClick={() => setSelectedRequest(request)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedRequest(request);
+                  }
+                }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-ink">{t(`membership.change.type.${request.requestType}`)}</span>

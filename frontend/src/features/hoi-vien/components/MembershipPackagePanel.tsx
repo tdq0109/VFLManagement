@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { QueryState, Table, Td, Th } from '@/components/ui';
+import { QueryState, Table, Td, Th, ThanhTab } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -101,11 +101,12 @@ export function MembershipPackagePanel({
           <QueryState isLoading={selected.isLoading} isError={selected.isError} error={selected.error} onRetry={() => selected.refetch()}>
             {selected.data ? (
               <div className="space-y-4">
-                <div className="flex gap-1 overflow-x-auto border-b border-line">
-                  {tabs.filter((item) => item.visible).map((item) => (
-                    <button key={item.id} type="button" onClick={() => setTab(item.id)} className={cn('-mb-px shrink-0 border-b-2 px-3 py-2 text-sm', tab === item.id ? 'border-brand font-semibold text-brand-ink' : 'border-transparent text-muted hover:text-ink')}>{item.label}</button>
-                  ))}
-                </div>
+                <ThanhTab
+                  aria-label={t('membership.tab.packages')}
+                  value={tab}
+                  onChange={setTab}
+                  items={tabs.filter((item) => item.visible).map((item) => ({ id: item.id, label: item.label }))}
+                />
 
                 {tab === 'overview' ? <MembershipOverview membership={selected.data} eligibility={eligibility.data} eligibilityLoading={eligibility.isLoading} eligibilityError={eligibility.error} onRetryEligibility={() => eligibility.refetch()} /> : null}
                 {tab === 'participants' ? <MembershipParticipants data={participants.data} isLoading={participants.isLoading} error={participants.error} onRetry={() => participants.refetch()} /> : null}

@@ -54,7 +54,7 @@ export function KanbanBoard({ leads, now, activeId, hienClb, onOpen }: Props) {
           >
             <header className={cn('flex items-center justify-between gap-2 rounded-t-card border-t-2 px-3 py-2', tone.vien)}>
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink text-[10px] font-bold text-white">
+                <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink text-2xs font-bold text-white">
                   {c.so}
                 </span>
                 <h3 className="truncate text-xs font-bold uppercase tracking-wide text-ink">{t(c.nhanKhoa)}</h3>

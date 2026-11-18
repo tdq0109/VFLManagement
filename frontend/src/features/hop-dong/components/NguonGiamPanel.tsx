@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { FormField, MoneyInput } from '@/components/ui';
+import { FormField, MoneyInput, NhomChon } from '@/components/ui';
 import { moTaQuaTang } from '@/features/san-pham';
 import type { ThamSo } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -269,32 +269,20 @@ export function NguonGiamPanel({
 
       {gia.apGiamTay ? (
         <div className="space-y-3">
-          <div className="inline-flex rounded-control border border-line p-0.5" role="radiogroup"
-               aria-label={t('hopDong.nguonGiam.kieuNhap')}>
-            {(['tien', 'phan-tram'] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={(gia.kieuGiamTay ?? 'tien') === k}
-                onClick={() => {
-                  if ((gia.kieuGiamTay ?? 'tien') === k) return;
-                  /* Đổi kiểu thì quy đổi số đang có sang kiểu mới để người bán không phải gõ lại. */
-                  const dang = Number(soTienGiamTay(gia, giaNiemYet) ?? 0);
-                  doi(k === 'phan-tram'
-                    ? { ...gia, kieuGiamTay: k, phanTramGiam: dang > 0 && giaNiemYet > 0
-                        ? String(Math.round((dang / giaNiemYet) * 1000) / 10) : undefined }
-                    : { ...gia, kieuGiamTay: k, soTienGiam: dang > 0 ? String(dang) : undefined });
-                }}
-                className={cn(
-                  'rounded-control px-3 py-1 text-xs font-medium',
-                  (gia.kieuGiamTay ?? 'tien') === k ? 'bg-brand text-white' : 'text-muted hover:text-ink',
-                )}
-              >
-                {t(`hopDong.nguonGiam.kieu.${k}`)}
-              </button>
-            ))}
-          </div>
+          <NhomChon
+            aria-label={t('hopDong.nguonGiam.kieuNhap')}
+            value={gia.kieuGiamTay ?? 'tien'}
+            onChange={(k) => {
+              if ((gia.kieuGiamTay ?? 'tien') === k) return;
+              /* Đổi kiểu thì quy đổi số đang có sang kiểu mới để người bán không phải gõ lại. */
+              const dang = Number(soTienGiamTay(gia, giaNiemYet) ?? 0);
+              doi(k === 'phan-tram'
+                ? { ...gia, kieuGiamTay: k, phanTramGiam: dang > 0 && giaNiemYet > 0
+                    ? String(Math.round((dang / giaNiemYet) * 1000) / 10) : undefined }
+                : { ...gia, kieuGiamTay: k, soTienGiam: dang > 0 ? String(dang) : undefined });
+            }}
+            options={(['tien', 'phan-tram'] as const).map((k) => ({ value: k, label: t(`hopDong.nguonGiam.kieu.${k}`) }))}
+          />
 
           {gia.kieuGiamTay === 'phan-tram' ? (
             <FormField

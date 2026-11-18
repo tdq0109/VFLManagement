@@ -52,7 +52,7 @@ function NhomDon({ tieuDe, ds }: { tieuDe: string; ds: DonNghi[] }) {
     <section aria-labelledby={headingId}>
       <h3 id={headingId} className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-ink">
         {tieuDe}
-        <span className="rounded-full bg-line px-1.5 text-[11px] font-bold tabular-nums">{ds.length}</span>
+        <span className="rounded-full bg-line px-1.5 text-2xs font-bold tabular-nums">{ds.length}</span>
       </h3>
       <Card className="divide-y divide-line p-0">
         {ds.map((d) => (

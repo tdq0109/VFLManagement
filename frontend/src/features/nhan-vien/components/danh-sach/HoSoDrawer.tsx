@@ -2,13 +2,12 @@
 
 import { useState } from 'react';
 import { Globe } from 'lucide-react';
-import { Drawer, Pill, QueryState } from '@/components/ui';
+import { Drawer, Pill, QueryState, ThanhTab, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { canManageStaff, roleKhoa } from '@/lib/auth/permissions';
 import { initials } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { useNhanVienDetail } from '../../hooks/useNhanVienDetail';
 import type { BoPhan, NhanVien } from '../../types';
 import { TrangThaiPill } from '../TrangThaiPill';
@@ -46,13 +45,15 @@ export function HoSoDrawer({ id, onClose, locations, boPhan }: Props) {
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      className="max-w-3xl"
+      size="xl"
       title={nv ? <DauHoSo nv={nv} /> : t('nhanVien.hoSo')}
       description={nv ? undefined : t('state.dangTai')}
     >
+      <VungNhap>
       <QueryState isLoading={!nv && q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {nv ? <NoiDung key={nv.id} nv={nv} locations={locations} boPhan={boPhan} /> : null}
       </QueryState>
+      </VungNhap>
     </Drawer>
   );
 }
@@ -100,27 +101,14 @@ function NoiDung({ nv, locations, boPhan }: { nv: NhanVien; locations: Location[
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('nhanVien.hoSo')} className="flex gap-1 overflow-x-auto border-b border-line">
-        {tabs.map((k) => (
-          <button
-            key={k}
-            id={`hs-tab-${k}`}
-            type="button"
-            role="tab"
-            aria-selected={dang === k}
-            aria-controls={`hs-panel-${k}`}
-            onClick={() => setTab(k)}
-            className={cn(
-              '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-semibold transition-colors',
-              dang === k ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            {t(`nhanSu.ds.tab.${k}`)}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={t('nhanVien.hoSo')}
+        value={dang}
+        onChange={setTab}
+        items={tabs.map((k) => ({ id: k, label: t(`nhanSu.ds.tab.${k}`) }))}
+      />
 
-      <div role="tabpanel" id={`hs-panel-${dang}`} aria-labelledby={`hs-tab-${dang}`}>
+      <div role="tabpanel" aria-label={t(`nhanSu.ds.tab.${dang}`)}>
         {dang === 'ho-so' ? <TabHoSo nv={nv} duocSua={duocSua} locations={locations} boPhan={boPhan} /> : null}
         {dang === 'cong-viec' ? <TabCongViec nv={nv} actor={actor} duocSua={duocSua} locations={locations} /> : null}
         {dang === 'luong' ? <TabLuong nhanVienId={nv.id} /> : null}

@@ -118,7 +118,7 @@ export function DoiSoatCa({
             value={money((ca.tongTienMat ?? 0) + (ca.tongChuyenKhoan ?? 0) + (ca.tongThe ?? 0))}
             manh
           />
-          <p className="mt-1 text-[11px] text-muted">{t('quay.tongHopCa.goiY')}</p>
+          <p className="mt-1 text-xs text-muted">{t('quay.tongHopCa.goiY')}</p>
         </div>
       ) : null}
 

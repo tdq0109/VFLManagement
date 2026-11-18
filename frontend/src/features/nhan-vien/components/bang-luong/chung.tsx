@@ -2,7 +2,7 @@
 
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Download, Search } from 'lucide-react';
-import { Button, Td, ThangInput } from '@/components/ui';
+import { Button, NhomChon, Td, ThangInput } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { moneyInput, parseVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -80,7 +80,7 @@ export interface LuaChon<K extends string> {
   nhan: string;
 }
 
-/** Nút bật nhỏ (aria-pressed) — lựa chọn phụ bên trong một mục. */
+/** Lựa chọn phụ bên trong một mục — bọc NhomChon, giữ props cũ cho các bảng lương. */
 export function ChonNho<K extends string>({
   muc,
   chon,
@@ -93,22 +93,7 @@ export function ChonNho<K extends string>({
   ariaLabel: string;
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className="inline-flex flex-wrap rounded-control border border-line bg-surface p-0.5">
-      {muc.map((m) => (
-        <button
-          key={m.id}
-          type="button"
-          aria-pressed={chon === m.id}
-          onClick={() => onChon(m.id)}
-          className={cn(
-            'rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors',
-            chon === m.id ? 'bg-brand text-white' : 'text-muted hover:text-ink',
-          )}
-        >
-          {m.nhan}
-        </button>
-      ))}
-    </div>
+    <NhomChon aria-label={ariaLabel} value={chon} onChange={onChon} options={muc.map((m) => ({ value: m.id, label: m.nhan }))} />
   );
 }
 

@@ -3,16 +3,14 @@
 import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Drawer, QueryState } from '@/components/ui';
+import { Button, Drawer, QueryState, ThanhTab } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { hasMinRole } from '@/lib/auth/permissions';
-import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
-import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { keys } from '@/lib/query/keys';
-import { cn } from '@/lib/utils';
 import { sanPhamApi } from './api';
 import { BangGiaTab } from './components/BangGiaTab';
 import { KhuyenMaiForm } from './components/KhuyenMaiForm';
@@ -39,7 +37,6 @@ import {
   useUpdateSanPham,
 } from './hooks/useSanPhamMutations';
 import { xuatDanhMucXlsx } from './xuatExcel';
-import { BO_LOC_RONG } from './types';
 import type {
   BoLocSanPham,
   CheDoXemSanPham,
@@ -63,13 +60,16 @@ import type {
    và kéo người đọc sang một câu hỏi khác.
 
    Hai tab còn lại: Bảng giá (giá sau từng chương trình, xuất Excel) và Khuyến
-   mãi. CLB lấy từ thanh trên cùng; đổi CLB thì về trang 1 (useTrangTheoPhamVi).
+   mãi. CLB lấy từ thanh trên cùng; đổi CLB thì về trang 1 (useTrangThaiUrl).
 
    Số đếm trên thanh nhóm KHÔNG tính từ trang đang xem mà lấy ở
    `/san-pham/tong-quan`, nếu không thì bấm lọc xong số lại tự đổi theo chính bộ
    lọc vừa bấm. */
 
-const PAGE_SIZE = 20;
+/** Tab, kiểu xem, bộ lọc trên URL (CHUAN_UI §5) — hằng ngoài component. Bộ lọc chọn nhiều lưu dạng "a,b". */
+const LOC_SP = { tab: 'danh-muc', xem: 'bang', search: '', loai: '', trangThai: '', loaiHinh: '', nhomPt: '', locationIds: '' };
+const KHOA_MANG = ['loai', 'trangThai', 'loaiHinh', 'nhomPt', 'locationIds'] as const;
+const tach = (v: string) => (v ? v.split(',') : []);
 /* Bảng giá và tệp xuất lấy cả danh mục một lượt. Danh mục một chuỗi CLB là vài
    chục tới vài trăm dòng; qua ngưỡng này thì phải chuyển sang xuất ở máy chủ
    chứ không kéo thêm. */
@@ -96,24 +96,40 @@ export function SanPhamScreen() {
   const { current: locationScope, options: locationOptions } = useLocationScope();
   const locationId = locationScope === ALL_LOCATIONS ? undefined : locationScope;
 
-  const [tab, setTab] = useState<Tab>('danh-muc');
-  const [boLoc, setBoLoc] = useState<BoLocSanPham>(BO_LOC_RONG);
-  const [sapXep, setSapXep] = useState<SapXepSanPham>('loai');
-  const [cheDoXem, setCheDoXem] = useState<CheDoXemSanPham>('bang');
-  /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
-  const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
+  /* Tab, kiểu xem, sắp xếp, trang, số dòng, bộ lọc nằm trên URL; đổi CLB / lọc về trang 1. */
+  const ds = useTrangThaiUrl({ phamVi: locationScope, loc: LOC_SP, sapXep: 'loai' });
+  const [chuTim, setChuTim] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }));
+  const tab = ds.loc.tab as Tab;
+  const setTab = (x: Tab) => ds.doiLoc({ tab: x });
+  const sapXep = ds.sapXep as SapXepSanPham;
+  const cheDoXem = ds.loc.xem as CheDoXemSanPham;
+  const setCheDoXem = (x: CheDoXemSanPham) => ds.doiLoc({ xem: x });
+  const page = ds.trang;
+  const boLoc: BoLocSanPham = useMemo(
+    () => ({
+      search: chuTim,
+      loai: tach(ds.loc.loai) as BoLocSanPham['loai'],
+      trangThai: tach(ds.loc.trangThai) as BoLocSanPham['trangThai'],
+      loaiHinh: tach(ds.loc.loaiHinh) as BoLocSanPham['loaiHinh'],
+      nhomPt: tach(ds.loc.nhomPt) as BoLocSanPham['nhomPt'],
+      locationIds: tach(ds.loc.locationIds),
+    }),
+    [chuTim, ds.loc],
+  );
+  const [formChuaLuu, setFormChuaLuu] = useState(false);
   const [panel, setPanel] = useState<Panel>({ mode: 'closed' });
   const [dangXuat, setDangXuat] = useState(false);
   /* Lỗi lúc xuất tệp hiện ngay cạnh nút chứ không nuốt vào console: người bấm
      xuất mà không thấy tệp đâu sẽ bấm tiếp năm lần nữa. */
   const [loiXuat, setLoiXuat] = useState(false);
 
-  const search = useDebouncedValue(boLoc.search.trim(), 300);
+  /* Chữ tìm trên URL đã trễ 300ms và đã cắt khoảng trắng (useOTimUrl). */
+  const search = ds.loc.search;
 
   const params: SanPhamListParams = useMemo(
     () => ({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: ds.kichThuoc,
       search: search || undefined,
       loai: boLoc.loai,
       trangThai: boLoc.trangThai,
@@ -125,6 +141,7 @@ export function SanPhamScreen() {
     }),
     [
       page,
+      ds.kichThuoc,
       search,
       boLoc.loai,
       boLoc.trangThai,
@@ -178,9 +195,11 @@ export function SanPhamScreen() {
     [list.data, dsKhuyenMai],
   );
 
+  /** Gõ tìm: giữ chữ tại chỗ, URL ghi sau 300ms. Đổi lọc khác: một lần ghi URL (về trang 1). */
   function doiBoLoc(next: BoLocSanPham) {
-    setBoLoc(next);
-    veTrangDau();
+    if (next.search !== chuTim) setChuTim(next.search);
+    const khac = KHOA_MANG.filter((k) => next[k].join(',') !== boLoc[k].join(','));
+    if (khac.length > 0) ds.doiLoc(Object.fromEntries(khac.map((k) => [k, next[k].join(',')])));
   }
 
   /* Xuất theo BỘ LỌC ĐANG CHỌN, không phải theo trang đang xem: người bấm "xuất
@@ -245,24 +264,12 @@ export function SanPhamScreen() {
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-1 border-b border-line">
-        {/* Biến vòng lặp KHÔNG đặt tên `t` — `t` nay là hàm dịch của `useT()`. */}
-        {tabs.map((muc) => (
-          <button
-            key={muc.id}
-            type="button"
-            onClick={() => setTab(muc.id)}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm',
-              tab === muc.id
-                ? 'border-brand font-semibold text-brand-ink'
-                : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            {muc.label}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={t('nav.sanPham')}
+        value={tab}
+        onChange={setTab}
+        items={tabs.map((muc) => ({ id: muc.id, label: muc.label }))}
+      />
 
       {tab === 'danh-muc' ? (
         <>
@@ -277,10 +284,7 @@ export function SanPhamScreen() {
             onChange={doiBoLoc}
             locations={locationOptions}
             sapXep={sapXep}
-            onSapXep={(s) => {
-              setSapXep(s);
-              veTrangDau();
-            }}
+            onSapXep={(s) => ds.doiSapXep(s)}
             cheDoXem={cheDoXem}
             onCheDoXem={setCheDoXem}
             onXuatExcel={xuatExcel}
@@ -300,7 +304,9 @@ export function SanPhamScreen() {
             total={list.data?.total ?? 0}
             page={page}
             pageCount={list.data?.totalPages ?? 1}
-            onPage={setPage}
+            onPage={ds.doiTrang}
+            kichThuoc={ds.kichThuoc}
+            onKichThuoc={ds.doiKichThuoc}
             isLoading={list.isLoading}
             isError={list.isError}
             error={list.error}
@@ -369,6 +375,8 @@ export function SanPhamScreen() {
           if (!open) close();
         }}
         title={t('sanPham.them')}
+        size="xl"
+        chuaLuu={formChuaLuu && !createMut.isPending}
       >
         <SanPhamForm
           locations={locationOptions}
@@ -377,6 +385,7 @@ export function SanPhamScreen() {
           submitLabel={t('action.them')}
           onSubmit={submitCreate}
           onCancel={close}
+          onChuaLuu={setFormChuaLuu}
         />
       </Drawer>
 
@@ -387,7 +396,8 @@ export function SanPhamScreen() {
           if (!open) close();
         }}
         title={panel.mode === 'edit' ? t('sanPham.sua') : t('sanPham.chiTiet')}
-        className="max-w-xl"
+        size={panel.mode === 'edit' ? 'xl' : 'lg'}
+        chuaLuu={panel.mode === 'edit' && formChuaLuu && !updateMut.isPending}
       >
         <QueryState
           isLoading={detail.isLoading}
@@ -404,6 +414,7 @@ export function SanPhamScreen() {
               submitting={updateMut.isPending}
               onSubmit={submitEdit}
               onCancel={() => setPanel({ mode: 'detail', id: sp.id })}
+              onChuaLuu={setFormChuaLuu}
             />
           ) : null}
 
@@ -427,7 +438,8 @@ export function SanPhamScreen() {
           if (!open) close();
         }}
         title={panel.mode === 'km-edit' ? t('khuyenMai.sua') : t('khuyenMai.them')}
-        className="max-w-lg"
+        size="lg"
+        chuaLuu={formChuaLuu && !kmCreateMut.isPending && !kmUpdateMut.isPending}
       >
         <KhuyenMaiForm
           defaultValue={panel.mode === 'km-edit' ? panel.km : undefined}
@@ -439,6 +451,7 @@ export function SanPhamScreen() {
           submitLabel={panel.mode === 'km-edit' ? t('action.luu') : t('action.them')}
           onSubmit={submitKhuyenMai}
           onCancel={close}
+          onChuaLuu={setFormChuaLuu}
         />
       </Drawer>
     </div>

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { Button, Drawer, FormField, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Drawer, FormField, Pagination, Pill, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { ApiError } from '@/lib/api';
@@ -33,7 +34,14 @@ const TONE: Record<ThanhToanDonPhi, 'ok' | 'warn' | 'default'> = {
 export function DonPhiDichVuScreen() {
   const t = useT();
   const { current } = useLocationScope();
-  const ds = useDonPhiList({ locationId: current !== ALL_LOCATIONS ? current : undefined });
+  /* Trang + số dòng trên URL (CHUAN_UI §5); đổi CLB về trang 1. */
+  const dsUrl = useTrangThaiUrl({ phamVi: current });
+  const ds = useDonPhiList({
+    locationId: current !== ALL_LOCATIONS ? current : undefined,
+    page: dsUrl.trang,
+    pageSize: dsUrl.kichThuoc,
+  });
+  const khung = useRef<HTMLDivElement>(null);
   const [moTao, setMoTao] = useState(false);
 
   return (
@@ -45,12 +53,13 @@ export function DonPhiDichVuScreen() {
         </Button>
       </div>
 
-      <div className="rounded-card border border-line bg-surface shadow-card">
+      <div ref={khung} className="rounded-card border border-line bg-surface shadow-card">
         <QueryState
+          kieu="bang"
           isLoading={ds.isLoading}
           isError={ds.isError}
           error={ds.error}
-          isEmpty={(ds.data ?? []).length === 0}
+          isEmpty={(ds.data?.items ?? []).length === 0}
           emptyText={t('donPhi.chuaCo')}
           onRetry={() => void ds.refetch()}
         >
@@ -67,16 +76,31 @@ export function DonPhiDichVuScreen() {
               </tr>
             </thead>
             <tbody>
-              {(ds.data ?? []).map((d) => (
+              {(ds.data?.items ?? []).map((d) => (
                 <DongDon key={d.id} don={d} />
               ))}
             </tbody>
           </Table>
         </QueryState>
       </div>
+      {ds.data ? (
+        <Pagination
+          page={ds.data.page}
+          pageCount={ds.data.totalPages}
+          onPageChange={dsUrl.doiTrang}
+          tongSo={ds.data.total}
+          kichThuoc={dsUrl.kichThuoc}
+          onKichThuoc={dsUrl.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
-      <Drawer open={moTao} onOpenChange={setMoTao} title={t('donPhi.lapDon')} description={t('donPhi.lapDonMoTa')}>
-        {moTao ? <TaoDonForm onXong={() => setMoTao(false)} /> : null}
+      <Drawer open={moTao} onOpenChange={setMoTao} title={t('donPhi.lapDon')} description={t('donPhi.lapDonMoTa')} focusODau>
+        {moTao ? (
+          <VungNhap>
+            <TaoDonForm onXong={() => setMoTao(false)} />
+          </VungNhap>
+        ) : null}
       </Drawer>
     </div>
   );
@@ -98,11 +122,11 @@ function DongDon({ don }: { don: DonPhi }) {
       <tr className="border-b border-line align-top">
         <Td>
           <span className="font-mono text-xs">{don.maDon}</span>
-          <span className="block text-[11px] text-muted">{don.ngayTao} · {don.locationTen}</span>
+          <span className="block text-xs text-muted">{don.ngayTao} · {don.locationTen}</span>
         </Td>
         <Td>
           <span className="block">{don.khachHangTen}</span>
-          {don.khachHangSdt ? <span className="block text-[11px] text-muted">{don.khachHangSdt}</span> : null}
+          {don.khachHangSdt ? <span className="block text-xs text-muted">{don.khachHangSdt}</span> : null}
         </Td>
         <Td>
           {don.dong.map((d) => (
@@ -112,7 +136,7 @@ function DongDon({ don }: { don: DonPhi }) {
             </span>
           ))}
           {don.yeuCauId ? (
-            <span className="block text-[11px] text-muted">{t('donPhi.yeuCauSo', { so: don.yeuCauId })}</span>
+            <span className="block text-xs text-muted">{t('donPhi.yeuCauSo', { so: don.yeuCauId })}</span>
           ) : null}
         </Td>
         <Td align="right">{money(don.tongTien)}</Td>
@@ -326,7 +350,7 @@ function TaoDonForm({ onXong }: { onXong: () => void }) {
               <li key={sp.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="min-w-0">
                   <span className="block truncate text-sm text-ink">{sp.ten}</span>
-                  <span className="text-[11px] text-muted">
+                  <span className="text-xs text-muted">
                     {money(sp.giaNiemYet)}
                     {sp.thueSuat ? ` ${t('quay.congVat', { phanTram: Math.round(sp.thueSuat * 100) })}` : ''}
                   </span>

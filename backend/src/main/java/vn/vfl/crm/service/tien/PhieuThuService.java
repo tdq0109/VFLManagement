@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.dto.pos.PosViews;
 import vn.vfl.crm.dto.tien.PhieuThuViews;
 import vn.vfl.crm.dto.tien.TienViews;
@@ -319,16 +320,30 @@ public class PhieuThuService {
         return Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
     }
 
-    @Transactional(readOnly = true)
-    public List<PhieuThuViews.PhieuThu> danhSach(String locationId, String tuNgay, String denNgay, String phuongThuc,
-                                                 String trangThai, String q) {
-        return danhSach(locationId, tuNgay, denNgay, phuongThuc, trangThai, q, BoLocThem.TRONG);
-    }
+    /** Trạng thái phiếu suy từ các khoản thu — cùng luật với {@link #doc}; để lọc và đếm trong SQL. */
+    private static final String SQL_TRANG_THAI = """
+            case when st.n = 0 then 'da-xac-nhan'
+                 when st.huy = st.n then 'da-huy'
+                 when st.huy > 0 then 'huy-mot-phan'
+                 when st.cho > 0 then 'cho-xac-nhan'
+                 else 'da-xac-nhan' end""";
 
     @Transactional(readOnly = true)
-    public List<PhieuThuViews.PhieuThu> danhSach(String locationId, String tuNgay, String denNgay, String phuongThuc,
-                                                 String trangThai, String q, BoLocThem them) {
+    public PhieuThuViews.DanhSach danhSach(String locationId, String tuNgay, String denNgay, String phuongThuc,
+                                           String trangThai, String q) {
+        return danhSach(locationId, tuNgay, denNgay, phuongThuc, trangThai, q, BoLocThem.TRONG, null, null);
+    }
+
+    /**
+     * Một trang phiếu thu, mới nhất trước (thứ tự ổn định theo giờ thu + id). Trạng thái lọc trong SQL nên
+     * {@code total} và {@code tongTien} đúng với bộ lọc, không bị giới hạn số dòng như bản cũ (300).
+     */
+    @Transactional(readOnly = true)
+    public PhieuThuViews.DanhSach danhSach(String locationId, String tuNgay, String denNgay, String phuongThuc,
+                                           String trangThai, String q, BoLocThem them, Integer page, Integer pageSize) {
         BoLocThem bt = them != null ? them : BoLocThem.TRONG;
+        int trang = Paged.trang(page);
+        int co = Paged.co(pageSize);
         Integer tuPhut = phutTrongNgay("tuGio", bt.tuGio());
         Integer denPhut = phutTrongNgay("denGio", bt.denGio());
         String loaiTT = LeadFlow.trimToNull(bt.loaiThanhToan());
@@ -353,55 +368,72 @@ public class PhieuThuService {
         }
         if (clb.isEmpty()) {
             if (loc != 0) throw new ProblemException(403, "Bạn không có quyền xem phiếu thu ở CLB này.");
-            return List.of();
+            return new PhieuThuViews.DanhSach(List.of(), trang, co, 0, 1, 0);
         }
         String method = phuongThuc == null || phuongThuc.isBlank() ? "" : PT_VAO.getOrDefault(phuongThuc, phuongThuc);
         String tim = LeadFlow.trimToNull(q);
-        @SuppressWarnings("unchecked")
-        List<Object> ids = em.createNativeQuery("""
-                        select ph.id from phieu_thu ph
-                          join branches b on b.tenant_id = ph.tenant_id and b.id = ph.branch_id
-                         where ph.tenant_id = :t and ph.branch_id = any(cast(:ds as bigint[]))
-                           and (:den = '' or (ph.collected_at at time zone b.timezone)::date <= cast(:den as date))
-                           and (:tu = '' or (ph.collected_at at time zone b.timezone)::date >= cast(:tu as date))
-                           and (:pt = '' or ph.method = :pt)
-                           and (:coGio = false or (case when :tuPhut <= :denPhut
-                                 then (extract(hour from ph.collected_at at time zone b.timezone) * 60
-                                       + extract(minute from ph.collected_at at time zone b.timezone)) between :tuPhut and :denPhut
-                                 else (extract(hour from ph.collected_at at time zone b.timezone) * 60
-                                       + extract(minute from ph.collected_at at time zone b.timezone)) >= :tuPhut
-                                   or (extract(hour from ph.collected_at at time zone b.timezone) * 60
-                                       + extract(minute from ph.collected_at at time zone b.timezone)) <= :denPhut end))
-                           and (:loaiTT = '' or ph.loai_thanh_toan = :loaiTT)
-                           and (:nguoiThu = 0 or ph.collected_by = :nguoiThu)
-                           and ph.tong_tien >= :tienTu and ph.tong_tien <= :tienDen
-                           and (:q = '' or ph.so_phieu ilike :tim or ph.payer_name ilike :tim or coalesce(ph.payer_phone, '') ilike :tim
-                                or exists (select 1 from payments x join contracts k on k.tenant_id = x.tenant_id and k.order_id = x.order_id
-                                            where x.tenant_id = ph.tenant_id and x.phieu_thu_id = ph.id and k.contract_no ilike :tim))
-                         order by ph.collected_at desc, ph.id desc
-                         limit 300
-                        """)
+        String tt = LeadFlow.trimToNull(trangThai);
+        final Integer tuP = tuPhut, denP = denPhut;
+        final String loaiTTf = loaiTT;
+        /* Các phiếu khớp bộ lọc, kèm trạng thái và tiền còn hiệu lực tính từ khoản thu của phiếu. */
+        String cte = """
+                with loc as (
+                  select ph.id, ph.collected_at, %s as tt, st.con
+                    from phieu_thu ph
+                    join branches b on b.tenant_id = ph.tenant_id and b.id = ph.branch_id
+                    cross join lateral (
+                      select count(*) as n,
+                             count(*) filter (where x.status in ('void', 'failed')) as huy,
+                             count(*) filter (where x.status = 'pending') as cho,
+                             coalesce(sum(x.amount) filter (where x.status not in ('void', 'failed')), 0) as con
+                        from payments x where x.tenant_id = ph.tenant_id and x.phieu_thu_id = ph.id) st
+                   where ph.tenant_id = :t and ph.branch_id = any(cast(:ds as bigint[]))
+                     and (:den = '' or (ph.collected_at at time zone b.timezone)::date <= cast(:den as date))
+                     and (:tu = '' or (ph.collected_at at time zone b.timezone)::date >= cast(:tu as date))
+                     and (:pt = '' or ph.method = :pt)
+                     and (:coGio = false or (case when :tuPhut <= :denPhut
+                           then (extract(hour from ph.collected_at at time zone b.timezone) * 60
+                                 + extract(minute from ph.collected_at at time zone b.timezone)) between :tuPhut and :denPhut
+                           else (extract(hour from ph.collected_at at time zone b.timezone) * 60
+                                 + extract(minute from ph.collected_at at time zone b.timezone)) >= :tuPhut
+                             or (extract(hour from ph.collected_at at time zone b.timezone) * 60
+                                 + extract(minute from ph.collected_at at time zone b.timezone)) <= :denPhut end))
+                     and (:loaiTT = '' or ph.loai_thanh_toan = :loaiTT)
+                     and (:nguoiThu = 0 or ph.collected_by = :nguoiThu)
+                     and ph.tong_tien >= :tienTu and ph.tong_tien <= :tienDen
+                     and (:q = '' or ph.so_phieu ilike :tim or ph.payer_name ilike :tim or coalesce(ph.payer_phone, '') ilike :tim
+                          or exists (select 1 from payments x join contracts k on k.tenant_id = x.tenant_id and k.order_id = x.order_id
+                                      where x.tenant_id = ph.tenant_id and x.phieu_thu_id = ph.id and k.contract_no ilike :tim))
+                )
+                """.formatted(SQL_TRANG_THAI);
+        java.util.function.Function<String, jakarta.persistence.Query> cau = sql -> em.createNativeQuery(cte + sql)
                 .setParameter("t", t).setParameter("ds", clb.toArray(new Long[0]))
                 .setParameter("tu", tuNgay == null ? "" : tuNgay.trim())
                 .setParameter("den", denNgay == null ? "" : denNgay.trim())
                 .setParameter("pt", method)
                 .setParameter("q", tim == null ? "" : tim)
                 .setParameter("tim", "%" + (tim == null ? "" : tim) + "%")
-                .setParameter("coGio", tuPhut != null || denPhut != null)
-                .setParameter("tuPhut", tuPhut == null ? 0 : tuPhut)
-                .setParameter("denPhut", denPhut == null ? 1439 : denPhut)
-                .setParameter("loaiTT", loaiTT == null ? "" : loaiTT)
+                .setParameter("coGio", tuP != null || denP != null)
+                .setParameter("tuPhut", tuP == null ? 0 : tuP)
+                .setParameter("denPhut", denP == null ? 1439 : denP)
+                .setParameter("loaiTT", loaiTTf == null ? "" : loaiTTf)
                 .setParameter("nguoiThu", nguoiThu)
                 .setParameter("tienTu", java.math.BigDecimal.valueOf(bt.soTienTu() == null ? 0L : bt.soTienTu()))
                 .setParameter("tienDen", java.math.BigDecimal.valueOf(bt.soTienDen() == null ? Long.MAX_VALUE : bt.soTienDen()))
+                .setParameter("tt", tt == null ? "" : tt);
+        Object[] dem = (Object[]) cau.apply("select count(*), coalesce(sum(con), 0) from loc where (:tt = '' or tt = :tt)")
+                .getSingleResult();
+        long total = ((Number) dem[0]).longValue();
+        @SuppressWarnings("unchecked")
+        List<Object> ids = cau.apply("""
+                        select id from loc where (:tt = '' or tt = :tt)
+                         order by collected_at desc, id desc
+                         limit :lim offset :off""")
+                .setParameter("lim", co).setParameter("off", Paged.boQua(trang, co))
                 .getResultList();
         List<PhieuThuViews.PhieuThu> kq = new ArrayList<>();
-        String tt = LeadFlow.trimToNull(trangThai);
-        for (Object o : ids) {
-            PhieuThuViews.PhieuThu ph = doc(p, ((Number) o).longValue(), false);
-            if (tt == null || tt.equals(ph.trangThai())) kq.add(ph);
-        }
-        return kq;
+        for (Object o : ids) kq.add(doc(p, ((Number) o).longValue(), false));
+        return new PhieuThuViews.DanhSach(kq, trang, co, total, Paged.soTrang(total, co), vnd(dem[1]));
     }
 
     @Transactional(readOnly = true)

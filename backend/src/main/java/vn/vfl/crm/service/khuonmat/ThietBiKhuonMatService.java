@@ -67,8 +67,17 @@ public class ThietBiKhuonMatService {
 
     @Transactional(readOnly = true)
     public List<KhuonMatViews.ThietBi> dsThietBi(Long locationId) {
+        return dsThietBi(locationId, false);
+    }
+
+    /**
+     * @param chiHoiVien chỉ máy dùng cho hội viên vào cửa ({@code member_checkin} / {@code both}); khi đó người có
+     *                   {@code CHECKIN_PERFORM} (lễ tân) cũng xem được — để đăng ký khuôn mặt hội viên ở màn Check-in.
+     */
+    @Transactional(readOnly = true)
+    public List<KhuonMatViews.ThietBi> dsThietBi(Long locationId, boolean chiHoiVien) {
         Nguoi n = nguoi();
-        List<Long> clb = clbDuocXem(n, locationId);
+        List<Long> clb = chiHoiVien ? clbHoiVien(n, locationId) : clbDuocXem(n, locationId);
         if (clb.isEmpty()) return List.of();
         OffsetDateTime dauNgay = LocalDate.now(VN).atStartOfDay(VN).toOffsetDateTime();
         List<KhuonMatViews.ThietBi> ra = new ArrayList<>();
@@ -85,9 +94,11 @@ public class ThietBiKhuonMatService {
                           join branches b on b.id = d.branch_id
                           left join users u on u.id = d.system_user_id
                          where d.tenant_id = :t and d.branch_id in (:clb)
+                           and (cast(:hv as boolean) = false or d.purpose in ('member_checkin', 'both'))
                          order by b.name, d.name, d.id
                         """)
                 .setParameter("t", n.tenantId).setParameter("clb", clb).setParameter("dau", dauNgay)
+                .setParameter("hv", chiHoiVien)
                 .getResultList()) {
             Object[] r = (Object[]) row;
             ra.add(new KhuonMatViews.ThietBi(str(r[0]), (String) r[1], (String) r[2], (String) r[3], str(r[4]),
@@ -179,7 +190,9 @@ public class ThietBiKhuonMatService {
     public KhuonMatViews.TrangSuKien suKien(Long locationId, Long deviceId, String trangThai, String loaiNguoi,
                                            String tuNgay, String denNgay, String q, int trang, int kichThuoc) {
         Nguoi n = nguoi();
-        List<Long> clb = clbDuocXem(n, locationId);
+        /* Lọc đúng hội viên (điều kiện person_kind = 'customer' bên dưới) thì lễ tân cũng xem được — nhật ký vào cửa
+           ở màn Check-in. Mọi cách lọc khác (nhân viên, chưa ghép, tất cả) vẫn cần quyền máy. */
+        List<Long> clb = "khach".equals(loaiNguoi) ? clbHoiVien(n, locationId) : clbDuocXem(n, locationId);
         int size = Math.max(1, Math.min(kichThuoc <= 0 ? 50 : kichThuoc, 500));
         int page = Math.max(0, trang);
         if (clb.isEmpty()) return new KhuonMatViews.TrangSuKien(List.of(), 0, page, size, Map.of());
@@ -380,14 +393,22 @@ public class ThietBiKhuonMatService {
     /** Tìm khách / nhân viên để ghép (mã, tên, SĐT). */
     @Transactional(readOnly = true)
     public List<KhuonMatViews.UngVienGhep> ungVien(String q, Long locationId) {
+        return ungVien(q, locationId, null);
+    }
+
+    /** @param doiTuong "hoi-vien" = chỉ khách (lễ tân dùng được), "nhan-vien" = chỉ nhân viên, null = cả hai. */
+    @Transactional(readOnly = true)
+    public List<KhuonMatViews.UngVienGhep> ungVien(String q, Long locationId, String doiTuong) {
         Nguoi n = nguoi();
-        if (clbDuocXem(n, locationId).isEmpty()) throw khongDuQuyen();
+        boolean chiKhach = "hoi-vien".equals(doiTuong);
+        boolean chiNv = "nhan-vien".equals(doiTuong);
+        if ((chiKhach ? clbHoiVien(n, locationId) : clbDuocXem(n, locationId)).isEmpty()) throw khongDuQuyen();
         String tu = LeadFlow.trimToNull(q);
         if (tu == null || tu.length() < 2) return List.of();
         String thuong = "%" + tu.toLowerCase() + "%";
         String sdt = tu.replaceAll("\\D", "");
         List<KhuonMatViews.UngVienGhep> ra = new ArrayList<>();
-        for (Object row : em.createNativeQuery("""
+        if (!chiNv) for (Object row : em.createNativeQuery("""
                         select c.id, c.customer_code, c.full_name, c.phone, m.member_code from customers c
                           left join members m on m.tenant_id = c.tenant_id and m.customer_id = c.id
                          where c.tenant_id = :t and c.archived_at is null
@@ -402,7 +423,7 @@ public class ThietBiKhuonMatService {
             ra.add(new KhuonMatViews.UngVienGhep("khach", str(r[0]), (String) r[1], (String) r[2],
                     (r[4] != null ? "HV " + r[4] + " · " : "") + (che == null ? "" : che)));
         }
-        for (Object row : em.createNativeQuery("""
+        if (!chiKhach) for (Object row : em.createNativeQuery("""
                         select e.id, e.employee_code, e.full_name, b.name from employees e
                           left join branches b on b.id = e.home_branch_id
                          where e.tenant_id = :t and e.employment_status <> 'terminated'
@@ -573,6 +594,26 @@ public class ThietBiKhuonMatService {
         return ra;
     }
 
+    /**
+     * CLB người dùng làm việc khuôn mặt HỘI VIÊN được: quyền máy như {@link #clbDuocXem}, cộng thêm
+     * {@code CHECKIN_PERFORM} (lễ tân đăng ký mặt hội viên và xem nhật ký vào cửa — chốt 17/11/2026). Chỉ dùng ở
+     * những chỗ đã giới hạn dữ liệu vào khách / máy dành cho hội viên.
+     */
+    List<Long> clbHoiVien(Nguoi n, Long locationId) {
+        List<Long> ra = new ArrayList<>();
+        for (Object o : em.createNativeQuery("select id from branches where tenant_id = :t and is_active order by id")
+                .setParameter("t", n.tenantId).getResultList()) {
+            long b = ((Number) o).longValue();
+            if (locationId != null && locationId != b) continue;
+            if (permissionEvaluator.hasPermission(n.p, MaQuyenSrs.FACE_DEVICE_MANAGE, b)
+                    || permissionEvaluator.hasPermission(n.p, MaQuyenSrs.FACE_PERSON_MAP, b)
+                    || permissionEvaluator.hasPermission(n.p, MaQuyenSrs.CHECKIN_PERFORM, b)) {
+                ra.add(b);
+            }
+        }
+        return ra;
+    }
+
     private void kiemClb(Nguoi n, long clb) {
         if (em.createNativeQuery("select 1 from branches where tenant_id = :t and id = :b and is_active")
                 .setParameter("t", n.tenantId).setParameter("b", clb).getResultList().isEmpty()) {
@@ -582,6 +623,11 @@ public class ThietBiKhuonMatService {
 
     /** id, branch_id, system_user_id, name, purpose, model, stale_after_seconds, is_active */
     Object[] thietBi(Nguoi n, Long deviceId) {
+        return thietBi(n, deviceId, false);
+    }
+
+    /** @param choHoiVien đang làm việc với hội viên → lễ tân (CHECKIN_PERFORM) cũng được (xem {@link #clbHoiVien}). */
+    Object[] thietBi(Nguoi n, Long deviceId, boolean choHoiVien) {
         if (deviceId == null) throw ProblemException.notFound("Không tìm thấy máy.");
         List<?> ds = em.createNativeQuery("""
                         select id, branch_id, system_user_id, name, purpose, model, stale_after_seconds, is_active
@@ -589,7 +635,8 @@ public class ThietBiKhuonMatService {
                 .setParameter("t", n.tenantId).setParameter("id", deviceId).getResultList();
         if (ds.isEmpty()) throw ProblemException.notFound("Không tìm thấy máy.");
         Object[] r = (Object[]) ds.getFirst();
-        if (clbDuocXem(n, ((Number) r[1]).longValue()).isEmpty()) throw khongDuQuyen();
+        long clb = ((Number) r[1]).longValue();
+        if ((choHoiVien ? clbHoiVien(n, clb) : clbDuocXem(n, clb)).isEmpty()) throw khongDuQuyen();
         return r;
     }
 

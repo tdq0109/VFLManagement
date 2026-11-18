@@ -112,14 +112,12 @@ export function ViTriPanel({ nhanVien, actor, locations, duocSua, submitting, fi
               </option>
             ))}
           </select>
-          <button
-            type="button"
+          <Button variant="ghost" size="icon" className="border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
             onClick={() => setDong((ds) => ds.filter((_, j) => j !== i))}
             aria-label={t('chung.xoa')}
-            className="rounded-control p-1.5 text-muted hover:bg-pill-bad-bg hover:text-bad"
           >
             <Trash2 className="h-4 w-4" aria-hidden />
-          </button>
+          </Button>
           {fieldErrors[`viTri.${i}.viTriId`] || fieldErrors[`viTri.${i}.locationId`] ? (
             <span className="text-xs text-bad">
               {fieldErrors[`viTri.${i}.viTriId`] ?? fieldErrors[`viTri.${i}.locationId`]}
@@ -127,14 +125,12 @@ export function ViTriPanel({ nhanVien, actor, locations, duocSua, submitting, fi
           ) : null}
         </div>
       ))}
-      <button
-        type="button"
+      <Button variant="link" className="min-h-0 gap-1 px-0 text-xs"
         onClick={() => setDong((ds) => [...ds, { viTriId: '', locationId: nhanVien.locationId }])}
-        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
       >
         <Plus className="h-3.5 w-3.5" aria-hidden />
         {t('nhanVien.themViTri')}
-      </button>
+      </Button>
       {coTrung ? <p className="text-xs text-bad">{t('nhanVien.viTriTrung')}</p> : null}
       <div className="flex justify-end gap-2 pt-1">
         <Button size="sm" variant="ghost" onClick={() => setSua(false)}>

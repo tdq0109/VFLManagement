@@ -102,3 +102,20 @@ export function ngayConLai(dungThuDen: string | null | undefined, now = Date.now
   if (!dungThuDen) return null;
   return Math.ceil((Date.parse(dungThuDen) - now) / 86_400_000);
 }
+
+/** Một trang doanh nghiệp + số doanh nghiệp theo từng bộ lọc nhanh trên toàn bộ danh sách. */
+export interface DanhSachTenant {
+  items: TenantTomTat[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  dem: Record<'tat-ca' | 'dung-thu' | 'hoat-dong' | 'dung', number>;
+}
+
+export interface BoLocTenant {
+  q?: string;
+  loc?: string;
+  page?: number;
+  pageSize?: number;
+}

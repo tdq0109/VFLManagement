@@ -33,7 +33,7 @@ export function BieuDoCot({ diem, className }: Props) {
     <div className={cn('space-y-2', className)}>
       <div className="flex gap-2">
         {/* Trục tung: ba mốc, đọc từ trên xuống. */}
-        <div className="flex h-48 w-20 shrink-0 flex-col justify-between py-0.5 text-right text-[11px] tabular-nums text-muted">
+        <div className="flex h-48 w-20 shrink-0 flex-col justify-between py-0.5 text-right text-xs tabular-nums text-muted">
           {thang.moc.length > 0 ? (
             thang.moc.map((m) => <span key={m}>{money(m)}</span>)
           ) : (
@@ -74,7 +74,7 @@ export function BieuDoCot({ diem, className }: Props) {
                 })}
               </span>
               {/* Chú thích khi rê chuột — người vận hành hay hỏi "ngày nào tụt". */}
-              <span className="pointer-events-none absolute bottom-full left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-control bg-ink px-2 py-1 text-[11px] font-semibold text-white shadow-menu group-hover:block">
+              <span className="pointer-events-none absolute bottom-full left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-control bg-ink px-2 py-1 text-xs font-semibold text-white shadow-menu group-hover:block">
                 {nhanNgayNgan(d.ngay)} · {money(d.doanhThu)}
               </span>
             </div>
@@ -87,7 +87,7 @@ export function BieuDoCot({ diem, className }: Props) {
         {diem.map((d, i) => (
           <span
             key={d.ngay}
-            className="min-w-0 flex-1 text-center text-[11px] tabular-nums text-muted"
+            className="min-w-0 flex-1 text-center text-xs tabular-nums text-muted"
           >
             {i % buoc === 0 ? nhanNgayNgan(d.ngay) : ''}
           </span>

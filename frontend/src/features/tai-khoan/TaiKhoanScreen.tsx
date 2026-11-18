@@ -1,14 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Plus, ShieldAlert } from 'lucide-react';
-import { Button, Drawer, Pagination, QueryState } from '@/components/ui';
+import { Button, Drawer, Pagination, QueryState, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
-import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { TaiKhoanDetail } from './components/TaiKhoanDetail';
 import { TaiKhoanForm } from './components/TaiKhoanForm';
 import { TaiKhoanTable } from './components/TaiKhoanTable';
@@ -32,7 +32,8 @@ import type { TaiKhoan, TaiKhoanListParams } from './types';
    Backend kiểm quyền theo phạm vi ĐƠN VỊ (`requirePermission(..., null)`), nên
    cổng vào màn cũng tra quyền ở cấp đơn vị, không phải cấp CLB. */
 
-const PAGE_SIZE = 20;
+/* Bộ lọc mặc định — hằng ngoài component (useTrangThaiUrl). */
+const LOC_TK = { search: '', trangThai: '' };
 
 type Panel = { mode: 'closed' } | { mode: 'create' } | { mode: 'detail'; id: string };
 
@@ -60,21 +61,24 @@ export function TaiKhoanScreen() {
   const duocQuanLy = coQuyenTaiClb(actor, 'ACCOUNT_MANAGE', null);
   const duocGanVaiTro = coQuyenTaiClb(actor, 'ACCOUNT_ROLE_ASSIGN', null);
 
-  const [search, setSearch] = useState('');
-  const [chiHoatDong, setChiHoatDong] = useState<'tat-ca' | 'mo' | 'khoa'>('tat-ca');
-  const [page, setPage] = useState(1);
+  /* Trang, số dòng, bộ lọc nằm trên URL (CHUAN_UI §5). Tài khoản cấp đơn vị → không có phạm vi CLB. */
+  const ds = useTrangThaiUrl({ loc: LOC_TK });
+  const [chuTim, setChuTim] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }));
+  const chiHoatDong = ds.loc.trangThai === 'mo' || ds.loc.trangThai === 'khoa' ? ds.loc.trangThai : 'tat-ca';
+  const page = ds.trang;
+  const khung = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<Panel>({ mode: 'closed' });
 
-  const debounced = useDebouncedValue(search.trim(), 300);
+  const debounced = ds.loc.search;
 
   const params: TaiKhoanListParams = useMemo(
     () => ({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: ds.kichThuoc,
       search: debounced || undefined,
       dangHoatDong: chiHoatDong === 'tat-ca' ? undefined : chiHoatDong === 'mo',
     }),
-    [page, debounced, chiHoatDong],
+    [page, ds.kichThuoc, debounced, chiHoatDong],
   );
 
   const list = useTaiKhoanList(params, duocXem);
@@ -94,7 +98,7 @@ export function TaiKhoanScreen() {
   if (!duocXem) {
     return (
       <div className="flex items-start gap-3 rounded-card border border-line bg-surface p-6">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" />
+        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden />
         <div className="space-y-1">
           <p className="font-medium text-ink">{t('taiKhoan.thieuQuyenXem')}</p>
           <p className="text-sm text-muted">{t('taiKhoan.thieuQuyenXemMoTa')}</p>
@@ -112,22 +116,17 @@ export function TaiKhoanScreen() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <input
+          type="search"
           className="field max-w-xs flex-1"
           placeholder={t('taiKhoan.timKiem')}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          aria-label={t('taiKhoan.timKiem')}
+          value={chuTim}
+          onChange={(e) => setChuTim(e.target.value)}
         />
         <select
           className="field w-auto"
           value={chiHoatDong}
-          onChange={(e) => {
-            const v = e.target.value;
-            setChiHoatDong(v === 'mo' || v === 'khoa' ? v : 'tat-ca');
-            setPage(1);
-          }}
+          onChange={(e) => ds.doiLoc({ trangThai: e.target.value === 'tat-ca' ? '' : e.target.value })}
           aria-label={t('chung.trangThai')}
         >
           <option value="tat-ca">{t('taiKhoan.locTatCa')}</option>
@@ -137,13 +136,15 @@ export function TaiKhoanScreen() {
         <div className="flex-1" />
         {duocQuanLy ? (
           <Button onClick={() => setPanel({ mode: 'create' })}>
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden />
             {t('taiKhoan.capTaiKhoan')}
           </Button>
         ) : null}
       </div>
 
+      <div ref={khung}>
       <QueryState
+        kieu="bang"
         isLoading={list.isPending}
         isError={list.isError}
         error={list.error}
@@ -153,12 +154,17 @@ export function TaiKhoanScreen() {
       >
         <TaiKhoanTable rows={rows} onRowClick={(id) => setPanel({ mode: 'detail', id })} />
       </QueryState>
+      </div>
 
       {list.data ? (
         <Pagination
           page={list.data.page}
           pageCount={list.data.totalPages}
-          onPageChange={setPage}
+          onPageChange={ds.doiTrang}
+          tongSo={list.data.total}
+          kichThuoc={ds.kichThuoc}
+          onKichThuoc={ds.doiKichThuoc}
+          cuonToi={khung}
         />
       ) : null}
 
@@ -167,7 +173,9 @@ export function TaiKhoanScreen() {
         onOpenChange={(open) => !open && setPanel({ mode: 'closed' })}
         title={t('taiKhoan.capTaiKhoan')}
         description={t('taiKhoan.capTaiKhoanMoTa')}
+        focusODau
       >
+        <VungNhap>
         <TaiKhoanForm
           vaiTroKhaDung={vaiTro.data ?? []}
           clbKhaDung={clbKhaDung}
@@ -179,6 +187,7 @@ export function TaiKhoanScreen() {
             taoMut.mutate(input, { onSuccess: () => setPanel({ mode: 'closed' }) })
           }
         />
+        </VungNhap>
       </Drawer>
 
       <Drawer

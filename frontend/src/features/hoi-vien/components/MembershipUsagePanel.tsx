@@ -153,7 +153,7 @@ export function MembershipUsagePanel({
               ))}
             </tbody>
           </Table>
-          <Pagination page={page} pageCount={data?.totalPages ?? 0} onPageChange={onPageChange} />
+          <Pagination page={page} pageCount={data?.totalPages ?? 0} onPageChange={onPageChange} tongSo={data?.total} kichThuoc={data?.pageSize} />
         </div>
       </QueryState>
 

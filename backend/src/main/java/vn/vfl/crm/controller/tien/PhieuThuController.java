@@ -57,7 +57,7 @@ public class PhieuThuController {
     }
 
     @GetMapping("/phieu-thu")
-    public List<PhieuThuViews.PhieuThu> danhSach(@RequestParam(required = false) String locationId,
+    public PhieuThuViews.DanhSach danhSach(@RequestParam(required = false) String locationId,
                                                  @RequestParam(required = false) String tuNgay,
                                                  @RequestParam(required = false) String denNgay,
                                                  @RequestParam(required = false) String phuongThuc,
@@ -68,9 +68,11 @@ public class PhieuThuController {
                                                  @RequestParam(required = false) String loaiThanhToan,
                                                  @RequestParam(required = false) String nguoiThuId,
                                                  @RequestParam(required = false) Long soTienTu,
-                                                 @RequestParam(required = false) Long soTienDen) {
+                                                 @RequestParam(required = false) Long soTienDen,
+                                                 @RequestParam(required = false) Integer page,
+                                                 @RequestParam(required = false) Integer pageSize) {
         return service.danhSach(locationId, tuNgay, denNgay, phuongThuc, trangThai, q,
-                new PhieuThuService.BoLocThem(tuGio, denGio, loaiThanhToan, nguoiThuId, soTienTu, soTienDen));
+                new PhieuThuService.BoLocThem(tuGio, denGio, loaiThanhToan, nguoiThuId, soTienTu, soTienDen), page, pageSize);
     }
 
     @GetMapping("/phieu-thu/hop-dong-con-no")

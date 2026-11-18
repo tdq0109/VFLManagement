@@ -395,6 +395,67 @@ class ThietBiKhuonMatIT {
         });
     }
 
+    @Test
+    @DisplayName("17/11: lễ tân (chỉ CHECKIN_PERFORM) đăng ký mặt + xem nhật ký HỘI VIÊN; không đụng được nhân viên / máy chấm công")
+    void leTanChiLamHoiVien() throws Exception {
+        long a = khach("Lễ Tân Đăng Ký", "0909976020");
+        long nv = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        long mayNv = Long.parseLong(service.taoThietBi(new KhuonMatViews.LuuThietBi("976002", null, "Máy chấm công",
+                String.valueOf(b1), "staff_attendance", null, 600, true)).id());
+        // Vai trò STAFF chỉ giữ đúng CHECKIN_PERFORM.
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            long role = world.roleId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+            st.executeUpdate("DELETE FROM app_role_permissions WHERE tenant_id = " + TENANT + " AND role_id = " + role);
+            st.executeUpdate("INSERT INTO app_role_permissions (tenant_id, role_id, permission_id) SELECT " + TENANT
+                    + ", " + role + ", p.id FROM permissions p WHERE p.code = 'CHECKIN_PERFORM'");
+        }
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF, b1));
+
+        // Máy: phạm vi hội viên chỉ ra máy cho hội viên (both), không ra máy chấm công; không phạm vi → không thấy gì.
+        assertThat(service.dsThietBi(b1, true)).extracting(KhuonMatViews.ThietBi::id)
+                .containsExactly(String.valueOf(deviceId));
+        assertThat(service.dsThietBi(b1)).isEmpty();
+
+        // Tìm người: chỉ khách; không phạm vi → 403.
+        assertThat(service.ungVien("Lễ Tân", b1, "hoi-vien")).extracting(KhuonMatViews.UngVienGhep::loai)
+                .containsOnly("khach");
+        assertThatThrownBy(() -> service.ungVien("Lễ Tân", b1, null)).hasMessageContaining("không có quyền");
+
+        // Đăng ký mặt hội viên trên máy cho hội viên: được. Nhân viên / máy chấm công: bị chặn.
+        List<String> anh = List.of(jpeg(480, 640));
+        KhuonMatViews.HoSoKhuonMat h = hoSo.luu(new KhuonMatViews.DangKyHoSo(String.valueOf(a), null, anh, 1, true,
+                List.of(String.valueOf(deviceId))));
+        assertThat(h.trangThai()).isEqualTo("active");
+        assertThatThrownBy(() -> hoSo.luu(new KhuonMatViews.DangKyHoSo(null, String.valueOf(nv), anh, 1, true, List.of())))
+                .hasMessageContaining("không có quyền");
+        assertThatThrownBy(() -> hoSo.luu(new KhuonMatViews.DangKyHoSo(String.valueOf(a), null, anh, 1, true,
+                List.of(String.valueOf(mayNv))))).hasMessageContaining("chỉ chấm công nhân viên");
+
+        // Danh sách hồ sơ: phạm vi hội viên thấy hồ sơ khách; không phạm vi → rỗng. Ảnh xem được.
+        assertThat(hoSo.ds(b1, null, null, null, "hoi-vien")).extracting(KhuonMatViews.HoSoKhuonMat::id)
+                .containsExactly(h.id());
+        assertThat(hoSo.ds(b1, null, null, null)).isEmpty();
+        assertThat(hoSo.anhChinh(Long.parseLong(h.id()))).isNotEmpty();
+
+        // Nhật ký: lọc hội viên được (trang rỗng hợp lệ); lọc nhân viên / tất cả → không có CLB nào → rỗng.
+        assertThat(service.suKien(b1, null, null, "khach", null, null, null, 0, 50)).isNotNull();
+        assertThat(service.suKien(b1, null, null, "nhan-vien", null, null, null, 0, 50).items()).isEmpty();
+
+        // Rút đồng ý hồ sơ khách: được.
+        assertThat(hoSo.rutDongY(Long.parseLong(h.id())).trangThai()).isEqualTo("revoked");
+
+        // Hồ sơ nhân viên do quản trị đăng ký: lễ tân không xem / rút được.
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        long hNv = Long.parseLong(hoSo.luu(new KhuonMatViews.DangKyHoSo(null, String.valueOf(nv), anh, 1, true,
+                List.of(String.valueOf(mayNv)))).id());
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF, b1));
+        assertThatThrownBy(() -> hoSo.anhChinh(hNv)).hasMessageContaining("không có quyền");
+        assertThatThrownBy(() -> hoSo.rutDongY(hNv)).hasMessageContaining("không có quyền");
+        assertThat(hoSo.ds(b1, null, null, null, "hoi-vien")).extracting(KhuonMatViews.HoSoKhuonMat::id)
+                .doesNotContain(String.valueOf(hNv));
+    }
+
     // ═══════════════════════════════ Dựng dữ liệu ═══════════════════════════════
 
     /** JPEG xám w×h (base64) — đủ để CRM kiểm định dạng / kích thước; máy thật mới trích được khuôn mặt. */

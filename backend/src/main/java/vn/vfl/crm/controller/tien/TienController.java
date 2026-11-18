@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.dto.tien.TienViews;
 import vn.vfl.crm.service.tien.BienNhanService;
 import vn.vfl.crm.service.tien.CongNoService;
@@ -89,11 +90,13 @@ public class TienController {
     /* ── Hoàn tiền ── */
 
     @GetMapping("/refund-requests")
-    public List<TienViews.YeuCauHoan> danhSach(@RequestParam(required = false) String locationId,
-                                               @RequestParam(required = false) String trangThai,
-                                               @RequestParam(required = false) String orderId,
-                                               @RequestParam(required = false) String changeRequestId) {
-        return hoan.danhSach(locationId, trangThai, orderId, changeRequestId);
+    public Paged<TienViews.YeuCauHoan> danhSach(@RequestParam(required = false) String locationId,
+                                                @RequestParam(required = false) String trangThai,
+                                                @RequestParam(required = false) String orderId,
+                                                @RequestParam(required = false) String changeRequestId,
+                                                @RequestParam(required = false) Integer page,
+                                                @RequestParam(required = false) Integer pageSize) {
+        return hoan.danhSach(locationId, trangThai, orderId, changeRequestId, page, pageSize);
     }
 
     @GetMapping("/refund-requests/phieu-thu-goc")

@@ -19,7 +19,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
-import { HopThoai } from '@/components/ui';
+import { HopThoai, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { keHoachThaoTac, type LoaiThaoTac } from '../../thaoTac';
 import type { DanhMucLead, LeadChiTiet } from '../../types';
@@ -164,8 +164,9 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
       title={tieuDe}
       description={moTa ?? `${lead.khachHang.hoTen} · ${lead.khachHang.maKhach}`}
       size={dangMo.id === 'sua-ho-so' || dangMo.id === 'chot' || dangMo.id === 'lap-hop-dong' ? 'xl' : 'md'}
+      focusODau
     >
-      {noiDung}
+      <VungNhap>{noiDung}</VungNhap>
     </HopThoai>
   );
 }

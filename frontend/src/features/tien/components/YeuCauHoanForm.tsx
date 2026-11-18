@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useRef, useState } from 'react';
-import { Button, FormField, MoneyInput, QueryState } from '@/components/ui';
+import { Button, FormField, MoneyInput, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { money } from '@/lib/format';
@@ -88,7 +88,7 @@ export function YeuCauHoanForm({
   }
 
   return (
-    <div className="space-y-3">
+    <VungNhap className="space-y-3">
       <p className="text-sm text-muted">{t(`dcTien.hoan.moTaLyDo.${lyDo}`)}</p>
       {thieuHuy ? <p className="text-xs text-bad">{t('dcTien.hoan.canHuyGoi')}</p> : null}
 
@@ -167,10 +167,10 @@ export function YeuCauHoanForm({
             {t('dcTien.boQua')}
           </Button>
         ) : null}
-        <Button disabled={chan || lap.isPending} onClick={gui}>
+        <Button data-nut-luu disabled={chan || lap.isPending} onClick={gui}>
           {lap.isPending ? t('dcTien.dangGui') : t('dcTien.hoan.lap')}
         </Button>
       </div>
-    </div>
+    </VungNhap>
   );
 }

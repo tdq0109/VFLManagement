@@ -172,14 +172,13 @@ function SuaLich({
                 value={k.soTien}
                 onValueChange={(v) => setKy((ds) => ds.map((x, j) => (j === i ? { ...x, soTien: v } : x)))}
               />
-              <button
-                type="button"
-                className="rounded p-1 text-muted hover:bg-pill-bad-bg hover:text-pill-bad-fg"
+              <Button variant="ghost" size="icon"
+                className="border-0 text-muted hover:bg-pill-bad-bg hover:text-pill-bad-fg"
                 aria-label={t('hopDong.traGop.boKy', { so: i + 1 })}
                 onClick={() => setKy((ds) => ds.filter((_, j) => j !== i))}
               >
                 <Trash2 className="h-4 w-4" />
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

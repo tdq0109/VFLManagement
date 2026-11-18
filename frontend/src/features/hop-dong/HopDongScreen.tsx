@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -11,10 +11,10 @@ import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProv
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
-import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { taiKhoanNhanTienCua } from '@/lib/locations';
 import { HopDongDetail } from './components/HopDongDetail';
-import { HOP_DONG_FILTER_TRONG, HopDongFilters, type HopDongFilterValue } from './components/HopDongFilters';
+import { HopDongFilters, type HopDongFilterValue } from './components/HopDongFilters';
 import { HopDongForm } from './components/HopDongForm';
 import { HopDongTable } from './components/HopDongTable';
 import { useHopDongDetail, useHopDongList } from './hooks/useHopDong';
@@ -47,7 +47,11 @@ import {
    Lập hợp đồng đi từ màn Lead ("Lập hợp đồng ngay" ở mọi bước; khách cũ mua thêm → "Khách mua
    thêm" trên lead đã thành công). Màn này còn: xem, sửa báo giá, phát hành, ký, thu, kích hoạt. */
 
-const PAGE_SIZE = 20;
+/** Bộ lọc trên URL (CHUAN_UI §5) — hằng ngoài component. Chuỗi rỗng = không lọc. */
+const LOC_HD = {
+  search: '', trangThai: '', theo: '', tuNgay: '', denNgay: '', tuGio: '', denGio: '', loaiGoi: '', saleId: '', thanhToan: '',
+};
+const KHOA_LOC = ['trangThai', 'theo', 'tuNgay', 'denNgay', 'tuGio', 'denGio', 'loaiGoi', 'saleId', 'thanhToan'] as const;
 
 type Panel =
   | { mode: 'closed' }
@@ -64,9 +68,20 @@ export function HopDongScreen() {
   const { current: locationScope, options: locationOptions } = useLocationScope();
   const locationId = locationScope === ALL_LOCATIONS ? undefined : locationScope;
 
-  const [filters, setFilters] = useState<HopDongFilterValue>(HOP_DONG_FILTER_TRONG);
-  /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
-  const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
+  /* Trang, số dòng, bộ lọc nằm trên URL: F5 / quay lại / gửi đường dẫn không mất; đổi CLB về trang 1. */
+  const ds = useTrangThaiUrl({ phamVi: locationScope, loc: LOC_HD });
+  const [chuTim, setChuTim] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }));
+  const filters = useMemo(
+    () =>
+      ({
+        search: chuTim,
+        ...Object.fromEntries(KHOA_LOC.filter((k) => ds.loc[k]).map((k) => [k, ds.loc[k]])),
+      }) as HopDongFilterValue,
+    [chuTim, ds.loc],
+  );
+  const page = ds.trang;
+  const khung = useRef<HTMLDivElement>(null);
+  const [formChuaLuu, setFormChuaLuu] = useState(false);
   /* 03/11: `?mo=<id>` (liên kết "Mở hợp đồng" ở bước Chốt đăng ký của Lead) mở sẵn chi tiết hợp đồng đó. */
   const moTuUrl = useSearchParams().get('mo');
   const router = useRouter();
@@ -81,13 +96,14 @@ export function HopDongScreen() {
      ký giấy, hệ chỉ ghi nhận trạng thái như trước khi có gói `signature-pad`. */
   const [chuKy, setChuKy] = useState<string | null>(null);
 
-  const debouncedSearch = useDebouncedValue(filters.search.trim(), 300);
+  /* Chữ tìm trên URL đã trễ 300ms và đã cắt khoảng trắng (useOTimUrl). */
+  const debouncedSearch = ds.loc.search;
   const debouncedHvSearch = useDebouncedValue(hvSearch.trim(), 300);
 
   const params: HopDongListParams = useMemo(
     () => ({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: ds.kichThuoc,
       search: debouncedSearch || undefined,
       trangThai: filters.trangThai,
       locationId,
@@ -101,7 +117,7 @@ export function HopDongScreen() {
       saleId: filters.saleId,
       thanhToan: filters.thanhToan,
     }),
-    [page, debouncedSearch, filters.trangThai, filters.theo, filters.tuNgay, filters.denNgay, filters.tuGio,
+    [page, ds.kichThuoc, debouncedSearch, filters.trangThai, filters.theo, filters.tuNgay, filters.denNgay, filters.tuGio,
       filters.denGio, filters.loaiGoi, filters.saleId, filters.thanhToan, locationId],
   );
 
@@ -125,13 +141,20 @@ export function HopDongScreen() {
 
   const close = () => {
     setPanel({ mode: 'closed' });
-    /* Bỏ `?mo=` để tải lại trang không mở lại hợp đồng vừa đóng. */
-    if (moTuUrl) router.replace(pathname);
+    /* Bỏ `?mo=` để tải lại trang không mở lại hợp đồng vừa đóng — GIỮ các tham số lọc khác. */
+    if (moTuUrl) {
+      const moi = new URLSearchParams(window.location.search);
+      moi.delete('mo');
+      const qs = moi.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
   };
 
+  /** Gõ tìm: giữ chữ tại chỗ, URL ghi sau 300ms. Đổi lọc khác: một lần ghi URL (về trang 1). */
   function changeFilters(next: HopDongFilterValue) {
-    setFilters(next);
-    veTrangDau();
+    if (next.search !== chuTim) setChuTim(next.search);
+    const khac = KHOA_LOC.filter((k) => (next[k] ?? '') !== (filters[k] ?? ''));
+    if (khac.length > 0) ds.doiLoc(Object.fromEntries(khac.map((k) => [k, String(next[k] ?? '')])));
   }
 
   function submitEdit(input: HopDongInput) {
@@ -225,6 +248,7 @@ export function HopDongScreen() {
       </div>
 
       <QueryState
+        kieu="bang"
         isLoading={list.isLoading}
         isError={list.isError}
         error={list.error}
@@ -233,12 +257,20 @@ export function HopDongScreen() {
         emptyText={t('hopDong.khongKhopBoLoc')}
       >
         {result ? (
-          <div className="space-y-3">
+          <div ref={khung} className="space-y-3">
             <HopDongTable
               rows={result.items}
               onRowClick={(id) => setPanel({ mode: 'detail', id })}
             />
-            <Pagination page={result.page} pageCount={result.totalPages} onPageChange={setPage} />
+            <Pagination
+              page={result.page}
+              pageCount={result.totalPages}
+              onPageChange={ds.doiTrang}
+              tongSo={result.total}
+              kichThuoc={ds.kichThuoc}
+              onKichThuoc={ds.doiKichThuoc}
+              cuonToi={khung}
+            />
           </div>
         ) : null}
       </QueryState>
@@ -249,7 +281,8 @@ export function HopDongScreen() {
           if (!open) close();
         }}
         title={panel.mode === 'edit' ? t('hopDong.suaBaoGia') : t('hopDong.chiTiet')}
-        className="max-w-2xl"
+        size="lg"
+        chuaLuu={panel.mode === 'edit' && formChuaLuu && !updateMut.isPending}
       >
         <QueryState
           isLoading={detail.isLoading}
@@ -269,6 +302,7 @@ export function HopDongScreen() {
               submitLabel={t('hopDong.luuThayDoi')}
               onSubmit={submitEdit}
               onCancel={() => setPanel({ mode: 'detail', id: hd.id })}
+              onChuaLuu={setFormChuaLuu}
             />
           ) : null}
 

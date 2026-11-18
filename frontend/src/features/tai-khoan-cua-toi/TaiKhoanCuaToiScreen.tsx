@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Eye, EyeOff, KeyRound } from 'lucide-react';
-import { Button, Card, FormField, Pill, QueryState } from '@/components/ui';
+import { Button, Card, FormField, Pill, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -129,6 +129,7 @@ function DoiMatKhauForm() {
   }
 
   return (
+    <VungNhap>
     <form onSubmit={gui} className="space-y-3" noValidate autoComplete="off">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-ink">{t('taiKhoanCuaToi.doiMatKhau')}</h2>
@@ -158,5 +159,6 @@ function DoiMatKhauForm() {
         </Button>
       </div>
     </form>
+    </VungNhap>
   );
 }
