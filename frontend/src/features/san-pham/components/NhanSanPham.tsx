@@ -72,7 +72,7 @@ export function GiaHaiDong({ sanPham, className }: { sanPham: SanPham; className
   return (
     <span className={cn('inline-flex flex-col items-end leading-tight', className)}>
       <span className="font-semibold tabular-nums text-ink">{money(gomVat)}</span>
-      <span className="text-[11px] text-muted">
+      <span className="text-xs text-muted">
         {coThue
           ? t('sanPham.chuaVatLa', { soTien: money(sanPham.giaNiemYet) })
           : t('sanPham.khongChiuThue')}
@@ -116,7 +116,7 @@ export function KhuyenMaiDangAp({
       {ap.map((x) => (
         <span
           key={x.khuyenMai.id}
-          className="rounded-[4px] border border-line px-1 font-mono text-[11px] text-ink"
+          className="rounded-[4px] border border-line px-1 font-mono text-2xs text-ink"
         >
           {x.khuyenMai.ma}
         </span>

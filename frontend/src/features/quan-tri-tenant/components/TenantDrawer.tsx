@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, Eraser, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
-import { Button, ConfirmDialog, Drawer, FormField, HopThoai, MenuNut, QueryState, NgayInput } from '@/components/ui';
+import { Button, Chip, ConfirmDialog, Drawer, FormField, HopThoai, MenuNut, NgayInput, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate, fmtDateTime, toIsoDate } from '@/lib/format';
@@ -52,7 +52,7 @@ export function TenantDrawer({ tenantId, onClose }: Props) {
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      className="max-w-2xl"
+      size="lg"
       title={
         tn ? (
           <span className="flex flex-wrap items-center gap-2">
@@ -106,6 +106,7 @@ export function TenantDrawer({ tenantId, onClose }: Props) {
         ) : undefined
       }
     >
+      <VungNhap>
       <QueryState isLoading={!tn && q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {tn ? (
           <div className="space-y-5">
@@ -204,6 +205,7 @@ export function TenantDrawer({ tenantId, onClose }: Props) {
           </div>
         ) : null}
       </QueryState>
+      </VungNhap>
     </Drawer>
   );
 }
@@ -225,7 +227,7 @@ function SoLieuLuoi({ tn }: { tn: TenantChiTiet }) {
       {o.map(([nhan, so]) => (
         <div key={nhan} className="rounded-card border border-line bg-bg/50 px-2 py-2 text-center">
           <div className="text-lg font-bold tabular-nums text-ink">{so.toLocaleString('vi-VN')}</div>
-          <div className="text-[11px] text-muted">{nhan}</div>
+          <div className="text-xs text-muted">{nhan}</div>
         </div>
       ))}
     </div>
@@ -244,7 +246,7 @@ function Khoi({ tieuDe, children }: { tieuDe: string; children: ReactNode }) {
 function Dong({ nhan, gia, rong }: { nhan: string; gia: ReactNode; rong?: boolean }) {
   return (
     <div className={rong ? 'sm:col-span-2' : undefined}>
-      <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{nhan}</dt>
+      <dt className="text-xs font-medium uppercase tracking-wide text-muted">{nhan}</dt>
       <dd className="mt-0.5 whitespace-pre-line text-ink">{gia}</dd>
     </div>
   );
@@ -287,7 +289,7 @@ function SuaHop({ tn, onDong }: { tn: TenantChiTiet; onDong: () => void }) {
   }
 
   return (
-    <HopThoai open onOpenChange={(o) => !o && onDong()} title={t('tenant.thaoTac.sua')} description={tn.ma}>
+    <HopThoai open onOpenChange={(o) => !o && onDong()} title={t('tenant.thaoTac.sua')} description={tn.ma} focusODau>
       <form onSubmit={gui} className="space-y-4" noValidate>
         <FormField label={t('tenant.truong.ten')} htmlFor="st-ten" required error={loi?.fieldError('ten')}>
           <input id="st-ten" className="field" value={ten} onChange={(e) => setTen(e.target.value)} />
@@ -303,14 +305,12 @@ function SuaHop({ tn, onDong }: { tn: TenantChiTiet; onDong: () => void }) {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <NgayInput id="st-den" className="field w-auto" value={den} onChange={(e) => setDen(e.target.value)} />
                   {[7, 30].map((n) => (
-                    <button
+                    <Chip
                       key={n}
-                      type="button"
                       onClick={() => giaHan(n)}
-                      className="rounded-full border border-line px-2.5 py-1 text-xs text-ink hover:border-brand"
                     >
                       {t('tenant.sua.giaHan', { so: n })}
-                    </button>
+                    </Chip>
                   ))}
                 </div>
               </FormField>
@@ -344,7 +344,7 @@ function MatKhauHop({ tn, tk, onDong }: { tn: TenantChiTiet; tk: TaiKhoanQuanTri
   const loi = dat.error instanceof ApiError ? dat.error.fieldError('matKhau') : undefined;
 
   return (
-    <HopThoai open onOpenChange={(o) => !o && onDong()} title={t('tenant.thaoTac.datLaiMk')} description={`${tk.hoTen ?? tk.dangNhap} · ${tn.ma}`}>
+    <HopThoai open onOpenChange={(o) => !o && onDong()} title={t('tenant.thaoTac.datLaiMk')} description={`${tk.hoTen ?? tk.dangNhap} · ${tn.ma}`} focusODau>
       {xong ? (
         <div className="space-y-4">
           <ThongTinDangNhap tenant={tn} email={tk.dangNhap} matKhau={mk} />
@@ -365,15 +365,12 @@ function MatKhauHop({ tn, tk, onDong }: { tn: TenantChiTiet; tk: TaiKhoanQuanTri
           <FormField label={t('tenant.mk.moi')} htmlFor="mk-moi" required error={loi ?? (loiNhap ? t(loiNhap) : undefined)} hint={t('tenant.mk.goiY')}>
             <div className="flex gap-1.5">
               <input id="mk-moi" className="field font-mono" value={mk} onChange={(e) => setMk(e.target.value)} autoComplete="new-password" />
-              <button
-                type="button"
+              <Button variant="ghost" size="icon" className="h-10 w-10 text-muted"
                 aria-label={t('tenant.tao.taoMk')}
-                title={t('tenant.tao.taoMk')}
                 onClick={() => setMk(taoMatKhau())}
-                className="shrink-0 rounded-control border border-line px-2.5 text-muted hover:text-ink"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden />
-              </button>
+              </Button>
             </div>
           </FormField>
           <div className="flex justify-end gap-2 border-t border-line pt-3">
@@ -418,6 +415,7 @@ function XoaHop({
       }}
       title={caTenant ? t('tenant.xoa.tieuDe', { ten: tn.ten }) : t('tenant.xoaDl.tieuDe', { ten: tn.ten })}
       description={caTenant ? t('tenant.xoa.moTa') : t('tenant.xoaDl.moTa')}
+      focusODau
     >
       {kq ? (
         <div className="space-y-4">

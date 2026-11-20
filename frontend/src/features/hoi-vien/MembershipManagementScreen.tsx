@@ -3,11 +3,10 @@
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Button, Card, Drawer, Pagination, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Card, Drawer, Pagination, QueryState, Table, Td, Th, ThanhTab } from '@/components/ui';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import {
   useExpiringPackages,
   useMembershipAssignments,
@@ -92,20 +91,23 @@ export function MembershipManagementScreen() {
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={() => router.push('/hoi-vien')}><ArrowLeft className="h-4 w-4" />{t('membership.management.back')}</Button>
-      <div className="flex gap-1 overflow-x-auto border-b border-line">
-        {tabs.filter((item) => item.visible).map((item) => <button key={item.id} type="button" onClick={() => setTab(item.id)} className={cn('-mb-px shrink-0 border-b-2 px-3 py-2 text-sm', tab === item.id ? 'border-brand font-semibold text-brand-ink' : 'border-transparent text-muted hover:text-ink')}>{item.label}</button>)}
-      </div>
+      <ThanhTab
+        aria-label={t('membership.management.title')}
+        value={tab}
+        onChange={setTab}
+        items={tabs.filter((item) => item.visible).map((item) => ({ id: item.id, label: item.label }))}
+      />
 
       {tab === 'queue' && canManage ? <div className="space-y-3">
         <div className="flex flex-wrap gap-2"><select className="field w-auto min-w-44" aria-label={t('chung.trangThai')} value={status} onChange={(event) => { setStatus(event.target.value); setQueuePage(1); }}><option value="">{t('membership.management.allStatuses')}</option>{['requested', 'approved', 'rejected', 'cancelled', 'applied'].map((value) => <option key={value} value={value}>{t(`membership.status.${value}`)}</option>)}</select></div>
         <QueryState isLoading={queue.isLoading} isError={queue.isError} error={queue.error} isEmpty={queue.data?.items.length === 0} emptyText={t('membership.management.emptyQueue')} onRetry={() => queue.refetch()}>
-          <div className="space-y-3"><Table><thead><tr><Th>{t('membership.management.type')}</Th><Th>{t('membership.management.requester')}</Th><Th>{t('membership.management.requestedAt')}</Th><Th>{t('chung.trangThai')}</Th></tr></thead><tbody>{(queue.data?.items ?? []).map((request) => <tr key={request.id} className="cursor-pointer hover:bg-brand-tint" onClick={() => setSelectedRequest(request)}><Td>{t(`membership.change.type.${request.requestType}`)}</Td><Td>{request.requestedByName ?? '—'}</Td><Td>{fmtDate(request.requestedAt)}</Td><Td><MembershipStatusPill status={request.status} /></Td></tr>)}</tbody></Table><Pagination page={queuePage} pageCount={queue.data?.totalPages ?? 0} onPageChange={setQueuePage} /></div>
+          <div className="space-y-3"><Table><thead><tr><Th>{t('membership.management.type')}</Th><Th>{t('membership.management.requester')}</Th><Th>{t('membership.management.requestedAt')}</Th><Th>{t('chung.trangThai')}</Th></tr></thead><tbody>{(queue.data?.items ?? []).map((request) => <tr key={request.id} className="cursor-pointer hover:bg-brand-tint" onClick={() => setSelectedRequest(request)}><Td>{t(`membership.change.type.${request.requestType}`)}</Td><Td>{request.requestedByName ?? '—'}</Td><Td>{fmtDate(request.requestedAt)}</Td><Td><MembershipStatusPill status={request.status} /></Td></tr>)}</tbody></Table><Pagination page={queuePage} pageCount={queue.data?.totalPages ?? 0} onPageChange={setQueuePage} tongSo={queue.data?.total} kichThuoc={queue.data?.pageSize} /></div>
         </QueryState>
       </div> : null}
 
-      {tab === 'unassigned' && canManage ? <div className="space-y-3"><select className="field w-auto min-w-44" aria-label={t('membership.assignment.role')} value={role} onChange={(event) => { setRole(event.target.value as 'care_sale' | 'trainer'); setUnassignedPage(1); }}><option value="care_sale">{t('membership.assignment.careSale')}</option><option value="trainer">{t('membership.assignment.trainer')}</option></select><QueryState isLoading={unassigned.isLoading} isError={unassigned.isError} error={unassigned.error} isEmpty={unassigned.data?.items.length === 0} emptyText={t('membership.management.emptyUnassigned')} onRetry={() => unassigned.refetch()}><div className="space-y-3"><PackageRows rows={unassigned.data?.items ?? []} onOpen={setSelectedPackageId} /><Pagination page={unassignedPage} pageCount={unassigned.data?.totalPages ?? 0} onPageChange={setUnassignedPage} /></div></QueryState></div> : null}
+      {tab === 'unassigned' && canManage ? <div className="space-y-3"><select className="field w-auto min-w-44" aria-label={t('membership.assignment.role')} value={role} onChange={(event) => { setRole(event.target.value as 'care_sale' | 'trainer'); setUnassignedPage(1); }}><option value="care_sale">{t('membership.assignment.careSale')}</option><option value="trainer">{t('membership.assignment.trainer')}</option></select><QueryState isLoading={unassigned.isLoading} isError={unassigned.isError} error={unassigned.error} isEmpty={unassigned.data?.items.length === 0} emptyText={t('membership.management.emptyUnassigned')} onRetry={() => unassigned.refetch()}><div className="space-y-3"><PackageRows rows={unassigned.data?.items ?? []} onOpen={setSelectedPackageId} /><Pagination page={unassignedPage} pageCount={unassigned.data?.totalPages ?? 0} onPageChange={setUnassignedPage} tongSo={unassigned.data?.total} kichThuoc={unassigned.data?.pageSize} /></div></QueryState></div> : null}
 
-      {tab === 'expiring' && canManage ? <div className="space-y-3"><label className="flex items-center gap-2 text-sm text-ink">{t('membership.management.withinDays')}<input type="number" min="1" max="365" className="field w-24" value={withinDays} onChange={(event) => { setWithinDays(Math.max(1, Number(event.target.value) || 1)); setExpiringPage(1); }} /></label><QueryState isLoading={expiring.isLoading} isError={expiring.isError} error={expiring.error} isEmpty={expiring.data?.items.length === 0} emptyText={t('membership.management.emptyExpiring')} onRetry={() => expiring.refetch()}><div className="space-y-3"><PackageRows rows={expiring.data?.items ?? []} onOpen={setSelectedPackageId} /><Pagination page={expiringPage} pageCount={expiring.data?.totalPages ?? 0} onPageChange={setExpiringPage} /></div></QueryState></div> : null}
+      {tab === 'expiring' && canManage ? <div className="space-y-3"><label className="flex items-center gap-2 text-sm text-ink">{t('membership.management.withinDays')}<input type="number" min="1" max="365" className="field w-24" value={withinDays} onChange={(event) => { setWithinDays(Math.max(1, Number(event.target.value) || 1)); setExpiringPage(1); }} /></label><QueryState isLoading={expiring.isLoading} isError={expiring.isError} error={expiring.error} isEmpty={expiring.data?.items.length === 0} emptyText={t('membership.management.emptyExpiring')} onRetry={() => expiring.refetch()}><div className="space-y-3"><PackageRows rows={expiring.data?.items ?? []} onOpen={setSelectedPackageId} /><Pagination page={expiringPage} pageCount={expiring.data?.totalPages ?? 0} onPageChange={setExpiringPage} tongSo={expiring.data?.total} kichThuoc={expiring.data?.pageSize} /></div></QueryState></div> : null}
 
       {tab === 'finance' && canFinance ? <Card className="text-sm text-muted">{t('membership.management.financeUnavailable')}</Card> : null}
 

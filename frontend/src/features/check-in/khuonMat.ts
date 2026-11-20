@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/errors';
+import { keys } from '@/lib/query/keys';
 
 /* Nối màn check-in với dịch vụ nhận diện khuôn mặt của POC (poc/face-checkin) để chạy thử tại quầy.
 
-   Dịch vụ chạy trên chính máy quầy (127.0.0.1, không đăng nhập) nên trình duyệt gọi thẳng, không qua
-   backend. Dịch vụ chỉ trả lời "đây là khách nào"; ghi lượt vẫn đi đúng luồng tự vào của màn quầy.
+   Trình duyệt không gọi thẳng dịch vụ: mọi lời gọi đi qua /api/khuon-mat/* của frontend (cùng domain,
+   phải đăng nhập và có quyền check-in), frontend chuyển tới FACE_URL — biến đọc lúc CHẠY ở server.
+   Không đặt FACE_URL thì màn check-in giữ nguyên như cũ. Dịch vụ chỉ trả lời "đây là khách nào";
+   ghi lượt vẫn đi đúng luồng tự vào của màn quầy. */
 
-   03/11: khung khuôn mặt LUÔN hiện trên màn check-in (kể cả bản build CI — NEXT_PUBLIC_* gắn cứng lúc
-   build nên trước đây ảnh Docker không bao giờ có). Không đặt NEXT_PUBLIC_FACE_URL thì gọi cổng mặc định
-   của POC trên máy quầy; máy chưa chạy dịch vụ thì khung báo cách bật, không tắt hẳn. */
-
-export const FACE_URL = (process.env.NEXT_PUBLIC_FACE_URL || 'http://localhost:8100').replace(/\/$/, '');
+/** Có bật nhận diện khuôn mặt ở môi trường này không (FACE_URL ở server). */
+export function useKhuonMatBat(): boolean {
+  const q = useQuery({
+    queryKey: keys.checkIn.khuonMatBat,
+    queryFn: () => api.get<{ bat: boolean }>('/khuon-mat'),
+    staleTime: Infinity,
+    retry: false,
+  });
+  return q.data?.bat === true;
+}
 
 export const NHIP_KHUNG_MS = 120;
 export const SO_ANH_DANG_KY = 5;
@@ -58,46 +69,35 @@ export class LoiKhuonMat extends Error {
   }
 }
 
-async function goi<T>(duong: string, init?: { method: string; body?: unknown }): Promise<T> {
-  const r = await fetch(`${FACE_URL}/api${duong}`, {
-    method: init?.method ?? 'GET',
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
-    body: init?.body ? JSON.stringify(init.body) : undefined,
-  });
-  const j = await r.json().catch(() => null);
-  if (!r.ok) {
-    const d = j?.detail;
-    throw new LoiKhuonMat(typeof d === 'string' ? d : (d?.thongBao ?? `HTTP ${r.status}`), d?.soDo ?? []);
+/* Đi qua máy khách API chung để 401 tự làm mới phiên như mọi màn khác (quầy để camera chạy cả ca).
+   FastAPI của POC trả lỗi đăng ký dạng `detail: { thongBao, soDo }` — bóc ra để hiện số đo từng ảnh. */
+async function goi<T>(chay: () => Promise<T>): Promise<T> {
+  try {
+    return await chay();
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    const d = e.problem.detail as unknown;
+    if (d && typeof d === 'object' && 'thongBao' in d) {
+      const ct = d as { thongBao: string; soDo?: SoDoAnh[] };
+      throw new LoiKhuonMat(ct.thongBao, ct.soDo ?? []);
+    }
+    throw new LoiKhuonMat(typeof d === 'string' ? d : e.message);
   }
-  return j as T;
 }
 
-/** Dịch vụ nhận diện trên máy này có chạy không — hỏi nhanh, không treo màn khi máy chưa cài. */
-export async function dichVuChay(): Promise<boolean> {
-  const ngat = new AbortController();
-  const hen = setTimeout(() => ngat.abort(), 2500);
-  try {
-    const r = await fetch(`${FACE_URL}/api/trang-thai`, { signal: ngat.signal });
-    return r.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(hen);
-  }
-}
+const GOC = '/khuon-mat';
 
 export const khuonMatApi = {
-  moPhien: () => goi<{ id: string; thongDiep: string }>('/phien', { method: 'POST' }),
+  moPhien: () => goi(() => api.post<{ id: string; thongDiep: string }>(`${GOC}/phien`)),
   guiKhung: (phienId: string, anh: string) =>
-    goi<KhungKetQua>(`/phien/${phienId}/khung`, { method: 'POST', body: { anh } }),
-  danhSach: () => goi<HoiVienKhuonMat[]>('/hoi-vien'),
+    goi(() => api.post<KhungKetQua>(`${GOC}/phien/${phienId}/khung`, { anh })),
+  danhSach: () => goi(() => api.get<HoiVienKhuonMat[]>(`${GOC}/hoi-vien`)),
   /** `ma` là id khách ERP: đăng ký lại cùng khách thì thay dữ liệu cũ. */
   dangKy: (khachId: string, hoTen: string, anh: string[]) =>
-    goi<KetQuaDangKy>('/dang-ky', {
-      method: 'POST',
-      body: { ma: khachId, hoTen, khachIdErp: khachId, dongY: true, anh },
-    }),
-  xoa: (khachId: string) => goi<unknown>(`/hoi-vien/${encodeURIComponent(khachId)}`, { method: 'DELETE' }),
+    goi(() =>
+      api.post<KetQuaDangKy>(`${GOC}/dang-ky`, { ma: khachId, hoTen, khachIdErp: khachId, dongY: true, anh }),
+    ),
+  xoa: (khachId: string) => goi(() => api.delete<unknown>(`${GOC}/hoi-vien/${encodeURIComponent(khachId)}`)),
 };
 
 /** Khung gửi đi KHÔNG lật gương: dịch vụ tính hướng đầu trên ảnh thật, chỉ phần hiển thị mới lật. */

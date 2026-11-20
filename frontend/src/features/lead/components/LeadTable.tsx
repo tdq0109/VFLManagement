@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertTriangle } from 'lucide-react';
-import { Table, Td, Th } from '@/components/ui';
+import { Button, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { kiemTraLech } from '../flow';
@@ -90,16 +90,14 @@ export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle
                 <div className="flex items-center gap-2.5">
                   <AnhDaiDien ten={l.khachHang.hoTen} />
                   <div className="min-w-0">
-                    <button
-                      type="button"
+                    <Button variant="link" className="block min-h-0 max-w-[200px] truncate px-0 text-left text-ink hover:text-brand"
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpen(l.id);
                       }}
-                      className="block max-w-[200px] truncate text-left font-semibold text-ink hover:text-brand"
                     >
                       {l.khachHang.hoTen}
-                    </button>
+                    </Button>
                     <div className="truncate text-xs text-muted">
                       {l.khachHang.maKhach}
                       {hienClb || !l.locationId ? ` · ${l.locationTen ?? t('lead.chuaGanClb')}` : ''}
@@ -123,7 +121,7 @@ export function LeadTable({ leads, now, selectedIds, activeId, hienClb, onToggle
                   <span className="text-xs text-muted">—</span>
                 )}
                 {l.dichVuQuanTamTen ? (
-                  <div className="mt-0.5 text-[11px] font-medium text-brand-ink">{l.dichVuQuanTamTen}</div>
+                  <div className="mt-0.5 text-xs font-medium text-brand-ink">{l.dichVuQuanTamTen}</div>
                 ) : null}
               </Td>
               <Td>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, FormField, HopThoai, Pill } from '@/components/ui';
+import { Button, FormField, HopThoai, Pill, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { KhachTimThay } from '../types';
 
@@ -56,6 +56,7 @@ export function TrungSdtHop({ open, ds, pending, loiLyDo, onMoHoSo, onNguoiKhac,
           ))}
         </ul>
 
+        <VungNhap>
         <form
           className="space-y-3 border-t border-line pt-3"
           onSubmit={(e) => {
@@ -81,6 +82,7 @@ export function TrungSdtHop({ open, ds, pending, loiLyDo, onMoHoSo, onNguoiKhac,
             </Button>
           </div>
         </form>
+        </VungNhap>
       </div>
     </HopThoai>
   );

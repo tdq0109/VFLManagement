@@ -66,11 +66,11 @@ export function BhxhTab({ locationId, tim, congCu }: { locationId?: string; tim:
               {d.dong.length === 0 ? (
                 <p className="py-10 text-center text-sm text-muted">{t('nhanSu.chung.khongCoDuLieu')}</p>
               ) : (
-                <Table>
+                <Table dinhTieuDe dinhCotDau>
                   <thead>
                     <tr>
-                      <Th>{t('nhanSu.luong.cot.maNv')}</Th>
                       <Th>{t('chung.hoTen')}</Th>
+                      <Th>{t('nhanSu.luong.cot.maNv')}</Th>
                       <Th>{t('chung.clb')}</Th>
                       <Th align="right">{t('nhanSu.bhxh.luongP1')}</Th>
                       <Th align="right">{t('nhanSu.bhxh.luongP2')}</Th>
@@ -84,10 +84,10 @@ export function BhxhTab({ locationId, tim, congCu }: { locationId?: string; tim:
                     {dong.length === 0 ? <HangKhongKhop cot={9} /> : null}
                     {dong.map((r) => (
                       <tr key={r.nhanVien.id}>
-                        <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
                         <Td>
                           <TenNguoi nv={r.nhanVien} />
                         </Td>
+                        <Td className="whitespace-nowrap text-muted">{r.nhanVien.maNhanVien}</Td>
                         <Td className="whitespace-nowrap text-muted">{r.nhanVien.locationName ?? '—'}</Td>
                         <Td align="right">{money(r.p1)}</Td>
                         <Td align="right">{money(r.p2)}</Td>

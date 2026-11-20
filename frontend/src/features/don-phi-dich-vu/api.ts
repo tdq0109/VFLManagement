@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { Paged } from '@/lib/api/types';
 import type { DonPhi, KetQuaThuDonPhi, PhuongThucThu, TaoDonPhiInput } from './types';
 
 /* Nơi duy nhất biết đường dẫn endpoint của đơn phí dịch vụ.
@@ -11,8 +12,8 @@ export function khoaChongLap(): string {
 }
 
 export const donPhiApi = {
-  list(params: { khachHangId?: string; locationId?: string }): Promise<DonPhi[]> {
-    return api.get<DonPhi[]>(BASE, { query: params });
+  list(params: { khachHangId?: string; locationId?: string; page?: number; pageSize?: number }): Promise<Paged<DonPhi>> {
+    return api.get<Paged<DonPhi>>(BASE, { query: params });
   },
 
   tao(input: TaoDonPhiInput): Promise<DonPhi> {

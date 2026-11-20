@@ -65,7 +65,8 @@ interface Props {
   onEdit: () => void;
   /** `chuKy` chỉ đi kèm ở bước ký; các bước khác bỏ trống. */
   onChuyen: (den: TrangThaiHopDong, chuKy?: string | null) => void;
-  onThanhToan: (input: ThanhToanInput) => void;
+  /** `khoaLanThu`: khoá chống lặp của phiên thu đang mở (ThuTienForm giữ). */
+  onThanhToan: (input: ThanhToanInput, khoaLanThu: string) => void;
   /** Nút "Xác nhận đã thanh toán". Bỏ trống = màn này không bày nút đó. */
   onXacNhanDaThanhToan?: () => void;
   /** 31/10: danh sách Sale + PT để gán người bán. Bỏ trống = không cho đổi ở đây. */
@@ -296,6 +297,7 @@ export function HopDongDetail({
       {/* 03/11: sau phát hành / ký / kích hoạt vẫn thu tiếp các kỳ còn lại. */}
       {hopDong.trangThai === 'cho-thu-tien' || (coTheThuTien(hopDong) && conPhaiThu(hopDong) > 0) ? (
         <ThuTienForm
+          key={hopDong.id}
           hopDong={hopDong}
           taiKhoanNhanTien={taiKhoanNhanTien}
           submitting={thuPending}

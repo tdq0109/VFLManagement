@@ -131,7 +131,7 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
                 {dangChay.map((km) => (
                   <Th key={km.id} align="right" title={km.ten}>
                     <span className="block font-mono normal-case">{km.ma}</span>
-                    <span className="block text-[10px] font-normal normal-case text-muted">
+                    <span className="block text-xs font-normal normal-case text-muted">
                       {km.loaiGiam === 'phan-tram'
                         ? `-${km.giaTri}%`
                         : km.loaiGiam === 'so-tien'
@@ -164,7 +164,7 @@ export function BangGiaTab({ sanPhams, khuyenMai, isLoading, isError, error, onR
                           viên đọc số trên, kế toán đọc số dưới. */}
                       <span className="inline-flex flex-col items-end leading-tight">
                         <span className="font-semibold tabular-nums text-ink">{money(giaBanCua(sp))}</span>
-                        <span className="text-[11px] text-muted">
+                        <span className="text-xs text-muted">
                           {t('sanPham.chuaVatLa', { soTien: money(sp.giaNiemYet) })}
                         </span>
                       </span>

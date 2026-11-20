@@ -33,19 +33,17 @@ export function ChuongThongBao() {
 
   return (
     <>
-      <button
-        type="button"
+      <Button variant="ghost" size="icon" className="relative rounded-full border-0 bg-transparent hover:bg-bg"
         onClick={() => setMo(true)}
-        className="relative grid h-8 w-8 place-items-center rounded-full text-ink hover:bg-bg"
         aria-label={chuaDoc > 0 ? t('thongBao.moChuongCo', { so: chuaDoc }) : t('thongBao.moChuong')}
       >
         <Bell className="h-4 w-4" aria-hidden />
         {chuaDoc > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-pill-bad-fg px-1 text-center text-[10px] font-semibold leading-4 text-surface">
+          <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-pill-bad-fg px-1 text-center text-2xs font-semibold leading-4 text-surface">
             {chuaDoc > 99 ? '99+' : chuaDoc}
           </span>
         ) : null}
-      </button>
+      </Button>
 
       <Drawer
         open={mo}
@@ -117,9 +115,9 @@ function DongThongBao({ tb, onMo }: { tb: ThongBao; onMo: () => void }) {
           </Link>
         ) : null}
         {!tb.daDoc && !tb.daXuLy ? (
-          <button type="button" className="underline" onClick={() => daDoc.mutate(tb.id)}>
+          <Button variant="link" className="min-h-0 px-0 text-xs text-muted underline" onClick={() => daDoc.mutate(tb.id)}>
             {t('thongBao.danhDauDaDoc')}
-          </button>
+          </Button>
         ) : null}
       </div>
     </li>

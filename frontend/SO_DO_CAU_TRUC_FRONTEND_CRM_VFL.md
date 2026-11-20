@@ -209,7 +209,7 @@ Mỗi `page.tsx` chỉ là vỏ mỏng: đặt metadata và render `<XxxScreen/>
 | `format/money.ts` | Định dạng/parse tiền VND số nguyên. |
 | `format/text.ts` | `normalize` (bỏ dấu để tìm), `initials`, `maskPhone`. |
 | `hooks/useDebouncedValue.ts` | Trễ giá trị ô tìm kiếm. |
-| `hooks/useTrangTheoPhamVi.ts` | Số trang tự về 1 khi đổi CLB/bộ lọc. |
+| `hooks/useTrangThaiUrl.ts` | Trang, số dòng, bộ lọc, sắp xếp trên URL; tự về trang 1 khi đổi CLB/bộ lọc (`useOTimUrl` cho ô tìm). |
 | `storage/clbDangChon.ts` | Kho CLB đang chọn (sessionStorage, dùng `useSyncExternalStore`). |
 | `storage/quenPhien.ts` | Xoá mọi kho theo người dùng khi đăng xuất (mỗi kho một try). |
 | `manHinh.ts` | **Công tắc màn thật/mock**: `MAN_CO_API`, `NHOM` (màn ↔ tiền tố API), `manDaNoiApi`, `duLieuMau`, `apiCoThat`, `manMacDinh`. Thêm API cho màn nào → thêm href vào `MAN_CO_API`. |

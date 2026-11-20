@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, HopThoai, QueryState, NgayInput } from '@/components/ui';
+import { Button, ChonMot, HopThoai, NgayInput, QueryState } from '@/components/ui';
 import { addDays, fmtDate, toIsoDate } from '@/lib/format';
 import { gio } from './chung';
 import { useKhungTrong } from './hooks';
@@ -76,14 +76,14 @@ export function KhungTrongDialog({
           ) : null}
           <label className="text-xs text-muted">
             {t('lichPt.khung.hlv')}
-            <select className="field mt-1 h-9 py-1.5 text-sm" value={hlv} onChange={(e) => setHlv(e.target.value)}>
-              <option value="">{t('lichPt.khung.moiHlv')}</option>
-              {dsHlv.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.hoTen}
-                </option>
-              ))}
-            </select>
+            <ChonMot
+              className="mt-1"
+              placeholder={t('lichPt.khung.moiHlv')}
+              coTheXoa
+              giaTri={hlv}
+              onChange={(v) => setHlv(v ?? '')}
+              muc={dsHlv.map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
+            />
           </label>
           <label className="text-xs text-muted">
             {t('lichPt.khung.tuNgay')}

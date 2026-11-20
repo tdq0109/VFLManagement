@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.lopnhom.LopNhomViews;
 import vn.vfl.crm.exception.ProblemException;
@@ -11,6 +12,7 @@ import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
 import vn.vfl.crm.service.crm.lead.LeadFlow;
+import vn.vfl.crm.service.lichpt.LichPtService;
 import vn.vfl.crm.service.pos.CaThuNganService;
 
 import java.time.LocalDate;
@@ -35,8 +37,9 @@ import java.util.TreeSet;
  *       đầu / kết thúc khoá, lịch tuần (thứ + giờ + thời lượng, lưu RRULE {@code FREQ=WEEKLY;BYDAY=..}).</li>
  *   <li>Mỗi buổi cụ thể = một {@code sessions} {@code group_class} sinh từ lịch tuần, sửa / huỷ riêng được.</li>
  *   <li>Đăng ký = {@code class_registrations}: hội viên đăng ký theo LỚP (cả khoá). Điều kiện: có gói hội viên
- *       ({@code product_type = membership}) đang hiệu lực dùng được tại CLB của lớp; không trừ lượt; không
- *       vượt sĩ số tối đa. Gói PT có được tính là gói hội viên hay không còn chờ khách hàng trả lời (RV-Q108).</li>
+ *       ({@code product_type = membership}) đang hiệu lực dùng được tại CLB của lớp và có quyền lợi lớp nhóm
+ *       (loại hình class / gym_class — gói chỉ Gym không đăng ký được); không trừ lượt; không vượt sĩ số tối
+ *       đa. Gói PT không phải gói hội viên, không dùng để đăng ký lớp (RV-Q108, trả lời 03/11/2026).</li>
  * </ul>
  * Không trùng HLV / studio / giờ với buổi khác (lớp, PT, hẹn tư vấn) — BR-102, ROOM_OR_INSTRUCTOR_CONFLICT.
  */
@@ -189,27 +192,30 @@ public class LopNhomService {
         return new LopNhomViews.Studio(String.valueOf(id), ma, ten, sucChua, String.valueOf(b));
     }
 
-    /** Nhân viên đứng lớp được: đang làm, CLB nhà hoặc có vị trí tại CLB. */
+    /** HLV đứng lớp được: cùng định nghĩa với Lịch PT ({@link LichPtService#SQL_HLV}), không phải mọi nhân viên. */
     @Transactional(readOnly = true)
     public List<LopNhomViews.Hlv> hlv(String locationId) {
         Nguoi n = Nguoi.hienTai();
         List<Long> clb = clbXem(n, locationId);
         if (clb.isEmpty()) return List.of();
         List<LopNhomViews.Hlv> kq = new ArrayList<>();
-        for (Object o : em.createNativeQuery("""
-                        select distinct e.id, e.full_name from employees e
-                         where e.tenant_id = :t and e.employment_status in ('active', 'on_leave')
-                           and (e.home_branch_id = any(cast(:ds as bigint[]))
-                                or exists (select 1 from employee_job_roles ejr where ejr.tenant_id = e.tenant_id
-                                             and ejr.employee_id = e.id and ejr.branch_id = any(cast(:ds as bigint[]))
-                                             and ejr.valid_from <= current_date
-                                             and (ejr.valid_to is null or ejr.valid_to >= current_date)))
-                         order by e.full_name""")
-                .setParameter("t", n.t()).setParameter("ds", clb.toArray(new Long[0])).getResultList()) {
+        for (Object o : em.createNativeQuery("select distinct h.id, h.full_name from (" + LichPtService.SQL_HLV
+                        + ") h order by h.full_name")
+                .setParameter("t", n.t()).setParameter("clb", clb).getResultList()) {
             Object[] r = (Object[]) o;
             kq.add(new LopNhomViews.Hlv(str(r[0]), (String) r[1]));
         }
         return kq;
+    }
+
+    /** HLV phải nằm trong danh sách {@link #hlv} của CLB này — chặn cả request gửi thẳng id nhân viên khác. */
+    private void kiemHlv(Nguoi n, long hlv, long b) {
+        if (em.createNativeQuery("select 1 from (" + LichPtService.SQL_HLV + ") h where h.id = :e")
+                .setParameter("t", n.t()).setParameter("clb", List.of(b)).setParameter("e", hlv)
+                .getResultList().isEmpty()) {
+            throw ProblemException.field(400, "HLV không hợp lệ.", "hlvId",
+                    "Không phải HLV của CLB này (cần vị trí PT / Giáo viên hoặc vai trò COACH), hoặc đã nghỉ.");
+        }
     }
 
     /* ════════════════════════ Lớp ════════════════════════ */
@@ -234,30 +240,46 @@ public class LopNhomService {
              where cs.tenant_id = :t
             """;
 
+    /** Trạng thái lớp — cùng luật với {@link #lop(Object[])}; để lọc và đếm trong SQL. */
+    private static final String SQL_TRANG_THAI_LOP = """
+            (case when not cs.is_active then 'ngung'
+                  when (now() at time zone cs.timezone)::date < cast(cs.starts_local as date) then 'sap-dien-ra'
+                  when cs.effective_until is not null and (now() at time zone cs.timezone)::date > cs.effective_until
+                       then 'da-ket-thuc'
+                  else 'dang-dien-ra' end)""";
+
+    /** Một trang lớp: đang mở trước, rồi theo ngày bắt đầu mới nhất (ổn định theo id). */
     @Transactional(readOnly = true)
-    public List<LopNhomViews.Lop> danhSachLop(String locationId, String danhMucId, String trangThai, String q) {
+    public Paged<LopNhomViews.Lop> danhSachLop(String locationId, String danhMucId, String trangThai, String q,
+                                               Integer page, Integer pageSize) {
         Nguoi n = Nguoi.hienTai();
+        int trang = Paged.trang(page);
+        int co = Paged.co(pageSize);
         List<Long> clb = clbXem(n, locationId);
-        if (clb.isEmpty()) return List.of();
+        if (clb.isEmpty()) return Paged.of(List.of(), trang, co, 0);
         String tim = LeadFlow.trimToNull(q);
         Long dm = LeadFlow.parseIdOrNull(danhMucId);
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = em.createNativeQuery(SQL_LOP + """
+        String tt = LeadFlow.trimToNull(trangThai);
+        String dk = """
                            and cs.branch_id = any(cast(:ds as bigint[]))
                            and (:dm = 0 or cs.category_id = :dm)
                            and (:q = '' or cs.name ilike :tim or coalesce(e.full_name, '') ilike :tim)
-                         order by cs.is_active desc, cs.starts_local desc, cs.id desc limit 300""")
+                           and (:tt = '' or %s = :tt)
+                """.formatted(SQL_TRANG_THAI_LOP);
+        java.util.function.Function<String, jakarta.persistence.Query> cau = sql -> em.createNativeQuery(sql)
                 .setParameter("t", n.t()).setParameter("ds", clb.toArray(new Long[0]))
                 .setParameter("dm", dm == null ? 0L : dm)
                 .setParameter("q", tim == null ? "" : tim).setParameter("tim", "%" + (tim == null ? "" : tim) + "%")
+                .setParameter("tt", tt == null ? "" : tt);
+        long total = ((Number) cau.apply("select count(*) from (" + SQL_LOP + dk + ") z").getSingleResult()).longValue();
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = cau.apply(SQL_LOP + dk
+                        + " order by cs.is_active desc, cs.starts_local desc, cs.id desc limit :lim offset :off")
+                .setParameter("lim", co).setParameter("off", Paged.boQua(trang, co))
                 .getResultList();
-        String tt = LeadFlow.trimToNull(trangThai);
         List<LopNhomViews.Lop> kq = new ArrayList<>();
-        for (Object[] r : rows) {
-            LopNhomViews.Lop l = lop(r);
-            if (tt == null || tt.equals(l.trangThai())) kq.add(l);
-        }
-        return kq;
+        for (Object[] r : rows) kq.add(lop(r));
+        return Paged.of(kq, trang, co, total);
     }
 
     @Transactional(readOnly = true)
@@ -336,10 +358,7 @@ public class LopNhomService {
         List<?> sp = em.createNativeQuery("select capacity from spaces where tenant_id = :t and id = :id and branch_id = :b and is_active")
                 .setParameter("t", n.t()).setParameter("id", studio).setParameter("b", b).getResultList();
         if (sp.isEmpty()) throw ProblemException.field(400, "Studio không thuộc CLB.", "studioId", "Chọn studio của CLB này.");
-        if (em.createNativeQuery("select 1 from employees where tenant_id = :t and id = :id and employment_status in ('active', 'on_leave')")
-                .setParameter("t", n.t()).setParameter("id", hlv).getResultList().isEmpty()) {
-            throw ProblemException.field(400, "HLV không hợp lệ.", "hlvId", "HLV không tồn tại hoặc đã nghỉ.");
-        }
+        kiemHlv(n, hlv, b);
         return new Lich(ten, dm, b, hlv, studio, siSo, bd, kt, gio, tl, thu, LeadFlow.trimToNull(in.ghiChu()), zone(n.t(), b));
     }
 
@@ -575,6 +594,8 @@ public class LopNhomService {
                 .setParameter("t", n.t()).setParameter("id", studio).setParameter("b", b).getResultList().isEmpty()) {
             throw ProblemException.field(400, "Studio không thuộc CLB.", "studioId", "Chọn studio của CLB này.");
         }
+        // Chỉ kiểm khi đổi HLV: form luôn gửi lại HLV hiện tại, buổi cũ của người không còn là HLV vẫn sửa giờ được.
+        if (hlv != null && (s[5] == null || hlv != ((Number) s[5]).longValue())) kiemHlv(n, hlv, b);
         OffsetDateTime kt = bd.plusMinutes(tl);
         kiemTrung(n, b, hlv, studio, bd, kt, 0L, sid);
         em.createNativeQuery("update sessions set starts_at = :bd, ends_at = :kt, space_id = :sp, updated_at = now() where tenant_id = :t and id = :id")
@@ -637,7 +658,8 @@ public class LopNhomService {
 
     /* ════════════════════════ Đăng ký ════════════════════════ */
 
-    private static final String SQL_GOI_HOP_LE = """
+    /* Gói hội viên (gym / class / gym_class) đang hiệu lực tại CLB — chưa xét có quyền học lớp hay không. */
+    private static final String SQL_GOI_CON_HAN = """
             select distinct on (c.id) c.id, c.full_name, c.phone, c.customer_code, m.id, m.membership_no, pr.name,
                    cast(floor(extract(epoch from m.valid_until) * 1000) as bigint)
               from memberships m
@@ -651,6 +673,14 @@ public class LopNhomService {
                and (m.valid_until is null or m.valid_until > now())
                and (o.branch_id = :b or exists (select 1 from membership_branch_access mba
                                                  where mba.membership_id = m.id and mba.branch_id = :b))
+            """;
+
+    /* RV-Q108: chỉ gói có quyền lợi lớp nhóm (usage_kind 'class' — loại hình class / gym_class) mới đăng ký
+       lớp được; gói chỉ Gym chỉ có 'access'. Gói PT không phải gói hội viên nên đã bị loại ở trên. */
+    private static final String SQL_GOI_HOP_LE = SQL_GOI_CON_HAN + """
+               and exists (select 1 from membership_entitlements e
+                            where e.tenant_id = m.tenant_id and e.membership_id = m.id and e.usage_kind = 'class'
+                              and (e.participant_id is null or e.participant_id = mp.id))
             """;
 
     /** Hội viên đủ điều kiện đăng ký lớp ở CLB (tìm theo tên / SĐT / mã). */
@@ -683,7 +713,7 @@ public class LopNhomService {
         return docDangKy(n, ma, null);
     }
 
-    /** Đăng ký hội viên vào lớp: gói hội viên đang hiệu lực tại CLB; còn chỗ; lớp chưa kết thúc / chưa ngừng. */
+    /** Đăng ký hội viên vào lớp: gói hội viên có lớp nhóm đang hiệu lực tại CLB; còn chỗ; lớp chưa kết thúc / chưa ngừng. */
     @Transactional
     public LopNhomViews.DangKy taoDangKy(String lopId, LopNhomViews.TaoDangKy in) {
         Nguoi n = Nguoi.hienTai();
@@ -708,8 +738,11 @@ public class LopNhomService {
         List<Object[]> goi = em.createNativeQuery(SQL_GOI_HOP_LE + " and c.id = :c order by c.id, m.valid_until desc nulls first")
                 .setParameter("t", n.t()).setParameter("b", b).setParameter("c", khach).getResultList();
         if (goi.isEmpty()) {
-            throw ProblemException.field(409, "Không đủ điều kiện (NOT_ELIGIBLE).", "khachId",
-                    "Khách không có gói hội viên đang hiệu lực dùng được tại CLB này.");
+            boolean chiGym = !em.createNativeQuery(SQL_GOI_CON_HAN + " and c.id = :c")
+                    .setParameter("t", n.t()).setParameter("b", b).setParameter("c", khach).getResultList().isEmpty();
+            throw ProblemException.field(409, "Không đủ điều kiện (NOT_ELIGIBLE).", "khachId", chiGym
+                    ? "Gói hội viên của khách chỉ có Gym, không gồm lớp nhóm."
+                    : "Khách không có gói hội viên đang hiệu lực dùng được tại CLB này.");
         }
         if (l.soDangKy() >= l.siSoToiDa()) {
             throw ProblemException.conflict("Lớp đã đủ " + l.siSoToiDa() + " học viên (CLASS_FULL).");

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, ListChecks } from 'lucide-react';
-import { QueryState } from '@/components/ui';
+import { NhomChon, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { useViecCuaToi } from '../hooks/useLead';
@@ -54,24 +54,13 @@ export function ViecCuaToiPanel({ now, onMoLead }: { now: Date; onMoLead: (leadI
               <p className="py-2 text-sm text-muted">{t('lead.viecCuaToi.trong')}</p>
             ) : (
               <>
-                <div role="tablist" className="mb-2 flex flex-wrap gap-1.5">
-                  {NHOM.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      role="tab"
-                      aria-selected={nhomHienTai === n}
-                      onClick={() => setChon(n)}
-                      className={cn(
-                        'rounded-full border px-2.5 py-1 text-xs font-semibold',
-                        nhomHienTai === n ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line text-muted hover:text-ink',
-                        n === 'quaHan' && d?.quaHan.length ? 'text-bad' : '',
-                      )}
-                    >
-                      {t(`lead.viecCuaToi.${n}`)} · {d ? d[n].length : 0}
-                    </button>
-                  ))}
-                </div>
+                <NhomChon
+                  aria-label={t('lead.viecCuaToi.tieuDe')}
+                  className="mb-2 flex-wrap"
+                  value={nhomHienTai}
+                  onChange={setChon}
+                  options={NHOM.map((n) => ({ value: n, label: `${t(`lead.viecCuaToi.${n}`)} · ${d ? d[n].length : 0}` }))}
+                />
                 {ds.length ? (
                   <ul className="grid gap-1.5 lg:grid-cols-2">
                     {ds.map((v) => (

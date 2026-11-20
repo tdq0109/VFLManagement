@@ -132,7 +132,7 @@ export function DangKyOffThe({ locationId }: { locationId?: string }) {
                     <X className="h-3 w-3" aria-hidden />
                   </button>
                 </span>
-                {lyDo ? <p className="mt-0.5 max-w-[16rem] px-1 text-[11px] text-bad">{lyDo}</p> : null}
+                {lyDo ? <p className="mt-0.5 max-w-[16rem] px-1 text-xs text-bad">{lyDo}</p> : null}
               </li>
             );
           })}

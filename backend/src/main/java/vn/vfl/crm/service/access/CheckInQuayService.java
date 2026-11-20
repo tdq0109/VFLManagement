@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.checkin.CheckInQuayViews;
 import vn.vfl.crm.entity.access.AccessAttempt;
@@ -370,7 +371,10 @@ public class CheckInQuayService {
      * @param chi {@code vao}, {@code tu-choi}, {@code ngoai-le}; trống = tất cả
      */
     @Transactional(readOnly = true)
-    public List<CheckInQuayViews.Luot> luotTrongNgay(Long locationId, String ngay, String chi) {
+    public CheckInQuayViews.TrangLuot luotTrongNgay(Long locationId, String ngay, String chi, Integer page,
+                                                     Integer pageSize) {
+        int trang = Paged.trang(page);
+        int co = Paged.co(pageSize);
         Nguoi n = nguoi(locationId);
         LocalDate d;
         try {
@@ -384,9 +388,13 @@ public class CheckInQuayService {
             case "ngoai-le" -> " and x.kieu = 'exception'";
             default -> "";
         };
-        return luot(n, " and x.branch_id = :b and x.luc >= :tu and x.luc < :den" + loc,
-                Map.of("b", n.branchId, "tu", d.atStartOfDay(n.zone).toOffsetDateTime(),
-                        "den", d.plusDays(1).atStartOfDay(n.zone).toOffsetDateTime()), 300);
+        String ngayDk = " and x.branch_id = :b and x.luc >= :tu and x.luc < :den";
+        Map<String, Object> ts = Map.of("b", n.branchId, "tu", d.atStartOfDay(n.zone).toOffsetDateTime(),
+                "den", d.plusDays(1).atStartOfDay(n.zone).toOffsetDateTime());
+        long total = demLuot(n, ngayDk + loc, ts);
+        List<CheckInQuayViews.Luot> items = luot(n, ngayDk + loc, ts, co, Paged.boQua(trang, co));
+        return new CheckInQuayViews.TrangLuot(items, trang, co, total, Paged.soTrang(total, co),
+                demLuot(n, ngayDk + " and x.loai = 'vao'", ts), demLuot(n, ngayDk + " and x.loai = 'tu-choi'", ts));
     }
 
     /* ════════════════════════ Đánh giá quyền ════════════════════════ */
@@ -899,10 +907,8 @@ public class CheckInQuayService {
 
     /* ════════════════════════ Đọc lượt ════════════════════════ */
 
-    private static final String SQL_LUOT = """
-            select x.loai, x.id, x.kieu, cast(floor(extract(epoch from x.luc) * 1000) as bigint), x.branch_id, b.name,
-                   x.ma, x.ghi_chu, x.quyen, x.tru, coalesce(e.full_name, u.login), x.customer_id, c.full_name,
-                   c.customer_code
+    /** Phần FROM … WHERE của danh sách lượt — dùng chung cho câu lấy trang và câu đếm. */
+    private static final String SQL_LUOT_TU = """
               from (
                     select 'vao' as loai, v.id, v.visit_kind as kieu, v.checked_in_at as luc, v.branch_id,
                            cast(null as varchar) as ma, v.override_reason as ghi_chu,
@@ -925,12 +931,29 @@ public class CheckInQuayService {
               left join users u on u.id = x.nguoi
               left join employees e on e.id = u.employee_id
              where x.tenant_id = :t %s
+            """;
+
+    private static final String SQL_LUOT = """
+            select x.loai, x.id, x.kieu, cast(floor(extract(epoch from x.luc) * 1000) as bigint), x.branch_id, b.name,
+                   x.ma, x.ghi_chu, x.quyen, x.tru, coalesce(e.full_name, u.login), x.customer_id, c.full_name,
+                   c.customer_code
+            """ + SQL_LUOT_TU + """
              order by x.luc desc, x.id desc
-             limit %d
+             limit %d offset %d
             """;
 
     private List<CheckInQuayViews.Luot> luot(Nguoi n, String dieuKien, Map<String, Object> thamSo, int toiDa) {
-        Query q = em.createNativeQuery(SQL_LUOT.formatted(dieuKien, toiDa)).setParameter("t", n.tenantId);
+        return luot(n, dieuKien, thamSo, toiDa, 0);
+    }
+
+    private long demLuot(Nguoi n, String dieuKien, Map<String, Object> thamSo) {
+        Query q = em.createNativeQuery("select count(*) " + SQL_LUOT_TU.formatted(dieuKien)).setParameter("t", n.tenantId);
+        thamSo.forEach(q::setParameter);
+        return ((Number) q.getSingleResult()).longValue();
+    }
+
+    private List<CheckInQuayViews.Luot> luot(Nguoi n, String dieuKien, Map<String, Object> thamSo, int toiDa, int boQua) {
+        Query q = em.createNativeQuery(SQL_LUOT.formatted(dieuKien, toiDa, boQua)).setParameter("t", n.tenantId);
         thamSo.forEach(q::setParameter);
         List<CheckInQuayViews.Luot> ra = new ArrayList<>();
         for (Object row : q.getResultList()) {

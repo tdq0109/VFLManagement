@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
@@ -77,7 +78,7 @@ export function HieuSuatCuaToiScreen() {
           {d?.duLieuMau ? (
             <span
               title={t('lead.hieuSuat.duLieuMauGoiY')}
-              className="mb-2 rounded-full bg-pill-warn-bg px-2 py-0.5 text-[11px] font-semibold text-pill-warn-fg"
+              className="mb-2 rounded-full bg-pill-warn-bg px-2 py-0.5 text-2xs font-semibold text-pill-warn-fg"
             >
               {t('lead.hieuSuat.duLieuMau')}
             </span>
@@ -98,9 +99,9 @@ export function HieuSuatCuaToiScreen() {
       {q.isError ? (
         <div className="flex items-center gap-3 rounded-card bg-pill-bad-bg px-4 py-3 text-sm text-pill-bad-fg">
           {t('lead.hieuSuat.loi')}
-          <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">
+          <Button variant="link" onClick={() => void q.refetch()} className="text-pill-bad-fg underline">
             {t('lead.hieuSuat.thuLai')}
-          </button>
+          </Button>
         </div>
       ) : null}
 

@@ -80,6 +80,8 @@ const MAN_CO_API: readonly string[] = [
   '/ban-hang/doi-soat-thang',
   '/lop-nhom',
   '/bao-cao-ngay',
+  /* Máy chấm công khuôn mặt (V60): ThietBiKhuonMatController. */
+  '/thiet-bi-khuon-mat',
 ];
 
 /** Màn trong menu ↔ tiền tố endpoint của nó.
@@ -90,6 +92,7 @@ const MAN_CO_API: readonly string[] = [
 const NHOM: readonly { href: string; api: readonly string[] }[] = [
   { href: '/tong-quan', api: ['/v1/tong-quan'] },
   { href: '/check-in', api: ['/v1/check-in'] },
+  { href: '/thiet-bi-khuon-mat', api: ['/v1/thiet-bi-khuon-mat'] },
   { href: '/lead', api: ['/v1/lead', '/v1/leads', '/v1/ve-trai-nghiem'] },
   {
     href: '/hoi-vien',

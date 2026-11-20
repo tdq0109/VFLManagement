@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, RefreshCw, ScanFace } from 'lucide-react';
+import { Camera, CameraOff, ScanFace } from 'lucide-react';
 import { Button, Card, HopThoai } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
-import { FACE_URL, NHIP_KHUNG_MS, chupKhung, dichVuChay, khuonMatApi, useCamera, type KhungKetQua } from '../khuonMat';
+import { NHIP_KHUNG_MS, chupKhung, khuonMatApi, useCamera, type KhungKetQua } from '../khuonMat';
 import { DangKyKhuonMat } from './DangKyKhuonMat';
 
 /* Quét khuôn mặt tại quầy (chạy thử): bật camera một lần rồi để đó, khách chỉ cần nhìn vào 1–2 giây.
@@ -38,19 +38,6 @@ export function QuetKhuonMat({ locationId, onNhanRa }: { locationId: string; onN
   const [ketQua, setKetQua] = useState<KetQua | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
   const goiLai = useRef(onNhanRa);
-  /* null = đang hỏi; false = máy này chưa chạy dịch vụ nhận diện → khung vẫn hiện, kèm cách bật. */
-  const [coDichVu, setCoDichVu] = useState<boolean | null>(null);
-  const [lanHoi, setLanHoi] = useState(0);
-
-  useEffect(() => {
-    let huy = false;
-    void dichVuChay().then((ok) => {
-      if (!huy) setCoDichVu(ok);
-    });
-    return () => {
-      huy = true;
-    };
-  }, [lanHoi]);
 
   useEffect(() => {
     goiLai.current = onNhanRa;
@@ -114,7 +101,7 @@ export function QuetKhuonMat({ locationId, onNhanRa }: { locationId: string; onN
           await motPhien();
         } catch (e) {
           if (dung) return;
-          setLoi(e instanceof TypeError ? t('checkIn.khuonMat.khongKetNoi', { url: FACE_URL }) : (e as Error).message);
+          setLoi(e instanceof TypeError ? t('checkIn.khuonMat.khongKetNoi') : (e as Error).message);
           await cho(CHO_THU_LAI_MS);
         }
       }
@@ -143,7 +130,6 @@ export function QuetKhuonMat({ locationId, onNhanRa }: { locationId: string; onN
         <div className="flex gap-2">
           <Button
             variant="ghost"
-            disabled={!coDichVu}
             onClick={() => {
               /* Hộp thoại đăng ký dùng camera riêng; tắt quét để khách đang đăng ký không bị ghi lượt. */
               doiCamera(false);
@@ -152,23 +138,12 @@ export function QuetKhuonMat({ locationId, onNhanRa }: { locationId: string; onN
           >
             {t('checkIn.khuonMat.dangKy')}
           </Button>
-          <Button variant={bat ? 'ghost' : undefined} disabled={!coDichVu && !bat} onClick={() => doiCamera(!bat)}>
+          <Button variant={bat ? 'ghost' : undefined} onClick={() => doiCamera(!bat)}>
             {bat ? <CameraOff className="h-4 w-4" aria-hidden /> : <Camera className="h-4 w-4" aria-hidden />}
             {bat ? t('checkIn.khuonMat.tat') : t('checkIn.khuonMat.bat')}
           </Button>
         </div>
       </div>
-
-      {coDichVu === false ? (
-        <div className="space-y-2 rounded-control bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg">
-          <p className="font-semibold">{t('checkIn.khuonMat.chuaChay', { url: FACE_URL })}</p>
-          <p className="text-xs">{t('checkIn.khuonMat.cachBat')}</p>
-          <Button variant="ghost" size="sm" onClick={() => setLanHoi((n) => n + 1)}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-            {t('checkIn.khuonMat.thuLai')}
-          </Button>
-        </div>
-      ) : null}
 
       {bat ? (
         loiCamera ? (

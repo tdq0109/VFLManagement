@@ -155,6 +155,33 @@ class SauDemoIT {
                 null), null))
                 .hasMessageContaining("Số biên nhận đã dùng");
 
+        // Bộ lọc 04/11/2026: loại thanh toán, khoảng tiền, người thu, khung giờ trong ngày (kể cả qua nửa đêm).
+        java.util.function.Function<PhieuThuService.BoLocThem, List<String>> loc = bt ->
+                phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, bt, null, null).items().stream()
+                        .map(PhieuThuViews.PhieuThu::soPhieu).toList();
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, "dat_coc", null, null, null)))
+                .containsExactly(ph.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, "thanh-toan-phan-thieu", null, null, null)))
+                .containsExactly(ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, null, 500_000L, null)))
+                .containsExactly(ph.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, null, null, 500_000L)))
+                .containsExactly(ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, ph.nguoiThuId(), null, null)))
+                .containsExactlyInAnyOrder(ph.soPhieu(), ph2.soPhieu());
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(null, null, null, "999999999", null, null))).isEmpty();
+        long phut = soLong("SELECT (extract(hour FROM ph.collected_at AT TIME ZONE b.timezone) * 60"
+                + " + extract(minute FROM ph.collected_at AT TIME ZONE b.timezone))::bigint FROM phieu_thu ph"
+                + " JOIN branches b ON b.tenant_id = ph.tenant_id AND b.id = ph.branch_id WHERE ph.id = " + ph.id());
+        String gio = String.format("%02d:%02d", phut / 60, phut % 60);
+        String sau = String.format("%02d:%02d", ((phut + 1) % 1440) / 60, ((phut + 1) % 1440) % 60);
+        String truoc = String.format("%02d:%02d", ((phut + 1439) % 1440) / 60, ((phut + 1439) % 1440) % 60);
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(gio, gio, null, null, null, null))).contains(ph.soPhieu());
+        // Khung "phút sau → phút trước" bao trọn ngày TRỪ đúng phút thu phiếu 1 (đi qua nửa đêm).
+        assertThat(loc.apply(new PhieuThuService.BoLocThem(sau, truoc, null, null, null, null))).doesNotContain(ph.soPhieu());
+        assertThatThrownBy(() -> loc.apply(new PhieuThuService.BoLocThem("25:00", null, null, null, null, null)))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class);
+
         // Sửa phần không đụng tiền.
         var sua = phieuThu.sua(ph.id(), new PhieuThuViews.SuaPhieu("Nguyễn Văn Nộp", "0909", null, "Đã sửa"));
         assertThat(sua.nguoiNopTen()).isEqualTo("Nguyễn Văn Nộp");
@@ -174,6 +201,23 @@ class SauDemoIT {
         huy.duyet(String.valueOf(yeuCau), new PosViews.GhiChu("OK"));
         assertThat(phieuThu.xem(ph2.id()).trangThai()).isEqualTo("da-huy");
         assertThat(soThongBao("canh_bao.huy_phieu", admin)).isEqualTo(1);
+
+        // Đợt 8b — phân trang trong SQL: total / tongTien theo bộ lọc, trang không chồng nhau, lọc trạng thái.
+        var haiPhieu = new PhieuThuService.BoLocThem(null, null, null, ph.nguoiThuId(), null, null);
+        var tr1 = phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, haiPhieu, 1, 1);
+        var tr2 = phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, haiPhieu, 2, 1);
+        assertThat(tr1.total()).isEqualTo(2);
+        assertThat(tr1.totalPages()).isEqualTo(2);
+        assertThat(tr1.items()).hasSize(1);
+        assertThat(tr2.items()).hasSize(1);
+        assertThat(List.of(tr1.items().getFirst().soPhieu(), tr2.items().getFirst().soPhieu()))
+                .containsExactlyInAnyOrder(ph.soPhieu(), ph2.soPhieu());
+        assertThat(tr1.tongTien()).as("phiếu đã huỷ không cộng vào tổng").isEqualTo(phieuThu.xem(ph.id()).tongTien());
+        var daHuy = phieuThu.danhSach(String.valueOf(b1), null, null, null, "da-huy", null, haiPhieu, 1, 20);
+        assertThat(daHuy.total()).isEqualTo(1);
+        assertThat(daHuy.items()).extracting(PhieuThuViews.PhieuThu::soPhieu).containsExactly(ph2.soPhieu());
+        assertThat(phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, haiPhieu, 1, 500).pageSize())
+                .as("pageSize kẹp trong 1..100").isEqualTo(100);
     }
 
     @Test
@@ -296,13 +340,22 @@ class SauDemoIT {
     // ═══════════════════════════════ CLS-01…03 ═══════════════════════════════
 
     @Test
-    @DisplayName("CLS: tạo lớp sinh buổi; đăng ký cần gói hội viên đang hiệu lực, không vượt sĩ số")
+    @DisplayName("CLS: tạo lớp sinh buổi; đăng ký cần gói hội viên có lớp nhóm đang hiệu lực, không vượt sĩ số")
     void lopNhom() throws Exception {
         lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
         var dm = lopNhom.luuDanhMuc(null, new LopNhomViews.LuuDanhMuc("Yoga 991", null));
         var st = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S991", "Studio 991", 20));
         long hlv = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        long keToan = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_ACCOUNTANT);
         LocalDate homNay = LocalDate.now(VN);
+
+        // Danh sách HLV chỉ gồm HLV (vai trò COACH / vị trí PT), không phải mọi nhân viên của CLB.
+        assertThat(lopNhom.hlv(String.valueOf(b1))).extracting(LopNhomViews.Hlv::id)
+                .contains(String.valueOf(hlv)).doesNotContain(String.valueOf(keToan));
+        assertThatThrownBy(() -> lopNhom.taoLop(new LopNhomViews.LuuLop("Kế toán dạy", dm.id(), String.valueOf(b1),
+                String.valueOf(keToan), st.id(), 5, homNay.toString(), homNay.plusDays(27).toString(), "06:00", 60,
+                List.of(1), null))).hasMessageContaining("HLV không hợp lệ");
+
         var lop = lopNhom.taoLop(new LopNhomViews.LuuLop("Yoga sáng", dm.id(), String.valueOf(b1), String.valueOf(hlv),
                 st.id(), 1, homNay.toString(), homNay.plusDays(27).toString(), "23:30", 60, List.of(1, 3, 5), null));
         assertThat(lop.thu()).containsExactly(1, 3, 5);
@@ -318,9 +371,18 @@ class SauDemoIT {
         // Chưa có gói hội viên → NOT_ELIGIBLE.
         assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1))))
                 .hasMessageContaining("NOT_ELIGIBLE");
+        // Gói chỉ Gym (chỉ quyền vào cửa) → không đăng ký lớp được (RV-Q108).
         long pv = sanPham("SP-991C", "membership");
-        goi(khach1, pv, "now() + interval '60 day'", 0, 0);
-        goi(khach2, pv, "now() + interval '60 day'", 0, 0);
+        long[] g1 = goi(khach1, pv, "now() + interval '60 day'", 0, 0);
+        quyenLoi(g1, "access");
+        assertThatThrownBy(() -> lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1))))
+                .hasMessageContaining("NOT_ELIGIBLE")
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors().toString()).contains("chỉ có Gym"));
+        assertThat(lopNhom.hoiVienHopLe(String.valueOf(b1), null)).extracting(LopNhomViews.HoiVienChon::khachId)
+                .doesNotContain(String.valueOf(khach1));
+        // Gym + Class.
+        quyenLoi(g1, "class");
+        quyenLoi(goi(khach2, pv, "now() + interval '60 day'", 0, 0), "class");
         assertThat(lopNhom.hoiVienHopLe(String.valueOf(b1), null)).extracting(LopNhomViews.HoiVienChon::khachId)
                 .contains(String.valueOf(khach1));
         var dk = lopNhom.taoDangKy(lop.id(), new LopNhomViews.TaoDangKy(String.valueOf(khach1)));
@@ -337,6 +399,14 @@ class SauDemoIT {
                 List.of(1, 3), "đổi lịch"));
         assertThat(sua.gioBatDau()).isEqualTo("22:00");
         assertThat(sua.thu()).containsExactly(1, 3);
+
+        // Đợt 8b — danh sách lớp phân trang, trạng thái lọc trong SQL.
+        var ds = lopNhom.danhSachLop(String.valueOf(b1), null, null, "Yoga sáng", 1, 20);
+        assertThat(ds.total()).isEqualTo(1);
+        assertThat(ds.items()).extracting(LopNhomViews.Lop::id).containsExactly(lop.id());
+        assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, "dang-dien-ra", "Yoga sáng", 1, 20).total()).isEqualTo(1);
+        assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, "ngung", "Yoga sáng", 1, 20).items()).isEmpty();
+        assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, null, "Yoga sáng", 2, 20).items()).isEmpty();
     }
 
     // ═══════════════════════════════ RPT-09, MEM-16 ═══════════════════════════════
@@ -430,6 +500,16 @@ class SauDemoIT {
                 }
             }
             return new long[]{don, goi, ghe, quyen};
+        }
+    }
+
+    /** Quyền lợi không giới hạn của gói hội viên: 'access' = Gym, 'class' = lớp nhóm. */
+    private void quyenLoi(long[] goi, String loai) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("INSERT INTO membership_entitlements (tenant_id, membership_id, participant_id,"
+                    + " service_type_id, usage_kind, is_unlimited) VALUES (" + TENANT + ", " + goi[1] + ", " + goi[2]
+                    + ", " + dichVu + ", '" + loai + "', true)");
         }
     }
 

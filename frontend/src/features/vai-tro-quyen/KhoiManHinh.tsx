@@ -121,12 +121,12 @@ export function KhoiManHinh({ vaiTro }: { vaiTro: VaiTro }) {
                 />
                 <span className="min-w-0">
                   <span className={cn('block', hien ? 'text-ink' : 'text-muted line-through')}>{ten(m)}</span>
-                  <span className="block font-mono text-[11px] text-muted">
+                  <span className="block font-mono text-xs text-muted">
                     {m.href}
                     {moDau === m.href ? ` · ${t('vaiTroQuyen.manHinh.laMoDau')}` : ''}
                   </span>
                   {hien && !du ? (
-                    <span className="block text-[11px] text-warn">{t('vaiTroQuyen.manHinh.thieuQuyen')}</span>
+                    <span className="block text-xs text-warn">{t('vaiTroQuyen.manHinh.thieuQuyen')}</span>
                   ) : null}
                 </span>
               </label>

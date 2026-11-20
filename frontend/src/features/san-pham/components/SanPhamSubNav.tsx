@@ -1,6 +1,6 @@
 'use client';
 
-import { CreditCard, Dumbbell, Layers, Receipt, ShoppingBasket, Tag, Ticket } from 'lucide-react';
+import { Check, CreditCard, Dumbbell, Layers, Receipt, ShoppingBasket, Tag, Ticket } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -150,13 +150,13 @@ function O({
         </span>
         {/* Dấu tích ở góc: ô đang CHỌN khác ô đang trỏ, và chọn được nhiều ô. */}
         {active ? (
-          <span className="ml-auto inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-brand text-[10px] font-bold text-white">
-            ✓
+          <span className="ml-auto inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-brand text-white">
+            <Check className="h-3 w-3" aria-hidden />
           </span>
         ) : null}
       </span>
       <span className="mt-0.5 text-2xl font-bold leading-7 tabular-nums text-ink">{so}</span>
-      {phu ? <span className="w-full truncate text-[11px] text-muted">{phu}</span> : null}
+      {phu ? <span className="w-full truncate text-xs text-muted">{phu}</span> : null}
     </button>
   );
 }

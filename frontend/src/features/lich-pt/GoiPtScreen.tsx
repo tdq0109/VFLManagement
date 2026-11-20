@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CalendarPlus, History } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Card, Drawer, Pill, QueryState, Table, Td, Th } from '@/components/ui';
+import { Button, Card, ChonMot, Drawer, Pill, QueryState, Table, Td, Th } from '@/components/ui';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -43,14 +43,15 @@ export function GoiPtScreen() {
           value={tim}
           onChange={(e) => setTim(e.target.value)}
         />
-        <select className="field h-9 w-auto py-1.5 text-sm" aria-label={t('lichPt.locHlv')} value={hlvId} onChange={(e) => setHlvId(e.target.value)}>
-          <option value="">{t('lichPt.moiHlv')}</option>
-          {(dm.data?.hlv ?? []).map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.hoTen}
-            </option>
-          ))}
-        </select>
+        <ChonMot
+          aria-label={t('lichPt.locHlv')}
+          className="w-56"
+          placeholder={t('lichPt.moiHlv')}
+          coTheXoa
+          giaTri={hlvId}
+          onChange={(v) => setHlvId(v ?? '')}
+          muc={(dm.data?.hlv ?? []).map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
+        />
         <label className="inline-flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={tatCa} onChange={(e) => setTatCa(e.target.checked)} />
           {t('lichPt.goi.caGoiHet')}

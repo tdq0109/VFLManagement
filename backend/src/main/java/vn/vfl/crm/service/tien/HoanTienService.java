@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.tien.TienViews;
 import vn.vfl.crm.entity.platform.User;
@@ -524,10 +525,15 @@ public class HoanTienService {
         return chiTiet(p, rid);
     }
 
-    /** Hàng chờ / tra cứu. Thấy các CLB mình có một quyền hoàn tiền, cộng yêu cầu do chính mình lập. */
+    /**
+     * Hàng chờ / tra cứu, một trang, mới nhất trước (ổn định theo giờ lập + id). Thấy các CLB mình có một
+     * quyền hoàn tiền, cộng yêu cầu do chính mình lập.
+     */
     @Transactional(readOnly = true)
-    public List<TienViews.YeuCauHoan> danhSach(String locationId, String trangThai, String orderId,
-                                               String changeRequestId) {
+    public Paged<TienViews.YeuCauHoan> danhSach(String locationId, String trangThai, String orderId,
+                                                String changeRequestId, Integer page, Integer pageSize) {
+        int trang = Paged.trang(page);
+        int co = Paged.co(pageSize);
         TenantUserPrincipal p = TenantContext.getCurrentPrincipal();
         long t = p.getActiveTenantId();
         Long huyGoi = LeadFlow.parseIdOrNull(changeRequestId);
@@ -545,15 +551,14 @@ public class HoanTienService {
                 "Chọn cho-duyet, cho-bdh-duyet, da-duyet, da-chi, tu-choi, da-huy hoặc dang-mo.");
         Long don = LeadFlow.parseIdOrNull(orderId);
 
-        List<?> rows = em.createNativeQuery(SQL_DOC + """
+        String loc_ = """
                          and (r.branch_id in (:clb) or r.requested_by = :u)
                          and (:loc = 0 or r.branch_id = :loc)
                          and (:coSt = false or r.status in (:st))
                          and (:don = 0 or r.order_id = :don)
                          and (:huy = 0 or r.membership_change_request_id = :huy)
-                         order by r.requested_at desc
-                         limit 500
-                        """)
+                        """;
+        java.util.function.Function<String, jakarta.persistence.Query> cau = sql -> em.createNativeQuery(sql)
                 .setParameter("t", t)
                 .setParameter("clb", clb.isEmpty() ? List.of(-1L) : clb)
                 .setParameter("u", p.getUserId())
@@ -561,12 +566,15 @@ public class HoanTienService {
                 .setParameter("coSt", !st.isEmpty())
                 .setParameter("st", st.isEmpty() ? List.of("-") : st)
                 .setParameter("don", don == null ? 0L : don)
-                .setParameter("huy", huyGoi == null ? 0L : huyGoi)
+                .setParameter("huy", huyGoi == null ? 0L : huyGoi);
+        long total = ((Number) cau.apply("select count(*) from (" + SQL_DOC + loc_ + ") z").getSingleResult()).longValue();
+        List<?> rows = cau.apply(SQL_DOC + loc_ + " order by r.requested_at desc, r.id desc limit :lim offset :off")
+                .setParameter("lim", co).setParameter("off", Paged.boQua(trang, co))
                 .getResultList();
         Map<String, Boolean> quyen = new HashMap<>();
         List<TienViews.YeuCauHoan> ra = new ArrayList<>();
         for (Object row : rows) ra.add(dung(p, (Object[]) row, quyen));
-        return ra;
+        return Paged.of(ra, trang, co, total);
     }
 
     /** Phiếu thu đã xác nhận của một đơn, kèm số còn hoàn được — cho form lập yêu cầu hoàn. */

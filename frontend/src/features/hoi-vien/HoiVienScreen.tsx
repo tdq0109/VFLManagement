@@ -1,14 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Drawer, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { ApiError } from '@/lib/api';
-import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
-import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { HoiVienDetail } from './components/HoiVienDetail';
 import { HoiVienFilters, type HoiVienFilterValue } from './components/HoiVienFilters';
 import { HoiVienForm } from './components/HoiVienForm';
@@ -20,9 +19,12 @@ import {
   useDoiTrangThaiHoiVien,
   useUpdateHoiVien,
 } from './hooks/useHoiVienMutations';
-import type { HoiVienInput, HoiVienListParams } from './types';
+import type { HoiVienInput, HoiVienListParams, HoiVienLocStatus, LoaiGoiLoc, TinhTrangGoiLoc } from './types';
 
-const PAGE_SIZE = 20;
+/** Bộ lọc trên URL (CHUAN_UI §5) — hằng ngoài component. Chuỗi rỗng = không lọc. */
+const LOC_HV = { search: '', trangThai: '', goi: '', loaiGoi: '', thamGiaTu: '', thamGiaDen: '' };
+const KHOA_LOC = ['trangThai', 'goi', 'loaiGoi', 'thamGiaTu', 'thamGiaDen'] as const;
+const coGiaTri = <T extends string>(v: string): T | undefined => (v ? (v as T) : undefined);
 
 type Panel =
   | { mode: 'closed' }
@@ -37,9 +39,23 @@ export function HoiVienScreen() {
   const router = useRouter();
   const { current: locationScope, options: locationOptions } = useLocationScope();
 
-  const [filters, setFilters] = useState<HoiVienFilterValue>({ search: '' });
-  /* Số trang tự về 1 khi ĐỔI CLB — xem `useTrangTheoPhamVi`. */
-  const { trang: page, doiTrang: setPage, veTrangDau } = useTrangTheoPhamVi(locationScope);
+  /* Trang, số dòng, bộ lọc nằm trên URL: F5 / quay lại / gửi đường dẫn không mất; đổi CLB về trang 1. */
+  const ds = useTrangThaiUrl({ phamVi: locationScope, loc: LOC_HV });
+  const [chuTim, setChuTim] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }));
+  const filters: HoiVienFilterValue = useMemo(
+    () => ({
+      search: chuTim,
+      trangThai: coGiaTri<HoiVienLocStatus>(ds.loc.trangThai),
+      goi: coGiaTri<TinhTrangGoiLoc>(ds.loc.goi),
+      loaiGoi: coGiaTri<LoaiGoiLoc>(ds.loc.loaiGoi),
+      thamGiaTu: coGiaTri(ds.loc.thamGiaTu),
+      thamGiaDen: coGiaTri(ds.loc.thamGiaDen),
+    }),
+    [chuTim, ds.loc],
+  );
+  const page = ds.trang;
+  const khung = useRef<HTMLDivElement>(null);
+  const [formChuaLuu, setFormChuaLuu] = useState(false);
   /* Deep-link từ chi tiết hợp đồng: `/hoi-vien?hoiVien=<id>&goi=<id>`.
 
      Trước đây liên kết chỉ mang `?goi=` và màn bỏ qua hoàn toàn — người bấm vào mã gói chỉ thấy
@@ -54,17 +70,22 @@ export function HoiVienScreen() {
     return id ? { mode: 'detail', id, tab: 'packages' } : { mode: 'closed' };
   });
 
-  const debouncedSearch = useDebouncedValue(filters.search.trim(), 300);
+  /* Chữ tìm trên URL đã trễ 300ms và đã cắt khoảng trắng (useOTimUrl). */
+  const debouncedSearch = ds.loc.search;
 
   const params: HoiVienListParams = useMemo(
     () => ({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: ds.kichThuoc,
       search: debouncedSearch || undefined,
       trangThai: filters.trangThai,
       locationId: locationScope === ALL_LOCATIONS ? undefined : locationScope,
+      goi: filters.goi,
+      loaiGoi: filters.loaiGoi,
+      thamGiaTu: filters.thamGiaTu,
+      thamGiaDen: filters.thamGiaDen,
     }),
-    [page, debouncedSearch, filters.trangThai, locationScope],
+    [page, ds.kichThuoc, debouncedSearch, filters.trangThai, filters.goi, filters.loaiGoi, filters.thamGiaTu, filters.thamGiaDen, locationScope],
   );
 
   const permissions = useHoiVienPermissions(locationScope);
@@ -79,9 +100,11 @@ export function HoiVienScreen() {
 
   const close = () => setPanel({ mode: 'closed' });
 
+  /** Gõ tìm: giữ chữ tại chỗ, URL ghi sau 300ms. Đổi lọc khác: một lần ghi URL (về trang 1). */
   function changeFilters(next: HoiVienFilterValue) {
-    setFilters(next);
-    veTrangDau();
+    if (next.search !== chuTim) setChuTim(next.search);
+    const khac = KHOA_LOC.filter((k) => (next[k] ?? '') !== (filters[k] ?? ''));
+    if (khac.length > 0) ds.doiLoc(Object.fromEntries(khac.map((k) => [k, next[k] ?? ''])));
   }
 
   function submitEdit(input: HoiVienInput) {
@@ -117,6 +140,7 @@ export function HoiVienScreen() {
       </div>
 
       <QueryState
+        kieu="bang"
         isLoading={list.isLoading}
         isError={list.isError}
         error={list.error}
@@ -125,7 +149,7 @@ export function HoiVienScreen() {
         emptyText={t('hoiVien.khongKhopBoLoc')}
       >
         {result ? (
-          <div className="space-y-3">
+          <div ref={khung} className="space-y-3">
             <HoiVienTable
               rows={result.items}
               onRowClick={(id) => setPanel({ mode: 'detail', id })}
@@ -133,7 +157,11 @@ export function HoiVienScreen() {
             <Pagination
               page={result.page}
               pageCount={result.totalPages}
-              onPageChange={setPage}
+              onPageChange={ds.doiTrang}
+              tongSo={result.total}
+              kichThuoc={ds.kichThuoc}
+              onKichThuoc={ds.doiKichThuoc}
+              cuonToi={khung}
             />
           </div>
         ) : null}
@@ -146,6 +174,9 @@ export function HoiVienScreen() {
           if (!open) close();
         }}
         title={panel.mode === 'edit' ? t('hoiVien.sua') : t('hoiVien.chiTiet')}
+        size="lg"
+        chuaLuu={panel.mode === 'edit' && formChuaLuu && !updateMut.isPending}
+        focusODau={panel.mode === 'edit'}
       >
         <QueryState
           isLoading={detail.isLoading}
@@ -161,6 +192,7 @@ export function HoiVienScreen() {
               submitting={updateMut.isPending}
               onSubmit={submitEdit}
               onCancel={() => setPanel({ mode: 'detail', id: hv.id })}
+              onChuaLuu={setFormChuaLuu}
             />
           ) : null}
 

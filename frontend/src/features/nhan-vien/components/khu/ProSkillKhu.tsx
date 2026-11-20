@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
-import { Button, QueryState } from '@/components/ui';
+import { Button, ChonMot, QueryState } from '@/components/ui';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useProSkill } from '../../hooks/useNhanSu';
@@ -89,19 +89,15 @@ export function ProSkillKhu() {
         </div>
         {d?.themDuoc ? (
           <div className="flex items-center gap-2">
-            <select
+            <ChonMot
               aria-label={t('nhanSu.ps.chonNguoiThem')}
-              className="field w-64"
-              value={nguoiThem}
-              onChange={(e) => setNguoiThem(e.target.value)}
-            >
-              <option value="">{t('nhanSu.ps.chonNguoiThem')}</option>
-              {d.chuaCo.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.maNhanVien} · {n.hoTen}
-                </option>
-              ))}
-            </select>
+              className="w-64"
+              placeholder={t('nhanSu.ps.chonNguoiThem')}
+              coTheXoa
+              giaTri={nguoiThem}
+              onChange={(v) => setNguoiThem(v ?? '')}
+              muc={d.chuaCo.map((n) => ({ giaTri: n.id, nhan: n.hoTen, phu: n.maNhanVien }))}
+            />
             <Button onClick={themHlv} disabled={!nguoiThem || them.isPending}>
               <Plus className="h-4 w-4" aria-hidden />
               {t('nhanSu.ps.them')}

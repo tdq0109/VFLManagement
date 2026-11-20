@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { Search, Trash2 } from 'lucide-react';
-import { Button, Card, ConfirmDialog, FormField, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
+import { Button, Card, ConfirmDialog, FormField, NgayInput, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -157,6 +157,7 @@ function SoCongBuO({ nhanVienId }: { nhanVienId: string }) {
               </div>
             </div>
 
+            <VungNhap>
             <form onSubmit={luu} noValidate className="rounded-control border border-line bg-bg p-3">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
                 {t('nhanSu.nghi.congBu.ghiThem')}
@@ -201,6 +202,7 @@ function SoCongBuO({ nhanVienId }: { nhanVienId: string }) {
                 </div>
               </div>
             </form>
+            </VungNhap>
 
             {so.data.dong.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">{t('nhanSu.nghi.congBu.soTrong')}</p>

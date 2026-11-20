@@ -99,7 +99,7 @@ export function CapVeForm({ lead, onXong }: { lead: LeadChiTiet; onXong: () => v
                         </span>
                       </span>
                       <span className="block text-xs text-muted">{moTaLoaiVe(t, v)}</span>
-                      <span className="block text-[11px] text-muted">
+                      <span className="block text-xs text-muted">
                         {t('veTraiNghiem.daNhanTren', { da: v.daNhan ?? 0, toiDa: v.gioiHanMoiKhach })}
                       </span>
                     </span>

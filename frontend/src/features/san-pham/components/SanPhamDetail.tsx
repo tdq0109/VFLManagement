@@ -71,9 +71,9 @@ function Khoi({ tieuDe, icon: Icon, children }: { tieuDe: string; icon: LucideIc
 function OSo({ nhan, children, phu }: { nhan: string; children: ReactNode; phu?: ReactNode }) {
   return (
     <div className="rounded-control border border-line bg-bg/60 px-2.5 py-2">
-      <p className="text-[11px] text-muted">{nhan}</p>
+      <p className="text-xs text-muted">{nhan}</p>
       <p className="mt-0.5 text-sm font-semibold tabular-nums text-ink">{children}</p>
-      {phu ? <p className="text-[11px] text-muted">{phu}</p> : null}
+      {phu ? <p className="text-xs text-muted">{phu}</p> : null}
     </div>
   );
 }
@@ -157,7 +157,7 @@ export function SanPhamDetail({
               <li key={x.khuyenMai.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="min-w-0">
                   <span className="block truncate text-sm text-ink">{x.khuyenMai.ten}</span>
-                  <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
                     <span className="font-mono">{x.khuyenMai.ma}</span>
                     <span aria-hidden>·</span>
                     <span>{t('sanPham.giamBaoNhieu', { soTien: money(x.giamBaoNhieu) })}</span>

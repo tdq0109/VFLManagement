@@ -1,13 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import { Button, Card, Drawer, PageHeader, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { useLocationScope } from '@/components/shell/LocationProvider';
+import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { ApiError } from '@/lib/api';
 import { KhachHangDetail } from './components/KhachHangDetail';
+import { KhachHangFilters, type KhachHangFilterValue } from './components/KhachHangFilters';
 import { KhachHangForm } from './components/KhachHangForm';
 import { KhachHangTable } from './components/KhachHangTable';
 import { YeuCauDoiTenDrawer } from './components/YeuCauDoiTenDrawer';
@@ -31,7 +33,9 @@ import { useHoiVienPermissions } from '@/features/hoi-vien/hooks/useHoiVienPermi
    30/10: màn này là danh bạ + hồ sơ (sửa, giám hộ, đồng ý dữ liệu, đổi tên, ngừng dùng hồ sơ trùng);
    KHÔNG tạo khách mới nữa. Khách mới vào qua Lead để luôn có lead + sale nhận doanh số. */
 
-const PAGE_SIZE = 20;
+/** Bộ lọc trên URL (CHUAN_UI §5) — hằng ngoài component. Chuỗi rỗng = không lọc. */
+const LOC_KH = { search: '', hoiVien: '', nguonId: '', sdt: '', taoTu: '', taoDen: '' };
+const KHOA_LOC = ['hoiVien', 'nguonId', 'sdt', 'taoTu', 'taoDen'] as const;
 
 function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
   return err instanceof ApiError ? err.fieldErrors : undefined;
@@ -43,17 +47,36 @@ export function KhachHangScreen() {
   const permissions = useHoiVienPermissions(locationScope);
   const canRead = permissions.canReadCustomers(locationScope);
   const canWrite = permissions.canWriteCustomers(locationScope);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [searchInput, setSearchInput] = useState('');
+  /* Trang, số dòng, ô tìm, bộ lọc nằm trên URL; đổi CLB / lọc về trang 1 (CHUAN_UI §5). */
+  const ds = useTrangThaiUrl({ phamVi: locationScope, loc: LOC_KH });
+  const [searchInput, setSearchInput] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }));
+  const search = ds.loc.search;
+  const page = ds.trang;
+  const boLoc: KhachHangFilterValue = useMemo(
+    () =>
+      Object.fromEntries(KHOA_LOC.filter((k) => ds.loc[k]).map((k) => [k, ds.loc[k]])) as KhachHangFilterValue,
+    [ds.loc],
+  );
+  const khung = useRef<HTMLDivElement>(null);
+  const [formChuaLuu, setFormChuaLuu] = useState(false);
   const [dangSua, setDangSua] = useState(false);
   const [chonId, setChonId] = useState<string | null>(null);
   const [moYeuCau, setMoYeuCau] = useState(false);
 
   const params = useMemo(
-    () => ({ page, pageSize: PAGE_SIZE, search: search || undefined }),
-    [page, search],
+    () => ({
+      page,
+      pageSize: ds.kichThuoc,
+      search: search || undefined,
+      clbId: locationScope === ALL_LOCATIONS ? undefined : locationScope,
+      ...boLoc,
+    }),
+    [page, ds.kichThuoc, search, locationScope, boLoc],
   );
+
+  function doiBoLoc(next: KhachHangFilterValue) {
+    ds.doiLoc(Object.fromEntries(KHOA_LOC.map((k) => [k, next[k] ?? ''])));
+  }
 
   const list = useKhachHangList(params, permissions.queryScope, canRead);
   const detail = useKhachHangDetail(chonId, permissions.queryScope, canRead);
@@ -63,13 +86,6 @@ export function KhachHangScreen() {
   const soYeuCau = yeuCau.data?.length ?? 0;
 
   const updateMut = useUpdateKhachHang();
-
-  function timKiem(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    // Đổi từ khoá thì phải về trang 1, nếu không trang 3 của kết quả cũ sẽ rỗng.
-    setPage(1);
-    setSearch(searchInput.trim());
-  }
 
   function moHoSo(id: string) {
     setDangSua(false);
@@ -107,19 +123,23 @@ export function KhachHangScreen() {
         }
       />
 
-      <form onSubmit={timKiem} className="flex gap-2">
+      {/* Gõ là lọc (300ms sau khi dừng gõ), không bắt bấm "Tìm" — CHUAN_UI §5. */}
+      <label className="relative block max-w-sm">
+        <span className="sr-only">{t('khachHang.timTheo')}</span>
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
         <input
-          className="field max-w-sm"
+          type="search"
+          className="field pl-8"
           placeholder={t('khachHang.timTheo')}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
-        <Button type="submit" variant="ghost">
-          {t('action.tim')}
-        </Button>
-      </form>
+      </label>
+
+      <KhachHangFilters value={boLoc} onChange={doiBoLoc} />
 
       <QueryState
+        kieu="bang"
         isLoading={list.isLoading}
         isError={list.isError}
         error={list.error}
@@ -127,13 +147,19 @@ export function KhachHangScreen() {
         onRetry={() => void list.refetch()}
         emptyText={t('khachHang.khongCo')}
       >
-        <KhachHangTable rows={list.data?.items ?? []} onRowClick={setChonId} />
-        <Pagination
-          page={page}
-          pageCount={list.data?.totalPages ?? 1}
-          onPageChange={setPage}
-          className="pt-3"
-        />
+        <div ref={khung}>
+          <KhachHangTable rows={list.data?.items ?? []} onRowClick={setChonId} />
+          <Pagination
+            page={page}
+            pageCount={list.data?.totalPages ?? 1}
+            onPageChange={ds.doiTrang}
+            tongSo={list.data?.total}
+            kichThuoc={ds.kichThuoc}
+            onKichThuoc={ds.doiKichThuoc}
+            cuonToi={khung}
+            className="pt-3"
+          />
+        </div>
       </QueryState>
 
       <YeuCauDoiTenDrawer
@@ -157,6 +183,8 @@ export function KhachHangScreen() {
         }}
         title={detail.data?.hoTen ?? t('khachHang.chiTiet')}
         description={detail.data?.maKhachHang}
+        chuaLuu={dangSua && formChuaLuu && !updateMut.isPending}
+        focusODau={dangSua}
       >
         <QueryState
           isLoading={detail.isLoading}
@@ -193,6 +221,7 @@ export function KhachHangScreen() {
               khoaTen={hoSoSrs.data?.khoaTen}
               onSubmit={luuSua}
               onCancel={() => setDangSua(false)}
+              onChuaLuu={setFormChuaLuu}
             />
           )}
         </QueryState>

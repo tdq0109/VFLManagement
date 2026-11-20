@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, CalendarClock, Dumbbell, Hourglass, List, PhoneOff, Sparkles, TimerOff, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -9,8 +10,7 @@ import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProv
 import { useT } from '@/components/shell/NgonNguProvider';
 import { BangGoiSapHetHan } from '@/features/tai-tuc';
 import { useGoiSapHetHan } from '@/features/tai-tuc/hooks';
-import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
-import { useTrangTheoPhamVi } from '@/lib/hooks/useTrangTheoPhamVi';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { cn } from '@/lib/utils';
 import { LeadDetailDrawer } from './components/LeadDetailDrawer';
 import { LeadFilterBar } from './components/LeadFilterBar';
@@ -20,6 +20,7 @@ import { ThemLeadDrawer } from './components/ThemLeadDrawer';
 import { useDanhMucLead, useLeadList, usePheuLead } from './hooks/useLead';
 import type { BoLocLead, CheDoXem, LeadListParams, SapXepLead } from './types';
 import { HREF_HIEU_SUAT_CUA_TOI, KHONG_CO_NHAN_VIEN, TONG_VIEC, VIEC_SALE, boLocCuaViec, soViec, type ViecSale } from './viecSale';
+import { ThanhTab } from '@/components/ui';
 
 /* Màn làm việc của Sale/PT (/lead/cua-toi/lam-viec) — nơi thao tác lead.
 
@@ -35,7 +36,8 @@ import { HREF_HIEU_SUAT_CUA_TOI, KHONG_CO_NHAN_VIEN, TONG_VIEC, VIEC_SALE, boLoc
    GIẢ ĐỊNH: UserProfile.id trùng id sale trong danh mục lead — backend cần
    xác nhận (xem ghi chú trong project). */
 
-const PAGE_SIZE = 20;
+/** Trạng thái trên URL (CHUAN_UI §5). Chuỗi rỗng ở viec / phan = theo đường dẫn đang mở. */
+const LOC_VIEC = { search: '', maNguon: '', viec: '', phan: '', xem: 'bang' };
 const KANBAN_SIZE = 300;
 
 const ICON: Record<ViecSale, LucideIcon> = {
@@ -77,20 +79,25 @@ export function ViecCuaToiScreen({
 
   /* Lễ tân không làm tái tục (31/10) — không có phần Gói sắp hết hạn. */
   const coSapHetHan = user.role !== 'reception';
-  const [phanChon, setPhan] = useState<PhanLamViec>(phanBanDau);
+  /* Tab việc quyết định sắp xếp mặc định → đọc nó trước khi gọi useTrangThaiUrl. */
+  const viec = (useSearchParams().get('viec') || viecBanDau) as ViecSale;
+  const ds = useTrangThaiUrl({ phamVi: scope, loc: LOC_VIEC, sapXep: SAP_XEP_THEO_VIEC[viec] });
+  const phanChon = (ds.loc.phan || phanBanDau) as PhanLamViec;
   const phan: PhanLamViec = coSapHetHan ? phanChon : 'lead';
   /* Gói sắp hết hạn theo đúng CLB đang chọn trên thanh trên cùng — "Tất cả CLB" là xem gộp mọi CLB
      (Sale bán ở mọi CLB, 01/11). */
   const goiSapHet = useGoiSapHetHan(locationId, true, coSapHetHan);
-  const [viec, setViec] = useState<ViecSale>(viecBanDau);
-  const [boLoc, setBoLoc] = useState<BoLocLead>({ search: '' });
-  const [sapXep, setSapXep] = useState<SapXepLead>(SAP_XEP_THEO_VIEC[viecBanDau]);
-  const [cheDoXem, setCheDoXem] = useState<CheDoXem>('bang');
-  const { trang, doiTrang, veTrangDau } = useTrangTheoPhamVi(scope);
+  const [chuTim, setChuTim] = useOTimUrl(ds.loc.search, (v) => ds.doiLoc({ search: v }));
+  const boLoc: BoLocLead = { search: chuTim, maNguon: ds.loc.maNguon || undefined };
+  const sapXep = ds.sapXep as SapXepLead;
+  const cheDoXem: CheDoXem = ds.loc.xem === 'kanban' ? 'kanban' : 'bang';
+  const trang = ds.trang;
+  const setPhan = (p: PhanLamViec) => ds.doiLoc({ phan: p === phanBanDau ? '' : p });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [moThem, setMoThem] = useState(0);
 
-  const search = useDebouncedValue(boLoc.search.trim(), 300);
+  /* Chữ tìm trên URL đã trễ 300ms và đã cắt khoảng trắng (useOTimUrl). */
+  const search = ds.loc.search;
 
   const coBan = useMemo(
     () => ({ search: search || undefined, maNguon: boLoc.maNguon, saleId: toi, locationId }),
@@ -103,9 +110,9 @@ export function ViecCuaToiScreen({
       ...boLocCuaViec(viec),
       sort: sapXep,
       page: cheDoXem === 'kanban' ? 1 : trang,
-      pageSize: cheDoXem === 'kanban' ? KANBAN_SIZE : PAGE_SIZE,
+      pageSize: cheDoXem === 'kanban' ? KANBAN_SIZE : ds.kichThuoc,
     }),
-    [coBan, viec, sapXep, cheDoXem, trang],
+    [coBan, viec, sapXep, cheDoXem, trang, ds.kichThuoc],
   );
 
   const list = useLeadList(params);
@@ -113,16 +120,15 @@ export function ViecCuaToiScreen({
   const pheu = usePheuLead({ saleId: toi, locationId });
   const danhMuc = useDanhMucLead(locationId);
 
+  /** Đổi tab việc: về sắp xếp mặc định của tab đó, cùng một lần ghi URL. */
   function chonViec(v: ViecSale) {
-    setViec(v);
-    setSapXep(SAP_XEP_THEO_VIEC[v]);
-    veTrangDau();
+    ds.doiLoc({ viec: v === viecBanDau ? '' : v }, { sapXep: null });
   }
 
   function doiBoLoc(next: BoLocLead) {
     // Bước và lọc nhanh do tab quyết định; saleId luôn là chính mình.
-    setBoLoc({ search: next.search, maNguon: next.maNguon });
-    veTrangDau();
+    if (next.search !== chuTim) setChuTim(next.search);
+    if ((next.maNguon ?? '') !== ds.loc.maNguon) ds.doiLoc({ maNguon: next.maNguon ?? '' });
   }
 
   const dangLoc = Boolean(boLoc.search || boLoc.maNguon || viec !== 'tat-ca');
@@ -144,32 +150,15 @@ export function ViecCuaToiScreen({
       </div>
 
       {coSapHetHan ? (
-      <div role="tablist" aria-label={t('lead.lamViec.phan')} className="flex flex-wrap gap-1 border-b border-line">
-        {(
-          [
-            { k: 'lead', icon: Users, nhan: t('lead.lamViec.phan.lead'), so: undefined },
-            { k: 'sap-het-han', icon: Hourglass, nhan: t('lead.lamViec.phan.sapHetHan'), so: goiSapHet.data?.length },
-          ] as const
-        ).map(({ k, icon: Icon, nhan, so }) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={phan === k}
-            onClick={() => setPhan(k)}
-            className={cn(
-              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium',
-              phan === k ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            <Icon className="h-4 w-4" aria-hidden />
-            {nhan}
-            {so ? (
-              <span className="rounded-full bg-pill-warn-bg px-1.5 text-xs font-semibold tabular-nums text-warn">{so}</span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <ThanhTab
+        aria-label={t('lead.lamViec.phan')}
+        value={phan}
+        onChange={setPhan}
+        items={[
+          { id: 'lead', icon: Users, label: t('lead.lamViec.phan.lead') },
+          { id: 'sap-het-han', icon: Hourglass, label: t('lead.lamViec.phan.sapHetHan'), dem: goiSapHet.data?.length },
+        ]}
+      />
       ) : null}
 
       {phan === 'sap-het-han' ? (
@@ -227,12 +216,9 @@ export function ViecCuaToiScreen({
         onChange={doiBoLoc}
         danhMuc={danhMuc.data}
         sapXep={sapXep}
-        onSapXep={(s) => {
-          setSapXep(s);
-          veTrangDau();
-        }}
+        onSapXep={(s) => ds.doiSapXep(s)}
         cheDoXem={cheDoXem}
-        onCheDoXem={setCheDoXem}
+        onCheDoXem={(c) => ds.doiLoc({ xem: c })}
         onThemLead={() => setMoThem((k) => k + 1)}
         anSale
       />
@@ -243,7 +229,9 @@ export function ViecCuaToiScreen({
         total={list.data?.total ?? 0}
         page={trang}
         pageCount={list.data?.totalPages ?? 1}
-        onPage={doiTrang}
+        onPage={ds.doiTrang}
+        kichThuoc={ds.kichThuoc}
+        onKichThuoc={ds.doiKichThuoc}
         isLoading={list.isLoading}
         isError={list.isError}
         error={list.error}

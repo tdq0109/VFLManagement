@@ -95,11 +95,11 @@ export function BangGoiSapHetHan({ ds, congCu, hienSale = true }: Props) {
                 <tr key={d.membershipId} className="border-b border-line align-top">
                   <Td>
                     <span className="block">{d.khachHangTen}</span>
-                    {d.khachHangSdt ? <span className="block text-[11px] text-muted">{d.khachHangSdt}</span> : null}
+                    {d.khachHangSdt ? <span className="block text-xs text-muted">{d.khachHangSdt}</span> : null}
                   </Td>
                   <Td>
                     <span className="block">{d.sanPham}</span>
-                    <span className="block font-mono text-[11px] text-muted">
+                    <span className="block font-mono text-xs text-muted">
                       {d.maGoi} · {d.locationTen}
                     </span>
                   </Td>
@@ -116,7 +116,7 @@ export function BangGoiSapHetHan({ ds, congCu, hienSale = true }: Props) {
                       <>
                         <span className="block">{d.leadStage ? t(`lead.stage.${d.leadStage}`) : '—'}</span>
                         {hienSale ? (
-                          <span className="block text-[11px] text-muted">{d.saleTen ?? t('taiTuc.chuaGiao')}</span>
+                          <span className="block text-xs text-muted">{d.saleTen ?? t('taiTuc.chuaGiao')}</span>
                         ) : null}
                       </>
                     ) : (

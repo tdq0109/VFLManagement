@@ -95,6 +95,26 @@ export interface BoLocPhieu {
   phuongThuc?: string;
   trangThai?: string;
   q?: string;
+  /** HH:mm — khung giờ trong mỗi ngày của khoảng ngày; từ > đến = qua nửa đêm. */
+  tuGio?: string;
+  denGio?: string;
+  loaiThanhToan?: string;
+  nguoiThuId?: string;
+  soTienTu?: number;
+  soTienDen?: number;
+  /** Phân trang phía server (đếm từ 1); số dòng 20/50/100. */
+  page?: number;
+  pageSize?: number;
+}
+
+/** Một trang phiếu thu — dạng Paged + tổng tiền còn hiệu lực của MỌI phiếu khớp bộ lọc. */
+export interface DanhSachPhieu {
+  items: PhieuThu[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  tongTien: number;
 }
 
 export interface HopDongConNo {

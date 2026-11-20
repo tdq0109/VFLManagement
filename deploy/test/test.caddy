@@ -4,5 +4,14 @@ test.vfl.vn {
 	encode zstd gzip
 	# Không cho máy tìm kiếm lập chỉ mục bản test.
 	header X-Robots-Tag "noindex, nofollow"
-	reverse_proxy vfl-test-frontend:3000
+	# V60: webhook thiết bị (face-bridge) đi thẳng vào backend — giữ nguyên byte để kiểm chữ ký HMAC.
+	handle /api/v1/tich-hop/* {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy vfl-test-backend:8080
+	}
+	handle {
+		reverse_proxy vfl-test-frontend:3000
+	}
 }

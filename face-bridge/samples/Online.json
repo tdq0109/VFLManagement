@@ -1,0 +1,15 @@
+{
+  "topic": "mqtt/face/basic",
+  "qos": 1,
+  "payload": {
+    "operator": "Online",
+    "info": {
+      "facesluiceId": "2568049",
+      "username": "faceagent",
+      "time": "2026-11-12 00:00:27",
+      "ip": "192.168.1.232",
+      "facesname": "Face1",
+      "wifiIp": ""
+    }
+  }
+}

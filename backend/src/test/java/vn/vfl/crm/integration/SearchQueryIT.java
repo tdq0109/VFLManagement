@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.repository.ContractRepository;
 import vn.vfl.crm.repository.CustomerRepository;
 import vn.vfl.crm.repository.MemberRepository;
 import vn.vfl.crm.support.RequiresTestDatabase;
@@ -41,6 +42,9 @@ class SearchQueryIT {
 
     @Autowired
     private CustomerRepository customerRepository;
+
+    @Autowired
+    private ContractRepository contractRepository;
 
     @Test
     @DisplayName("member search with no search term (the 500 in production)")
@@ -90,6 +94,70 @@ class SearchQueryIT {
     void customerSearchWithTerm() {
         assertThatCode(() -> customerRepository.search(
                 TENANT, "an", PageRequest.of(0, 20)))
+                .doesNotThrowAnyException();
+    }
+
+    // ── Bộ lọc thêm 04/11/2026 ────────────────────────────────────────────
+
+    @Test
+    @DisplayName("member search: every package-state filter, with and without a package type")
+    void memberSearchPackageFilters() {
+        var bayGio = java.time.OffsetDateTime.now();
+        for (String goi : new String[] {null, "dang-dung", "bao-luu", "cho-kich-hoat", "sap-het-han", "het-buoi", "chua-co-goi"}) {
+            for (String loai : new String[] {null, "membership", "pt_package"}) {
+                assertThatCode(() -> memberRepository.search(
+                        TENANT, null, null, List.of(1L), goi, loai, bayGio, bayGio.plusDays(30),
+                        bayGio.minusYears(1), bayGio.plusDays(1), PageRequest.of(0, 20)))
+                        .as("goi=%s loai=%s", goi, loai)
+                        .doesNotThrowAnyException();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("member search: package filter with no branch scope and a search term")
+    void memberSearchPackageFilterTenantWide() {
+        var bayGio = java.time.OffsetDateTime.now();
+        assertThatCode(() -> memberRepository.search(
+                TENANT, "an", "active", null, "sap-het-han", "pt_package", bayGio, bayGio.plusDays(30),
+                MemberRepository.MOC_DAU, MemberRepository.MOC_CUOI, PageRequest.of(0, 20)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("customer search in reach: every filter, alone and combined")
+    void customerSearchInReachFilters() {
+        var tu = java.time.OffsetDateTime.now().minusYears(1);
+        var den = java.time.OffsetDateTime.now().plusDays(1);
+        assertThatCode(() -> customerRepository.searchInReach(
+                TENANT, true, List.of(-1L), List.of(-1L), null, PageRequest.of(0, 20)))
+                .doesNotThrowAnyException();
+        for (String hoiVien : new String[] {null, "co", "chua"}) {
+            for (String sdt : new String[] {null, "co", "thieu"}) {
+                assertThatCode(() -> customerRepository.searchInReach(
+                        TENANT, false, List.of(1L, 2L), List.of(-1L), "an", 1L, hoiVien, 1L, sdt, tu, den,
+                        PageRequest.of(0, 20)))
+                        .as("hoiVien=%s sdt=%s", hoiVien, sdt)
+                        .doesNotThrowAnyException();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("contract list (native SQL): every date basis, time window, payment state and combination")
+    void contractListFilters() {
+        for (String theo : new String[] {"lap", "ban", "ky", "kich-hoat"}) {
+            for (String thanhToan : new String[] {"", "chua-thu", "con-no", "da-du"}) {
+                assertThatCode(() -> contractRepository.timKiem(
+                        TENANT, false, List.of(1L, 2L), "", 0L, "", "%%", theo, true,
+                        "2026-01-01", "2026-12-31", 1320, 360, "pt_package", 1L, thanhToan, PageRequest.of(0, 20)))
+                        .as("theo=%s thanhToan=%s", theo, thanhToan)
+                        .doesNotThrowAnyException();
+            }
+        }
+        assertThatCode(() -> contractRepository.timKiem(
+                TENANT, true, List.of(-1L), "completed", 1L, "an", "%an%", "lap", false,
+                "1900-01-01", "9999-12-31", 0, 1439, "", 0L, "", PageRequest.of(1, 20)))
                 .doesNotThrowAnyException();
     }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui';
 import { useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -18,14 +19,10 @@ export function NutSuaNguon() {
   if (!duocSuaNguonLead(user)) return null;
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setMo(true)}
-        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-      >
+      <Button variant="link" onClick={() => setMo(true)} className="text-xs">
         <Settings2 className="h-3.5 w-3.5" aria-hidden />
         {t('lead.nguonQl.suaNhanh')}
-      </button>
+      </Button>
       {mo ? (
         /* Nút này nằm trong <form> của Sửa hồ sơ / Thêm lead. Ngăn kéo render qua
            portal nhưng sự kiện React vẫn nổi theo cây component: submit ô "Thêm

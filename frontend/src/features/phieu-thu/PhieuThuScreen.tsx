@@ -1,9 +1,10 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Pencil, Plus, Printer, Search, XCircle } from 'lucide-react';
-import { Button, Card, Drawer, FormField, HopThoai, MoneyInput, Pill, QueryState, Table, Td, Th, toast, NgayInput } from '@/components/ui';
+import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
+import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
+import { useId, useMemo, useRef, useState } from 'react';
+import { Pencil, Plus, Printer, X, XCircle } from 'lucide-react';
+import { Button, Card, Drawer, FormField, GioInput, HopThoai, MoneyInput, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -46,19 +47,45 @@ function dauThang(): string {
   return toIsoDate(new Date(d.getFullYear(), d.getMonth(), 1));
 }
 
+/** Bộ lọc trên URL — hằng ngoài component. Mặc định: từ đầu tháng tới hôm nay. Chuỗi rỗng = không lọc. */
+const LOC_PT = {
+  q: '',
+  tuNgay: dauThang(),
+  denNgay: toIsoDate(new Date()),
+  phuongThuc: '',
+  trangThai: '',
+  tuGio: '',
+  denGio: '',
+  loaiTT: '',
+  nguoiThu: '',
+  tienTu: '',
+  tienDen: '',
+};
+
 export function PhieuThuScreen() {
   const t = useT();
   const user = useSession();
   const { current } = useLocationScope();
   const locationId = current === ALL_LOCATIONS ? undefined : current;
-  /* Mở từ hợp đồng: /ban-hang/phieu-thu?q=<mã HĐ> lọc sẵn các phiếu của hợp đồng đó (mọi ngày). */
-  const timTuUrl = useSearchParams().get('q') ?? '';
-  const [tuNgay, setTuNgay] = useState(() => (timTuUrl ? '' : dauThang()));
-  const [denNgay, setDenNgay] = useState(() => toIsoDate(new Date()));
-  const [phuongThuc, setPhuongThuc] = useState('');
-  const [trangThai, setTrangThai] = useState('');
-  const [q, setQ] = useState(timTuUrl);
-  const [tim, setTim] = useState(timTuUrl);
+  /* Bộ lọc nằm trên URL (CHUAN_UI §5): F5 / quay lại / gửi đường dẫn giữ nguyên. Mở từ hợp đồng:
+     ?q=<mã HĐ>&tuNgay= (rỗng = mọi ngày) lọc sẵn các phiếu của hợp đồng đó. */
+  const loc = useTrangThaiUrl({ phamVi: current, loc: LOC_PT });
+  const [q, setQ] = useOTimUrl(loc.loc.q, (v) => loc.doiLoc({ q: v }));
+  const tim = loc.loc.q;
+  const { tuNgay, denNgay, phuongThuc, trangThai, tuGio, denGio, loaiTT, nguoiThu } = loc.loc;
+  const tienTu = Number(loc.loc.tienTu) || null;
+  const tienDen = Number(loc.loc.tienDen) || null;
+  const doi = (k: keyof typeof LOC_PT) => (v: string) => loc.doiLoc({ [k]: v });
+  const setTuNgay = doi('tuNgay');
+  const setDenNgay = doi('denNgay');
+  const setPhuongThuc = doi('phuongThuc');
+  const setTrangThai = doi('trangThai');
+  const setTuGio = doi('tuGio');
+  const setDenGio = doi('denGio');
+  const setLoaiTT = doi('loaiTT');
+  const setNguoiThu = doi('nguoiThu');
+  const setTienTu = (v: number | null) => loc.doiLoc({ tienTu: v ? String(v) : '' });
+  const setTienDen = (v: number | null) => loc.doiLoc({ tienDen: v ? String(v) : '' });
   const [chon, setChon] = useState<string | null>(null);
   const [moLap, setMoLap] = useState(false);
 
@@ -69,9 +96,37 @@ export function PhieuThuScreen() {
     phuongThuc: phuongThuc || undefined,
     trangThai: trangThai || undefined,
     q: tim || undefined,
+    tuGio: tuGio || undefined,
+    denGio: denGio || undefined,
+    loaiThanhToan: loaiTT || undefined,
+    nguoiThuId: nguoiThu || undefined,
+    soTienTu: tienTu || undefined,
+    soTienDen: tienDen || undefined,
+    page: loc.trang,
+    pageSize: loc.kichThuoc,
   });
+  const khung = useRef<HTMLDivElement>(null);
+  const dsPhieu = ds.data?.items ?? [];
+  /* Người thu chọn được: gom từ mọi lần tải danh sách (không có API riêng), để lọc theo một người
+     rồi vẫn đổi sang người khác được. */
+  const [daGap, setDaGap] = useState<Record<string, string>>({});
+  const nguoiThuMoi = dsPhieu.filter((p) => p.nguoiThuId && !daGap[p.nguoiThuId]);
+  if (nguoiThuMoi.length > 0) {
+    setDaGap((cu) => {
+      const ra = { ...cu };
+      for (const p of nguoiThuMoi) ra[p.nguoiThuId] = p.nguoiThuTen || p.nguoiThuId;
+      return ra;
+    });
+  }
+  const dangLocThem = Boolean(tuGio || denGio || loaiTT || nguoiThu || tienTu || tienDen);
+  const quaDem = Boolean(tuGio && denGio && tuGio > denGio);
+  /** Một lần ghi URL — gọi từng setter liền nhau thì lần sau đè lần trước. */
+  function xoaLocThem() {
+    loc.doiLoc({ tuGio: '', denGio: '', loaiTT: '', nguoiThu: '', tienTu: '', tienDen: '' });
+  }
   const lapDuoc = Boolean(locationId) && coQuyenTaiClb(user, 'PAYMENT_COLLECT', locationId);
-  const tong = (ds.data ?? []).filter((p) => p.trangThai !== 'da-huy').reduce((s, p) => s + p.tongTien, 0);
+  /* Tổng của MỌI phiếu khớp bộ lọc (server cộng), không chỉ trang đang xem. */
+  const tong = ds.data?.tongTien ?? 0;
 
   return (
     <div className="space-y-4">
@@ -81,6 +136,14 @@ export function PhieuThuScreen() {
         </FormField>
         <FormField label={t('phieuThu.loc.denNgay')} htmlFor="pt-den">
           <NgayInput id="pt-den" className="field" value={denNgay} onChange={(e) => setDenNgay(e.target.value)} />
+        </FormField>
+        <FormField label={t('loc.khungGio')} htmlFor="pt-tu-gio">
+          <div className="flex items-center gap-1.5">
+            <GioInput id="pt-tu-gio" aria-label={t('loc.tuGio')} className="field" value={tuGio} onChange={(e) => setTuGio(e.target.value)} />
+            <span aria-hidden className="text-muted">–</span>
+            <GioInput aria-label={t('loc.denGio')} className="field" value={denGio} onChange={(e) => setDenGio(e.target.value)} />
+            {quaDem ? <span className="text-xs text-warn">{t('loc.quaDem')}</span> : null}
+          </div>
         </FormField>
         <FormField label={t('phieuThu.phuongThuc')} htmlFor="pt-pt">
           <select id="pt-pt" className="field" value={phuongThuc} onChange={(e) => setPhuongThuc(e.target.value)}>
@@ -102,27 +165,56 @@ export function PhieuThuScreen() {
             ))}
           </select>
         </FormField>
-        <form
-          className="flex flex-1 items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setTim(q.trim());
-          }}
-        >
+        <FormField label={t('phieuThu.loai')} htmlFor="pt-loai">
+          <select id="pt-loai" className="field" value={loaiTT} onChange={(e) => setLoaiTT(e.target.value)}>
+            <option value="">{t('phieuThu.loc.tatCa')}</option>
+            {(['dat_coc', 'thanh_toan_du', 'thanh_toan_phan_thieu'] as const).map((l) => (
+              <option key={l} value={l}>
+                {t(`phieuThu.loaiTT.${l}`)}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={t('phieuThu.nguoiThu')} htmlFor="pt-nguoi">
+          <select id="pt-nguoi" className="field" value={nguoiThu} onChange={(e) => setNguoiThu(e.target.value)}>
+            <option value="">{t('phieuThu.loc.tatCa')}</option>
+            {Object.entries(daGap)
+              .sort((a, b) => a[1].localeCompare(b[1], 'vi'))
+              .map(([id, ten]) => (
+                <option key={id} value={id}>
+                  {ten}
+                </option>
+              ))}
+          </select>
+        </FormField>
+        <FormField label={t('phieuThu.loc.soTien')} htmlFor="pt-tien-tu">
+          <div className="flex items-center gap-1.5">
+            <MoneyInput id="pt-tien-tu" className="w-32" placeholder={t('phieuThu.loc.tienTu')} value={tienTu}
+              onValueChange={(v) => setTienTu(v || null)} />
+            <span aria-hidden className="text-muted">–</span>
+            <MoneyInput className="w-32" placeholder={t('phieuThu.loc.tienDen')} value={tienDen}
+              onValueChange={(v) => setTienDen(v || null)} />
+          </div>
+        </FormField>
+        {dangLocThem ? (
+          <Button variant="ghost" onClick={xoaLocThem}>
+            <X className="h-4 w-4" aria-hidden />
+            {t('loc.xoaLocThem')}
+          </Button>
+        ) : null}
+        {/* Gõ là lọc (300ms sau khi dừng gõ) — CHUAN_UI §5. */}
+        <div className="flex-1">
           <FormField label={t('phieuThu.loc.tim')} htmlFor="pt-q">
             <input
               id="pt-q"
+              type="search"
               className="field min-w-56"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={t('phieuThu.loc.timGoiY')}
             />
           </FormField>
-          <Button type="submit" variant="ghost">
-            <Search className="h-4 w-4" aria-hidden />
-            {t('phieuThu.loc.timNut')}
-          </Button>
-        </form>
+        </div>
         {lapDuoc ? (
           <Button onClick={() => setMoLap(true)}>
             <Plus className="h-4 w-4" aria-hidden />
@@ -133,16 +225,18 @@ export function PhieuThuScreen() {
 
       {!locationId ? <p className="text-xs text-muted">{t('phieuThu.chonClbDeLap')}</p> : null}
 
+      <div ref={khung}>
       <Card className="overflow-x-auto p-0">
         <QueryState
           isLoading={ds.isLoading}
           isError={ds.isError}
           error={ds.error}
-          isEmpty={(ds.data ?? []).length === 0}
+          isEmpty={dsPhieu.length === 0}
           emptyText={t('phieuThu.trong')}
           onRetry={() => void ds.refetch()}
+          kieu="bang"
         >
-          <Table>
+          <Table dinhTieuDe dinhCotDau>
             <thead>
               <tr>
                 <Th>{t('phieuThu.so')}</Th>
@@ -157,7 +251,7 @@ export function PhieuThuScreen() {
               </tr>
             </thead>
             <tbody>
-              {(ds.data ?? []).map((p) => (
+              {dsPhieu.map((p) => (
                 <tr key={p.id} className="cursor-pointer hover:bg-brand-soft" onClick={() => setChon(p.id)}>
                   <Td className="font-mono text-xs font-semibold">{p.soPhieu}</Td>
                   <Td className="whitespace-nowrap text-xs">{fmtDateTime(p.lucThu)}</Td>
@@ -175,11 +269,23 @@ export function PhieuThuScreen() {
             </tbody>
           </Table>
           <p className="border-t border-line px-3 py-2 text-right text-sm text-muted">
-            {t('phieuThu.tongCong', { so: (ds.data ?? []).length })}{' '}
+            {t('phieuThu.tongCong', { so: ds.data?.total ?? 0 })}{' '}
             <span className="font-bold tabular-nums text-ink">{money(tong)}</span>
           </p>
         </QueryState>
       </Card>
+      </div>
+      {ds.data ? (
+        <Pagination
+          page={ds.data.page}
+          pageCount={ds.data.totalPages}
+          onPageChange={loc.doiTrang}
+          tongSo={ds.data.total}
+          kichThuoc={loc.kichThuoc}
+          onKichThuoc={loc.doiKichThuoc}
+          cuonToi={khung}
+        />
+      ) : null}
 
       <ChiTietPhieu id={chon} onDong={() => setChon(null)} />
       {locationId ? (
@@ -214,7 +320,7 @@ export function LapPhieuForm({
   const uid = useId();
   const lap = useLapPhieu();
   const [q, setQ] = useState('');
-  const [tim, setTim] = useState('');
+  const tim = useDebouncedValue(q.trim(), 300);
   const conNo = useHopDongConNo(open ? locationId : undefined, tim);
   const [chon, setChon] = useState<Record<string, number>>({});
   const [nguoiNop, setNguoiNop] = useState('');
@@ -250,7 +356,6 @@ export function LapPhieuForm({
     setAnhBill(null);
     setGhiChu('');
     setQ('');
-    setTim('');
     setKhoa(khoaChongLap());
     lap.reset();
   };
@@ -296,6 +401,8 @@ export function LapPhieuForm({
     );
   };
 
+  /* Đang lập dở (đã chọn hợp đồng hoặc gõ thông tin) → đóng hộp thì hỏi "Bỏ thay đổi?". */
+  const chuaLuu = Object.keys(chon).length > 0 || Boolean(nguoiNop.trim() || sdt.trim() || soBienNhan.trim() || ghiChu.trim() || anhBill);
   return (
     <HopThoai
       open={open}
@@ -306,27 +413,20 @@ export function LapPhieuForm({
       title={t('phieuThu.lap')}
       description={t('phieuThu.lapMoTa')}
       size="lg"
+      focusODau
+      chuaLuu={chuaLuu && !lap.isPending}
     >
-      <div className="space-y-4">
+      <VungNhap className="space-y-4">
         <section className="space-y-2">
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setTim(q.trim());
-            }}
-          >
-            <input
-              className="field flex-1"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t('phieuThu.timHopDong')}
-              aria-label={t('phieuThu.timHopDong')}
-            />
-            <Button type="submit" variant="ghost">
-              <Search className="h-4 w-4" aria-hidden />
-            </Button>
-          </form>
+          <input
+            type="search"
+            data-enter="rieng"
+            className="field w-full"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('phieuThu.timHopDong')}
+            aria-label={t('phieuThu.timHopDong')}
+          />
           <QueryState
             isLoading={conNo.isLoading}
             isError={conNo.isError}
@@ -433,13 +533,14 @@ export function LapPhieuForm({
             {t('phieuThu.tongPhieu')} <span className="text-lg font-bold tabular-nums text-ink">{money(tong)}</span>
           </span>
           <Button
+            data-nut-luu
             onClick={gui}
             disabled={lap.isPending || dong.length === 0 || !nguoiNop.trim() || tong <= 0 || coDongVuotNo || kiemSo.chan}
           >
             {lap.isPending ? t('state.dangLuu') : t('phieuThu.lapNut', { so: dong.length })}
           </Button>
         </div>
-      </div>
+      </VungNhap>
     </HopThoai>
   );
 }
@@ -457,20 +558,18 @@ function AnhBillPhieu({ phieu, suaDuoc }: { phieu: PhieuThu; suaDuoc: boolean })
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {phieu.coAnhBill ? (
-        <button
-          type="button"
-          className="font-medium text-brand hover:underline"
+        <Button variant="link"
+          className="min-h-0 px-0"
           onClick={() => void moPdf(() => phieuThuApi.anhBill(phieu.id)).catch(() => toast.error(t('phieuThu.anhBill.khongMo')))}
         >
           {t('phieuThu.anhBill.xem')}
-        </button>
+        </Button>
       ) : (
         <span className="text-muted">{t('phieuThu.anhBill.chua')}</span>
       )}
       {suaDuoc ? (
-        <button
-          type="button"
-          className="text-xs text-muted hover:text-brand hover:underline"
+        <Button variant="link"
+          className="min-h-0 px-0 text-xs text-muted hover:text-brand"
           onClick={() => {
             setAnh(null);
             dat.reset();
@@ -478,7 +577,7 @@ function AnhBillPhieu({ phieu, suaDuoc }: { phieu: PhieuThu; suaDuoc: boolean })
           }}
         >
           {phieu.coAnhBill ? t('phieuThu.anhBill.thay') : t('phieuThu.anhBill.dinhKem')}
-        </button>
+        </Button>
       ) : null}
       <HopThoai open={mo} onOpenChange={setMo} title={t('phieuThu.anhBill.dinhKemTieuDe', { so: phieu.soPhieu })}>
         <div className="space-y-3">
@@ -553,7 +652,7 @@ function ChiTietPhieu({ id, onDong }: { id: string | null; onDong: () => void })
       }}
       title={p ? p.soPhieu : t('phieuThu.chiTiet')}
       description={p ? `${p.clb.ten} · ${fmtDateTime(p.lucThu)}` : undefined}
-      className="max-w-2xl"
+      size="lg"
     >
       <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {p ? (
@@ -566,7 +665,7 @@ function ChiTietPhieu({ id, onDong }: { id: string | null; onDong: () => void })
             </div>
 
             {dangSua ? (
-              <div className="grid gap-2 rounded-control border border-line p-3 md:grid-cols-2">
+              <VungNhap className="grid gap-2 rounded-control border border-line p-3 md:grid-cols-2">
                 <FormField label={t('phieuThu.nguoiNop')} htmlFor="sp-nn">
                   <input id="sp-nn" className="field" value={f.nguoiNopTen} onChange={(e) => setF({ ...f, nguoiNopTen: e.target.value })} />
                 </FormField>
@@ -582,6 +681,7 @@ function ChiTietPhieu({ id, onDong }: { id: string | null; onDong: () => void })
                     {t('action.huy')}
                   </Button>
                   <Button
+                    data-nut-luu
                     size="sm"
                     disabled={sua.isPending || !f.nguoiNopTen.trim()}
                     onClick={() =>
@@ -599,7 +699,7 @@ function ChiTietPhieu({ id, onDong }: { id: string | null; onDong: () => void })
                     {t('action.luu')}
                   </Button>
                 </div>
-              </div>
+              </VungNhap>
             ) : (
               <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1">
                 <dt className="text-muted">{t('phieuThu.nguoiNop')}</dt>

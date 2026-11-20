@@ -1,17 +1,194 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown } from 'lucide-react';
+import {
+  CalendarDays,
+  ChevronDown,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  ShoppingCart,
+  Target,
+  UserCog,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
+import { Button, Drawer } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { DaiDuLieuMau } from './DaiDuLieuMau';
 import { useT } from './NgonNguProvider';
 import { Topbar } from './Topbar';
-import type { NavItem, NhomNav } from './navigation';
+import type { DongNav, NavItem, NhomNav } from './navigation';
 import { dongNav, manDaTat, visibleNav } from './navigation';
+
+/* Khung app: menu bên trái + thanh trên + nội dung (CHUAN_UI.md §1, §7).
+
+   - Menu đứng yên khi cuộn trang (sticky, cuộn riêng khi dài hơn màn).
+   - Ba chế độ menu, nhớ trong máy: "tuDong" (mặc định — tablet <1280px chỉ còn
+     icon, máy tính mở đủ), "mo" (luôn mở đủ), "thu" (luôn chỉ icon).
+   - Màn <768px: menu nằm trong ngăn kéo, mở bằng nút ☰ trên thanh trên.
+   - Link "Bỏ qua đến nội dung" là điểm Tab đầu tiên; đổi màn thì con trỏ về
+     tiêu đề màn cho người dùng trình đọc màn hình. */
+
+const ICON_NHOM: Record<NhomNav, LucideIcon> = {
+  tongQuan: LayoutDashboard,
+  khachTiemNang: Target,
+  hoiVien: Users,
+  banHang: ShoppingCart,
+  thuChi: Wallet,
+  lichLop: CalendarDays,
+  nhanSu: UserCog,
+  caiDat: Settings,
+};
+
+type CheDoMenu = 'tuDong' | 'mo' | 'thu';
+const KHOA_CHE_DO = 'vfl.cheDoMenu';
+const SU_KIEN_CHE_DO = 'vfl:cheDoMenu';
+
+function docCheDo(): CheDoMenu {
+  try {
+    const v = window.localStorage.getItem(KHOA_CHE_DO);
+    return v === 'mo' || v === 'thu' ? v : 'tuDong';
+  } catch {
+    return 'tuDong';
+  }
+}
+
+function ghiCheDo(v: CheDoMenu) {
+  try {
+    window.localStorage.setItem(KHOA_CHE_DO, v);
+  } catch {
+    /* Không ghi được thì chỉ mất phần nhớ. */
+  }
+  window.dispatchEvent(new Event(SU_KIEN_CHE_DO));
+}
+
+function ngheCheDo(baoDoi: () => void) {
+  window.addEventListener(SU_KIEN_CHE_DO, baoDoi);
+  window.addEventListener('storage', baoDoi);
+  return () => {
+    window.removeEventListener(SU_KIEN_CHE_DO, baoDoi);
+    window.removeEventListener('storage', baoDoi);
+  };
+}
+
+function ngheManRong(baoDoi: () => void) {
+  const mq = window.matchMedia('(min-width: 1280px)');
+  mq.addEventListener('change', baoDoi);
+  return () => mq.removeEventListener('change', baoDoi);
+}
+
+/** Lớp ẩn nhãn / khối con theo chế độ. Chế độ "tuDong" dùng CSS (`max-xl:`) để không chớp khi tải trang. */
+function lopTheoCheDo(cheDo: CheDoMenu) {
+  return {
+    rong: cheDo === 'mo' ? 'w-56' : cheDo === 'thu' ? 'w-16' : 'w-16 xl:w-56',
+    nhan: cheDo === 'mo' ? '' : cheDo === 'thu' ? 'sr-only' : 'max-xl:sr-only',
+    khoiCon: cheDo === 'mo' ? '' : cheDo === 'thu' ? 'hidden' : 'max-xl:hidden',
+    giua: cheDo === 'mo' ? '' : cheDo === 'thu' ? 'justify-center px-0' : 'max-xl:justify-center max-xl:px-0',
+  };
+}
+
+interface CayMenuProps {
+  dong: DongNav[];
+  cheDo: CheDoMenu;
+  laMucSang: (href: string) => boolean;
+  /** Bấm nhóm khi menu đang chỉ có icon: mở rộng menu rồi bung nhóm. */
+  onMoRongMenu: () => void;
+  onChonMuc?: () => void;
+}
+
+function CayMenu({ dong, cheDo, laMucSang, onMoRongMenu, onChonMuc }: CayMenuProps) {
+  const t = useT();
+  const lop = lopTheoCheDo(cheDo);
+  const chiIcon = cheDo !== 'mo';
+
+  /* Nhóm chứa màn đang mở thì tự bung; bấm tiêu đề nhóm để đóng / mở tay (giữ trong phiên trang). */
+  const [moTay, setMoTay] = useState<Partial<Record<NhomNav, boolean>>>({});
+  const nhomMo = (nhom: NhomNav, items: readonly NavItem[]) => moTay[nhom] ?? items.some((i) => laMucSang(i.href));
+
+  const lienKet = (item: NavItem, con: boolean, Icon?: LucideIcon) => {
+    const ten = t(con ? item.labelConKey ?? item.labelKey : item.labelKey);
+    const sang = laMucSang(item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={onChonMuc}
+        aria-current={sang ? 'page' : undefined}
+        title={chiIcon && Icon ? ten : undefined}
+        className={cn(
+          'flex items-center gap-2.5 rounded-control py-2 text-sm max-xl:min-h-10',
+          con ? 'pl-9 pr-3' : 'px-3',
+          !con && lop.giua,
+          sang ? 'bg-brand-soft font-semibold text-brand-ink' : 'text-ink hover:bg-brand-tint',
+        )}
+      >
+        {Icon ? <Icon className="h-4 w-4 shrink-0" aria-hidden /> : null}
+        <span className={cn('min-w-0 truncate', Icon && lop.nhan)}>{ten}</span>
+      </Link>
+    );
+  };
+
+  return (
+    <ul className="space-y-0.5">
+      {dong.map((d) => {
+        if (d.loai === 'muc') {
+          return <li key={d.item.href}>{lienKet(d.item, false, d.nhom ? ICON_NHOM[d.nhom] : undefined)}</li>;
+        }
+        const Icon = ICON_NHOM[d.nhom];
+        const mo = nhomMo(d.nhom, d.items);
+        const coMucSang = d.items.some((i) => laMucSang(i.href));
+        const ten = t(d.labelKey);
+        const idDs = `nav-nhom-${d.nhom}`;
+        return (
+          <li key={d.nhom}>
+            <button
+              type="button"
+              aria-expanded={mo}
+              aria-controls={idDs}
+              title={chiIcon ? ten : undefined}
+              onClick={() => {
+                /* Menu đang chỉ có icon (thu gọn hoặc tablet): bấm nhóm là mở rộng menu để thấy mục con. */
+                if (chiIcon && (cheDo === 'thu' || !window.matchMedia('(min-width: 1280px)').matches)) {
+                  setMoTay((cu) => ({ ...cu, [d.nhom]: true }));
+                  onMoRongMenu();
+                  return;
+                }
+                setMoTay((cu) => ({ ...cu, [d.nhom]: !mo }));
+              }}
+              className={cn(
+                'flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-sm max-xl:min-h-10',
+                lop.giua,
+                coMucSang && (!mo || chiIcon) ? 'bg-brand-soft font-semibold text-brand-ink' : 'text-ink hover:bg-brand-tint',
+                coMucSang && mo && 'font-semibold text-brand-ink',
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden />
+              <span className={cn('min-w-0 flex-1 truncate', lop.nhan)}>{ten}</span>
+              <ChevronDown
+                aria-hidden
+                className={cn('h-4 w-4 shrink-0 text-muted transition-transform', mo && 'rotate-180', lop.khoiCon)}
+              />
+            </button>
+            {mo ? (
+              <ul id={idDs} className={cn('mt-0.5 space-y-0.5', lop.khoiCon)}>
+                {d.items.map((item) => (
+                  <li key={item.href}>{lienKet(item, true)}</li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const user = useSession();
@@ -20,102 +197,98 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nav = visibleNav(user);
   const dong = dongNav(nav);
 
+  const cheDo = useSyncExternalStore(ngheCheDo, docCheDo, () => 'tuDong' as CheDoMenu);
+  const manRong = useSyncExternalStore(ngheManRong, () => window.matchMedia('(min-width: 1280px)').matches, () => true);
+  const dangMoRong = cheDo === 'mo' || (cheDo === 'tuDong' && manRong);
+  const [moNganKeo, setMoNganKeo] = useState(false);
+
   const khop = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   /* Chỉ mục khớp dài nhất sáng: /lead/cua-toi không làm sáng luôn /lead. */
   const dangMo = nav
     .map((item) => item.href)
     .filter(khop)
     .sort((a, b) => b.length - a.length)[0];
-  const isActive = (href: string) => href === dangMo;
+  const laMucSang = (href: string) => href === dangMo;
 
-  /* Nhóm đang chứa màn mở thì tự bung; người dùng bấm tiêu đề nhóm để đóng / mở tay.
-     Lựa chọn tay chỉ giữ trong phiên trang, đổi màn sang nhóm khác không đóng nhóm cũ. */
-  const [moTay, setMoTay] = useState<Partial<Record<NhomNav, boolean>>>({});
-  const nhomMo = (nhom: NhomNav, items: readonly NavItem[]) =>
-    moTay[nhom] ?? items.some((item) => isActive(item.href));
+  /* Đổi màn → con trỏ về tiêu đề màn (focus-on-route-change). Chỉ khi con trỏ đang ở menu hoặc
+     chưa ở đâu — màn nào tự đặt con trỏ vào ô tìm kiếm thì không giành lại. */
+  const mainRef = useRef<HTMLElement>(null);
+  const duongDanTruoc = useRef(pathname);
+  useEffect(() => {
+    if (duongDanTruoc.current === pathname) return;
+    duongDanTruoc.current = pathname;
+    const id = requestAnimationFrame(() => {
+      const dang = document.activeElement;
+      const tuMenu = !dang || dang === document.body || !!dang.closest('[data-menu-chinh]');
+      if (!tuMenu) return;
+      const dich = mainRef.current?.querySelector<HTMLElement>('h1') ?? mainRef.current;
+      if (!dich) return;
+      if (!dich.hasAttribute('tabindex')) dich.setAttribute('tabindex', '-1');
+      dich.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [pathname]);
 
-  const lienKet = (item: NavItem, con = false) => (
-    <Link
-      key={item.href}
-      href={item.href}
-      aria-current={isActive(item.href) ? 'page' : undefined}
-      className={cn(
-        'block rounded-control py-2 text-sm',
-        con ? 'pl-6 pr-3' : 'px-3',
-        isActive(item.href)
-          ? 'bg-brand-soft font-semibold text-brand-ink'
-          : 'text-ink hover:bg-brand-tint',
-      )}
-    >
-      {t(con ? item.labelConKey ?? item.labelKey : item.labelKey)}
-    </Link>
-  );
+  const lop = lopTheoCheDo(cheDo);
 
   return (
     <div className="flex min-h-screen bg-bg">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-line bg-surface md:flex">
-        <div className="px-4 py-3 text-sm font-bold text-brand-ink">{t('app.name')}</div>
-        <nav className="space-y-0.5 px-2 pb-4">
-          {dong.map((d) => {
-            if (d.loai === 'muc') return lienKet(d.item);
-            const mo = nhomMo(d.nhom, d.items);
-            const coMucSang = d.items.some((item) => isActive(item.href));
-            const idDs = `nav-nhom-${d.nhom}`;
-            return (
-              <div key={d.nhom}>
-                <button
-                  type="button"
-                  aria-expanded={mo}
-                  aria-controls={idDs}
-                  onClick={() => setMoTay((cu) => ({ ...cu, [d.nhom]: !mo }))}
-                  className={cn(
-                    'flex w-full items-center justify-between rounded-control px-3 py-2 text-left text-sm',
-                    coMucSang && !mo ? 'bg-brand-soft font-semibold text-brand-ink' : 'text-ink hover:bg-brand-tint',
-                    coMucSang && mo && 'font-semibold text-brand-ink',
-                  )}
-                >
-                  <span>{t(d.labelKey)}</span>
-                  <ChevronDown
-                    aria-hidden
-                    className={cn('h-4 w-4 shrink-0 text-muted transition-transform', mo && 'rotate-180')}
-                  />
-                </button>
-                {mo && (
-                  <div id={idDs} className="mt-0.5 space-y-0.5">
-                    {d.items.map((item) => lienKet(item, true))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+      <a
+        href="#noi-dung"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-ink focus:shadow-menu"
+      >
+        {t('nen.boQuaNoiDung')}
+      </a>
+
+      <aside
+        data-menu-chinh
+        className={cn(
+          'sticky top-0 hidden h-dvh shrink-0 flex-col self-start border-r border-line bg-surface md:flex',
+          lop.rong,
+        )}
+      >
+        <div className={cn('flex items-center justify-between gap-2 px-3 py-2', lop.giua)}>
+          <span className={cn('truncate px-1 text-sm font-bold text-brand-ink', lop.nhan)}>{t('app.name')}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="border-0"
+            aria-label={dangMoRong ? t('nav.thuGonMenu') : t('nav.moRongMenu')}
+            aria-expanded={dangMoRong}
+            onClick={() => ghiCheDo(dangMoRong ? 'thu' : 'mo')}
+          >
+            {dangMoRong ? <PanelLeftClose className="h-4 w-4" aria-hidden /> : <PanelLeftOpen className="h-4 w-4" aria-hidden />}
+          </Button>
+        </div>
+        <nav aria-label={t('nav.menu')} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+          <CayMenu dong={dong} cheDo={cheDo} laMucSang={laMucSang} onMoRongMenu={() => ghiCheDo('mo')} />
         </nav>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar />
+        <Topbar onMoMenu={() => setMoNganKeo(true)} />
 
-        {/* Điều hướng gọn cho màn hẹp: một hàng cuộn ngang, mục con của nhóm hiện như mục thường. */}
-        <nav className="flex gap-1 overflow-x-auto border-b border-line bg-surface px-2 py-1.5 md:hidden">
-          {nav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive(item.href) ? 'page' : undefined}
-              className={cn(
-                'whitespace-nowrap rounded-control px-3 py-1.5 text-sm',
-                isActive(item.href)
-                  ? 'bg-brand-soft font-semibold text-brand-ink'
-                  : 'text-muted',
-              )}
-            >
-              {t(item.labelConKey ?? item.labelKey)}
-            </Link>
-          ))}
-        </nav>
+        {/* Màn hẹp: cùng cây menu trong ngăn kéo bên trái. */}
+        <Drawer
+          open={moNganKeo}
+          onOpenChange={setMoNganKeo}
+          title={t('nav.menu')}
+          className="left-0 right-auto max-w-xs md:hidden"
+        >
+          <nav aria-label={t('nav.menu')} data-menu-chinh>
+            <CayMenu
+              dong={dong}
+              cheDo="mo"
+              laMucSang={laMucSang}
+              onMoRongMenu={() => undefined}
+              onChonMuc={() => setMoNganKeo(false)}
+            />
+          </nav>
+        </Drawer>
 
         <DaiDuLieuMau />
 
-        <main className="min-h-0 flex-1 overflow-auto">
+        <main id="noi-dung" ref={mainRef} tabIndex={-1} className="min-h-0 flex-1 overflow-auto focus:outline-none">
           {/* V54 — màn Admin đã tắt cho vai trò này: không mở được kể cả gõ thẳng đường dẫn. */}
           {manDaTat(user, pathname) ? (
             <div className="p-6">

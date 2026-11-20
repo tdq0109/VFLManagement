@@ -312,7 +312,24 @@ export interface HopDongListParams {
   search?: string;
   trangThai?: TrangThaiHopDong;
   locationId?: string;
+  /** Bộ lọc 04/11/2026 — xem HopDongQueryService.BoLoc ở backend. */
+  theo?: MocLocHopDong;
+  tuNgay?: string;
+  denNgay?: string;
+  tuGio?: string;
+  denGio?: string;
+  loaiGoi?: 'hoi-vien' | 'pt';
+  saleId?: string;
+  thanhToan?: ThanhToanLocHopDong;
 }
+
+/** Mốc thời gian để lọc theo khoảng ngày / giờ. */
+export const MOC_LOC_HOP_DONG = ['lap', 'ban', 'ky', 'kich-hoat'] as const;
+export type MocLocHopDong = (typeof MOC_LOC_HOP_DONG)[number];
+
+/** Tình trạng thu tiền: so tiền đã xác nhận với tổng hợp đồng. */
+export const THANH_TOAN_LOC_HOP_DONG = ['chua-thu', 'con-no', 'da-du'] as const;
+export type ThanhToanLocHopDong = (typeof THANH_TOAN_LOC_HOP_DONG)[number];
 
 /** Dữ liệu lập / sửa hợp đồng. Chỉ sửa được khi còn ở `bao-gia`. */
 /** Thông tin khách mới nhập ngay trên form hợp đồng. */

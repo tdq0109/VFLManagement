@@ -1,8 +1,11 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Button, FormField, NgayGioInput } from '@/components/ui';
+import { Button, ChonMot, FormField, NgayGioInput } from '@/components/ui';
+import { useChuaLuu } from '@/lib/hooks/useChuaLuu';
+import { useEnterChuyenO, useFocusODau } from '@/lib/hooks/useEnterChuyenO';
+import { useFocusLoiDau } from '@/lib/hooks/useFocusLoiDau';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { fmtDate } from '@/lib/format';
@@ -42,6 +45,8 @@ interface Props {
   submitLabel?: string;
   onSubmit: (input: BuoiInput) => void;
   onCancel: () => void;
+  /** Báo màn cha form đang sửa dở — để Drawer hỏi "Bỏ thay đổi?" khi đóng. */
+  onChuaLuu?: (chuaLuu: boolean) => void;
 }
 
 export function BuoiForm({
@@ -54,6 +59,7 @@ export function BuoiForm({
   submitLabel,
   onSubmit,
   onCancel,
+  onChuaLuu,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -101,8 +107,19 @@ export function BuoiForm({
     onSubmit({ ...v, ten: v.ten.trim(), hlvId: v.hlvId || undefined });
   }
 
+  /* CHUAN_UI §4: Enter chuyển ô; lỗi từ máy chủ → con trỏ về ô lỗi đầu; báo đang sửa dở. */
+  const formRef = useRef<HTMLFormElement>(null);
+  useEnterChuyenO(formRef);
+  useFocusODau(formRef);
+  useFocusLoiDau(formRef, Object.keys(fieldErrors).length > 0 ? fieldErrors : null);
+  const chuaLuu = useChuaLuu(v, v);
+  useEffect(() => {
+    onChuaLuu?.(chuaLuu);
+  }, [chuaLuu, onChuaLuu]);
+  useEffect(() => () => onChuaLuu?.(false), [onChuaLuu]);
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4" noValidate>
       <FormField label={t('datLich.loaiBuoi')} htmlFor={`${uid}-loai`} error={fieldErrors.loai} required>
         <select
           id={`${uid}-loai`}
@@ -134,19 +151,14 @@ export function BuoiForm({
         error={fieldErrors.hlvId}
         hint={t('datLich.boTrongChuaPhanCong')}
       >
-        <select
+        <ChonMot
           id={`${uid}-hlv`}
-          className="field"
-          value={v.hlvId ?? ''}
-          onChange={(e) => set('hlvId', e.target.value || undefined)}
-        >
-          <option value="">{t('datLich.chuaPhan')}</option>
-          {hlvs.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.hoTen}
-            </option>
-          ))}
-        </select>
+          placeholder={t('datLich.chuaPhan')}
+          coTheXoa
+          giaTri={v.hlvId ?? ''}
+          onChange={(x) => set('hlvId', x || undefined)}
+          muc={hlvs.map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
+        />
       </FormField>
 
       <div className="grid grid-cols-2 gap-3">
@@ -181,7 +193,7 @@ export function BuoiForm({
       {loiTrung ? (
         <div className="space-y-1 rounded-control bg-pill-bad-bg px-3 py-2 text-xs text-pill-bad-fg">
           <p className="flex items-center gap-1 font-semibold">
-            <AlertTriangle className="h-3.5 w-3.5" />
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
             {/* `loiTrung` là KHOÁ; số buổi trùng do màn truyền vào. */}
             {t(loiTrung, { so: trung.length })}
           </p>

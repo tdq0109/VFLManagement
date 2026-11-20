@@ -61,7 +61,7 @@ export function SoGiaoDichBang({ dong, anCotCa = false }: Props) {
                   <Pill tone="bad">{t('quay.daHuyGd')}</Pill>
                   {/* Lý do huỷ là do người dùng nhập — hiện nguyên văn, không dịch. */}
                   {g.lyDoHuy ? (
-                    <span className="max-w-48 text-right text-[11px] font-normal text-muted">
+                    <span className="max-w-48 text-right text-xs font-normal text-muted">
                       {g.lyDoHuy}
                     </span>
                   ) : null}

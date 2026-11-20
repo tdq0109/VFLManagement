@@ -1,0 +1,34 @@
+{
+  "topic": "mqtt/face/2568049/Rec",
+  "qos": 1,
+  "payload": {
+    "operator": "RecPush",
+    "info": {
+      "customId": " ",
+      "personId": "711",
+      "RecordID": "21463",
+      "VerifyStatus": "1",
+      "PersonType": "0",
+      "similarity1": "91.000000",
+      "similarity2": "0.000000",
+      "Sendintime": 1,
+      "direction": "entr",
+      "otype": "1",
+      "persionName": "WIN_20261111_23_50_37_Pro",
+      "personName": "WIN_20261111_23_50_37_Pro",
+      "facesluiceId": "2568049",
+      "facesluiceName": "Face1",
+      "idCard": "null",
+      "telnum": " ",
+      "time": "2026-11-12 00:02:29",
+      "PushType": "0",
+      "OpendoorWay": "0",
+      "cardNum2": "1",
+      "RFIDCard": "0",
+      "szQrCodeData": "",
+      "dwFileIndex": "9",
+      "dwFilePos": "222298112",
+      "pic": "data:image/jpeg;base64,Qk0A4QAAAAAAADYAAAAoAAAAeAAAAKAAAAABA...<cat bot, tong 76895 ky tu>"
+    }
+  }
+}

@@ -32,7 +32,24 @@ public final class LeadCommands {
             String khachHangId,
             /* SYS-01: SĐT trùng hồ sơ khác, người tạo xác nhận là NGƯỜI KHÁC (không dùng hồ sơ cũ) */
             Boolean nguoiKhac,
-            String lyDoNguoiKhac) {}
+            String lyDoNguoiKhac,
+            /* F13 (17/11) — nhập hồ sơ ngay khi tiếp nhận, khỏi sang tab Hồ sơ khách. Đều tuỳ chọn,
+               cùng ý nghĩa và cùng kiểm tra với HoSo: email; mã Quan tâm / Mục tiêu theo danh mục;
+               ngân sách / tháng (VND); hồ sơ mở rộng (chỉ ô có giá trị). */
+            String email,
+            List<String> quanTam,
+            List<String> mucTieu,
+            Long nganSachThang,
+            HoSoMoRong hoSoMoRong) {
+
+        /** Dạng cũ (chưa có ô hồ sơ) — cho chỗ tạo lead từ hệ thống (lập hợp đồng trực tiếp…). */
+        public TaoLead(String hoTen, String soDienThoai, String facebookUrl, String facebookPsid, String nguonId,
+                       String nguonChiTietId, String nhuCau, String dichVuQuanTamId, String locationId, String saleId,
+                       Boolean walkIn, String khachHangId, Boolean nguoiKhac, String lyDoNguoiKhac) {
+            this(hoTen, soDienThoai, facebookUrl, facebookPsid, nguonId, nguonChiTietId, nhuCau, dichVuQuanTamId,
+                    locationId, saleId, walkIn, khachHangId, nguoiKhac, lyDoNguoiKhac, null, null, null, null, null);
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record HoSo(

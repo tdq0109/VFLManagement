@@ -1,0 +1,12 @@
+{
+  "topic": "mqtt/face/2568049",
+  "qos": 1,
+  "payload": {
+    "operator": "PushAck",
+    "info": {
+      "facesluiceId": "2568049",
+      "PushAckType": "2",
+      "SnapOrRecordID": "21465"
+    }
+  }
+}

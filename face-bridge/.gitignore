@@ -1,0 +1,7 @@
+.env
+data/
+mosquitto/data/
+mosquitto/log/
+mosquitto/config/passwd
+__pycache__/
+.env.server

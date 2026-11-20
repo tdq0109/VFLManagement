@@ -16,10 +16,11 @@ export function useHoSoVaoCua(khachId: string | null, locationId: string | undef
 }
 
 /** Lượt vào / bị từ chối hôm nay tại CLB. */
-export function useLuotHomNay(locationId: string | undefined, chi: LocLuot) {
+export function useLuotHomNay(locationId: string | undefined, chi: LocLuot, trang = 1, soDong = 20) {
   return useQuery({
-    queryKey: keys.checkIn.luot(locationId ?? '', chi),
-    queryFn: () => checkInApi.luot(locationId as string, chi),
+    queryKey: keys.checkIn.luot(locationId ?? '', chi, trang, soDong),
+    queryFn: () => checkInApi.luot(locationId as string, chi, trang, soDong),
+    placeholderData: (truoc) => truoc,
     enabled: locationId !== undefined,
     refetchInterval: 60_000,
   });

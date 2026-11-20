@@ -210,6 +210,11 @@ class DotEPhiDichVuVeTraiNghiemIT {
         assertThat(lai.idempotentReplay()).as("bấm lại cùng Idempotency-Key không thu hai lần").isTrue();
         assertThat(lai.don().phieuThu()).hasSize(1);
 
+        // Đợt 8b — danh sách đơn phí phân trang (mới nhất trước).
+        var ds = donPhi.danhSach(null, clb(), 1, 1);
+        assertThat(ds.items()).extracting(DonPhiDichVuDtos.DonPhi::id).containsExactly(don.id());
+        assertThat(ds.totalPages()).isEqualTo((int) ds.total());
+
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement();
              ResultSet rs = st.executeQuery("SELECT count(*) FROM contracts WHERE tenant_id = " + TENANT)) {
             rs.next();

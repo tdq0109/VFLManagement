@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import vn.vfl.crm.entity.customer.Member;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -42,11 +43,16 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
      * `||` is overloaded for text, bytea and arrays, so it resolves to bytea and the whole
      * statement dies with `function lower(bytea) does not exist`. Every unfiltered list call
      * returned 500. The cast pins the parameter to text so the operator resolves.
+     *
+     * Bộ lọc thêm 04/11/2026 (màn Hội viên):
+     *   :goi       tình trạng gói — null | dang-dung | bao-luu | cho-kich-hoat | sap-het-han | het-buoi | chua-co-goi
+     *   :loaiGoi   loại sản phẩm của gói — null | membership | pt_package
+     *   :bayGio / :sapHetHan   cửa sổ "sắp hết hạn" (luôn có giá trị, không gửi null)
+     *   :thamGiaTu / :thamGiaDen   ngày tham gia [từ, đến) — luôn có giá trị (mốc rất xa khi không lọc),
+     *              để không bao giờ gửi một tham số thời gian null không rõ kiểu xuống PostgreSQL.
+     * Gói được tính qua người dùng gói (membership_participants), đúng như hàm trạng thái hội viên của DB.
      */
-    @Query(value = """
-            SELECT m FROM Member m
-              JOIN m.customer c
-              JOIN m.homeBranch b
+    String DIEU_KIEN_HOI_VIEN = """
             WHERE m.tenant.id = :tenantId
               AND (CAST(:search AS String) IS NULL
                    OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
@@ -60,32 +66,50 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
                                 AND cb.customer.id = c.id
                                 AND cb.archivedAt IS NULL
                                 AND cb.branch.id IN :branchIds))
-            ORDER BY m.id DESC
-            """,
-            countQuery = """
-            SELECT COUNT(m) FROM Member m
-              JOIN m.customer c
-              JOIN m.homeBranch b
-            WHERE m.tenant.id = :tenantId
-              AND (CAST(:search AS String) IS NULL
-                   OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
-                   OR LOWER(COALESCE(c.phone, '')) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
-                   OR LOWER(m.memberCode) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%')))
-              AND (:status IS NULL OR m.status = :status)
-              AND (:branchIds IS NULL
-                   OR b.id IN :branchIds
-                   OR EXISTS (SELECT 1 FROM CustomerBranch cb
-                              WHERE cb.tenant.id = m.tenant.id
-                                AND cb.customer.id = c.id
-                                AND cb.archivedAt IS NULL
-                                AND cb.branch.id IN :branchIds))
-            """)
+              AND m.joinedAt >= :thamGiaTu AND m.joinedAt < :thamGiaDen
+              AND ((CAST(:goi AS String) IS NULL AND CAST(:loaiGoi AS String) IS NULL)
+                   OR (CAST(:goi AS String) = 'chua-co-goi'
+                       AND NOT EXISTS (SELECT 1 FROM MembershipParticipant pa
+                                         JOIN pa.membership ms JOIN ms.orderItem oi JOIN oi.productVersion pv JOIN pv.product sp
+                                        WHERE pa.tenant.id = m.tenant.id AND pa.customer.id = c.id
+                                          AND (CAST(:loaiGoi AS String) IS NULL OR sp.productType = CAST(:loaiGoi AS String))))
+                   OR (COALESCE(CAST(:goi AS String), '') <> 'chua-co-goi'
+                       AND EXISTS (SELECT 1 FROM MembershipParticipant pa
+                                     JOIN pa.membership ms JOIN ms.orderItem oi JOIN oi.productVersion pv JOIN pv.product sp
+                                    WHERE pa.tenant.id = m.tenant.id AND pa.customer.id = c.id
+                                      AND (CAST(:loaiGoi AS String) IS NULL OR sp.productType = CAST(:loaiGoi AS String))
+                                      AND (CAST(:goi AS String) IS NULL
+                                           OR (CAST(:goi AS String) = 'dang-dung' AND ms.status = 'active')
+                                           OR (CAST(:goi AS String) = 'bao-luu' AND ms.status = 'frozen')
+                                           OR (CAST(:goi AS String) = 'cho-kich-hoat' AND ms.status IN ('pending', 'scheduled'))
+                                           OR (CAST(:goi AS String) = 'het-buoi' AND ms.status = 'exhausted')
+                                           OR (CAST(:goi AS String) = 'sap-het-han' AND ms.status = 'active'
+                                               AND ms.validUntil >= :bayGio AND ms.validUntil < :sapHetHan)))))
+            """;
+
+    @Query(value = "SELECT m FROM Member m JOIN m.customer c JOIN m.homeBranch b " + DIEU_KIEN_HOI_VIEN + " ORDER BY m.id DESC",
+            countQuery = "SELECT COUNT(m) FROM Member m JOIN m.customer c JOIN m.homeBranch b " + DIEU_KIEN_HOI_VIEN)
     @EntityGraph(attributePaths = {"customer", "homeBranch", "tenant"})
     Page<Member> search(@Param("tenantId") Long tenantId,
                         @Param("search") String search,
                         @Param("status") String status,
                         @Param("branchIds") Collection<Long> branchIds,
+                        @Param("goi") String goi,
+                        @Param("loaiGoi") String loaiGoi,
+                        @Param("bayGio") OffsetDateTime bayGio,
+                        @Param("sapHetHan") OffsetDateTime sapHetHan,
+                        @Param("thamGiaTu") OffsetDateTime thamGiaTu,
+                        @Param("thamGiaDen") OffsetDateTime thamGiaDen,
                         Pageable pageable);
+
+    /** Danh sách không lọc thêm — giữ hình dạng cũ cho các chỗ gọi chỉ cần tìm + trạng thái + CLB. */
+    default Page<Member> search(Long tenantId, String search, String status, Collection<Long> branchIds, Pageable pageable) {
+        return search(tenantId, search, status, branchIds, null, null, MOC_DAU, MOC_DAU, MOC_DAU, MOC_CUOI, pageable);
+    }
+
+    /** Mốc thời gian "không giới hạn" cho các tham số luôn phải có giá trị. */
+    OffsetDateTime MOC_DAU = OffsetDateTime.parse("1900-01-01T00:00:00+07:00");
+    OffsetDateTime MOC_CUOI = OffsetDateTime.parse("9999-01-01T00:00:00+07:00");
 
     /**
      * Serialize member provisioning per tenant for the rest of the transaction.

@@ -589,7 +589,17 @@ function commandHeaders(idempotencyKey?: string): Record<string, string> | undef
 export const hoiVienApi = {
   async list(params: HoiVienListParams): Promise<Paged<HoiVien>> {
     return mapProfilePage(await api.get<HoiVienPageWire>(PROFILE_BASE, {
-      query: { page: params.page, pageSize: params.pageSize, search: params.search, status: params.trangThai, locationId: params.locationId },
+      query: {
+        page: params.page,
+        pageSize: params.pageSize,
+        search: params.search,
+        status: params.trangThai,
+        locationId: params.locationId,
+        goi: params.goi,
+        loaiGoi: params.loaiGoi,
+        thamGiaTu: params.thamGiaTu,
+        thamGiaDen: params.thamGiaDen,
+      },
     }));
   },
   async detail(id: string): Promise<HoiVien> {

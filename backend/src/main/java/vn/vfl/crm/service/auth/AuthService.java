@@ -330,6 +330,31 @@ public class AuthService {
         }
     }
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
+    /**
+     * V60 — phiên của TÀI KHOẢN HỆ THỐNG gắn với một thiết bị (máy khuôn mặt), dựng từ DB, không qua mật
+     * khẩu hay JWT. Webhook của thiết bị đã được xác thực bằng chữ ký HMAC; phiên này chỉ để các service
+     * dùng chung (check-in quầy) kiểm quyền theo CLB và ghi người thực hiện đúng như một request thường.
+     *
+     * <p>Tài khoản bị khoá ({@code is_active = false}) hoặc không thuộc tenant → rỗng: gỡ quyền một máy
+     * bằng cách khoá tài khoản của nó ở màn Tài khoản.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<TenantUserPrincipal> principalHeThong(Long tenantId, Long userId) {
+        if (tenantId == null || userId == null) return java.util.Optional.empty();
+        // Lớp này nằm ngoài TenantContextAspect (chạy lúc chưa có phiên): tự đặt tenant cho RLS.
+        em.createNativeQuery("SELECT set_config('crm.tenant_id', :t, true)")
+                .setParameter("t", String.valueOf(tenantId)).getSingleResult();
+        em.createNativeQuery("SELECT set_config('crm.user_id', :u, true)")
+                .setParameter("u", String.valueOf(userId)).getSingleResult();
+        return userRepository.findById(userId)
+                .filter(u -> u.getTenant() != null && tenantId.equals(u.getTenant().getId()))
+                .filter(u -> Boolean.TRUE.equals(u.getIsActive()))
+                .map(u -> buildPrincipal(u, List.of(u)));
+    }
+
     /**
      * Build TenantUserPrincipal with roles, permissions, and tenant list.
      */

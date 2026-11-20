@@ -86,7 +86,7 @@ export const keys = {
   /* Quản trị doanh nghiệp (tenant) — chỉ quản trị nền tảng. */
   quanTriTenant: {
     all: ['quan-tri-tenant'] as const,
-    list: ['quan-tri-tenant', 'list'] as const,
+    list: (params: object) => ['quan-tri-tenant', 'list', params] as const,
     detail: (id: string) => ['quan-tri-tenant', 'detail', id] as const,
   },
   /* "Tài khoản của tôi" — tài khoản của chính người đăng nhập. */
@@ -165,8 +165,22 @@ export const keys = {
   checkIn: {
     all: ['check-in'] as const,
     hoSo: (khachId: string, locationId: string) => ['check-in', 'ho-so', locationId, khachId] as const,
-    luot: (locationId: string, chi: string) => ['check-in', 'luot', locationId, chi] as const,
+    luot: (locationId: string, chi: string, trang = 1, soDong = 20) =>
+      ['check-in', 'luot', locationId, chi, trang, soDong] as const,
     maQr: (khachId: string, locationId: string) => ['check-in', 'ma-qr', locationId, khachId] as const,
+    /** POC khuôn mặt: môi trường này có đặt FACE_URL không. */
+    khuonMatBat: ['check-in', 'khuon-mat', 'bat'] as const,
+  },
+  /* Máy chấm công khuôn mặt (V60) — máy, nhật ký sự kiện, người trên máy. */
+  thietBiKhuonMat: {
+    all: ['thiet-bi-khuon-mat'] as const,
+    thietBi: (locationId: string) => ['thiet-bi-khuon-mat', 'may', locationId] as const,
+    suKien: (params: object) => ['thiet-bi-khuon-mat', 'su-kien', params] as const,
+    nguoi: (locationId: string, chiChuaGhep: boolean) => ['thiet-bi-khuon-mat', 'nguoi', locationId, chiChuaGhep] as const,
+    ungVien: (q: string, locationId: string) => ['thiet-bi-khuon-mat', 'ung-vien', locationId, q] as const,
+    dangKy: (locationId: string) => ['thiet-bi-khuon-mat', 'dang-ky', locationId] as const,
+    hoSo: (params: object) => ['thiet-bi-khuon-mat', 'ho-so', params] as const,
+    anhHoSo: (hoSoId: string) => ['thiet-bi-khuon-mat', 'ho-so-anh', hoSoId] as const,
   },
   /* SYS-05 — chuông thông báo / việc nội bộ. */
   thongBao: {
@@ -340,6 +354,8 @@ export const AFFECTED_BY = {
   /* Vào cửa / từ chối / ngoại lệ: hồ sơ vào cửa, lượt hôm nay, khối "vào cửa" của Tổng quan; vé
      trải nghiệm bị trừ buổi (màn Lead) và lịch PT chuyển "Khách đã vào" (màn Lịch PT). */
   vaoCua: [keys.checkIn.all, keys.tongQuan.all, keys.lead.all, keys.lichPt.all],
+  /* Máy khuôn mặt: ghép người / xử lý lại tạo lượt vào (Check-in, Tổng quan) và phiên chấm công. */
+  khuonMatThayDoi: [keys.thietBiKhuonMat.all, keys.checkIn.all, keys.tongQuan.all, keys.thongBao.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
   /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')

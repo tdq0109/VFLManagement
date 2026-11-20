@@ -1,0 +1,10 @@
+.env
+data/
+.pytest_cache/
+__pycache__/
+mosquitto/data/
+mosquitto/log/
+mosquitto/config/passwd
+sniffer/
+docs/
+README.md

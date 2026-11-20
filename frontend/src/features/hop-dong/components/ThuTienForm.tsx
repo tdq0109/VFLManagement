@@ -1,7 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button, FormField, MoneyInput } from '@/components/ui';
+import { Plus } from 'lucide-react';
+import { Button, FormField, MoneyInput, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import {
   PHUONG_THUC_KHOA,
@@ -32,7 +33,11 @@ import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
    Phản hồi 29/10:
    - "Số biên nhận" mẫu cố định BN-<mã CLB>-0001, để trống thì hệ thống cấp số kế tiếp, gõ số theo
      cuống giấy thì báo trùng ngay (OSoBienNhan). Thay cho việc ghi số phiếu vào ô ghi chú.
-   - Chuyển khoản / thẻ: đính kèm ảnh bill (tuỳ chọn) thay cho gõ mã giao dịch. */
+   - Chuyển khoản / thẻ: đính kèm ảnh bill (tuỳ chọn) thay cho gõ mã giao dịch.
+
+   04/11 — mỗi lần thu là MỘT phiên: ghi xong (danh sách thanh toán dài thêm) thì phiên đóng lại, hiện
+   "Đã ghi phiếu thu …" + nút "Tạo phiếu thu mới"; bấm mới mở form trắng với khoá chống lặp mới. Hợp đồng
+   đã có phiếu thu thì mở ra ở trạng thái đóng (thu kỳ tiếp phải bấm tạo phiếu mới). */
 
 interface Props {
   hopDong: HopDong;
@@ -42,7 +47,11 @@ interface Props {
   taiKhoanNhanTien?: TaiKhoanNhanTien;
   fieldErrors?: Record<string, string>;
   submitting?: boolean;
-  onSubmit: (input: ThanhToanInput) => void;
+  onSubmit: (input: ThanhToanInput, khoaLanThu: string) => void;
+}
+
+function khoaMoi(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 export function ThuTienForm({
@@ -68,22 +77,69 @@ export function ThuTienForm({
   /* Lỗi số biên nhận từ backend chỉ đúng cho số đã gửi; gõ số khác thì thôi hiện. */
   const [soDaGui, setSoDaGui] = useState<string | null>(null);
 
-  /* Vừa ghi xong một lần thu (danh sách thanh toán dài thêm): xoá số / ảnh của lần trước để lần sau
-     không gửi lại số đã dùng. Chỉnh state ngay lúc vẽ, không qua effect. */
+  /* Phiên thu: khoá chống lặp giữ nguyên khi bấm lại sau lỗi, đổi khi tạo phiếu mới. */
+  const [khoaLanThu, setKhoaLanThu] = useState(khoaMoi);
+  const [moPhien, setMoPhien] = useState(hopDong.thanhToan.length === 0);
+  /* Vừa ghi xong một lần thu (danh sách thanh toán dài thêm): đóng phiên, xoá số / ảnh của lần trước.
+     Chỉnh state ngay lúc vẽ, không qua effect. */
   const [soLanThu, setSoLanThu] = useState(hopDong.thanhToan.length);
   if (soLanThu !== hopDong.thanhToan.length) {
     setSoLanThu(hopDong.thanhToan.length);
+    setMoPhien(false);
+  }
+  function taoPhieuMoi() {
+    setSoTien(null);
+    setPhuongThuc('tien-mat');
     setSoBienNhan('');
     setAnhBill(null);
     setGhiChu('');
+    setSoDaGui(null);
+    setKhoaLanThu(khoaMoi());
+    setMoPhien(true);
   }
   const coBill = phuongThuc === 'chuyen-khoan' || phuongThuc === 'the';
 
   const lyDo = viSaoKhongThu(hopDong.trangThai, soTien, con);
   const phieuMoiNhat = [...hopDong.thanhToan].reverse().find((p) => p.daXacMinh && !p.daHuy);
 
+  const dongPhieuMoiNhat = phieuMoiNhat ? (
+    <div className="flex items-center justify-between gap-2 text-xs text-muted">
+      <span>{t('dcTien.bienNhan.phieuVuaThu', { soTien: money(phieuMoiNhat.soTien) })}</span>
+      <span className="flex items-center gap-3">
+        <a className="font-medium text-brand hover:underline" href={`/ban-hang/phieu-thu?q=${encodeURIComponent(hopDong.maHopDong)}&tuNgay=`}>
+          {t('phieuThu.xemPhieuCuaHopDong')}
+        </a>
+        <BienNhanNut phieuThuId={phieuMoiNhat.id} nhanDai />
+      </span>
+    </div>
+  ) : null;
+
+  if (!moPhien) {
+    return (
+      <div className="space-y-2.5 rounded-control border border-line p-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-sm font-bold text-ink">{t('hopDong.ghiPhieuThu')}</h3>
+          <span className="text-sm text-muted">
+            {t('hopDong.conPhaiThu')}{' '}
+            <span className="font-bold tabular-nums text-bad">{money(con)}</span>
+          </span>
+        </div>
+        {phieuMoiNhat ? (
+          <p className="rounded-control bg-pill-ok-bg px-3 py-2 text-sm text-pill-ok-fg">
+            {t('hopDong.phienThuDaXong', { soTien: money(phieuMoiNhat.soTien) })}
+          </p>
+        ) : null}
+        <Button className="w-full" disabled={con <= 0} onClick={taoPhieuMoi}>
+          <Plus className="h-4 w-4" aria-hidden />
+          {t('hopDong.taoPhieuThuMoi')}
+        </Button>
+        {dongPhieuMoiNhat}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-3 rounded-control border border-line p-3">
+    <VungNhap className="space-y-3 rounded-control border border-line p-3">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-bold text-ink">{t('hopDong.ghiPhieuThu')}</h3>
         <span className="text-sm text-muted">
@@ -167,37 +223,31 @@ export function ThuTienForm({
       {lyDo ? <p className="text-xs text-warn">{lyDoThanhChu(t, lyDo)}</p> : null}
 
       <Button
+        data-nut-luu
         className="w-full"
         disabled={lyDo !== null || submitting || kiemSo.chan}
         onClick={() => {
           setSoDaGui(soBienNhan);
-          onSubmit({
-            soTien,
-            phuongThuc,
-            ghiChu: ghiChu.trim() || undefined,
-            soBienNhan: soBienNhan.trim() || undefined,
-            anhBill: coBill && anhBill ? anhBill : undefined,
-          });
+          onSubmit(
+            {
+              soTien,
+              phuongThuc,
+              ghiChu: ghiChu.trim() || undefined,
+              soBienNhan: soBienNhan.trim() || undefined,
+              anhBill: coBill && anhBill ? anhBill : undefined,
+            },
+            khoaLanThu,
+          );
         }}
       >
         {submitting ? t('hopDong.dangGhi') : t('hopDong.ghiNhanSoTien', { soTien: money(soTien) })}
       </Button>
 
       {/* SRS v2.2 (sau demo): mỗi lần thu sinh một phiếu thu BN- và người thu xác nhận ngay, không chờ kế toán. */}
-      <p className="text-[11px] text-muted">{t('phieuThu.thuTienHopDong')}</p>
+      <p className="text-xs text-muted">{t('phieuThu.thuTienHopDong')}</p>
 
-      {phieuMoiNhat ? (
-        <div className="flex items-center justify-between gap-2 text-xs text-muted">
-          <span>{t('dcTien.bienNhan.phieuVuaThu', { soTien: money(phieuMoiNhat.soTien) })}</span>
-          <span className="flex items-center gap-3">
-            <a className="font-medium text-brand hover:underline" href={`/ban-hang/phieu-thu?q=${encodeURIComponent(hopDong.maHopDong)}`}>
-              {t('phieuThu.xemPhieuCuaHopDong')}
-            </a>
-            <BienNhanNut phieuThuId={phieuMoiNhat.id} nhanDai />
-          </span>
-        </div>
-      ) : null}
-    </div>
+      {dongPhieuMoiNhat}
+    </VungNhap>
   );
 }
 

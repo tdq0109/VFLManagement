@@ -36,7 +36,7 @@ export function TheHlv({ p, tenLoai, onMo }: { p: ProSkill; tenLoai: Map<string,
       <div className="flex flex-wrap gap-1">
         {p.loaiHlv.length ? (
           p.loaiHlv.map((l) => (
-            <span key={l} className="rounded-full bg-brand-tint px-2 py-0.5 text-[11px] font-semibold text-brand-ink">
+            <span key={l} className="rounded-full bg-brand-tint px-2 py-0.5 text-2xs font-semibold text-brand-ink">
               {tenLoai.get(l) ?? l}
             </span>
           ))

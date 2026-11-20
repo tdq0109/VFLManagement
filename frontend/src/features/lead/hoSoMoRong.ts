@@ -1,4 +1,4 @@
-import type { GiaTriHoSo, HoSoMoRong, LeadChiTiet } from './types';
+import type { GiaTriHoSo, HoSoMoRong } from './types';
 
 /* Hồ sơ mở rộng của khách (Progressive Profile, theo CRM v14) — hàm thuần: danh
    sách ô, nhóm hiển thị, lựa chọn và cách tính % đầy đủ. Các ô này nằm chung form
@@ -87,7 +87,18 @@ export function nhomCua(khoa: string): NhomO | undefined {
 }
 
 /** Ô hồ sơ cơ bản cũng tính vào %. Nhãn: lead.ls.<khoá>. */
-type OCoBan = { khoa: string; buoc: Buoc; co: (lead: LeadChiTiet) => boolean };
+/** Đủ để tính % đầy đủ — LeadChiTiet thoả sẵn; form Tiếp nhận lead dựng từ các ô đang gõ. */
+export interface DuLieuDayDu {
+  khachHang: { hoTen?: string; soDienThoai?: string; email?: string };
+  nguon?: unknown;
+  locationId?: string | null;
+  quanTam?: readonly string[];
+  mucTieu?: readonly string[];
+  nganSachThang?: number | null;
+  hoSoMoRong?: HoSoMoRong;
+}
+
+type OCoBan = { khoa: string; buoc: Buoc; co: (lead: DuLieuDayDu) => boolean };
 
 const O_CO_BAN: readonly OCoBan[] = [
   { khoa: 'hoTen', buoc: 1, co: (l) => Boolean(l.khachHang.hoTen?.trim()) },
@@ -119,7 +130,7 @@ export function coGiaTri(v: GiaTriHoSo | undefined): boolean {
 }
 
 /** % đầy đủ tới hết bước `den` (gồm các bước trước). */
-function tinhCong(lead: LeadChiTiet, hs: HoSoMoRong, den: Buoc): Cong {
+function tinhCong(lead: DuLieuDayDu, hs: HoSoMoRong, den: Buoc): Cong {
   const thieu: MucThieu[] = [];
   let tong = 0;
   let du = 0;
@@ -141,7 +152,7 @@ function tinhCong(lead: LeadChiTiet, hs: HoSoMoRong, den: Buoc): Cong {
   return { phanTram, dat, thieu };
 }
 
-export function tinhDayDu(lead: LeadChiTiet): { baoGia: Cong; dungThu: Cong } {
+export function tinhDayDu(lead: DuLieuDayDu): { baoGia: Cong; dungThu: Cong } {
   const hs = lead.hoSoMoRong ?? { giaTri: {}, khongApDung: {} };
   return { baoGia: tinhCong(lead, hs, 2), dungThu: tinhCong(lead, hs, 3) };
 }

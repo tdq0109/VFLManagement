@@ -27,35 +27,61 @@ export interface NavItem {
   anTuRole?: Role;
   /** Chỉ quản trị nền tảng (UserProfile.platformAdmin) mới thấy. */
   chiNenTang?: boolean;
-  /** Mục con của một nhóm thả xuống trên menu (xem NHOM_NAV). Các mục cùng nhóm phải đứng liền nhau. */
+  /** Nhóm trên menu (xem NHOM_NAV). Mọi mục đều thuộc một nhóm (CHUAN_UI.md §7). */
   nhom?: NhomNav;
-  /** Nhãn khi hiện như mục con trong nhóm; không có thì dùng `labelKey`. */
+  /** Nhãn khi hiện như mục con trong nhóm (tránh trùng tên nhóm); không có thì dùng `labelKey`. */
   labelConKey?: string;
 }
 
-/* Nhóm thả xuống trên menu: chỉ là cách HIỆN, không đổi quyền. Nhóm hiện khi thấy ít nhất một mục
-   con; mục con vẫn lọc quyền riêng như mục thường. */
-export type NhomNav = 'nhanSu';
+/* Nhóm trên menu — chốt 17/11/2026, 8 nhóm theo thứ tự này. Chỉ là cách HIỆN, không đổi
+   quyền: mục con vẫn lọc quyền riêng; nhóm hiện khi thấy ít nhất một mục con; nhóm chỉ còn
+   MỘT mục thấy được thì hiện thẳng mục đó, không bọc nhóm. */
+export type NhomNav =
+  | 'tongQuan'
+  | 'khachTiemNang'
+  | 'hoiVien'
+  | 'banHang'
+  | 'thuChi'
+  | 'lichLop'
+  | 'nhanSu'
+  | 'caiDat';
 
 export const NHOM_NAV: Readonly<Record<NhomNav, { labelKey: string }>> = {
+  tongQuan: { labelKey: 'nav.nhom.tongQuan' },
+  khachTiemNang: { labelKey: 'nav.nhom.khachTiemNang' },
+  hoiVien: { labelKey: 'nav.nhom.hoiVien' },
+  banHang: { labelKey: 'nav.nhom.banHang' },
+  thuChi: { labelKey: 'nav.nhom.thuChi' },
+  lichLop: { labelKey: 'nav.nhom.lichLop' },
   nhanSu: { labelKey: 'nav.nhom.nhanSu' },
+  caiDat: { labelKey: 'nav.nhom.caiDat' },
 };
 
-/** Một dòng trên menu: mục lẻ, hoặc một nhóm thả xuống gom các mục con liền nhau. */
+/** Một dòng trên menu: mục lẻ (kèm nhóm nó thuộc, để lấy icon), hoặc một nhóm thả xuống. */
 export type DongNav =
-  | { loai: 'muc'; item: NavItem }
+  | { loai: 'muc'; item: NavItem; nhom?: NhomNav }
   | { loai: 'nhom'; nhom: NhomNav; labelKey: string; items: NavItem[] };
 
-/** Gom các mục đã lọc quyền thành dòng menu, giữ nguyên thứ tự trong NAV. */
+/** Gom các mục đã lọc quyền thành dòng menu. Nhóm đứng ở chỗ mục đầu tiên của nó xuất hiện
+    (màn mở đầu của vai trò được visibleNav đưa lên đầu thì cả nhóm của nó lên đầu), các mục
+    cùng nhóm dồn về một chỗ dù không liền nhau. */
 export function dongNav(items: readonly NavItem[]): DongNav[] {
   const ra: DongNav[] = [];
+  const viTri = new Map<NhomNav, number>();
   for (const item of items) {
-    const cuoi = ra[ra.length - 1];
-    if (!item.nhom) ra.push({ loai: 'muc', item });
-    else if (cuoi?.loai === 'nhom' && cuoi.nhom === item.nhom) cuoi.items.push(item);
-    else ra.push({ loai: 'nhom', nhom: item.nhom, labelKey: NHOM_NAV[item.nhom].labelKey, items: [item] });
+    if (!item.nhom) {
+      ra.push({ loai: 'muc', item });
+      continue;
+    }
+    const i = viTri.get(item.nhom);
+    const dong = i === undefined ? undefined : ra[i];
+    if (dong?.loai === 'nhom') dong.items.push(item);
+    else {
+      viTri.set(item.nhom, ra.length);
+      ra.push({ loai: 'nhom', nhom: item.nhom, labelKey: NHOM_NAV[item.nhom].labelKey, items: [item] });
+    }
   }
-  return ra;
+  return ra.map((d) => (d.loai === 'nhom' && d.items.length === 1 ? { loai: 'muc', item: d.items[0]!, nhom: d.nhom } : d));
 }
 
 export const NAV: readonly NavItem[] = [
@@ -66,13 +92,26 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.tongQuan',
     href: '/tong-quan',
+    nhom: 'tongQuan',
     permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
   },
   /* Báo cáo chốt ngày (RPT-09, SRS v2.2): BaoCaoChotNgayService — cùng ba mã REPORT_* theo CLB. */
   {
     labelKey: 'nav.baoCaoNgay',
     href: '/bao-cao-ngay',
+    nhom: 'tongQuan',
     permissionAny: ['REPORT_FINANCE', 'REPORT_OPERATION', 'REPORT_SALES'],
+  },
+  /* Màn Đối soát vận hành: sáu tín hiệu, mỗi tín hiệu là một lỗi đã xảy ra thật.
+
+     Quyền cấp ĐƠN VỊ, không cấp CLB — số liệu gộp tiền và hợp đồng của toàn đơn vị, nên một
+     trưởng CLB xem được là xem được doanh thu CLB khác. Khớp `requirePermission(..., null)`
+     ở DoiSoatService. */
+  {
+    labelKey: 'nav.doiSoat',
+    href: '/doi-soat',
+    nhom: 'tongQuan',
+    permissionTenantAny: ['SETTINGS_MANAGE'],
   },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
      /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
@@ -81,6 +120,8 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.lead',
     href: '/lead',
+    nhom: 'khachTiemNang',
+    labelConKey: 'nav.nhom.khachTiemNang.lead',
     minRole: 'manager',
     hoacQuyen: ['LEAD_VIEW_ALL'],
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED', 'LEAD_VIEW_ALL'],
@@ -88,123 +129,46 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.hieuSuatCuaToi',
     href: '/lead/cua-toi',
+    nhom: 'khachTiemNang',
     anTuRole: 'manager',
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
   },
   {
     labelKey: 'nav.manLamViec',
     href: '/lead/cua-toi/lam-viec',
+    nhom: 'khachTiemNang',
     anTuRole: 'manager',
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
   },
   /* Vận hành CRM (LeadVanHanhController): MỘT mục menu, bốn tab bên trong — Lịch hẹn, Lễ tân,
      Tập thử, Cảnh báo SLA (/lead/van-hanh/*). Cùng hai mã quyền đọc lead với các mục trên; mỗi
      người chỉ thấy lead trong tầm của mình, chỉnh ngưỡng SLA chỉ Quản lý trở lên. */
-  { labelKey: 'nav.vanHanhCrm', href: '/lead/van-hanh', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
-  /* Check-in tại quầy (CheckInQuayController /api/v1/check-in — CHK-01…07, CHK-10). Mã khớp
-     `CheckInQuayService.QUYEN_VAO`, kiểm theo CLB; ACCESS_CHECKIN là mã cũ, backend tính là giữ
-     CHECKIN_PERFORM (MaQuyenSrs). Cho vào ngoại lệ (CHECKIN_OVERRIDE) là nút trong màn. */
-  { labelKey: 'nav.checkIn', href: '/check-in', permissionAny: ['CHECKIN_PERFORM', 'ACCESS_CHECKIN'] },
-  { labelKey: 'nav.hoiVien', href: '/hoi-vien' },
+  { labelKey: 'nav.vanHanhCrm', href: '/lead/van-hanh', nhom: 'khachTiemNang', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
+  { labelKey: 'nav.hoiVien', href: '/hoi-vien', nhom: 'hoiVien', labelConKey: 'nav.nhom.hoiVien.danhSach', },
+  {
+    labelKey: 'nav.khachHang',
+    href: '/khach-hang',
+    nhom: 'hoiVien',
+    // MEMBER_MANAGE vẫn thấy lối vào để nhận trạng thái thiếu CUSTOMER_* rõ ràng;
+    // màn đích không fetch dữ liệu nếu chưa có quyền khách hàng.
+    permissionAny: ['CUSTOMER_READ', 'CUSTOMER_WRITE', 'MEMBER_MANAGE'],
+  },
   /* RPT-07 — gói sắp hết hạn & Lead tái tục (đợt F). Mã quyền khớp `GoiSapHetHanService.READ`
      (Quản lý trở lên luôn thấy — backend cho hasAnyRole ADMIN/DIRECTOR/MANAGER). */
   {
     labelKey: 'nav.taiTuc',
     href: '/tai-tuc',
+    nhom: 'hoiVien',
     permissionAny: ['REPORT_SALES', 'LEAD_VIEW', 'LEAD_WORK', 'MEMBER_VIEW'],
   },
+  /* Check-in tại quầy (CheckInQuayController /api/v1/check-in — CHK-01…07, CHK-10). Mã khớp
+     `CheckInQuayService.QUYEN_VAO`, kiểm theo CLB; ACCESS_CHECKIN là mã cũ, backend tính là giữ
+     CHECKIN_PERFORM (MaQuyenSrs). Cho vào ngoại lệ (CHECKIN_OVERRIDE) là nút trong màn. */
   {
-    labelKey: 'nav.khachHang',
-    href: '/khach-hang',
-    // MEMBER_MANAGE vẫn thấy lối vào để nhận trạng thái thiếu CUSTOMER_* rõ ràng;
-    // màn đích không fetch dữ liệu nếu chưa có quyền khách hàng.
-    permissionAny: ['CUSTOMER_READ', 'CUSTOMER_WRITE', 'MEMBER_MANAGE'],
-  },
-  /* Nhóm "Nhân sự" trên menu: Nhân viên · Tài khoản · Vai trò & quyền. */
-  {
-    labelKey: 'nav.nhanVien',
-    labelConKey: 'nav.nhom.nhanSu.nhanVien',
-    href: '/nhan-vien',
-    minRole: 'leader',
-    nhom: 'nhanSu',
-  },
-  /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
-
-     Điều kiện là GRANT THẬT, không phải tên vai trò. "Chỉ admin thấy được" đúng
-     vì ba mã ACCOUNT_* chỉ được cấp cho vai trò quản trị (xem
-     tools/demo_role_grants.sql) — chứ không vì mã nguồn có chỗ nào so chuỗi
-     'ADMIN'. Đơn vị nào muốn giao việc mở tài khoản cho Giám đốc CLB thì cấp
-     ACCOUNT_VIEW + ACCOUNT_MANAGE cho vai trò đó, không cần sửa dòng này. */
-  {
-    labelKey: 'nav.taiKhoan',
-    href: '/tai-khoan',
-    permissionTenantAny: ['ACCOUNT_VIEW', 'ACCOUNT_MANAGE'],
-    nhom: 'nhanSu',
-  },
-  /* Vai trò & quyền (SYS-03): sửa vai trò nào giữ mã quyền nào. Mã riêng ROLE_PERMISSION_MANAGE (V45),
-     cấp bằng tools/srs_vai_tro_quyen.sql; gán cấp công ty mới tính. */
-  {
-    labelKey: 'nav.vaiTroQuyen',
-    href: '/vai-tro-quyen',
-    permissionTenantAny: ['ROLE_PERMISSION_MANAGE'],
-    nhom: 'nhanSu',
-  },
-  { labelKey: 'nav.sanPham', href: '/san-pham', minRole: 'leader' },
-  /* Quản lý CLB (SYS-02, ClbController /api/v1/clb): danh mục CLB, giờ hoạt động, tài khoản nhận CK,
-     gói khả dụng, phạm vi truy cập. Tác nhân SRS là Quản trị viên — khớp `ClbService.QUYEN`
-     (ADMIN được cấp BRANCH_MANAGE). */
-  { labelKey: 'nav.clb', href: '/clb', permissionAny: ['BRANCH_MANAGE'] },
-  /* Lịch PT (LichPtController, /api/v1/lich-pt): một mục, ba tab — Buổi hôm nay, Lịch HLV, Gói PT.
-     Thay mục "Đặt lịch" cũ (màn chạy dữ liệu mẫu /v1/schedules, chưa có backend); trang /dat-lich
-     vẫn còn nhưng không nằm trên menu nữa. Gác bằng MEMBER_VIEW — đúng mã LichPtService kiểm để xem;
-     đặt / đổi / huỷ cần thêm ACCESS_CHECKIN hoặc MEMBER_MANAGE, backend kiểm theo CLB. */
-  { labelKey: 'nav.lichPt', href: '/lich-pt', permissionAny: ['MEMBER_VIEW'] },
-  /* Lớp nhóm (CLS-01…03, SRS v2.2): LopNhomService — quản lý lớp CLASS_MANAGE, đăng ký CLASS_BOOK. */
-  { labelKey: 'nav.lopNhom', href: '/lop-nhom', permissionAny: ['CLASS_MANAGE', 'CLASS_BOOK'] },
-  /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
-     thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
-     POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
-  {
-    labelKey: 'nav.banHangQuay',
-    href: '/ban-hang/quay',
-    permissionAny: ['SHIFT_OPEN_CLOSE', 'SHIFT_RECONCILE', 'POS_OPERATE'],
-  },
-  /* Giám sát ca nhìn ca của người khác: người đối soát (SHIFT_RECONCILE) và người duyệt huỷ
-     phiếu (PAYMENT_VOID_APPROVE). Thu ngân thấy ca của mình ở màn Bán vé ngày. Backend kiểm
-     lại theo CLB. */
-  {
-    labelKey: 'nav.giamSatCa',
-    href: '/ban-hang/giam-sat-ca',
-    permissionAny: ['SHIFT_RECONCILE', 'PAYMENT_VOID_APPROVE'],
-  },
-  /* Phiếu thu BN- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
-     PhieuThuService.QUYEN_XEM. */
-  {
-    labelKey: 'nav.phieuThu',
-    href: '/ban-hang/phieu-thu',
-    permissionAny: ['PAYMENT_COLLECT', 'PAYMENT_VOID_APPROVE', 'SHIFT_RECONCILE', 'REPORT_FINANCE', 'PAYMENT_RECONCILE_MONTH'],
-  },
-  /* Đối soát tháng của kế toán (PAY-23): PAYMENT_RECONCILE_MONTH đánh dấu / chốt; REPORT_FINANCE xem. */
-  {
-    labelKey: 'nav.doiSoatThang',
-    href: '/ban-hang/doi-soat-thang',
-    permissionAny: ['PAYMENT_RECONCILE_MONTH', 'REPORT_FINANCE'],
-  },
-  /* Duyệt giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam). Người duyệt
-     L1 (Quản lý CLB) / L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt. Người lập xem / rút
-     yêu cầu của mình ngay trên chi tiết hợp đồng, không cần mục menu. */
-  {
-    labelKey: 'dcGiam.nav',
-    href: '/ban-hang/duyet-giam',
-    permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2'],
-  },
-  /* Hàng chờ hoàn tiền (PAY-09, đợt C — TienController /api/v1/refund-requests): Quản lý CLB lập,
-     Kế toán trưởng / Ban điều hành duyệt, Thu ngân / Kế toán chi. Backend kiểm lại theo CLB.
-     FINANCE_WRITE là mã cũ tương đương REFUND_REQUEST + REFUND_PAY. */
-  {
-    labelKey: 'dcTien.nav.hoanTien',
-    href: '/ban-hang/hoan-tien',
-    permissionAny: ['REFUND_REQUEST', 'REFUND_APPROVE', 'REFUND_APPROVE_EXEC', 'REFUND_PAY', 'FINANCE_WRITE'],
+    labelKey: 'nav.checkIn',
+    href: '/check-in',
+    nhom: 'hoiVien',
+    permissionAny: ['CHECKIN_PERFORM', 'ACCESS_CHECKIN'],
   },
   /* Gác bằng QUYỀN THẬT, không bằng cấp bậc vai trò.
   
@@ -218,30 +182,123 @@ export const NAV: readonly NavItem[] = [
   {
     labelKey: 'nav.hopDong',
     href: '/ban-hang/hop-dong',
+    nhom: 'banHang',
     /* Ba mã CONTRACT_* là mã chính (V14); ORDER_CREATE và SALES_WRITE là mã CŨ còn được
        backend chấp nhận trong giai đoạn chuyển đổi. Danh sách này khớp
        `HopDongQueryService.QUYEN_DOC`, tức đúng điều kiện backend dùng để cho đọc hợp đồng. */
     permissionAny: ['CONTRACT_VIEW', 'ORDER_CREATE', 'SALES_WRITE'],
+  },
+  /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
+     thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
+     POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
+  {
+    labelKey: 'nav.banHangQuay',
+    href: '/ban-hang/quay',
+    nhom: 'banHang',
+    permissionAny: ['SHIFT_OPEN_CLOSE', 'SHIFT_RECONCILE', 'POS_OPERATE'],
   },
   /* Đơn phí dịch vụ (ORD-06): phí tạm khóa, chuyển nhượng… không qua hợp đồng. Mã quyền
      khớp `DonPhiDichVuService.READ`. */
   {
     labelKey: 'nav.donPhi',
     href: '/ban-hang/phi-dich-vu',
+    nhom: 'banHang',
     permissionAny: ['ORDER_CREATE', 'SALES_WRITE', 'PAYMENT_COLLECT', 'PAYMENT_CONFIRM'],
   },
-  /* Màn Đối soát vận hành: sáu tín hiệu, mỗi tín hiệu là một lỗi đã xảy ra thật.
-
-     Quyền cấp ĐƠN VỊ, không cấp CLB — số liệu gộp tiền và hợp đồng của toàn đơn vị, nên một
-     trưởng CLB xem được là xem được doanh thu CLB khác. Khớp `requirePermission(..., null)`
-     ở DoiSoatService. */
+  /* Duyệt giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam). Người duyệt
+     L1 (Quản lý CLB) / L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt. Người lập xem / rút
+     yêu cầu của mình ngay trên chi tiết hợp đồng, không cần mục menu. */
   {
-    labelKey: 'nav.doiSoat',
-    href: '/doi-soat',
-    permissionTenantAny: ['SETTINGS_MANAGE'],
+    labelKey: 'dcGiam.nav',
+    href: '/ban-hang/duyet-giam',
+    nhom: 'banHang',
+    permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2'],
+  },
+  /* Phiếu thu BN- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
+     PhieuThuService.QUYEN_XEM. */
+  {
+    labelKey: 'nav.phieuThu',
+    href: '/ban-hang/phieu-thu',
+    nhom: 'thuChi',
+    permissionAny: ['PAYMENT_COLLECT', 'PAYMENT_VOID_APPROVE', 'SHIFT_RECONCILE', 'REPORT_FINANCE', 'PAYMENT_RECONCILE_MONTH'],
+  },
+  /* Hàng chờ hoàn tiền (PAY-09, đợt C — TienController /api/v1/refund-requests): Quản lý CLB lập,
+     Kế toán trưởng / Ban điều hành duyệt, Thu ngân / Kế toán chi. Backend kiểm lại theo CLB.
+     FINANCE_WRITE là mã cũ tương đương REFUND_REQUEST + REFUND_PAY. */
+  {
+    labelKey: 'dcTien.nav.hoanTien',
+    href: '/ban-hang/hoan-tien',
+    nhom: 'thuChi',
+    permissionAny: ['REFUND_REQUEST', 'REFUND_APPROVE', 'REFUND_APPROVE_EXEC', 'REFUND_PAY', 'FINANCE_WRITE'],
+  },
+  /* Giám sát ca nhìn ca của người khác: người đối soát (SHIFT_RECONCILE) và người duyệt huỷ
+     phiếu (PAYMENT_VOID_APPROVE). Thu ngân thấy ca của mình ở màn Bán vé ngày. Backend kiểm
+     lại theo CLB. */
+  {
+    labelKey: 'nav.giamSatCa',
+    href: '/ban-hang/giam-sat-ca',
+    nhom: 'thuChi',
+    permissionAny: ['SHIFT_RECONCILE', 'PAYMENT_VOID_APPROVE'],
+  },
+  /* Đối soát tháng của kế toán (PAY-23): PAYMENT_RECONCILE_MONTH đánh dấu / chốt; REPORT_FINANCE xem. */
+  {
+    labelKey: 'nav.doiSoatThang',
+    href: '/ban-hang/doi-soat-thang',
+    nhom: 'thuChi',
+    permissionAny: ['PAYMENT_RECONCILE_MONTH', 'REPORT_FINANCE'],
+  },
+  /* Lịch PT (LichPtController, /api/v1/lich-pt): một mục, ba tab — Buổi hôm nay, Lịch HLV, Gói PT.
+     Thay mục "Đặt lịch" cũ (màn chạy dữ liệu mẫu /v1/schedules, chưa có backend); trang /dat-lich
+     vẫn còn nhưng không nằm trên menu nữa. Gác bằng MEMBER_VIEW — đúng mã LichPtService kiểm để xem;
+     đặt / đổi / huỷ cần thêm ACCESS_CHECKIN hoặc MEMBER_MANAGE, backend kiểm theo CLB. */
+  { labelKey: 'nav.lichPt', href: '/lich-pt', nhom: 'lichLop', permissionAny: ['MEMBER_VIEW'] },
+  /* Lớp nhóm (CLS-01…03, SRS v2.2): LopNhomService — quản lý lớp CLASS_MANAGE, đăng ký CLASS_BOOK. */
+  { labelKey: 'nav.lopNhom', href: '/lop-nhom', nhom: 'lichLop', permissionAny: ['CLASS_MANAGE', 'CLASS_BOOK'] },
+  /* Nhóm "Nhân sự": Nhân viên · Tài khoản · Vai trò & quyền · Máy chấm công khuôn mặt. */
+  {
+    labelKey: 'nav.nhanVien',
+    labelConKey: 'nav.nhom.nhanSu.nhanVien',
+    href: '/nhan-vien',
+    nhom: 'nhanSu',
+    minRole: 'leader',
+  },
+  /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
+
+     Điều kiện là GRANT THẬT, không phải tên vai trò. "Chỉ admin thấy được" đúng
+     vì ba mã ACCOUNT_* chỉ được cấp cho vai trò quản trị (xem
+     tools/demo_role_grants.sql) — chứ không vì mã nguồn có chỗ nào so chuỗi
+     'ADMIN'. Đơn vị nào muốn giao việc mở tài khoản cho Giám đốc CLB thì cấp
+     ACCOUNT_VIEW + ACCOUNT_MANAGE cho vai trò đó, không cần sửa dòng này. */
+  {
+    labelKey: 'nav.taiKhoan',
+    href: '/tai-khoan',
+    nhom: 'nhanSu',
+    permissionTenantAny: ['ACCOUNT_VIEW', 'ACCOUNT_MANAGE'],
+  },
+  /* Vai trò & quyền (SYS-03): sửa vai trò nào giữ mã quyền nào. Mã riêng ROLE_PERMISSION_MANAGE (V45),
+     cấp bằng tools/srs_vai_tro_quyen.sql; gán cấp công ty mới tính. */
+  {
+    labelKey: 'nav.vaiTroQuyen',
+    href: '/vai-tro-quyen',
+    nhom: 'nhanSu',
+    permissionTenantAny: ['ROLE_PERMISSION_MANAGE'],
+  },
+  { labelKey: 'nav.sanPham', href: '/san-pham', nhom: 'caiDat', minRole: 'leader' },
+  /* Quản lý CLB (SYS-02, ClbController /api/v1/clb): danh mục CLB, giờ hoạt động, tài khoản nhận CK,
+     gói khả dụng, phạm vi truy cập. Tác nhân SRS là Quản trị viên — khớp `ClbService.QUYEN`
+     (ADMIN được cấp BRANCH_MANAGE). */
+  { labelKey: 'nav.clb', href: '/clb', nhom: 'caiDat', permissionAny: ['BRANCH_MANAGE'] },
+  /* Máy khuôn mặt (V60, ThietBiKhuonMatController): khai báo máy, ghép người máy chưa nhận ra, nhật ký đầy đủ.
+     Chỉ quản trị máy (FACE_DEVICE_MANAGE, kiểm theo CLB). Đăng ký mặt + nhật ký nằm ở nơi dùng (chốt 17/11/2026):
+     hội viên → Check-in, nhân viên → Nhân viên › Chấm công. */
+  {
+    labelKey: 'nav.khuonMat',
+    href: '/thiet-bi-khuon-mat',
+    nhom: 'caiDat',
+    permissionAny: ['FACE_DEVICE_MANAGE'],
   },
   /* Tạo / quản lý doanh nghiệp (tenant) dùng thử — chỉ quản trị nền tảng; backend kiểm lại. */
-  { labelKey: 'nav.quanTriTenant', href: '/quan-tri/doanh-nghiep', chiNenTang: true },
+  { labelKey: 'nav.quanTriTenant', href: '/quan-tri/doanh-nghiep', nhom: 'caiDat', chiNenTang: true },
 ];
 
 /** href của mọi màn trong menu. */

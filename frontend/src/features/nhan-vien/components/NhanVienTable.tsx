@@ -47,7 +47,7 @@ export function NhanVienTable({ rows, onRowClick, activeId, chon }: Props) {
   }
 
   return (
-    <Table className="min-w-[980px]">
+    <Table dinhTieuDe className="min-w-[980px]">
       <thead className="bg-bg/70">
         <tr>
           {chon ? (
@@ -105,7 +105,7 @@ export function NhanVienTable({ rows, onRowClick, activeId, chon }: Props) {
                   <span className="font-semibold text-ink">{nv.hoTen}</span>
                   {nv.bietDanh ? <span className="text-xs text-muted">“{nv.bietDanh}”</span> : null}
                   {nv.vaiTro === 'ctv' ? (
-                    <span className="rounded bg-pill-warn-bg px-1 text-[10px] font-bold uppercase text-pill-warn-fg">
+                    <span className="rounded bg-pill-warn-bg px-1 text-2xs font-bold uppercase text-pill-warn-fg">
                       {t('nhanSu.ds.ctv')}
                     </span>
                   ) : null}

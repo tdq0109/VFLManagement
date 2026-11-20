@@ -81,7 +81,12 @@ public class TenantContextAspect {
             /* Đợt F: tái tục (JOB-04), PTB-12, JOB-18, chuông thông báo — tự đặt crm.tenant_id. */
             "&& !within(vn.vfl.crm.service.membership.renewal.RenewalJobService) " +
             "&& !within(vn.vfl.crm.service.thongbao.DotFJobService) " +
-            "&& !within(vn.vfl.crm.service.thongbao.ThongBaoJobService)")
+            "&& !within(vn.vfl.crm.service.thongbao.ThongBaoJobService) " +
+            /* V60: webhook máy khuôn mặt — không có phiên; lớp này tự đặt crm.tenant_id theo tenant của MÁY
+               (tra bằng SN đã ký HMAC). Việc nghiệp vụ chạy ở ThietBiKhuonMatXuLy dưới phiên tài khoản máy. */
+            "&& !within(vn.vfl.crm.service.khuonmat.ThietBiKhuonMatGhi) " +
+            /* V61: face-bridge lấy lệnh đăng ký mặt — không phiên, tự đặt tenant theo máy (SN đã ký HMAC). */
+            "&& !within(vn.vfl.crm.service.khuonmat.LenhKhuonMatBridge)")
     public Object setTenantContext(ProceedingJoinPoint joinPoint) throws Throwable {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
