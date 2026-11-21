@@ -335,10 +335,12 @@ jobs:
   # ───────────────────────── Deploy lên VPS ─────────────────────────
   deploy:
     name: Deploy VPS
-    needs: [changes, images, backend-it, bridge-images]
+    # face-image: đổi POC webcam thì chờ ảnh mới lên GHCR rồi mới deploy (không đổi thì job bị bỏ qua).
+    needs: [changes, images, backend-it, face-image, bridge-images]
     if: >-
       always() && !cancelled() &&
       needs.images.result == 'success' &&
+      needs.face-image.result != 'failure' &&
       needs.bridge-images.result != 'failure' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || inputs.deploy) &&
