@@ -8,6 +8,7 @@
 #   caddy                        HTTPS cho erp.vfl.vn — bật bằng COMPOSE_PROFILES=caddy trong .env
 #   cloudflared                  Cloudflare Tunnel (dự phòng) — COMPOSE_PROFILES=tunnel
 #   face-mqtt + face-bridge      máy chấm công khuôn mặt nối thẳng vào VPS — COMPOSE_PROFILES=face-device
+#   face                         nhận diện khuôn mặt bằng webcam quầy (POC) — COMPOSE_PROFILES=face + FACE_URL
 #
 # Biến lấy từ /opt/vfl/.env (KHÔNG commit). IMAGE_TAG do deploy.sh ghi mỗi lần deploy.
 
@@ -74,6 +75,8 @@ services:
     environment:
       # Gốc /api (không phải /api/v1): FE tự thêm /v1 vào từng đường dẫn.
       DOTNET_API_URL: http://backend:8080/api
+      # Webcam quầy (POC): rỗng = tắt. Bật: FACE_URL=http://face:8100 + profile face (xem .env.example).
+      FACE_URL: ${FACE_URL:-}
       TZ: Asia/Ho_Chi_Minh
     # Chỉ mở trong máy: Caddy (cùng mạng) gọi frontend:3000, deploy.sh kiểm sức khoẻ qua cổng này.
     ports:
@@ -112,6 +115,24 @@ services:
     restart: unless-stopped
     logging: *logging
     profiles: ["tunnel"]
+
+  # ── Nhận diện khuôn mặt bằng webcam quầy (POC, poc/face-checkin) ──
+  # Không có đăng nhập nên KHÔNG khai `ports`: chỉ frontend gọi tới (qua /api/khuon-mat/*, kiểm phiên ERP + quyền
+  # check-in). Dữ liệu riêng của production (volume face-data), không dùng chung với bản test.
+  face:
+    image: ${FACE_IMAGE:-ghcr.io/tdq0109/vflmanagement-face}:${FACE_TAG:-main}
+    profiles: ["face"]
+    restart: unless-stopped
+    environment:
+      NGUONG_KHOP: ${FACE_NGUONG_KHOP:-0.48}
+      # Chặn ảnh giả: để trống (chỉ đo) tới khi đo xong trên camera thật.
+      NGUONG_THAT: ${FACE_NGUONG_THAT:-}
+      TZ: Asia/Ho_Chi_Minh
+    # Vector khuôn mặt (dữ liệu sinh trắc học).
+    volumes:
+      - face-data:/app/data
+    mem_limit: ${FACE_MEM_LIMIT:-768m}
+    logging: *logging
 
   # ── Máy chấm công khuôn mặt (production) ──
   # Máy chấm công khuôn mặt (V60–V62) kết nối THẲNG vào máy này qua MQTT — bật bằng COMPOSE_PROFILES=face-device.
@@ -168,5 +189,6 @@ volumes:
   redis-data:
   caddy-data:
   caddy-config:
+  face-data:
   face-mqtt-data:
   face-bridge-data:
