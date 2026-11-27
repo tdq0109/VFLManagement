@@ -14,6 +14,7 @@ import {
   type HoiVienProfileStatus,
 } from '../types';
 import { MembershipPackagePanel } from './MembershipPackagePanel';
+import { TakeCarePanel } from './TakeCarePanel';
 import { TrangThaiPill } from './TrangThaiPill';
 
 /* Thuần trình bày. Đổi trạng thái và Sửa chỉ phát sự kiện lên trên. */
@@ -30,7 +31,7 @@ interface Props {
    * Tab mở sẵn. Dùng khi tới từ deep-link của hợp đồng: người bấm vào mã gói muốn xem GÓI, mở
    * ra tab hồ sơ rồi bắt họ bấm thêm một lần là một bước vô ích (F-03).
    */
-  tabMacDinh?: 'profile' | 'packages';
+  tabMacDinh?: 'profile' | 'packages' | 'takeCare';
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -92,7 +93,7 @@ export function HoiVienDetail({
 }: Props) {
   const t = useT();
   const [pendingStatus, setPendingStatus] = useState<StatusAction | null>(null);
-  const [tab, setTab] = useState<'profile' | 'packages'>(tabMacDinh ?? 'profile');
+  const [tab, setTab] = useState<'profile' | 'packages' | 'takeCare'>(tabMacDinh ?? 'profile');
   const [reason, setReason] = useState('');
   const reasonRequired = pendingStatus?.status === 'bi-khoa' || pendingStatus?.status === 'luu-tru';
   const user = useSession();
@@ -128,6 +129,7 @@ export function HoiVienDetail({
         items={[
           { id: 'profile', label: t('membership.tab.profile') },
           { id: 'packages', label: t('membership.tab.packages') },
+          { id: 'takeCare', label: t('hoiVien.takeCare.tab') },
         ]}
       />
 
@@ -146,7 +148,20 @@ export function HoiVienDetail({
             <Row label={t('chung.ngaySinh')}>{hoiVien.ngaySinh ? fmtDate(hoiVien.ngaySinh) : '—'}</Row>
             <Row label={t('chung.cauLacBo')}>{hoiVien.locationName ?? hoiVien.locationId}</Row>
             <Row label={t('hoiVien.thamGia')}>{fmtDate(hoiVien.ngayThamGia)}</Row>
-            <Row label={t('hoiVien.goiSanPham')}><Pill tone={hoiVien.chuaCoGoi ? 'warn' : 'ok'}>{t(hoiVien.chuaCoGoi ? 'hoiVien.chuaCoGoi' : 'hoiVien.daCoGoi')}</Pill></Row>
+            <Row label={t('hoiVien.goiSanPham')}>
+              {hoiVien.goiConHan.length > 0 ? (
+                <ul className="space-y-0.5">
+                  {hoiVien.goiConHan.map((g, i) => (
+                    <li key={`${g.ten}-${i}`}>
+                      {g.ten} <span className="text-muted">· {t('hoiVien.hetHanNgay', { ngay: fmtDate(g.hetHan) })}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Pill tone="warn">{t(hoiVien.chuaCoGoi ? 'hoiVien.chuaCoGoi' : 'hoiVien.khongConGoiConHan')}</Pill>
+              )}
+            </Row>
+            <Row label={t('hoiVien.ngayHetHan')}>{hoiVien.ngayHetHan ? fmtDate(hoiVien.ngayHetHan) : '—'}</Row>
             <Row label={t('chung.ghiChu')}>{hoiVien.ghiChu ?? '—'}</Row>
           </div>
 
@@ -174,6 +189,8 @@ export function HoiVienDetail({
             </div>
           ) : null}
         </>
+      ) : tab === 'takeCare' ? (
+        <TakeCarePanel hoiVien={hoiVien} queryScope={queryScope} />
       ) : (
         <MembershipPackagePanel
           memberId={hoiVien.id}

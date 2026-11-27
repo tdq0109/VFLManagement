@@ -72,6 +72,48 @@ export interface HoiVien {
   contactMasked?: boolean;
   /** Trạng thái gói dẫn xuất từ BE; không phải trạng thái hồ sơ. */
   chuaCoGoi: boolean;
+  /** Gói còn hạn (đang dùng / bảo lưu, chưa qua ngày hết hạn), hết hạn sớm trước. */
+  goiConHan: GoiConHan[];
+  /** Ngày hết hạn xa nhất trong các gói còn hạn. */
+  ngayHetHan?: IsoDate;
+  /** Sale / PT đang được giao chăm sóc gói của hội viên. */
+  saleTakeCareTen?: string;
+  ptTakeCareTen?: string;
+  /** Lần take care gần nhất theo vai trò. */
+  saleTakeCare?: LanTakeCareGanNhat;
+  ptTakeCare?: LanTakeCareGanNhat;
+  /** Chỉ có ở chi tiết: vai trò người đang xem được ghi take care. */
+  takeCareDuocGhi: VaiTroTakeCare[];
+}
+
+export interface GoiConHan {
+  ten: string;
+  hetHan: IsoDate;
+}
+
+export type VaiTroTakeCare = 'sale' | 'pt';
+
+export interface LanTakeCareGanNhat {
+  /** Thời điểm (ISO có múi giờ). */
+  luc: string;
+  ghiChu: string;
+}
+
+/** Một lần take care trong lịch sử. */
+export interface TakeCare {
+  id: string;
+  vaiTro: VaiTroTakeCare;
+  nhanVienId: string;
+  nhanVienTen: string;
+  thoiDiem: string;
+  ghiChu: string;
+}
+
+export interface GhiTakeCareInput {
+  vaiTro: VaiTroTakeCare;
+  /** ISO có múi giờ; bỏ trống = bây giờ. */
+  thoiDiem?: string;
+  ghiChu: string;
 }
 
 /** Tham số truy vấn danh sách. `page` đếm từ 1. */
