@@ -14,7 +14,7 @@ export function KhachHangTable({ rows, onRowClick }: Props) {
       <thead>
         <tr>
           <Th>{t('khachHang.ma')}</Th>
-          <Th>{t('chung.hoTen')}</Th>
+          <Th tieuDeThe>{t('chung.hoTen')}</Th>
           <Th>{t('chung.dienThoai')}</Th>
           <Th>{t('chung.email')}</Th>
           <Th>{t('khachHang.nguon')}</Th>

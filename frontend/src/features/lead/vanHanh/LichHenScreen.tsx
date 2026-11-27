@@ -172,7 +172,7 @@ export function LichHenScreen() {
                 <thead>
                   <tr>
                     <Th>{t('vanHanh.cot.gio')}</Th>
-                    <Th>{t('vanHanh.cot.khach')}</Th>
+                    <Th tieuDeThe>{t('vanHanh.cot.khach')}</Th>
                     <Th>{t('vanHanh.cot.loai')}</Th>
                     <Th>{t('vanHanh.cot.nhanVien')}</Th>
                     {!locationId ? <Th>{t('vanHanh.cot.clb')}</Th> : null}

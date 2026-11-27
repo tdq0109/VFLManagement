@@ -10,8 +10,9 @@ import { useKhungForm } from './khungForm';
 /* Khung xem chi tiết / form thêm-sửa. Từ 10/11/2026 hiện thành hộp giữa màn
    (trước là ngăn trượt từ phải) — giữ tên Drawer để các chỗ dùng không phải
    đổi. Dựng trên Radix Dialog nên đúng ARIA (focus trap, Esc, khoá cuộn nền).
-   - Cao tối đa 90vh: tiêu đề và footer đứng yên, thân tự cuộn.
-   - Màn hẹp: bám đáy như bottom sheet, giống HopThoai.
+   - Cao tối đa 90dvh: tiêu đề và footer đứng yên, thân tự cuộn.
+   - Màn hẹp: bám đáy như bottom sheet, giống HopThoai; chân chừa vùng thanh vuốt của điện thoại.
+   - `phia="trai"`: ngăn kéo cao hết màn từ cạnh trái — chỉ cho menu của AppShell.
    - HopThoai / ConfirmDialog mở chồng lên vẫn nằm trên (cùng z-50, portal
      sau thì đè lên).
 
@@ -41,6 +42,8 @@ interface DrawerProps {
   chuaLuu?: boolean;
   /** Mở ra thì đặt con trỏ vào ô nhập đầu tiên (máy có chuột). */
   focusODau?: boolean;
+  /** "trai": ngăn kéo cao hết màn trượt từ cạnh trái (menu điện thoại). Mặc định hộp giữa màn / sheet đáy. */
+  phia?: 'giua' | 'trai';
 }
 
 export function Drawer({
@@ -54,6 +57,7 @@ export function Drawer({
   size = 'md',
   chuaLuu,
   focusODau,
+  phia = 'giua',
 }: DrawerProps) {
   const t = useT();
   const khung = useKhungForm({ open, onOpenChange, chuaLuu, focusODau });
@@ -66,9 +70,13 @@ export function Drawer({
           onOpenAutoFocus={khung.khiMoTuFocus}
           onEscapeKeyDown={khung.khiEsc}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90vh] w-full flex-col rounded-t-card bg-surface shadow-menu focus:outline-none',
-            'sm:bottom-auto sm:left-1/2 sm:right-auto sm:mx-0 sm:top-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-card',
-            RONG[size],
+            phia === 'trai'
+              ? 'fixed inset-y-0 left-0 z-50 flex h-dvh w-[85vw] max-w-xs flex-col bg-surface pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-menu focus:outline-none'
+              : cn(
+                  'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90dvh] w-full flex-col rounded-t-card bg-surface shadow-menu focus:outline-none',
+                  'sm:bottom-auto sm:left-1/2 sm:right-auto sm:mx-0 sm:top-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-card',
+                  RONG[size],
+                ),
             className,
           )}
         >
@@ -89,10 +97,14 @@ export function Drawer({
             </Dialog.Close>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto px-5 py-4">{children}</div>
+          <div className={cn('min-h-0 flex-1 overflow-auto px-5 py-4', !footer && 'max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]')}>
+            {children}
+          </div>
 
           {footer ? (
-            <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>
+            <div className="flex justify-end gap-2 border-t border-line px-5 py-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              {footer}
+            </div>
           ) : null}
         </Dialog.Content>
       </Dialog.Portal>

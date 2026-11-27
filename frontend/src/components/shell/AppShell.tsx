@@ -7,32 +7,42 @@ import { usePathname } from 'next/navigation';
 import {
   CalendarDays,
   ChevronDown,
+  ClipboardList,
+  Dumbbell,
+  FileText,
   LayoutDashboard,
+  Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  PhoneCall,
+  ScanFace,
   Settings,
   ShoppingCart,
   Target,
+  TrendingUp,
   UserCog,
   Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import { LogoutButton } from '@/components/auth/LogoutButton';
 import { useSession } from '@/components/auth/SessionProvider';
 import { Button, Drawer } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { DaiDuLieuMau } from './DaiDuLieuMau';
 import { useT } from './NgonNguProvider';
+import { NutDoiNgonNgu } from './NutDoiNgonNgu';
 import { Topbar } from './Topbar';
 import type { DongNav, NavItem, NhomNav } from './navigation';
-import { dongNav, manDaTat, visibleNav } from './navigation';
+import { dongNav, manDaTat, navThanhDuoi, visibleNav } from './navigation';
 
 /* Khung app: menu bên trái + thanh trên + nội dung (CHUAN_UI.md §1, §7).
 
    - Menu đứng yên khi cuộn trang (sticky, cuộn riêng khi dài hơn màn).
    - Ba chế độ menu, nhớ trong máy: "tuDong" (mặc định — tablet <1280px chỉ còn
      icon, máy tính mở đủ), "mo" (luôn mở đủ), "thu" (luôn chỉ icon).
-   - Màn <768px: menu nằm trong ngăn kéo, mở bằng nút ☰ trên thanh trên.
+   - Điện thoại <768px: thanh đáy (tối đa 4 màn hay dùng theo vai trò + "Menu"); "Menu" mở
+     ngăn kéo trái chứa cây menu đầy đủ, đổi ngôn ngữ, đăng xuất. Thanh trên dính đỉnh.
    - Link "Bỏ qua đến nội dung" là điểm Tab đầu tiên; đổi màn thì con trỏ về
      tiêu đề màn cho người dùng trình đọc màn hình. */
 
@@ -190,6 +200,73 @@ function CayMenu({ dong, cheDo, laMucSang, onMoRongMenu, onChonMuc }: CayMenuPro
   );
 }
 
+/* Icon riêng cho mục thanh đáy — hai mục cùng nhóm (Lead · Màn làm việc) không được trùng icon.
+   Mục không có ở đây dùng icon nhóm. */
+const ICON_THANH_DUOI: Readonly<Record<string, LucideIcon>> = {
+  '/lead/cua-toi/lam-viec': PhoneCall,
+  '/lead/cua-toi': TrendingUp,
+  '/lead/van-hanh': ClipboardList,
+  '/check-in': ScanFace,
+  '/ban-hang/hop-dong': FileText,
+  '/lop-nhom': Dumbbell,
+};
+
+const COT_THANH_DUOI = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5'] as const;
+
+interface ThanhDuoiProps {
+  items: NavItem[];
+  laMucSang: (href: string) => boolean;
+  /** Màn đang mở không nằm trên thanh: nút Menu sáng thay. */
+  menuSang: boolean;
+  menuMo: boolean;
+  onMoMenu: () => void;
+}
+
+/** Thanh điều hướng đáy — chỉ điện thoại (<768px). Ô cao 56px, icon + nhãn (CHUAN_UI.md §7). */
+function ThanhDuoi({ items, laMucSang, menuSang, menuMo, onMoMenu }: ThanhDuoiProps) {
+  const t = useT();
+  const o = (sang: boolean) =>
+    cn(
+      'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs',
+      sang ? 'font-semibold text-brand-ink' : 'text-muted hover:text-ink',
+    );
+  const bieuTuong = (Icon: LucideIcon, sang: boolean) => (
+    <span className={cn('grid h-7 w-12 place-items-center rounded-full', sang && 'bg-brand-soft')}>
+      <Icon className="h-5 w-5" aria-hidden />
+    </span>
+  );
+
+  return (
+    <nav
+      aria-label={t('nav.thanhDuoi')}
+      data-menu-chinh
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      <ul className={cn('grid', COT_THANH_DUOI[items.length])}>
+        {items.map((item) => {
+          const sang = laMucSang(item.href);
+          const Icon = ICON_THANH_DUOI[item.href] ?? (item.nhom ? ICON_NHOM[item.nhom] : LayoutDashboard);
+          return (
+            <li key={item.href}>
+              <Link href={item.href} aria-current={sang ? 'page' : undefined} className={o(sang)}>
+                {bieuTuong(Icon, sang)}
+                <span className="max-w-full truncate">{t(item.labelNganKey ?? item.labelKey)}</span>
+              </Link>
+            </li>
+          );
+        })}
+        <li>
+          {/* Ô hai dòng (icon + nhãn) — ngoại lệ tự dựng <button> của CHUAN_UI.md §3. */}
+          <button type="button" aria-expanded={menuMo} onClick={onMoMenu} className={o(menuSang)}>
+            {bieuTuong(Menu, menuSang)}
+            <span>{t('nav.menu')}</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const user = useSession();
   const pathname = usePathname();
@@ -209,6 +286,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     .filter(khop)
     .sort((a, b) => b.length - a.length)[0];
   const laMucSang = (href: string) => href === dangMo;
+  const thanhDuoi = navThanhDuoi(user);
 
   /* Đổi màn → con trỏ về tiêu đề màn (focus-on-route-change). Chỉ khi con trỏ đang ở menu hoặc
      chưa ở đâu — màn nào tự đặt con trỏ vào ô tìm kiếm thì không giành lại. */
@@ -232,7 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const lop = lopTheoCheDo(cheDo);
 
   return (
-    <div className="flex min-h-screen bg-bg">
+    <div className="flex min-h-dvh bg-bg">
       <a
         href="#noi-dung"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-ink focus:shadow-menu"
@@ -266,14 +344,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar onMoMenu={() => setMoNganKeo(true)} />
+        <Topbar />
 
-        {/* Màn hẹp: cùng cây menu trong ngăn kéo bên trái. */}
+        {/* Điện thoại: cùng cây menu trong ngăn kéo bên trái, kèm đổi ngôn ngữ / đăng xuất (thanh trên đã bỏ). */}
         <Drawer
           open={moNganKeo}
           onOpenChange={setMoNganKeo}
           title={t('nav.menu')}
-          className="left-0 right-auto max-w-xs md:hidden"
+          phia="trai"
+          className="md:hidden"
+          footer={
+            <div className="flex w-full items-center justify-between gap-2">
+              <NutDoiNgonNgu />
+              <LogoutButton />
+            </div>
+          }
         >
           <nav aria-label={t('nav.menu')} data-menu-chinh>
             <CayMenu
@@ -288,7 +373,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <DaiDuLieuMau />
 
-        <main id="noi-dung" ref={mainRef} tabIndex={-1} className="min-h-0 flex-1 overflow-auto focus:outline-none">
+        {/* Điện thoại: chừa chỗ cho thanh đáy (56px + vùng thanh vuốt) để dòng cuối không bị che;
+            lề trang `p-6` của các màn thu về 16px (một chỗ, không phải sửa từng page.tsx). */}
+        <main
+          id="noi-dung"
+          ref={mainRef}
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-auto focus:outline-none max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:[&>.p-6]:p-4"
+        >
           {/* V54 — màn Admin đã tắt cho vai trò này: không mở được kể cả gõ thẳng đường dẫn. */}
           {manDaTat(user, pathname) ? (
             <div className="p-6">
@@ -302,6 +394,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </main>
       </div>
+
+      <ThanhDuoi
+        items={thanhDuoi}
+        laMucSang={laMucSang}
+        menuSang={!thanhDuoi.some((item) => laMucSang(item.href))}
+        menuMo={moNganKeo}
+        onMoMenu={() => setMoNganKeo(true)}
+      />
     </div>
   );
 }

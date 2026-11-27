@@ -1,6 +1,7 @@
 'use client';
 
 import { Search } from 'lucide-react';
+import { ThanhLoc } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ROLE_KHOA, ROLE_ORDER, type Role } from '@/lib/auth/permissions';
 import { NHAN_VIEN_STATUS_KHOA, NHAN_VIEN_STATUS_ORDER, type BoPhan, type NhanVienStatus } from '../types';
@@ -26,18 +27,23 @@ interface Props {
 export function NhanVienFilters({ value, onChange, boPhan }: Props) {
   const t = useT();
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <div className="relative w-full sm:w-72">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-        <input
-          type="search"
-          aria-label={t('nhanVien.timKiem')}
-          placeholder={t('nhanVien.timKiem')}
-          value={value.search}
-          onChange={(e) => onChange({ ...value, search: e.target.value })}
-          className="field w-full pl-8"
-        />
-      </div>
+    <ThanhLoc
+      className="min-w-0"
+      soDangLoc={[value.vaiTro, value.boPhanId, value.trangThai].filter(Boolean).length}
+      tim={
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            type="search"
+            aria-label={t('nhanVien.timKiem')}
+            placeholder={t('nhanVien.timKiem')}
+            value={value.search}
+            onChange={(e) => onChange({ ...value, search: e.target.value })}
+            className="field w-full pl-8"
+          />
+        </div>
+      }
+    >
 
       <select
         aria-label={t('nhanVien.chucVu')}
@@ -88,6 +94,6 @@ export function NhanVienFilters({ value, onChange, boPhan }: Props) {
           </option>
         ))}
       </select>
-    </div>
+    </ThanhLoc>
   );
 }

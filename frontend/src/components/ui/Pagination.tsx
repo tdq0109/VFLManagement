@@ -14,7 +14,9 @@ import { Button } from './Button';
    - `onKichThuoc`: ô chọn 20 / 50 / 100 dòng mỗi trang;
    - `cuonToi`: đổi trang thì cuộn về đầu vùng này (thường là khung bảng).
 
-   Ẩn hẳn khi chỉ một trang và không còn gì để chọn. */
+   Ẩn hẳn khi chỉ một trang và không còn gì để chọn.
+
+   Điện thoại (<768px): chỉ còn ‹ trang hiện tại › — bỏ đầu/cuối, các ô số khác và "Đến trang". */
 
 export const KICH_THUOC_TRANG = [20, 50, 100] as const;
 
@@ -106,7 +108,7 @@ export function Pagination({
 
       {tong > 1 ? (
         <nav aria-label={t('phanTrang.dieuHuong')} className="flex flex-wrap items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label={t('phanTrang.trangDau')} disabled={trang <= 1} onClick={() => den(1)}>
+          <Button variant="ghost" size="icon" className="max-md:hidden" aria-label={t('phanTrang.trangDau')} disabled={trang <= 1} onClick={() => den(1)}>
             <ChevronsLeft className="h-4 w-4" aria-hidden />
           </Button>
           <Button variant="ghost" size="icon" aria-label={t('phanTrang.trangTruoc')} disabled={trang <= 1} onClick={() => den(trang - 1)}>
@@ -114,7 +116,7 @@ export function Pagination({
           </Button>
           {cacOTrang(trang, tong).map((o, i) =>
             o === '…' ? (
-              <span key={`cach-${i}`} className="px-1" aria-hidden>
+              <span key={`cach-${i}`} className="px-1 max-md:hidden" aria-hidden>
                 …
               </span>
             ) : (
@@ -125,7 +127,7 @@ export function Pagination({
                 aria-label={t('phanTrang.trangSo', { so: o })}
                 aria-current={o === trang ? 'page' : undefined}
                 onClick={() => den(o)}
-                className="min-w-8 px-2 tabular-nums max-xl:min-w-10"
+                className={cn('min-w-8 px-2 tabular-nums max-xl:min-w-10', o !== trang && 'max-md:hidden')}
               >
                 {o}
               </Button>
@@ -134,11 +136,11 @@ export function Pagination({
           <Button variant="ghost" size="icon" aria-label={t('phanTrang.trangSau')} disabled={trang >= tong} onClick={() => den(trang + 1)}>
             <ChevronRight className="h-4 w-4" aria-hidden />
           </Button>
-          <Button variant="ghost" size="icon" aria-label={t('phanTrang.trangCuoi')} disabled={trang >= tong} onClick={() => den(tong)}>
+          <Button variant="ghost" size="icon" className="max-md:hidden" aria-label={t('phanTrang.trangCuoi')} disabled={trang >= tong} onClick={() => den(tong)}>
             <ChevronsRight className="h-4 w-4" aria-hidden />
           </Button>
           {tong > 7 ? (
-            <label className="ml-2 flex items-center gap-1.5 text-xs">
+            <label className="ml-2 flex items-center gap-1.5 text-xs max-md:hidden">
               {t('phanTrang.denTrang')}
               <input
                 type="text"

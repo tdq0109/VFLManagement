@@ -75,7 +75,7 @@ export function ClbScreen() {
             <thead>
               <tr>
                 <Th>{t('clb.cot.ma')}</Th>
-                <Th>{t('clb.cot.ten')}</Th>
+                <Th tieuDeThe>{t('clb.cot.ten')}</Th>
                 <Th>{t('clb.cot.diaChi')}</Th>
                 <Th align="right">{t('clb.cot.nhanVien')}</Th>
                 <Th align="right">{t('clb.cot.taiKhoan')}</Th>

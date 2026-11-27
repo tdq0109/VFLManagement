@@ -17,7 +17,7 @@ export function HoiVienTable({ rows, onRowClick }: Props) {
       <thead>
         <tr>
           <Th>{t('hoiVien.maHV')}</Th>
-          <Th>{t('chung.hoTen')}</Th>
+          <Th tieuDeThe>{t('chung.hoTen')}</Th>
           <Th>{t('chung.dienThoai')}</Th>
           <Th>{t('chung.clb')}</Th>
           <Th>{t('chung.trangThai')}</Th>

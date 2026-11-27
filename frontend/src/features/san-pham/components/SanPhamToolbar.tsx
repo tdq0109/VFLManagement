@@ -1,7 +1,7 @@
 'use client';
 
 import { Download, LayoutGrid, List, Plus, Search, X } from 'lucide-react';
-import { Button, MultiSelect, NhomChon } from '@/components/ui';
+import { Button, MultiSelect, NhomChon, ThanhLoc } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import {
@@ -87,22 +87,69 @@ export function SanPhamToolbar({
     value.nhomPt.length > 0 ||
     value.locationIds.length > 0;
 
+  const soDangLoc = [value.trangThai, value.loaiHinh.length ? value.loaiHinh : value.nhomPt, value.locationIds].filter((x) => x.length > 0).length;
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="relative min-w-[200px] flex-[2_1_240px]">
-        <span className="sr-only">{t('sanPham.timKiem')}</span>
-        <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-          aria-hidden
-        />
-        <input
-          type="search"
-          value={value.search}
-          onChange={(e) => onChange({ ...value, search: e.target.value })}
-          placeholder={t('sanPham.timKiem')}
-          className="field h-9 py-1.5 pl-8 text-sm"
-        />
-      </label>
+    <ThanhLoc
+      soDangLoc={soDangLoc}
+      tim={
+        <label className="relative min-w-[200px] flex-[2_1_240px]">
+          <span className="sr-only">{t('sanPham.timKiem')}</span>
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={value.search}
+            onChange={(e) => onChange({ ...value, search: e.target.value })}
+            placeholder={t('sanPham.timKiem')}
+            className="field h-9 py-1.5 pl-8 text-sm"
+          />
+        </label>
+      }
+      cuoi={
+        <>
+          {dangLoc ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9"
+              onClick={() =>
+                onChange({ search: '', loai: [], trangThai: [], loaiHinh: [], nhomPt: [], locationIds: [] })
+              }
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
+              {t('sanPham.boLoc.xoaLoc')}
+            </Button>
+          ) : null}
+
+          <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full">
+            <NhomChon
+              aria-label={t('sanPham.xem.nhan')}
+              value={cheDoXem}
+              onChange={onCheDoXem}
+              options={[
+                { value: 'bang', label: t('sanPham.xem.bang'), icon: List },
+                { value: 'the', label: t('sanPham.xem.the'), icon: LayoutGrid },
+              ]}
+            />
+
+            <Button variant="ghost" className="h-9" disabled={!xuatDuoc} onClick={onXuatExcel}>
+              <Download className="h-4 w-4" aria-hidden />
+              {t('sanPham.xuatExcel')}
+            </Button>
+
+            {onThem ? (
+              <Button className="h-9" onClick={onThem}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {t('sanPham.them')}
+              </Button>
+            ) : null}
+          </div>
+        </>
+      }
+    >
 
       <MultiSelect<SanPhamStatus>
         nhan={t('chung.trangThai')}
@@ -150,43 +197,6 @@ export function SanPhamToolbar({
         ))}
       </select>
 
-      {dangLoc ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-9"
-          onClick={() =>
-            onChange({ search: '', loai: [], trangThai: [], loaiHinh: [], nhomPt: [], locationIds: [] })
-          }
-        >
-          <X className="h-3.5 w-3.5" aria-hidden />
-          {t('sanPham.boLoc.xoaLoc')}
-        </Button>
-      ) : null}
-
-      <div className="ml-auto flex items-center gap-2">
-        <NhomChon
-          aria-label={t('sanPham.xem.nhan')}
-          value={cheDoXem}
-          onChange={onCheDoXem}
-          options={[
-            { value: 'bang', label: t('sanPham.xem.bang'), icon: List },
-            { value: 'the', label: t('sanPham.xem.the'), icon: LayoutGrid },
-          ]}
-        />
-
-        <Button variant="ghost" className="h-9" disabled={!xuatDuoc} onClick={onXuatExcel}>
-          <Download className="h-4 w-4" aria-hidden />
-          {t('sanPham.xuatExcel')}
-        </Button>
-
-        {onThem ? (
-          <Button className="h-9" onClick={onThem}>
-            <Plus className="h-4 w-4" aria-hidden />
-            {t('sanPham.them')}
-          </Button>
-        ) : null}
-      </div>
-    </div>
+    </ThanhLoc>
   );
 }

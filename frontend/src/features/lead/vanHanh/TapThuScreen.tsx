@@ -90,7 +90,7 @@ export function TapThuScreen() {
             <thead>
               <tr>
                 <Th>{t('vanHanh.cot.luc')}</Th>
-                <Th>{t('vanHanh.cot.khach')}</Th>
+                <Th tieuDeThe>{t('vanHanh.cot.khach')}</Th>
                 <Th>{t('vanHanh.cot.loai')}</Th>
                 <Th>{t('vanHanh.tapThu.ma')}</Th>
                 <Th>{t('vanHanh.cot.hlv')}</Th>

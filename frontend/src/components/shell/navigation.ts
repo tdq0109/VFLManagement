@@ -31,6 +31,8 @@ export interface NavItem {
   nhom?: NhomNav;
   /** Nhãn khi hiện như mục con trong nhóm (tránh trùng tên nhóm); không có thì dùng `labelKey`. */
   labelConKey?: string;
+  /** Nhãn ngắn trên thanh đáy điện thoại (ô hẹp ~75px); không có thì dùng `labelKey`. */
+  labelNganKey?: string;
 }
 
 /* Nhóm trên menu — chốt 17/11/2026, 8 nhóm theo thứ tự này. Chỉ là cách HIỆN, không đổi
@@ -122,6 +124,7 @@ export const NAV: readonly NavItem[] = [
     href: '/lead',
     nhom: 'khachTiemNang',
     labelConKey: 'nav.nhom.khachTiemNang.lead',
+    labelNganKey: 'nav.ngan.lead',
     minRole: 'manager',
     hoacQuyen: ['LEAD_VIEW_ALL'],
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED', 'LEAD_VIEW_ALL'],
@@ -130,6 +133,7 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.hieuSuatCuaToi',
     href: '/lead/cua-toi',
     nhom: 'khachTiemNang',
+    labelNganKey: 'nav.ngan.hieuSuat',
     anTuRole: 'manager',
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
   },
@@ -137,13 +141,14 @@ export const NAV: readonly NavItem[] = [
     labelKey: 'nav.manLamViec',
     href: '/lead/cua-toi/lam-viec',
     nhom: 'khachTiemNang',
+    labelNganKey: 'nav.ngan.lamViec',
     anTuRole: 'manager',
     permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'],
   },
   /* Vận hành CRM (LeadVanHanhController): MỘT mục menu, bốn tab bên trong — Lịch hẹn, Lễ tân,
      Tập thử, Cảnh báo SLA (/lead/van-hanh/*). Cùng hai mã quyền đọc lead với các mục trên; mỗi
      người chỉ thấy lead trong tầm của mình, chỉnh ngưỡng SLA chỉ Quản lý trở lên. */
-  { labelKey: 'nav.vanHanhCrm', href: '/lead/van-hanh', nhom: 'khachTiemNang', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
+  { labelKey: 'nav.vanHanhCrm', labelNganKey: 'nav.ngan.vanHanh', href: '/lead/van-hanh', nhom: 'khachTiemNang', permissionAny: ['LEAD_VIEW', 'LEAD_VIEW_ASSIGNED'] },
   { labelKey: 'nav.hoiVien', href: '/hoi-vien', nhom: 'hoiVien', labelConKey: 'nav.nhom.hoiVien.danhSach', },
   {
     labelKey: 'nav.khachHang',
@@ -157,6 +162,7 @@ export const NAV: readonly NavItem[] = [
      (Quản lý trở lên luôn thấy — backend cho hasAnyRole ADMIN/DIRECTOR/MANAGER). */
   {
     labelKey: 'nav.taiTuc',
+    labelNganKey: 'nav.ngan.taiTuc',
     href: '/tai-tuc',
     nhom: 'hoiVien',
     permissionAny: ['REPORT_SALES', 'LEAD_VIEW', 'LEAD_WORK', 'MEMBER_VIEW'],
@@ -343,6 +349,38 @@ export function visibleNav(user: NguoiXemMenu): NavItem[] {
   /* V54 — màn mở đầu của vai trò đứng đầu menu; đó cũng là màn mở ra khi vào `/` (trangMacDinhCua). */
   const dau = thay.find((item) => item.href === user.manMoDau);
   return dau ? [dau, ...thay.filter((item) => item !== dau)] : thay;
+}
+
+/* Thanh đáy điện thoại (<768px, CHUAN_UI.md §7): tối đa 4 màn + nút "Menu" mở cây menu đầy đủ.
+   Lấy màn mở đầu (màn `/` đưa tới) trước, rồi theo thứ tự ưu tiên dưới đây — chỉ những màn người đó
+   thấy được. Thứ tự là màn hay dùng khi cầm điện thoại: làm lead, check-in, lịch, tra hội viên. */
+const UU_TIEN_THANH_DUOI: readonly string[] = [
+  '/lead/cua-toi/lam-viec',
+  '/lead',
+  '/check-in',
+  '/lich-pt',
+  '/hoi-vien',
+  '/lead/van-hanh',
+  '/tong-quan',
+  '/ban-hang/hop-dong',
+  '/ban-hang/quay',
+  '/lop-nhom',
+];
+export const SO_MUC_THANH_DUOI = 4;
+
+/** Các mục của thanh đáy cho người này (đã lọc quyền), tối đa `SO_MUC_THANH_DUOI`. */
+export function navThanhDuoi(user: NguoiXemMenu): NavItem[] {
+  const thay = visibleNav(user);
+  const theoHref = new Map(thay.map((item) => [item.href, item]));
+  const ra: NavItem[] = [];
+  const them = (item: NavItem | undefined) => {
+    if (item && !ra.includes(item) && ra.length < SO_MUC_THANH_DUOI) ra.push(item);
+  };
+  /* Màn mở ra khi vào `/` (manMoDau của vai trò, không có thì màn mặc định đầu tiên người đó thấy). */
+  const moDau = user.manMoDau ?? trangMacDinhCua(user);
+  them(thay.find((item) => item.href === moDau));
+  UU_TIEN_THANH_DUOI.forEach((href) => them(theoHref.get(href)));
+  return ra;
 }
 
 /** Những gì của người dùng mà việc lọc menu cần. */

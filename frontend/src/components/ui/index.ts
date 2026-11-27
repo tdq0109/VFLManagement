@@ -23,3 +23,4 @@ export { ChonMot } from './ChonMot';
 export { VungNhap } from './VungNhap';
 export { ThanhTab, type MucTab } from './ThanhTab';
 export { Chip, type ChipProps } from './Chip';
+export { ThanhLoc } from './ThanhLoc';
