@@ -132,7 +132,8 @@ export function HoiVienScreen() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HoiVienFilters value={filters} onChange={changeFilters} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={cuonCotTakeCare} aria-pressed={oCotTakeCare}>
+          {/* Điện thoại: bảng thành thẻ, mọi trường đã hiện — nút cuộn ngang không còn việc. */}
+          <Button variant="ghost" className="max-md:hidden" onClick={cuonCotTakeCare} aria-pressed={oCotTakeCare}>
             {oCotTakeCare ? <ArrowLeftToLine className="h-4 w-4" aria-hidden /> : <ArrowRightToLine className="h-4 w-4" aria-hidden />}
             {t(oCotTakeCare ? 'hoiVien.takeCare.veDauBang' : 'hoiVien.takeCare.xemCot')}
           </Button>
