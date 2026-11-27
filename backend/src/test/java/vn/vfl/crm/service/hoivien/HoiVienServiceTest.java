@@ -67,6 +67,8 @@ class HoiVienServiceTest {
     @Mock private vn.vfl.crm.service.hoivien.policy.MemberCreationPolicyProvider memberCreationPolicyProvider;
     @Mock private vn.vfl.crm.repository.MembershipRepository membershipRepository;
     @Mock private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
+    @Mock private HoiVienBoSungQuery boSungQuery;
+    @Mock private HoiVienTakeCareService takeCareService;
 
     private MemberScopeResolver scopeResolver;
     private MemberContactMasker contactMasker;
@@ -79,7 +81,7 @@ class HoiVienServiceTest {
         contactMasker = new MemberContactMasker(permissionEvaluator);
         service = new HoiVienService(memberRepository, customerRepository, branchRepository,
                 scopeResolver, contactMasker, auditService, memberProvisioningService,
-                memberCreationPolicyProvider, membershipRepository);
+                memberCreationPolicyProvider, membershipRepository, boSungQuery, takeCareService);
         /* Đổi họ tên đi qua HoSoKhachService (luật SYS-06 dùng chung với màn khách hàng). Ở đây
            chỉ cần nó ghi tên mới; luật khoá tên sau hợp đồng có test riêng. */
         org.springframework.test.util.ReflectionTestUtils.setField(service, "hoSoKhach", hoSoKhach);
@@ -93,6 +95,7 @@ class HoiVienServiceTest {
         // Nobody holds a package unless a test says so, so `chuaCoGoi` is true by default.
         when(membershipRepository.findCustomerIdsHoldingPackage(any(), any()))
                 .thenReturn(java.util.Set.of());
+        when(boSungQuery.cho(any(), any(), any())).thenReturn(java.util.Map.of());
         authenticateAt(MY_BRANCH);
     }
 

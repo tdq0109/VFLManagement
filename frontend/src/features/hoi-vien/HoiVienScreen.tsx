@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { Settings2 } from 'lucide-react';
+import { ArrowLeftToLine, ArrowRightToLine, Settings2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Drawer, Pagination, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -28,7 +28,7 @@ const coGiaTri = <T extends string>(v: string): T | undefined => (v ? (v as T) :
 
 type Panel =
   | { mode: 'closed' }
-  | { mode: 'detail'; id: string; tab?: 'profile' | 'packages' }
+  | { mode: 'detail'; id: string; tab?: 'profile' | 'packages' | 'takeCare' }
   | { mode: 'edit'; id: string };
 
 function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
@@ -55,6 +55,16 @@ export function HoiVienScreen() {
   );
   const page = ds.trang;
   const khung = useRef<HTMLDivElement>(null);
+  /* Cột take care nằm ngoài khung nhìn ban đầu; nút này cuộn ngang tới / về (bàn phím và tablet
+     không có thanh cuộn ngang dễ bấm). */
+  const [oCotTakeCare, setOCotTakeCare] = useState(false);
+  function cuonCotTakeCare() {
+    const cuon = khung.current?.querySelector('table')?.parentElement;
+    if (!cuon) return;
+    const toi = !oCotTakeCare;
+    cuon.scrollTo({ left: toi ? cuon.scrollWidth : 0, behavior: 'smooth' });
+    setOCotTakeCare(toi);
+  }
   const [formChuaLuu, setFormChuaLuu] = useState(false);
   /* Deep-link từ chi tiết hợp đồng: `/hoi-vien?hoiVien=<id>&goi=<id>`.
 
@@ -122,6 +132,10 @@ export function HoiVienScreen() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HoiVienFilters value={filters} onChange={changeFilters} />
         <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={cuonCotTakeCare} aria-pressed={oCotTakeCare}>
+            {oCotTakeCare ? <ArrowLeftToLine className="h-4 w-4" aria-hidden /> : <ArrowRightToLine className="h-4 w-4" aria-hidden />}
+            {t(oCotTakeCare ? 'hoiVien.takeCare.veDauBang' : 'hoiVien.takeCare.xemCot')}
+          </Button>
           {/* KHÔNG còn nút "Thêm hội viên" và "Cấp gói từ đơn".
 
               Quyết định nghiệp vụ 24/09 (docs/contracts/contract-flow-and-permissions.md §3.4):
@@ -153,6 +167,7 @@ export function HoiVienScreen() {
             <HoiVienTable
               rows={result.items}
               onRowClick={(id) => setPanel({ mode: 'detail', id })}
+              onXemGoi={(id) => setPanel({ mode: 'detail', id, tab: 'packages' })}
             />
             <Pagination
               page={result.page}
@@ -198,6 +213,7 @@ export function HoiVienScreen() {
 
           {hv && panel.mode === 'detail' ? (
             <HoiVienDetail
+              key={`${hv.id}-${panel.tab ?? ''}`}
               hoiVien={hv}
               canEdit={permissions.canUpdate(hv.locationId) && !hv.contactMasked}
               canChangeStatus={permissions.canChangeStatus(hv.locationId)}

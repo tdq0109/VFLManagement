@@ -8,6 +8,7 @@ import type {
   EffectiveGrantsResponse,
   EmployeeOption,
   FreezeSubmitCommand,
+  GhiTakeCareInput,
   GrantResult,
   HoiVien,
   HoiVienCreateInput,
@@ -31,6 +32,9 @@ import type {
   RenewalResult,
   StaffAssignment,
   StaffAssignmentCommand,
+  TakeCare,
+  LanTakeCareGanNhat,
+  VaiTroTakeCare,
   UsageAdjustmentCommand,
   UsageLedgerEntry,
   TrangThaiBaoLuu,
@@ -74,6 +78,43 @@ interface HoiVienWire {
   updatedAt?: string | null;
   contactMasked?: boolean | null;
   chuaCoGoi?: boolean | null;
+  goiConHan?: { ten: string; hetHan: string }[] | null;
+  ngayHetHan?: string | null;
+  saleTakeCareTen?: string | null;
+  ptTakeCareTen?: string | null;
+  saleTakeCareLuc?: string | null;
+  saleTakeCareGhiChu?: string | null;
+  ptTakeCareLuc?: string | null;
+  ptTakeCareGhiChu?: string | null;
+  takeCareDuocGhi?: string[] | null;
+}
+
+interface TakeCareWire {
+  id: string;
+  vaiTro: string;
+  nhanVienId: string;
+  nhanVienTen: string;
+  thoiDiem: string;
+  ghiChu: string;
+}
+
+function lanTakeCare(luc?: string | null, ghiChu?: string | null): LanTakeCareGanNhat | undefined {
+  return luc ? { luc, ghiChu: ghiChu ?? '' } : undefined;
+}
+
+function laVaiTroTakeCare(v: string): v is VaiTroTakeCare {
+  return v === 'sale' || v === 'pt';
+}
+
+function mapTakeCare(wire: TakeCareWire): TakeCare {
+  return {
+    id: String(wire.id),
+    vaiTro: wire.vaiTro === 'pt' ? 'pt' : 'sale',
+    nhanVienId: String(wire.nhanVienId),
+    nhanVienTen: wire.nhanVienTen,
+    thoiDiem: wire.thoiDiem,
+    ghiChu: wire.ghiChu,
+  };
 }
 
 interface HoiVienPageWire {
@@ -363,6 +404,13 @@ function mapHoiVien(wire: HoiVienWire): HoiVien {
     updatedAt: wire.updatedAt ?? undefined,
     contactMasked: wire.contactMasked ?? false,
     chuaCoGoi: wire.chuaCoGoi ?? false,
+    goiConHan: wire.goiConHan ?? [],
+    ngayHetHan: wire.ngayHetHan ?? undefined,
+    saleTakeCareTen: wire.saleTakeCareTen ?? undefined,
+    ptTakeCareTen: wire.ptTakeCareTen ?? undefined,
+    saleTakeCare: lanTakeCare(wire.saleTakeCareLuc, wire.saleTakeCareGhiChu),
+    ptTakeCare: lanTakeCare(wire.ptTakeCareLuc, wire.ptTakeCareGhiChu),
+    takeCareDuocGhi: (wire.takeCareDuocGhi ?? []).filter(laVaiTroTakeCare),
   };
 }
 
@@ -604,6 +652,14 @@ export const hoiVienApi = {
   },
   async detail(id: string): Promise<HoiVien> {
     return mapHoiVien(await api.get<HoiVienWire>(`${PROFILE_BASE}/${id}`));
+  },
+  /** Lịch sử take care, mới nhất trước. `id` là id hồ sơ hội viên. */
+  async takeCare(id: string, page: number, pageSize: number): Promise<Paged<TakeCare>> {
+    const wire = await api.get<Paged<TakeCareWire>>(`/v1/hoi-vien/${id}/take-care`, { query: { page, pageSize } });
+    return { ...wire, items: wire.items.map(mapTakeCare) };
+  },
+  async ghiTakeCare(id: string, input: GhiTakeCareInput): Promise<TakeCare> {
+    return mapTakeCare(await api.post<TakeCareWire>(`/v1/hoi-vien/${id}/take-care`, input));
   },
   async create(input: HoiVienCreateInput): Promise<HoiVien> {
     return mapHoiVien(await api.post<HoiVienWire>(PROFILE_BASE, input));

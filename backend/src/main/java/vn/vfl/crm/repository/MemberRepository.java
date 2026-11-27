@@ -87,7 +87,23 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
                                                AND ms.validUntil >= :bayGio AND ms.validUntil < :sapHetHan)))))
             """;
 
-    @Query(value = "SELECT m FROM Member m JOIN m.customer c JOIN m.homeBranch b " + DIEU_KIEN_HOI_VIEN + " ORDER BY m.id DESC",
+    /*
+     * Thứ tự mặc định (27/11/2026): hội viên còn gói còn hạn trước — ngày hết hạn xa nhất của họ gần nhất đứng
+     * đầu; rồi hội viên đã hết hạn — hết hạn gần đây trước; hội viên chưa từng có gói đứng cuối; cùng mức thì
+     * id giảm dần (khoá phụ để trang ổn định). "Còn hạn" = gói active / frozen có validUntil sau :bayGio, khớp
+     * HoiVienBoSungQuery.
+     */
+    String THU_TU_HOI_VIEN = """
+             ORDER BY (SELECT MAX(ms1.validUntil) FROM MembershipParticipant pa1 JOIN pa1.membership ms1
+                        WHERE pa1.tenant.id = m.tenant.id AND pa1.customer.id = c.id
+                          AND ms1.status IN ('active', 'frozen') AND ms1.validUntil > :bayGio) ASC NULLS LAST,
+                      (SELECT MAX(ms2.validUntil) FROM MembershipParticipant pa2 JOIN pa2.membership ms2
+                        WHERE pa2.tenant.id = m.tenant.id AND pa2.customer.id = c.id
+                          AND ms2.status IN ('active', 'frozen', 'expired', 'exhausted')) DESC NULLS LAST,
+                      m.id DESC
+            """;
+
+    @Query(value = "SELECT m FROM Member m JOIN m.customer c JOIN m.homeBranch b " + DIEU_KIEN_HOI_VIEN + THU_TU_HOI_VIEN,
             countQuery = "SELECT COUNT(m) FROM Member m JOIN m.customer c JOIN m.homeBranch b " + DIEU_KIEN_HOI_VIEN)
     @EntityGraph(attributePaths = {"customer", "homeBranch", "tenant"})
     Page<Member> search(@Param("tenantId") Long tenantId,
