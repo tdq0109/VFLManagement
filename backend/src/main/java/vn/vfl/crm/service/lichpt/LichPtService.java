@@ -757,7 +757,8 @@ public class LichPtService {
                     String.valueOf(branch), (String) r[21],
                     lng(r[22]).intValue(), datDuoc,
                     lng(r[23]).intValue() > 0 ? lng(r[23]).intValue() : null,
-                    lng(r[23]).intValue() > 0 ? Math.max(0, lng(r[23]).intValue() - lng(r[24]).intValue()) : null));
+                    lng(r[23]).intValue() > 0 ? Math.max(0, lng(r[23]).intValue() - lng(r[24]).intValue()) : null,
+                    (String) r[25]));
         }
         return out;
     }
@@ -786,7 +787,8 @@ public class LichPtService {
                    tr.employee_id as hlv_id, tr.full_name as hlv_ten,
                    o.branch_id, br.name as branch_name,
                    coalesce(sap.n, 0) as buoi_sap_toi,
-                   coalesce(tg.tang, 0) as buoi_tang, coalesce(tg.da_dung, 0) as buoi_tang_da_dung
+                   coalesce(tg.tang, 0) as buoi_tang, coalesce(tg.da_dung, 0) as buoi_tang_da_dung,
+                   oi.description_snapshot as ten_goi
               from membership_entitlements e
               join memberships m on m.id = e.membership_id
               join order_items oi on oi.id = m.order_item_id

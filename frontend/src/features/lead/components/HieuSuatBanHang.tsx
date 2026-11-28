@@ -300,7 +300,7 @@ function BangNguoiBan({
           <thead>
             <tr className="bg-bg/60">
               <Th className="w-8">#</Th>
-              <Th>{t('lead.hieuSuat.nguoiBan')}</Th>
+              <Th tieuDeThe>{t('lead.hieuSuat.nguoiBan')}</Th>
               <Th align="right">{t('lead.hieuSuat.cot.lead')}</Th>
               <Th align="right">{t('lead.hieuSuat.cot.phanHoi')}</Th>
               <Th align="right">{t('lead.hieuSuat.cot.book')}</Th>

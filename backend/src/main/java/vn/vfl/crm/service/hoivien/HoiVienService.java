@@ -56,6 +56,8 @@ public class HoiVienService {
     private final MemberProvisioningService memberProvisioningService;
     private final MemberCreationPolicyProvider memberCreationPolicyProvider;
     private final vn.vfl.crm.repository.MembershipRepository membershipRepository;
+    private final HoiVienBoSungQuery boSungQuery;
+    private final HoiVienTakeCareService takeCareService;
 
     // ═══════════════════════════════════════════════════════════════
     // Read
@@ -141,8 +143,12 @@ public class HoiVienService {
                 .map(m -> m.getCustomer().getId())
                 .toList());
 
+        Map<Long, HoiVienBoSungQuery.BoSung> boSung = boSungQuery.cho(tenantId,
+                result.getContent().stream().map(Member::getId).toList(), bayGio);
+
         List<HoiVienResponse> items = result.getContent().stream()
-                .map(m -> toResponse(m, principal, holders))
+                .map(m -> toResponse(m, principal, holders,
+                        boSung.getOrDefault(m.getId(), HoiVienBoSungQuery.BoSung.TRONG)))
                 .toList();
 
         return HoiVienPageResponse.builder()
@@ -158,7 +164,10 @@ public class HoiVienService {
     public HoiVienResponse getById(Long id) {
         TenantUserPrincipal principal = requirePrincipal();
         Member member = loadInScope(principal, id, MemberScopeResolver.PERM_VIEW);
-        return toResponse(member, principal);
+        HoiVienResponse r = toResponse(member, principal);
+        r.setTakeCareDuocGhi(takeCareService.duocGhi(principal, member));
+        r.setTakeCareQuanLy(takeCareService.quanLy(principal, member));
+        return r;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -433,7 +442,10 @@ public class HoiVienService {
     private HoiVienResponse toResponse(Member m, TenantUserPrincipal principal) {
         Set<Long> holders = holdersOf(principal.getActiveTenantId(),
                 List.of(m.getCustomer().getId()));
-        return toResponse(m, principal, holders);
+        HoiVienBoSungQuery.BoSung boSung = boSungQuery
+                .cho(principal.getActiveTenantId(), List.of(m.getId()), OffsetDateTime.now(MUI_GIO))
+                .getOrDefault(m.getId(), HoiVienBoSungQuery.BoSung.TRONG);
+        return toResponse(m, principal, holders, boSung);
     }
 
     /** Of these customers, the ones that already hold a package. Empty input, empty answer. */
@@ -446,7 +458,8 @@ public class HoiVienService {
     }
 
     private HoiVienResponse toResponse(Member m, TenantUserPrincipal principal,
-                                       Set<Long> customersHoldingPackage) {
+                                       Set<Long> customersHoldingPackage,
+                                       HoiVienBoSungQuery.BoSung boSung) {
         Customer c = m.getCustomer();
         Branch b = m.getHomeBranch();
 
@@ -479,6 +492,14 @@ public class HoiVienService {
                 .updatedAt(m.getUpdatedAt())
                 .contactMasked(canReadContacts ? null : Boolean.TRUE)
                 .chuaCoGoi(!customersHoldingPackage.contains(c.getId()))
+                .goiConHan(boSung.goiConHan())
+                .ngayHetHan(boSung.ngayHetHan())
+                .saleTakeCareTen(boSung.saleTen())
+                .ptTakeCareTen(boSung.ptTen())
+                .saleTakeCareLuc(boSung.saleLuc())
+                .saleTakeCareGhiChu(boSung.saleGhiChu())
+                .ptTakeCareLuc(boSung.ptLuc())
+                .ptTakeCareGhiChu(boSung.ptGhiChu())
                 .build();
     }
 

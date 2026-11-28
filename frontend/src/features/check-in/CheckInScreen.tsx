@@ -697,7 +697,7 @@ function LuotHomNay({ locationId, onChon }: { locationId: string; onChon: (khach
           <thead>
             <tr>
               <Th>{t('checkIn.cot.gio')}</Th>
-              <Th>{t('checkIn.cot.khach')}</Th>
+              <Th tieuDeThe>{t('checkIn.cot.khach')}</Th>
               <Th>{t('checkIn.cot.ketQua')}</Th>
             </tr>
           </thead>

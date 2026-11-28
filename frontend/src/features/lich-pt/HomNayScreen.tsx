@@ -115,7 +115,7 @@ export function HomNayScreen() {
             <thead>
               <tr>
                 <Th>{t('lichPt.cot.gio')}</Th>
-                <Th>{t('lichPt.cot.khach')}</Th>
+                <Th tieuDeThe>{t('lichPt.cot.khach')}</Th>
                 <Th>{t('lichPt.cot.goi')}</Th>
                 <Th>{t('lichPt.hlv')}</Th>
                 {!locationId ? <Th>{t('lichPt.cot.clb')}</Th> : null}

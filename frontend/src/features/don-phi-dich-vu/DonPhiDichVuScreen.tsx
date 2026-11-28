@@ -67,7 +67,7 @@ export function DonPhiDichVuScreen() {
             <thead>
               <tr>
                 <Th>{t('donPhi.maDon')}</Th>
-                <Th>{t('donPhi.khachHang')}</Th>
+                <Th tieuDeThe>{t('donPhi.khachHang')}</Th>
                 <Th>{t('donPhi.khoanPhi')}</Th>
                 <Th align="right">{t('donPhi.tong')}</Th>
                 <Th align="right">{t('donPhi.daThuCot')}</Th>

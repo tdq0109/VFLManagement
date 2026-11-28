@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import { Toaster } from '@/components/ui';
 import { ngonNguTrenServer, tTrenServer } from '@/lib/i18n/ngonNguServer';
@@ -15,6 +15,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await tTrenServer();
   return { title: t('app.name'), description: t('app.tagline') };
 }
+
+/* viewportFit "cover": trang phủ cả vùng tai thỏ / thanh vuốt của điện thoại để env(safe-area-inset-*)
+   có giá trị — thanh điều hướng đáy và chân sheet tự chừa phần đó (CHUAN_UI.md §1). Không khoá phóng to. */
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 /* lang lấy từ cookie chứ không phải hằng "vi": trình đọc màn hình chọn giọng
    theo thuộc tính này, mà trước đây nó luôn là "vi" cho tới khi hydrate xong.

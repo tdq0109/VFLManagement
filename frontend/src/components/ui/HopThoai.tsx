@@ -54,7 +54,7 @@ export function HopThoai({
           onOpenAutoFocus={khung.khiMoTuFocus}
           onEscapeKeyDown={khung.khiEsc}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] w-full flex-col rounded-t-card bg-surface shadow-menu focus:outline-none',
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full flex-col rounded-t-card bg-surface shadow-menu focus:outline-none',
             'sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-card',
             RONG[size],
           )}
@@ -73,7 +73,7 @@ export function HopThoai({
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
       {khung.hoiBoThayDoi}

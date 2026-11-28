@@ -14,7 +14,7 @@ Quy ước nhóm (git, commit, PR): `../CONTRIBUTING.md`. Backend đi kèm: `../
 
 ## Bắt buộc
 
-1. **Thiết bị**: máy tính ≥1280px + tablet ngang 1024px. Cỡ máy tính là gốc, nâng cho tablet bằng `max-xl:` (vd. `h-8 max-xl:h-10`), **không** viết `xl:` để thu nhỏ.
+1. **Thiết bị**: máy tính ≥1280px + tablet ngang 1024px + điện thoại 375–767px. Cỡ máy tính là gốc, nâng cho tablet bằng `max-xl:` (vd. `h-8 max-xl:h-10`), chỉnh cho điện thoại bằng `max-md:`; **không** viết `xl:` để thu nhỏ. Bảng tự thành thẻ trên điện thoại: cột tên không đứng đầu thì `<Th tieuDeThe>`; bảng ma trận / lịch `theTrenDienThoai={false}`. Hàng tìm + ≥3 ô lọc bọc `<ThanhLoc>`. Cố định ở đáy thì chừa `env(safe-area-inset-bottom)`; chiều cao dùng `dvh`.
 2. **Màu**: chỉ token trong `tailwind.config.ts`. Không `#hex`, không `red-700` / `slate-500`… Viền ô nhập dùng `.field` (đã có `line-strong`).
 3. **Chữ**: tối thiểu `text-xs`. `text-2xs` chỉ cho pill/badge. Cấm `text-[10px]`, `text-[11px]`.
 4. **Nút**: luôn `<Button>`. Nút chỉ có icon: `size="icon"` + `aria-label`. Liên kết dạng chữ: `variant="link"`. Nhóm chọn một (≤5 giá trị, có thể kèm icon): `<NhomChon>`. Chip gợi ý / bật-tắt: `<Chip>`. Không tự style `<button>` — ngoại lệ là thẻ bấm được nhiều dòng và các trường hợp liệt kê ở CHUAN_UI §3.
@@ -35,4 +35,4 @@ Quy ước nhóm (git, commit, PR): `../CONTRIBUTING.md`. Backend đi kèm: `../
 ## Trước khi báo xong
 
 - `npm run kiem-tra` (tsc + eslint + build) sạch; `npm run i18n-con-lai` không tăng.
-- Tự soát checklist §10 của `docs/CHUAN_UI.md`, nhất là: mở ở 1024px không cuộn ngang cả trang.
+- Tự soát checklist §10 của `docs/CHUAN_UI.md`, nhất là: mở ở 1024px và 375px không cuộn ngang cả trang.

@@ -4,7 +4,7 @@ import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { useId, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Printer, X, XCircle } from 'lucide-react';
-import { Button, Card, Drawer, FormField, GioInput, HopThoai, MoneyInput, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
+import { Button, Card, Drawer, FormField, GioInput, HopThoai, MoneyInput, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, ThanhLoc, toast, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -130,7 +130,42 @@ export function PhieuThuScreen() {
 
   return (
     <div className="space-y-4">
-      <Card className="flex flex-wrap items-end gap-3">
+      <Card>
+        {/* Điện thoại: chỉ còn ô tìm + "Bộ lọc" + nút lập; máy tính giữ thứ tự cũ (ô tìm ở cuối nhờ order). */}
+        <ThanhLoc
+          className="items-end gap-3"
+          soDangLoc={[tuNgay, denNgay, tuGio || denGio, phuongThuc, trangThai, loaiTT, nguoiThu, tienTu || tienDen].filter(Boolean).length}
+          tim={
+            <div className="flex-1 md:order-1">
+              <FormField label={t('phieuThu.loc.tim')} htmlFor="pt-q">
+                <input
+                  id="pt-q"
+                  type="search"
+                  className="field min-w-56"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={t('phieuThu.loc.timGoiY')}
+                />
+              </FormField>
+            </div>
+          }
+          cuoi={
+            <>
+              {dangLocThem ? (
+                <Button variant="ghost" onClick={xoaLocThem}>
+                  <X className="h-4 w-4" aria-hidden />
+                  {t('loc.xoaLocThem')}
+                </Button>
+              ) : null}
+              {lapDuoc ? (
+                <Button className="md:order-2" onClick={() => setMoLap(true)}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t('phieuThu.lap')}
+                </Button>
+              ) : null}
+            </>
+          }
+        >
         <FormField label={t('phieuThu.loc.tuNgay')} htmlFor="pt-tu">
           <NgayInput id="pt-tu" className="field" value={tuNgay} onChange={(e) => setTuNgay(e.target.value)} />
         </FormField>
@@ -196,31 +231,8 @@ export function PhieuThuScreen() {
               onValueChange={(v) => setTienDen(v || null)} />
           </div>
         </FormField>
-        {dangLocThem ? (
-          <Button variant="ghost" onClick={xoaLocThem}>
-            <X className="h-4 w-4" aria-hidden />
-            {t('loc.xoaLocThem')}
-          </Button>
-        ) : null}
+        </ThanhLoc>
         {/* Gõ là lọc (300ms sau khi dừng gõ) — CHUAN_UI §5. */}
-        <div className="flex-1">
-          <FormField label={t('phieuThu.loc.tim')} htmlFor="pt-q">
-            <input
-              id="pt-q"
-              type="search"
-              className="field min-w-56"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t('phieuThu.loc.timGoiY')}
-            />
-          </FormField>
-        </div>
-        {lapDuoc ? (
-          <Button onClick={() => setMoLap(true)}>
-            <Plus className="h-4 w-4" aria-hidden />
-            {t('phieuThu.lap')}
-          </Button>
-        ) : null}
       </Card>
 
       {!locationId ? <p className="text-xs text-muted">{t('phieuThu.chonClbDeLap')}</p> : null}

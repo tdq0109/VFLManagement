@@ -20,7 +20,7 @@ export function HopDongTable({ rows, onRowClick }: Props) {
       <thead>
         <tr>
           <Th>{t('hopDong.maHD')}</Th>
-          <Th>{t('chung.hoiVien')}</Th>
+          <Th tieuDeThe>{t('chung.hoiVien')}</Th>
           <Th>{t('chung.clb')}</Th>
           <Th>{t('hopDong.nguoiLap')}</Th>
           <Th>{t('chung.trangThai')}</Th>

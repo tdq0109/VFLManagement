@@ -1,7 +1,8 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { ChevronRight, Database, Layers, MessagesSquare } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Database, Layers, MessagesSquare } from 'lucide-react';
+import { Button } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { BUOC_FLOW, SO_BUOC_KET_QUA, STAGES_MO, TONG_STAGE } from '../flow';
@@ -17,7 +18,11 @@ import { TONG_CLASS } from './NhanLead';
 
    Quản lý trở lên: `chuyenDoi` thay dòng mã stage ở các bước đầu bằng số đã qua
    bước trong kỳ và tỉ lệ so với bước trước; `children` (HieuSuatBanHang) nằm
-   ngay dưới hàng bước, cùng một khung. */
+   ngay dưới hàng bước, cùng một khung.
+
+   Điện thoại (<768px): ô bước thành chip một dòng (bỏ dòng phụ, bỏ mũi tên), hàng chip cuộn ngang,
+   mép phải mờ dần, chip đang chọn tự cuộn vào giữa. Nguồn vào + `children` (hiệu suất) gom sau nút
+   "Thống kê", mặc định đóng — để danh sách lead lên gần đầu màn. Màn lớn giữ nguyên. */
 
 interface Props {
   pheu?: PheuLead;
@@ -49,6 +54,16 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
       }
     : {};
 
+  /* Điện thoại: phần thống kê mặc định đóng; chip đang chọn luôn nằm trong tầm nhìn. */
+  const [moThongKe, setMoThongKe] = useState(false);
+  const hangRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 767px)').matches) return;
+    hangRef.current
+      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [buoc]);
+
   const nguonPage = pheu?.theoNguon.find((n) => n.ma === 'PAGE')?.soLuong ?? 0;
   const nguonData = pheu?.theoNguon.find((n) => n.ma === 'DATA_REPORT')?.soLuong ?? 0;
   const nguonKhac = (pheu?.theoNguon ?? [])
@@ -65,7 +80,17 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
             {t('lead.pheu.dangMo', { so: pheu ? tongMo(pheu) : '…' })}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="border-0 md:hidden"
+          aria-expanded={moThongKe}
+          onClick={() => setMoThongKe((v) => !v)}
+        >
+          {t('lead.pheu.thongKe')}
+          <ChevronDown className={cn('h-4 w-4 transition-transform', moThongKe && 'rotate-180')} aria-hidden />
+        </Button>
+        <div className={cn('flex flex-wrap items-center gap-3 text-xs text-muted', !moThongKe && 'max-md:hidden')}>
           <span>{t('lead.pheu.nguonVao')}</span>
           <span className="inline-flex items-center gap-1 font-medium text-ink">
             <MessagesSquare className="h-3.5 w-3.5 text-brand" aria-hidden />
@@ -83,7 +108,14 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
         </div>
       </div>
 
-      <div className="flex items-stretch gap-1 overflow-x-auto p-2">
+      <div
+        ref={hangRef}
+        className={cn(
+          'flex items-stretch gap-1 overflow-x-auto p-2',
+          'max-md:items-center max-md:gap-1.5 max-md:pr-8',
+          'max-md:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]',
+        )}
+      >
         <O
           active={buoc === undefined}
           onClick={() => onChonBuoc(undefined)}
@@ -95,20 +127,23 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
         {BUOC_FLOW.map((b) => {
           const mui =
             b.so > 1 ? (
-              <ChevronRight key={`m-${b.so}`} className="h-4 w-4 shrink-0 self-center text-muted/50" aria-hidden />
+              <ChevronRight key={`m-${b.so}`} className="h-4 w-4 shrink-0 self-center text-muted/50 max-md:hidden" aria-hidden />
             ) : (
-              <span key="m-0" className="mx-1 w-px shrink-0 self-stretch bg-line" aria-hidden />
+              <span key="m-0" className="mx-1 w-px shrink-0 self-stretch bg-line max-md:mx-0" aria-hidden />
             );
 
           if (b.so === SO_BUOC_KET_QUA) {
             return [
               mui,
-              <div key={b.so} className="flex min-w-[176px] flex-1 flex-col rounded-control border border-line bg-bg/60 p-1">
-                <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5">
+              <div
+                key={b.so}
+                className="flex min-w-[176px] flex-1 flex-col rounded-control border border-line bg-bg/60 p-1 max-md:min-w-0 max-md:flex-none max-md:border-0 max-md:bg-transparent max-md:p-0"
+              >
+                <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5 max-md:hidden">
                   <SoBuoc so={b.so} />
                   <span className="truncate text-xs font-semibold text-muted">{t(b.nhanKhoa)}</span>
                 </div>
-                <div className="grid flex-1 grid-cols-2 gap-1">
+                <div className="grid flex-1 grid-cols-2 gap-1 max-md:flex max-md:gap-1.5">
                   <O
                     nho
                     tone="ok"
@@ -175,7 +210,7 @@ export function LeadSubNav({ pheu, buoc, onChonBuoc, chuyenDoi, children }: Prop
         })}
       </div>
 
-      {children}
+      {children ? <div className={cn(!moThongKe && 'max-md:hidden')}>{children}</div> : null}
     </nav>
   );
 }
@@ -218,21 +253,28 @@ function O({
       className={cn(
         'group relative flex flex-1 flex-col items-start rounded-control border text-left transition-colors',
         nho ? 'min-w-0 px-2 py-1' : 'min-w-[118px] px-2.5 py-2',
+        /* Điện thoại: chip một dòng "① Mới 1". */
+        'max-md:min-h-10 max-md:min-w-0 max-md:flex-none max-md:flex-row max-md:items-center max-md:gap-1.5 max-md:rounded-full max-md:px-3 max-md:py-1.5',
         active
           ? 'border-brand bg-brand-soft ring-1 ring-brand'
           : 'border-transparent bg-bg/60 hover:border-line hover:bg-brand-tint',
         className,
       )}
     >
-      {vien ? <span className={cn('absolute inset-x-2 top-0 h-0.5 rounded-full', vien.dot)} aria-hidden /> : null}
-      <span className="flex w-full items-center gap-1.5">
+      {vien ? (
+        <span
+          className={cn('absolute inset-x-2 top-0 h-0.5 rounded-full max-md:static max-md:h-2 max-md:w-2 max-md:shrink-0', vien.dot)}
+          aria-hidden
+        />
+      ) : null}
+      <span className="flex w-full items-center gap-1.5 max-md:w-auto">
         {soBuoc ? <SoBuoc so={soBuoc} /> : null}
-        <span title={tieuDe} className={cn('truncate text-xs font-semibold', active ? 'text-brand-ink' : 'text-muted group-hover:text-ink')}>
+        <span title={tieuDe} className={cn('truncate text-xs font-semibold max-md:overflow-visible max-md:text-sm', active ? 'text-brand-ink' : 'text-muted group-hover:text-ink')}>
           {tieuDe}
         </span>
       </span>
-      <span className={cn('font-bold tabular-nums text-ink', nho ? 'text-lg leading-6' : 'mt-0.5 text-2xl leading-7')}>{so}</span>
-      {phu ? <span className="truncate text-xs text-muted">{phu}</span> : null}
+      <span className={cn('font-bold tabular-nums text-ink', nho ? 'text-lg leading-6' : 'mt-0.5 text-2xl leading-7', 'max-md:mt-0 max-md:text-sm max-md:leading-5')}>{so}</span>
+      {phu ? <span className="truncate text-xs text-muted max-md:hidden">{phu}</span> : null}
     </button>
   );
 }

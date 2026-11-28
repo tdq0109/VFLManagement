@@ -63,4 +63,37 @@ public class HoiVienResponse {
      * constraint. A member created by hand starts here until a package is granted.
      */
     private Boolean chuaCoGoi;
+
+    // ── 27/11/2026: gói còn hạn + take care (màn danh sách Hội viên) ──
+
+    /**
+     * Gói còn hạn (đang dùng hoặc bảo lưu, ngày hết hạn chưa qua), hết hạn sớm trước. Rỗng khi không có gói
+     * nào còn hạn. Màn hiện 2 gói đầu và "+n".
+     */
+    private java.util.List<GoiConHan> goiConHan;
+    /** Ngày hết hạn xa nhất trong các gói còn hạn (YYYY-MM-DD, giờ Việt Nam); null khi không có gói còn hạn. */
+    private String ngayHetHan;
+    /** Sale đang được giao chăm sóc (care_sale) trên một gói của hội viên; ưu tiên gói còn hạn, hết hạn xa nhất. */
+    private String saleTakeCareTen;
+    /** PT đang được giao (trainer) trên một gói của hội viên; cùng luật chọn như sale. */
+    private String ptTakeCareTen;
+    /** Lần take care gần nhất với vai trò Sale. */
+    private OffsetDateTime saleTakeCareLuc;
+    private String saleTakeCareGhiChu;
+    /** Lần take care gần nhất với vai trò PT. */
+    private OffsetDateTime ptTakeCareLuc;
+    private String ptTakeCareGhiChu;
+    /**
+     * Chỉ có ở chi tiết: vai trò người đang xem được ghi take care ({@code sale}, {@code pt}). Rỗng = không ghi
+     * được. Sale / PT phụ trách ghi đúng vai trò của mình; người có MEMBER_MANAGE ghi được cả hai.
+     */
+    private java.util.List<String> takeCareDuocGhi;
+    /**
+     * Chỉ có ở chi tiết: người đang xem có {@code MEMBER_MANAGE} với hội viên — sửa / xoá lần take care và đổi
+     * người take care được.
+     */
+    private boolean takeCareQuanLy;
+
+    /** Một gói còn hạn: tên (theo dòng hợp đồng) và ngày hết hạn. */
+    public record GoiConHan(String ten, String hetHan) {}
 }

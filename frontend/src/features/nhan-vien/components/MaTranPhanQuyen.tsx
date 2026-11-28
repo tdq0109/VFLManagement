@@ -16,7 +16,8 @@ export function MaTranPhanQuyen() {
     <div className="space-y-3">
       <p className="text-sm text-muted">{t('quyen.bangThamChieu')}</p>
 
-      <Table>
+      {/* Ma trận chức năng × vai trò: giữ cột, cuộn ngang trên điện thoại. */}
+      <Table theTrenDienThoai={false}>
         <thead>
           <tr>
             <Th className="sticky left-0 bg-surface">{t('quyen.chucNang')}</Th>

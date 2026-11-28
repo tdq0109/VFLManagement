@@ -107,7 +107,7 @@ export function Toaster() {
   if (items.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] sm:items-end">
       {/* Biến vòng lặp là `muc`, KHÔNG phải `t` — `t` là hàm dịch trong cùng
           hàm này, và che nó đi thì đọc mã không phân biệt được `t.message` với
           `t('...')`. Cùng lý do đã đổi tên biến tab ở nhóm Sản phẩm. */}

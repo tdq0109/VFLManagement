@@ -1,9 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Menu } from 'lucide-react';
 import { LogoutButton } from '@/components/auth/LogoutButton';
-import { Button } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { fmtDate, initials } from '@/lib/format';
 import { ALL_LOCATIONS, useLocationScope } from './LocationProvider';
@@ -17,8 +15,9 @@ function soNgayCon(den: string | null | undefined): number | null {
   return den ? Math.ceil((Date.parse(den) - Date.now()) / 86_400_000) : null;
 }
 
-/** `onMoMenu`: nút ☰ (chỉ hiện <768px) mở ngăn kéo menu của AppShell. */
-export function Topbar({ onMoMenu }: { onMoMenu?: () => void }) {
+/** Điện thoại (<768px): thanh trên dính đỉnh khi cuộn, chỉ giữ CLB · tìm màn · thông báo · tài khoản.
+    Menu, đổi ngôn ngữ, đăng xuất nằm trong ngăn kéo mở từ nút "Menu" của thanh đáy (AppShell). */
+export function Topbar() {
   const user = useSession();
   /* fullName chỉ có khi tài khoản đã gắn nhân viên; lùi về login để ô tên và
      chữ viết tắt không bao giờ rỗng. */
@@ -30,13 +29,8 @@ export function Topbar({ onMoMenu }: { onMoMenu?: () => void }) {
   const conNgay = soNgayCon(user.trialEndsAt);
 
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2">
+    <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2 max-md:sticky max-md:top-0 max-md:z-30 max-md:gap-2 max-md:px-3 max-md:pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex min-w-0 items-center gap-2">
-        {onMoMenu ? (
-          <Button variant="ghost" size="icon" className="md:hidden" aria-label={t('nav.moMenu')} onClick={onMoMenu}>
-            <Menu className="h-4 w-4" aria-hidden />
-          </Button>
-        ) : null}
         {user.tenantName ? (
           <span
             className="hidden max-w-48 truncate text-sm font-semibold text-ink lg:inline"
@@ -68,7 +62,7 @@ export function Topbar({ onMoMenu }: { onMoMenu?: () => void }) {
         </select>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3 max-md:gap-1">
         <TimMan />
         <ChuongThongBao />
         {/* Bấm tên → "Tài khoản của tôi" (xem thông tin, đổi mật khẩu). */}
@@ -82,8 +76,10 @@ export function Topbar({ onMoMenu }: { onMoMenu?: () => void }) {
           </span>
           <span className="hidden text-sm text-ink sm:block">{tenHienThi}</span>
         </Link>
-        <NutDoiNgonNgu />
-        <LogoutButton />
+        <div className="flex items-center gap-3 max-md:hidden">
+          <NutDoiNgonNgu />
+          <LogoutButton />
+        </div>
       </div>
     </header>
   );

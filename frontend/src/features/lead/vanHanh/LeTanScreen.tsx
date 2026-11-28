@@ -102,7 +102,7 @@ export function LeTanScreen() {
               <thead>
                 <tr>
                   <Th>{t('vanHanh.cot.gio')}</Th>
-                  <Th>{t('vanHanh.cot.khach')}</Th>
+                  <Th tieuDeThe>{t('vanHanh.cot.khach')}</Th>
                   <Th>{t('vanHanh.cot.loai')}</Th>
                   <Th>{t('vanHanh.cot.nhanVien')}</Th>
                   {!locationId ? <Th>{t('vanHanh.cot.clb')}</Th> : null}
@@ -147,7 +147,7 @@ export function LeTanScreen() {
               <thead>
                 <tr>
                   <Th>{t('vanHanh.cot.denLuc')}</Th>
-                  <Th>{t('vanHanh.cot.khach')}</Th>
+                  <Th tieuDeThe>{t('vanHanh.cot.khach')}</Th>
                   <Th>{t('vanHanh.cot.sale')}</Th>
                   <Th>{t('vanHanh.cot.leTan')}</Th>
                   {!locationId ? <Th>{t('vanHanh.cot.clb')}</Th> : null}
