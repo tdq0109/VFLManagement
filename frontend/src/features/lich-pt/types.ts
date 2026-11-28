@@ -219,6 +219,8 @@ export interface GoiPt {
   /** Buổi tặng của gói và số buổi tặng còn đặt được (SRS v2.2); không có = gói không có buổi tặng. */
   buoiTang?: number;
   buoiTangConLai?: number;
+  /** Tên gói đã bán (vd. "PT 24 buổi") — phân biệt khi khách có nhiều gói PT. */
+  tenGoi?: string;
 }
 
 export interface GoiParams {

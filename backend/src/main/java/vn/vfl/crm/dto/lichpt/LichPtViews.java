@@ -156,7 +156,9 @@ public final class LichPtViews {
             boolean datDuoc,
             /* SRS v2.2: buổi tặng của gói (bonus) và số buổi tặng còn đặt được; null = gói không có buổi tặng */
             Integer buoiTang,
-            Integer buoiTangConLai) {}
+            Integer buoiTangConLai,
+            /* Tên gói đã bán (order_items.description_snapshot) — phân biệt khi khách có nhiều gói PT. */
+            String tenGoi) {}
 
     /** Một dòng sổ trừ buổi. */
     @JsonInclude(JsonInclude.Include.NON_NULL)

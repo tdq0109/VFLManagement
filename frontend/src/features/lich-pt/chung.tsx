@@ -268,6 +268,48 @@ export function SuatThu({ nhan, b }: { nhan: string; b?: BuoiThuHoiVien }) {
   );
 }
 
+/** Khách đã chọn trong form đặt lịch; `tim` = chuỗi tìm lại mọi gói PT của khách. */
+interface KhachPt {
+  id: string;
+  ten: string;
+  phu?: string;
+  tim: string;
+}
+
+const tenGoi = (g: GoiPt) => g.tenGoi ?? g.tenDichVu;
+const cungGoi = (a: GoiPt, b: GoiPt) => a.entitlementId === b.entitlementId && a.participantId === b.participantId;
+
+/** Gộp các dòng gói (mỗi dòng một quyền lợi PT × người tập) theo khách, giữ thứ tự backend trả. */
+function nhomTheoKhach(ds: GoiPt[]): { khach: KhachPt; goi: GoiPt[] }[] {
+  const m = new Map<string, { khach: KhachPt; goi: GoiPt[] }>();
+  for (const g of ds) {
+    const x = m.get(g.khachId);
+    if (x) x.goi.push(g);
+    else
+      m.set(g.khachId, {
+        khach: { id: g.khachId, ten: g.khachTen, phu: g.soDienThoai ?? g.maKhach, tim: g.maKhach ?? g.soDienThoai ?? g.khachTen },
+        goi: [g],
+      });
+  }
+  return [...m.values()];
+}
+
+/** Tên gói, mã gói, số buổi còn đặt được, hạn dùng — đủ để phân biệt các gói PT của một khách. */
+function ThongTinGoi({ g, loai }: { g: GoiPt; loai: LoaiBuoi }) {
+  const t = useT();
+  return (
+    <div className="min-w-0 text-sm">
+      <div className="font-medium text-ink">{tenGoi(g)}</div>
+      <div className="text-xs text-muted">
+        {g.maGoi} · {g.khongGioiHan ? t('lichPt.khongGioiHan') : t('lichPt.conBuoi', { so: g.khaDung ?? 0 })}
+        {g.buoiTang ? ` · ${t('lichPt.conBuoiTang', { so: g.buoiTangConLai ?? 0, tong: g.buoiTang })}` : ''}
+        {g.hetHan ? ` · ${t('lichPt.dat.hetHan', { ngay: fmtDate(g.hetHan) })}` : ''}
+      </div>
+      {loai === 'tang' && !(g.buoiTangConLai ?? 0) ? <div className="text-xs text-bad">{t('lichPt.dat.hetBuoiTang')}</div> : null}
+    </div>
+  );
+}
+
 /**
  * Hộp thoại đặt buổi PT: buổi trong gói / buổi tặng (chọn gói PT của hội viên) hoặc tập thử F0 / FA.
  * 31/10 — F0 / FA đặt cho HỘI VIÊN (1 F0 + 1 FA mỗi chu kỳ 3 tháng, tự gắn lead nhu cầu PT) hoặc KHÁCH
@@ -290,9 +332,12 @@ export function DatLichDialog({
   const [loai, setLoai] = useState<LoaiBuoi>(macDinh.loai ?? (macDinh.hoiVien?.datDuoc ?? 'goi'));
   const laThu = loai === 'f0' || loai === 'fa';
   const [doiTuong, setDoiTuong] = useState<DoiTuongThu>('hoi-vien');
-  const goiQ = useGoiPt({ locationId, search: tim.trim() || undefined }, !macDinh.goi && !laThu);
-  const [goi, setGoi] = useState<GoiPt | undefined>(macDinh.goi);
-  const [hlvId, setHlvId] = useState(macDinh.hlvId ?? macDinh.goi?.hlvPhuTrachId ?? '');
+  /* Buổi trong gói / tặng: chọn khách trước, rồi gói để trừ buổi (khách một gói thì tự chọn). */
+  const [khach, setKhach] = useState<KhachPt | null>(null);
+  const goiQ = useGoiPt({ locationId, search: tim.trim() || undefined }, !macDinh.goi && !laThu && !khach);
+  const goiKhachQ = useGoiPt({ locationId, search: khach?.tim }, !macDinh.goi && !laThu && Boolean(khach));
+  const [goiChon, setGoiChon] = useState<GoiPt | undefined>();
+  const [hlvChon, setHlvId] = useState(macDinh.hlvId ?? macDinh.goi?.hlvPhuTrachId ?? '');
   const [batDau, setBatDau] = useState(oGio(macDinh.batDau ?? gioGoiY()));
   const [thoiLuong, setThoiLuong] = useState(60);
   const [ghiChu, setGhiChu] = useState('');
@@ -308,7 +353,15 @@ export function DatLichDialog({
   });
   const hvQ = useHoiVienTapThu({ locationId, search: timTre || undefined }, laThu && doiTuong === 'hoi-vien' && !hoiVien);
 
-  const dsGoi = (goiQ.data ?? []).filter((g) => g.datDuoc && (loai !== 'tang' || (g.buoiTangConLai ?? 0) > 0));
+  const datGoiDuoc = (g: GoiPt) => g.datDuoc && (loai !== 'tang' || (g.buoiTangConLai ?? 0) > 0);
+  const dsKhach = nhomTheoKhach((goiQ.data ?? []).filter(datGoiDuoc));
+  const dsGoiKhach = khach ? (goiKhachQ.data ?? []).filter((g) => g.khachId === khach.id && datGoiDuoc(g)) : [];
+  /* Gói đã bấm chọn (còn hợp lệ với loại buổi đang chọn), không thì gói duy nhất của khách. */
+  const goi =
+    macDinh.goi ??
+    (goiChon && dsGoiKhach.some((g) => cungGoi(g, goiChon)) ? goiChon : dsGoiKhach.length === 1 ? dsGoiKhach[0] : undefined);
+  /* Chưa tự chọn HLV thì lấy PT phụ trách của gói. */
+  const hlvId = hlvChon || goi?.hlvPhuTrachId || '';
   const dsLead = (leadQ.data?.items ?? []).filter((l) => l.stage !== 'won' && l.stage !== 'lost');
   const clbChon = laThu ? (doiTuong === 'hoi-vien' ? hoiVien?.locationId : lead?.locationId) ?? locationId : goi?.locationId;
   const hlv = danhMuc?.hlv.filter((h) => !clbChon || h.locationIds.includes(clbChon)) ?? [];
@@ -514,55 +567,96 @@ export function DatLichDialog({
               </div>
             </FormField>
           )
-        ) : goi ? (
-          <div className="flex items-start justify-between gap-3 rounded-control border border-line bg-brand-tint px-3 py-2">
-            <div className="min-w-0 text-sm">
-              <div className="font-semibold text-ink">{goi.khachTen}</div>
-              <div className="text-xs text-muted">
-                {goi.maGoi} · {goi.tenDichVu} · {goi.khongGioiHan ? t('lichPt.khongGioiHan') : t('lichPt.conBuoi', { so: goi.khaDung ?? 0 })}
-                {goi.buoiTang ? ` · ${t('lichPt.conBuoiTang', { so: goi.buoiTangConLai ?? 0, tong: goi.buoiTang })}` : ''}
+        ) : macDinh.goi ? (
+          <div className="rounded-control border border-line bg-brand-tint px-3 py-2">
+            <div className="text-sm font-semibold text-ink">{macDinh.goi.khachTen}</div>
+            <ThongTinGoi g={macDinh.goi} loai={loai} />
+          </div>
+        ) : khach ? (
+          <div className="space-y-2 rounded-control border border-line bg-brand-tint px-3 py-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 text-sm">
+                <div className="font-semibold text-ink">{khach.ten}</div>
+                {khach.phu ? <div className="text-xs text-muted">{khach.phu}</div> : null}
               </div>
-              {loai === 'tang' && !(goi.buoiTangConLai ?? 0) ? (
-                <div className="text-xs text-bad">{t('lichPt.dat.hetBuoiTang')}</div>
-              ) : null}
-            </div>
-            {!macDinh.goi ? (
-              <Button type="button" size="sm" variant="ghost" onClick={() => setGoi(undefined)}>
-                {t('lichPt.dat.doiGoi')}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setKhach(null);
+                  setGoiChon(undefined);
+                }}
+              >
+                {t('lichPt.dat.doiKhach')}
               </Button>
-            ) : null}
+            </div>
+            {goiKhachQ.isLoading ? (
+              <p className="text-sm text-muted">{t('lichPt.dangTai')}</p>
+            ) : dsGoiKhach.length === 0 ? (
+              <p className="text-sm text-bad">{t('lichPt.dat.khachHetGoi')}</p>
+            ) : dsGoiKhach.length === 1 && goi ? (
+              <ThongTinGoi g={goi} loai={loai} />
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-ink">{t('lichPt.dat.chonGoiTru', { so: dsGoiKhach.length })}</p>
+                <div className="space-y-1.5" role="radiogroup" aria-label={t('lichPt.dat.goiTru')}>
+                  {dsGoiKhach.map((g) => {
+                    const chon = Boolean(goi && cungGoi(g, goi));
+                    return (
+                      <button
+                        key={`${g.entitlementId}-${g.participantId}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={chon}
+                        onClick={() => setGoiChon(g)}
+                        className={cn(
+                          'block w-full rounded-control border bg-surface px-3 py-2 text-left',
+                          chon ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-brand/50',
+                        )}
+                      >
+                        <ThongTinGoi g={g} loai={loai} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
-          <FormField label={t('lichPt.dat.chonGoi')} htmlFor="pt-tim" required>
+          <FormField label={t('lichPt.dat.chonKhach')} htmlFor="pt-tim" required>
             <input
               id="pt-tim"
               className="field text-sm"
-              placeholder={t('lichPt.dat.timGoi')}
+              placeholder={t('lichPt.dat.timKhach')}
               value={tim}
               onChange={(e) => setTim(e.target.value)}
             />
             <div className="mt-1 max-h-56 overflow-y-auto rounded-control border border-line">
-              {dsGoi.length === 0 ? (
+              {dsKhach.length === 0 ? (
                 <p className="p-3 text-sm text-muted">{goiQ.isLoading ? t('lichPt.dangTai') : t('lichPt.dat.khongCoGoi')}</p>
               ) : (
-                dsGoi.map((g) => (
+                dsKhach.map(({ khach: k, goi: ds }) => (
                   <button
-                    key={`${g.entitlementId}-${g.participantId}`}
+                    key={k.id}
                     type="button"
                     onClick={() => {
-                      setGoi(g);
-                      if (!hlvId && g.hlvPhuTrachId) setHlvId(g.hlvPhuTrachId);
+                      setKhach(k);
+                      setGoiChon(undefined);
                     }}
                     className="flex w-full items-center justify-between gap-2 border-b border-line px-3 py-2 text-left text-sm last:border-b-0 hover:bg-brand-tint"
                   >
                     <span className="min-w-0">
-                      <span className="font-medium text-ink">{g.khachTen}</span>
-                      <span className="ml-2 text-xs text-muted">
-                        {g.maGoi} · {g.hlvPhuTrachTen ?? t('lichPt.chuaCoHlv')}
-                      </span>
+                      <span className="font-medium text-ink">{k.ten}</span>
+                      {k.phu ? <span className="ml-2 text-xs text-muted">{k.phu}</span> : null}
+                      <span className="block truncate text-xs text-muted">{ds.map(tenGoi).join(' · ')}</span>
                     </span>
                     <span className="shrink-0 text-xs font-semibold tabular-nums text-brand-ink">
-                      {g.khongGioiHan ? '∞' : t('lichPt.conBuoi', { so: g.khaDung ?? 0 })}
+                      {ds.length > 1
+                        ? t('lichPt.dat.soGoi', { so: ds.length })
+                        : ds[0]?.khongGioiHan
+                          ? '∞'
+                          : t('lichPt.conBuoi', { so: ds[0]?.khaDung ?? 0 })}
                     </span>
                   </button>
                 ))
