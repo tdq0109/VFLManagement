@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { CalendarClock, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -26,9 +26,22 @@ type CheDo = 'tuan' | 'ngay';
 const GIO_DAU = 6;
 const GIO_CUOI = 22;
 const PX_GIO = 56;
+/* Cảm ứng: khung 30 phút cao 44px cho dễ chạm. */
+const PX_GIO_CAM_UNG = 88;
 const PHUT_O = 30;
 const SO_O = ((GIO_CUOI - GIO_DAU) * 60) / PHUT_O;
 const THU = ['t2', 't3', 't4', 't5', 't6', 't7', 'cn'] as const;
+
+const CAM_UNG = '(pointer: coarse)';
+function theoDoiCamUng(bao: () => void) {
+  const mq = window.matchMedia(CAM_UNG);
+  mq.addEventListener('change', bao);
+  return () => mq.removeEventListener('change', bao);
+}
+/** Màn chạm (điện thoại, tablet): không có rê chuột nên ô trống phải luôn hiện. */
+function useCamUng(): boolean {
+  return useSyncExternalStore(theoDoiCamUng, () => window.matchMedia(CAM_UNG).matches, () => false);
+}
 
 export function LichHlvScreen() {
   const t = useT();
@@ -239,9 +252,11 @@ function LuoiNgay({
   onDat: (hlvId: string, luc: Date) => void;
 }) {
   const t = useT();
+  const camUng = useCamUng();
+  const pxGio = camUng ? PX_GIO_CAM_UNG : PX_GIO;
   const goc = new Date(ngay.getFullYear(), ngay.getMonth(), ngay.getDate(), GIO_DAU).getTime();
-  const cao = (GIO_CUOI - GIO_DAU) * PX_GIO;
-  const viTri = (iso: string) => Math.max(0, Math.min(cao, ((Date.parse(iso) - goc) / 3_600_000) * PX_GIO));
+  const cao = (GIO_CUOI - GIO_DAU) * pxGio;
+  const viTri = (iso: string) => Math.max(0, Math.min(cao, ((Date.parse(iso) - goc) / 3_600_000) * pxGio));
   const gios = Array.from({ length: GIO_CUOI - GIO_DAU }, (_, i) => GIO_DAU + i);
   const khung = useRef<HTMLDivElement>(null);
   /* Loại con trỏ của lần bấm gần nhất: chạm / bút mở form ngay (cảm ứng không có nhấp đúp). */
@@ -310,7 +325,7 @@ function LuoiNgay({
           <div className="h-10 border-b border-line" />
           <div className="relative" style={{ height: cao }}>
             {gios.map((h) => (
-              <div key={h} className="absolute right-1 -translate-y-1/2 text-xs tabular-nums text-muted" style={{ top: (h - GIO_DAU) * PX_GIO }}>
+              <div key={h} className="absolute right-1 -translate-y-1/2 text-xs tabular-nums text-muted" style={{ top: (h - GIO_DAU) * pxGio }}>
                 {String(h).padStart(2, '0')}:00
               </div>
             ))}
@@ -321,7 +336,7 @@ function LuoiNgay({
           const banH = ban.filter((k) => k.hlvId === h.id);
           const buoiH = buoi.filter((b) => b.hlvId === h.id);
           return (
-            <div key={h.id} className="w-48 shrink-0 border-r border-line">
+            <div key={h.id} className="w-48 shrink-0 border-r border-line max-md:min-w-48 max-md:flex-1">
               <div className="flex h-10 flex-col justify-center border-b border-line px-2">
                 <span className="truncate text-sm font-semibold text-ink">{h.hoTen}</span>
                 <span className="text-xs text-muted">
@@ -330,7 +345,7 @@ function LuoiNgay({
               </div>
               <div className="relative" style={{ height: cao }}>
                 {gios.map((g) => (
-                  <div key={g} className="pointer-events-none absolute inset-x-0 border-t border-line/60" style={{ top: (g - GIO_DAU) * PX_GIO }} />
+                  <div key={g} className="pointer-events-none absolute inset-x-0 border-t border-line/60" style={{ top: (g - GIO_DAU) * pxGio }} />
                 ))}
                 {caH.map((k, i) => (
                   <div
@@ -365,20 +380,30 @@ function LuoiNgay({
                       }}
                       onClick={(e) => {
                         /* detail 0 = Enter / Space; chạm thì mở ngay; chuột một lần chỉ chọn ô. */
+                        setChon({ hlv: h.id, o });
                         if (e.detail === 0 || conTro.current !== 'mouse') onDat(h.id, luc);
-                        else setChon({ hlv: h.id, o });
                       }}
                       onDoubleClick={() => onDat(h.id, luc)}
                       onFocus={() => setChon({ hlv: h.id, o })}
                       onKeyDown={(e) => phim(e, h.id, o)}
-                      className={cn(
-                        'group absolute inset-x-0 px-1.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand',
-                        dangChon ? 'bg-brand-tint ring-1 ring-inset ring-brand' : 'hover:bg-brand-tint/60',
-                      )}
-                      style={{ top: (o * PHUT_O * PX_GIO) / 60, height: (PHUT_O * PX_GIO) / 60 }}
+                      className="group absolute inset-x-0 cursor-pointer p-0.5 text-left focus:outline-none"
+                      style={{ top: (o * PHUT_O * pxGio) / 60, height: (PHUT_O * pxGio) / 60 }}
                     >
-                      <span className={cn('text-2xs font-medium text-brand-ink', dangChon ? 'inline' : 'hidden group-hover:inline')}>
+                      {/* Cảm ứng: khung luôn hiện (không dùng hover — iOS sẽ nuốt lần chạm đầu).
+                          Chuột: hiện khi rê vào; ô đang chọn viền đậm + gợi ý nhấp đúp. */}
+                      <span
+                        className={cn(
+                          'flex h-full items-center gap-1.5 truncate rounded border px-1.5 text-xs font-medium text-brand-ink',
+                          'group-focus-visible:ring-2 group-focus-visible:ring-brand group-active:bg-brand-soft',
+                          dangChon
+                            ? 'border-brand bg-brand-tint'
+                            : camUng
+                              ? 'border-dashed border-brand/40'
+                              : 'border-transparent opacity-0 group-hover:border-dashed group-hover:border-brand/50 group-hover:bg-brand-tint/60 group-hover:opacity-100',
+                        )}
+                      >
                         + {gio(luc.toISOString())}
+                        {dangChon && !camUng ? <span className="truncate font-normal text-muted">{t('lichPt.lich.nhapDup')}</span> : null}
                       </span>
                     </button>
                   );

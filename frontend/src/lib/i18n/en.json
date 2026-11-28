@@ -2796,6 +2796,7 @@
   "lichPt.dat.khachHetGoi": "Member has no valid PT package with sessions left.",
   "lichPt.dat.hetHan": "exp. {ngay}",
   "lichPt.lich.oTrong": "{hlv}, free slot {gio}",
+  "lichPt.lich.nhapDup": "double-click or Enter to book",
   "lichPt.lich.goiYDat": "Double-click a free slot to book quickly. Touch screens: tap once. Keyboard: Tab into the grid, arrow keys to pick a slot, Enter to book.",
   "lichPt.cot.gio": "Time",
   "lichPt.cot.khach": "Member",
