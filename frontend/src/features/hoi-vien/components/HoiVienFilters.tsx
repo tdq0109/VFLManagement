@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react';
-import { Button, NgayInput } from '@/components/ui';
+import { Button, NgayInput, ThanhLoc } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import {
   HOI_VIEN_STATUS_KHOA,
@@ -40,18 +40,31 @@ const O_CHON = 'field h-9 py-1.5 text-sm';
 export function HoiVienFilters({ value, onChange }: Props) {
   const t = useT();
   const doi = (patch: Partial<HoiVienFilterValue>) => onChange({ ...value, ...patch });
+  const soDangLoc = [value.trangThai, value.goi, value.loaiGoi, value.thamGiaTu, value.thamGiaDen].filter(Boolean).length;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-        <input
-          type="search"
-          placeholder={t('hoiVien.timKiem')}
-          value={value.search}
-          onChange={(e) => doi({ search: e.target.value })}
-          className={`${O_CHON} w-64 pl-8`}
-        />
-      </div>
+    <ThanhLoc
+      soDangLoc={soDangLoc}
+      tim={
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            placeholder={t('hoiVien.timKiem')}
+            value={value.search}
+            onChange={(e) => doi({ search: e.target.value })}
+            className={`${O_CHON} w-64 pl-8`}
+          />
+        </div>
+      }
+      cuoi={
+        dangLocHoiVien(value) ? (
+          <Button variant="ghost" className="h-9" onClick={() => onChange(HOI_VIEN_FILTER_TRONG)}>
+            <X className="h-3.5 w-3.5" aria-hidden />
+            {t('hoiVien.loc.xoaLoc')}
+          </Button>
+        ) : null
+      }
+    >
 
       <select
         aria-label={t('chung.trangThai')}
@@ -113,13 +126,6 @@ export function HoiVienFilters({ value, onChange }: Props) {
           className={`${O_CHON} w-36`}
         />
       </label>
-
-      {dangLocHoiVien(value) ? (
-        <Button variant="ghost" className="h-9" onClick={() => onChange(HOI_VIEN_FILTER_TRONG)}>
-          <X className="h-3.5 w-3.5" aria-hidden />
-          {t('hoiVien.loc.xoaLoc')}
-        </Button>
-      ) : null}
-    </div>
+    </ThanhLoc>
   );
 }

@@ -65,7 +65,7 @@ export function NhanVienTable({ rows, onRowClick, activeId, chon }: Props) {
             </Th>
           ) : null}
           <Th>{t('nhanVien.maNV')}</Th>
-          <Th>{t('chung.hoTen')}</Th>
+          <Th tieuDeThe>{t('chung.hoTen')}</Th>
           <Th>{t('nhanVien.chucVu')}</Th>
           <Th>{t('nhanSu.ds.boPhan')}</Th>
           <Th>{t('chung.clb')}</Th>

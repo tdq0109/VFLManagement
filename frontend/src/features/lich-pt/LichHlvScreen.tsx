@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { CalendarClock, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -18,13 +18,16 @@ import type { BuoiPt, Khoang } from './types';
 /* (32, 33) Lịch HLV — tuần hoặc ngày.
 
    Tuần: 7 cột ngày, mỗi buổi một thẻ. Ngày: lưới giờ 06:00–22:00, mỗi HLV một cột — nền xanh
-   nhạt là ca làm (employee_shifts), nền xám là việc bận khác (tư vấn, nghỉ, lớp). Bấm vào chỗ
-   trống trong cột HLV để đặt lịch đúng giờ đó (chỉ người có quyền đặt). */
+   nhạt là ca làm (employee_shifts), nền xám là việc bận khác (tư vấn, nghỉ, lớp). Mỗi khung 30 phút
+   trống trong cột HLV là một ô đặt lịch nhanh (chỉ người có quyền đặt): chuột nhấp đúp (nhấp một lần
+   chỉ chọn ô), cảm ứng chạm một lần, bàn phím Tab vào lưới → phím mũi tên → Enter. */
 
 type CheDo = 'tuan' | 'ngay';
 const GIO_DAU = 6;
 const GIO_CUOI = 22;
 const PX_GIO = 56;
+const PHUT_O = 30;
+const SO_O = ((GIO_CUOI - GIO_DAU) * 60) / PHUT_O;
 const THU = ['t2', 't3', 't4', 't5', 't6', 't7', 'cn'] as const;
 
 export function LichHlvScreen() {
@@ -64,23 +67,23 @@ export function LichHlvScreen() {
         moTa={t('lichPt.lich.moTa')}
         phai={
           <>
-            <CauHinhNut danhMuc={dm.data} locationId={locationId} />
-            {hasMinRole(actor, 'leader') ? (
-              <Link href="/nhan-vien?khu=xep-ca" className="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-sm font-medium text-ink hover:bg-brand-tint">
-                <CalendarClock className="h-4 w-4" aria-hidden />
-                {t('lichPt.xepCa')}
-              </Link>
-            ) : null}
-            <Button size="sm" variant="ghost" onClick={() => setMoKhung(true)} disabled={!dm.data}>
-              <Search className="h-4 w-4" aria-hidden />
-              {t('lichPt.khung.nut')}
-            </Button>
-            {coDat ? (
-              <Button size="sm" onClick={() => setDat({})}>
-                <Plus className="h-4 w-4" aria-hidden />
-                {t('lichPt.dat.nut')}
+              <CauHinhNut danhMuc={dm.data} locationId={locationId} />
+              {hasMinRole(actor, 'leader') ? (
+                <Link href="/nhan-vien?khu=xep-ca" className="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-sm font-medium text-ink hover:bg-brand-tint">
+                  <CalendarClock className="h-4 w-4" aria-hidden />
+                  {t('lichPt.xepCa')}
+                </Link>
+              ) : null}
+              <Button size="sm" variant="ghost" onClick={() => setMoKhung(true)} disabled={!dm.data}>
+                <Search className="h-4 w-4" aria-hidden />
+                {t('lichPt.khung.nut')}
               </Button>
-            ) : null}
+              {coDat ? (
+                <Button size="sm" onClick={() => setDat({})}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t('lichPt.dat.nut')}
+                </Button>
+              ) : null}
           </>
         }
       />
@@ -156,16 +159,20 @@ export function LichHlvScreen() {
         ) : dsHlv.length === 0 ? (
           <Card className="p-6 text-center text-sm text-muted">{t('lichPt.khongCoHlv')}</Card>
         ) : (
-          <LuoiNgay
-            ngay={dau}
-            hlv={dsHlv}
-            buoi={buoi}
-            ca={q.data?.ca ?? []}
-            ban={q.data?.ban ?? []}
-            coDat={coDat}
-            onOpen={setActiveId}
-            onDat={(hlv, luc) => setDat({ hlvId: hlv, batDau: luc })}
-          />
+          <>
+            {coDat ? <p className="text-xs text-muted">{t('lichPt.lich.goiYDat')}</p> : null}
+            <LuoiNgay
+              ngay={dau}
+              hlv={dsHlv}
+              buoi={buoi}
+              ca={q.data?.ca ?? []}
+              ban={q.data?.ban ?? []}
+              coDat={coDat}
+              bayGio={q.dataUpdatedAt}
+              onOpen={setActiveId}
+              onDat={(hlv, luc) => setDat({ hlvId: hlv, batDau: luc })}
+            />
+          </>
         )}
       </QueryState>
 
@@ -216,6 +223,7 @@ function LuoiNgay({
   ca,
   ban,
   coDat,
+  bayGio,
   onOpen,
   onDat,
 }: {
@@ -225,6 +233,8 @@ function LuoiNgay({
   ca: Khoang[];
   ban: Khoang[];
   coDat: boolean;
+  /** Mốc "bây giờ" để bỏ khung đã qua — lấy theo lần tải lịch (tự làm mới 30 giây). */
+  bayGio: number;
   onOpen: (id: string) => void;
   onDat: (hlvId: string, luc: Date) => void;
 }) {
@@ -233,10 +243,69 @@ function LuoiNgay({
   const cao = (GIO_CUOI - GIO_DAU) * PX_GIO;
   const viTri = (iso: string) => Math.max(0, Math.min(cao, ((Date.parse(iso) - goc) / 3_600_000) * PX_GIO));
   const gios = Array.from({ length: GIO_CUOI - GIO_DAU }, (_, i) => GIO_DAU + i);
+  const khung = useRef<HTMLDivElement>(null);
+  /* Loại con trỏ của lần bấm gần nhất: chạm / bút mở form ngay (cảm ứng không có nhấp đúp). */
+  const conTro = useRef('mouse');
+  const [chon, setChon] = useState<{ hlv: string; o: number } | null>(null);
+
+  /* Ô trống của từng HLV: chưa qua giờ và không trùng buổi đã đặt của HLV đó. */
+  const oTrong = useMemo(() => {
+    const m = new Map<string, number[]>();
+    if (!coDat) return m;
+    const nguong = bayGio - 5 * 60_000;
+    for (const h of hlv) {
+      const ds = buoi.filter((b) => b.hlvId === h.id).map((b) => [Date.parse(b.batDau), Date.parse(b.ketThuc)] as const);
+      const os: number[] = [];
+      for (let o = 0; o < SO_O; o++) {
+        const tu = goc + o * PHUT_O * 60_000;
+        const den = tu + PHUT_O * 60_000;
+        if (tu >= nguong && !ds.some(([a, b]) => a < den && b > tu)) os.push(o);
+      }
+      m.set(h.id, os);
+    }
+    return m;
+  }, [coDat, hlv, buoi, goc, bayGio]);
+  const lucO = (o: number) => new Date(goc + o * PHUT_O * 60_000);
+  /* Một điểm dừng Tab cho cả lưới: ô đang chọn, không thì ô trống đầu tiên. */
+  const dau = hlv.map((h) => ({ hlv: h.id, o: oTrong.get(h.id)?.[0] })).find((x) => x.o !== undefined);
+  const dung = chon && oTrong.get(chon.hlv)?.includes(chon.o) ? chon : dau ? { hlv: dau.hlv, o: dau.o as number } : null;
+
+  const toi = (hlvId: string, o: number) => {
+    setChon({ hlv: hlvId, o });
+    khung.current?.querySelector<HTMLButtonElement>(`[data-o="${hlvId}:${o}"]`)?.focus();
+  };
+  const phim = (e: KeyboardEvent<HTMLButtonElement>, hlvId: string, o: number) => {
+    const ds = oTrong.get(hlvId) ?? [];
+    const cot = hlv.findIndex((h) => h.id === hlvId);
+    const ganNhat = (id: string) => {
+      const x = oTrong.get(id) ?? [];
+      return x.length ? x.reduce((a, b) => (Math.abs(b - o) < Math.abs(a - o) ? b : a)) : undefined;
+    };
+    let dich: { hlv: string; o: number } | undefined;
+    if (e.key === 'ArrowDown') {
+      const sau = ds.find((x) => x > o);
+      dich = sau !== undefined ? { hlv: hlvId, o: sau } : undefined;
+    } else if (e.key === 'ArrowUp') {
+      const truoc = ds.filter((x) => x < o).pop();
+      dich = truoc !== undefined ? { hlv: hlvId, o: truoc } : undefined;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const buoc = e.key === 'ArrowLeft' ? -1 : 1;
+      for (let i = cot + buoc; i >= 0 && i < hlv.length; i += buoc) {
+        const id = hlv[i]?.id ?? '';
+        const g = ganNhat(id);
+        if (g !== undefined) {
+          dich = { hlv: id, o: g };
+          break;
+        }
+      }
+    } else return;
+    e.preventDefault();
+    if (dich) toi(dich.hlv, dich.o);
+  };
 
   return (
     <Card className="overflow-x-auto p-0">
-      <div className="flex min-w-max">
+      <div ref={khung} className="flex min-w-max">
         <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-line bg-surface">
           <div className="h-10 border-b border-line" />
           <div className="relative" style={{ height: cao }}>
@@ -259,18 +328,7 @@ function LuoiNgay({
                   {caH.length > 0 ? caH.map((k) => `${gio(k.batDau)}–${gio(k.ketThuc)}`).join(', ') : t('lichPt.chuaXepCa')}
                 </span>
               </div>
-              <div
-                className={cn('relative', coDat && 'cursor-pointer')}
-                style={{ height: cao }}
-                onClick={(e) => {
-                  if (!coDat || e.target !== e.currentTarget) return;
-                  const y = e.nativeEvent.offsetY;
-                  const phut = Math.floor((y / PX_GIO) * 2) * 30;
-                  const luc = new Date(goc + phut * 60_000);
-                  if (luc.getTime() < Date.now() - 5 * 60_000) return;
-                  onDat(h.id, luc);
-                }}
-              >
+              <div className="relative" style={{ height: cao }}>
                 {gios.map((g) => (
                   <div key={g} className="pointer-events-none absolute inset-x-0 border-t border-line/60" style={{ top: (g - GIO_DAU) * PX_GIO }} />
                 ))}
@@ -291,6 +349,40 @@ function LuoiNgay({
                     {t(`lichPt.ban.${k.loai}`)}
                   </div>
                 ))}
+                {(oTrong.get(h.id) ?? []).map((o) => {
+                  const luc = lucO(o);
+                  const dangChon = chon?.hlv === h.id && chon.o === o;
+                  return (
+                    <button
+                      key={`o${o}`}
+                      type="button"
+                      data-o={`${h.id}:${o}`}
+                      tabIndex={dung?.hlv === h.id && dung.o === o ? 0 : -1}
+                      aria-label={t('lichPt.lich.oTrong', { hlv: h.hoTen, gio: gio(luc.toISOString()) })}
+                      aria-pressed={dangChon}
+                      onPointerDown={(e) => {
+                        conTro.current = e.pointerType;
+                      }}
+                      onClick={(e) => {
+                        /* detail 0 = Enter / Space; chạm thì mở ngay; chuột một lần chỉ chọn ô. */
+                        if (e.detail === 0 || conTro.current !== 'mouse') onDat(h.id, luc);
+                        else setChon({ hlv: h.id, o });
+                      }}
+                      onDoubleClick={() => onDat(h.id, luc)}
+                      onFocus={() => setChon({ hlv: h.id, o })}
+                      onKeyDown={(e) => phim(e, h.id, o)}
+                      className={cn(
+                        'group absolute inset-x-0 px-1.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand',
+                        dangChon ? 'bg-brand-tint ring-1 ring-inset ring-brand' : 'hover:bg-brand-tint/60',
+                      )}
+                      style={{ top: (o * PHUT_O * PX_GIO) / 60, height: (PHUT_O * PX_GIO) / 60 }}
+                    >
+                      <span className={cn('text-2xs font-medium text-brand-ink', dangChon ? 'inline' : 'hidden group-hover:inline')}>
+                        + {gio(luc.toISOString())}
+                      </span>
+                    </button>
+                  );
+                })}
                 {buoiH.map((b) => (
                   <button
                     key={b.id}

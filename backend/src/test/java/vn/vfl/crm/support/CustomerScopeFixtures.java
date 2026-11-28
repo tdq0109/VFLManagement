@@ -162,6 +162,8 @@ public class CustomerScopeFixtures {
                     // ledger is append-only) but the fixture runs as a superuser and must
                     // clear its own trail or the user delete below hits fk_v2_012.
                     "DELETE FROM audit_logs WHERE tenant_id = " + tenantId,
+                    // V63 — nhật ký take care trỏ vào members / employees.
+                    "DELETE FROM member_take_cares WHERE tenant_id = " + tenantId,
                     // V60 — máy khuôn mặt: nhật ký trỏ vào lượt vào / chấm công / khách / nhân viên; máy trỏ vào users.
                     "DELETE FROM face_device_events WHERE tenant_id = " + tenantId,
                     "DELETE FROM face_device_commands WHERE tenant_id = " + tenantId,

@@ -133,7 +133,7 @@ export function SlaScreen() {
             <thead>
               <tr>
                 <Th>{t('vanHanh.sla.cot.mucDo')}</Th>
-                <Th>{t('vanHanh.cot.khach')}</Th>
+                <Th tieuDeThe>{t('vanHanh.cot.khach')}</Th>
                 <Th>{t('vanHanh.sla.cot.viPham')}</Th>
                 <Th>{t('vanHanh.cot.sale')}</Th>
                 {!locationId ? <Th>{t('vanHanh.cot.clb')}</Th> : null}

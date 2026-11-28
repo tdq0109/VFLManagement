@@ -29,6 +29,7 @@ export const keys = {
     grants: (scope: object) => ['hoi-vien', 'grants', scope] as const,
     list: (params: object, scope: object) => ['hoi-vien', 'list', scope, params] as const,
     detail: (id: string, scope: object) => ['hoi-vien', 'detail', scope, id] as const,
+    takeCare: (id: string, params: object, scope: object) => ['hoi-vien', 'take-care', scope, id, params] as const,
     packages: (memberId: string, params: object, scope: object) =>
       ['hoi-vien', 'packages', scope, memberId, params] as const,
     packageDetail: (id: string, scope: object) =>

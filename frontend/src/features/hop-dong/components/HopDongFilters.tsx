@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, ThanhLoc } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { KhoangNgayGio, type KhoangNgayGioValue } from '@/components/loc/KhoangNgayGio';
 import {
@@ -45,9 +45,12 @@ const O = 'field h-9 py-1.5 text-sm';
 export function HopDongFilters({ value, onChange, nguoiBan = [] }: Props) {
   const t = useT();
   const doi = (patch: Partial<HopDongFilterValue>) => onChange({ ...value, ...patch });
+  const soDangLoc = [value.trangThai, value.loaiGoi, value.thanhToan, value.saleId, value.tuNgay || value.denNgay || value.tuGio || value.denGio].filter(Boolean).length;
+  /* Điện thoại: ThanhLoc gom mọi ô lọc (cả hàng ngày / giờ) sau nút "Bộ lọc". */
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <ThanhLoc
+      soDangLoc={soDangLoc}
+      tim={
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
@@ -58,6 +61,9 @@ export function HopDongFilters({ value, onChange, nguoiBan = [] }: Props) {
             className={`${O} w-64 pl-8`}
           />
         </div>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-2 max-md:flex-col max-md:items-stretch">
 
         <select
           aria-label={t('chung.trangThai')}
@@ -115,7 +121,8 @@ export function HopDongFilters({ value, onChange, nguoiBan = [] }: Props) {
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Hàng ngày / giờ luôn xuống dòng riêng như trước. */}
+      <div className="flex basis-full flex-wrap items-center gap-2 max-md:flex-col max-md:items-stretch">
         <select
           aria-label={t('hopDong.loc.theo')}
           value={value.theo ?? 'lap'}
@@ -140,6 +147,6 @@ export function HopDongFilters({ value, onChange, nguoiBan = [] }: Props) {
           </Button>
         ) : null}
       </div>
-    </div>
+    </ThanhLoc>
   );
 }
