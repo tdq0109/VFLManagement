@@ -166,6 +166,7 @@ public class HoiVienService {
         Member member = loadInScope(principal, id, MemberScopeResolver.PERM_VIEW);
         HoiVienResponse r = toResponse(member, principal);
         r.setTakeCareDuocGhi(takeCareService.duocGhi(principal, member));
+        r.setTakeCareQuanLy(takeCareService.quanLy(principal, member));
         return r;
     }
 

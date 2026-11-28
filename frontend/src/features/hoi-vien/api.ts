@@ -9,6 +9,8 @@ import type {
   EmployeeOption,
   FreezeSubmitCommand,
   GhiTakeCareInput,
+  GiaoTakeCareInput,
+  SuaTakeCareInput,
   GrantResult,
   HoiVien,
   HoiVienCreateInput,
@@ -87,6 +89,7 @@ interface HoiVienWire {
   ptTakeCareLuc?: string | null;
   ptTakeCareGhiChu?: string | null;
   takeCareDuocGhi?: string[] | null;
+  takeCareQuanLy?: boolean | null;
 }
 
 interface TakeCareWire {
@@ -96,6 +99,7 @@ interface TakeCareWire {
   nhanVienTen: string;
   thoiDiem: string;
   ghiChu: string;
+  suaLuc?: string | null;
 }
 
 function lanTakeCare(luc?: string | null, ghiChu?: string | null): LanTakeCareGanNhat | undefined {
@@ -114,6 +118,7 @@ function mapTakeCare(wire: TakeCareWire): TakeCare {
     nhanVienTen: wire.nhanVienTen,
     thoiDiem: wire.thoiDiem,
     ghiChu: wire.ghiChu,
+    daSua: wire.suaLuc != null,
   };
 }
 
@@ -411,6 +416,7 @@ function mapHoiVien(wire: HoiVienWire): HoiVien {
     saleTakeCare: lanTakeCare(wire.saleTakeCareLuc, wire.saleTakeCareGhiChu),
     ptTakeCare: lanTakeCare(wire.ptTakeCareLuc, wire.ptTakeCareGhiChu),
     takeCareDuocGhi: (wire.takeCareDuocGhi ?? []).filter(laVaiTroTakeCare),
+    takeCareQuanLy: wire.takeCareQuanLy === true,
   };
 }
 
@@ -660,6 +666,16 @@ export const hoiVienApi = {
   },
   async ghiTakeCare(id: string, input: GhiTakeCareInput): Promise<TakeCare> {
     return mapTakeCare(await api.post<TakeCareWire>(`/v1/hoi-vien/${id}/take-care`, input));
+  },
+  async suaTakeCare(id: string, takeCareId: string, input: SuaTakeCareInput): Promise<TakeCare> {
+    return mapTakeCare(await api.put<TakeCareWire>(`/v1/hoi-vien/${id}/take-care/${takeCareId}`, input));
+  },
+  async xoaTakeCare(id: string, takeCareId: string): Promise<void> {
+    await api.delete<void>(`/v1/hoi-vien/${id}/take-care/${takeCareId}`);
+  },
+  /** Đổi Sale / PT take care trên mọi gói còn hạn; trả số gói đã bàn giao. */
+  async giaoTakeCare(id: string, input: GiaoTakeCareInput): Promise<{ soGoi: number }> {
+    return api.post<{ soGoi: number }>(`/v1/hoi-vien/${id}/take-care/giao`, input);
   },
   async create(input: HoiVienCreateInput): Promise<HoiVien> {
     return mapHoiVien(await api.post<HoiVienWire>(PROFILE_BASE, input));

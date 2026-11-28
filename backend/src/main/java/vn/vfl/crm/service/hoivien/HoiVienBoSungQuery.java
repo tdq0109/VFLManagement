@@ -82,7 +82,7 @@ public class HoiVienBoSungQuery {
         for (Object[] r : rows("""
                 select distinct on (t.member_id, t.care_role) t.member_id, t.care_role, t.cared_at, t.note
                   from member_take_cares t
-                 where t.tenant_id = :t and t.member_id in (:ids)
+                 where t.tenant_id = :t and t.member_id in (:ids) and t.deleted_at is null
                  order by t.member_id, t.care_role, t.cared_at desc, t.id desc""", tenantId, memberIds, null)) {
             Long id = ((Number) r[0]).longValue();
             ("pt".equals(r[1]) ? lanPt : lanSale).put(id, r);

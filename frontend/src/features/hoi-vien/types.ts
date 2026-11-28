@@ -84,6 +84,8 @@ export interface HoiVien {
   ptTakeCare?: LanTakeCareGanNhat;
   /** Chỉ có ở chi tiết: vai trò người đang xem được ghi take care. */
   takeCareDuocGhi: VaiTroTakeCare[];
+  /** Chỉ có ở chi tiết: người đang xem là quản lý — sửa / xoá lần take care, đổi người take care. */
+  takeCareQuanLy: boolean;
 }
 
 export interface GoiConHan {
@@ -107,6 +109,8 @@ export interface TakeCare {
   nhanVienTen: string;
   thoiDiem: string;
   ghiChu: string;
+  /** Quản lý đã sửa lần này. */
+  daSua: boolean;
 }
 
 export interface GhiTakeCareInput {
@@ -114,6 +118,19 @@ export interface GhiTakeCareInput {
   /** ISO có múi giờ; bỏ trống = bây giờ. */
   thoiDiem?: string;
   ghiChu: string;
+}
+
+export interface SuaTakeCareInput {
+  /** ISO có múi giờ. */
+  thoiDiem: string;
+  ghiChu: string;
+}
+
+/** Đổi Sale / PT take care trên mọi gói còn hạn của hội viên. */
+export interface GiaoTakeCareInput {
+  vaiTro: VaiTroTakeCare;
+  nhanVienId: string;
+  lyDo: string;
 }
 
 /** Tham số truy vấn danh sách. `page` đếm từ 1. */

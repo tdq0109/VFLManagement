@@ -88,6 +88,11 @@ public class HoiVienResponse {
      * được. Sale / PT phụ trách ghi đúng vai trò của mình; người có MEMBER_MANAGE ghi được cả hai.
      */
     private java.util.List<String> takeCareDuocGhi;
+    /**
+     * Chỉ có ở chi tiết: người đang xem có {@code MEMBER_MANAGE} với hội viên — sửa / xoá lần take care và đổi
+     * người take care được.
+     */
+    private boolean takeCareQuanLy;
 
     /** Một gói còn hạn: tên (theo dòng hợp đồng) và ngày hết hạn. */
     public record GoiConHan(String ten, String hetHan) {}

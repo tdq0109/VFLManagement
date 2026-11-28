@@ -9,6 +9,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import vn.vfl.crm.dto.hoivien.HoiVienResponse;
 import vn.vfl.crm.dto.hoivien.TakeCareViews.GhiTakeCare;
+import vn.vfl.crm.dto.hoivien.TakeCareViews.GiaoTakeCare;
+import vn.vfl.crm.dto.hoivien.TakeCareViews.SuaTakeCare;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.hoivien.HoiVienService;
@@ -24,6 +26,7 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,7 +58,7 @@ class HoiVienTakeCareIT {
     void prepare() throws Exception {
         world = new CustomerScopeFixtures(tenants);
         tenants.enableAppRoleLogin();
-        world.removeWorld(TENANT);
+        don();
         world.seedWorld(TENANT, "t993");
         world.grantMembershipPermissions(TENANT); // LEADER: MEMBER_VIEW + MEMBER_MANAGE
         b1 = world.branch1(TENANT);
@@ -69,6 +72,13 @@ class HoiVienTakeCareIT {
                         + " SELECT " + TENANT + ", " + world.roleId(TENANT, vaiTro) + ", p.id FROM permissions p"
                         + " WHERE p.code = 'MEMBER_VIEW' ON CONFLICT DO NOTHING");
             }
+            // Quản lý (LEADER) giữ vai trò công việc LEADER ở CLB 1 — được nhận Sale take care.
+            st.executeUpdate("INSERT INTO job_roles (tenant_id, code, name) VALUES (" + TENANT
+                    + ", 'LEADER', 'Leader') ON CONFLICT DO NOTHING");
+            st.executeUpdate("INSERT INTO employee_job_roles (tenant_id, employee_id, job_role_id, branch_id, valid_from)"
+                    + " SELECT " + TENANT + ", " + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_LEADER)
+                    + ", id, " + b1 + ", current_date - 30 FROM job_roles WHERE tenant_id = " + TENANT
+                    + " AND code = 'LEADER'");
             sp = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category)"
                     + " VALUES (" + TENANT + ", 'MBS-993', 'MBS', 'membership', 'MBS') RETURNING id");
             pv = mot(st, "INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
@@ -94,6 +104,21 @@ class HoiVienTakeCareIT {
     @AfterEach
     void cleanup() throws Exception {
         SecurityContextHolder.clearContext();
+        don();
+    }
+
+    private void don() throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            for (String s : List.of(
+                    "DELETE FROM employee_job_roles WHERE tenant_id = " + TENANT,
+                    "DELETE FROM job_roles WHERE tenant_id = " + TENANT)) {
+                try {
+                    st.executeUpdate(s);
+                } catch (SQLException ignored) {
+                    // Bảng không có ở schema này.
+                }
+            }
+        }
         world.removeWorld(TENANT);
     }
 
@@ -165,6 +190,81 @@ class HoiVienTakeCareIT {
         assertThat(lichSu.items()).extracting(t -> t.ghiChu()).containsExactly("Đo InBody", "Mời gia hạn");
         assertThat(takeCare.lichSu(hvHaiGoi, "sale", 1, 20).items()).hasSize(2);
         assertThatThrownBy(() -> takeCare.lichSu(hvHaiGoi, "le-tan", 1, 20)).isInstanceOf(ProblemException.class);
+    }
+
+    @Test
+    @DisplayName("V64: quản lý sửa / xoá lần take care; sale không được; bản đã xoá biến khỏi lịch sử và cột")
+    void suaXoa() {
+        var sale = world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF, b1);
+        lamNguoi(sale);
+        assertThat(hoiVien.getById(hvHaiGoi).isTakeCareQuanLy()).isFalse();
+        var lan = takeCare.ghi(hvHaiGoi, new GhiTakeCare("sale", OffsetDateTime.now(VN).minusDays(3), "Gọi nhầm số"));
+        var lan2 = takeCare.ghi(hvHaiGoi, new GhiTakeCare("sale", OffsetDateTime.now(VN).minusDays(4), "Nhắn Zalo"));
+        long id = Long.parseLong(lan.id());
+        assertThatThrownBy(() -> takeCare.sua(hvHaiGoi, id, new SuaTakeCare(OffsetDateTime.now(VN), "x")))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> takeCare.xoa(hvHaiGoi, id))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(403));
+
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_LEADER, b1));
+        assertThat(hoiVien.getById(hvHaiGoi).isTakeCareQuanLy()).isTrue();
+        OffsetDateTime moi = OffsetDateTime.now(VN).minusDays(1).withNano(0);
+        var daSua = takeCare.sua(hvHaiGoi, id, new SuaTakeCare(moi, "  Gọi mời gia hạn  "));
+        assertThat(daSua.ghiChu()).isEqualTo("Gọi mời gia hạn");
+        assertThat(daSua.thoiDiem().toInstant()).isEqualTo(moi.toInstant());
+        assertThat(daSua.suaLuc()).isNotNull();
+        assertThat(daSua.nhanVienTen()).isEqualTo("STAFF " + TENANT); // người chăm sóc giữ nguyên
+        assertThatThrownBy(() -> takeCare.sua(hvHaiGoi, id,
+                new SuaTakeCare(OffsetDateTime.now(VN).plusDays(1), "x")))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors()).containsKey("thoiDiem"));
+        // Lần take care của hội viên khác: không tìm thấy.
+        assertThatThrownBy(() -> takeCare.sua(hvConHan100, id, new SuaTakeCare(moi, "x")))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(404));
+
+        takeCare.xoa(hvHaiGoi, id);
+        assertThat(takeCare.lichSu(hvHaiGoi, null, 1, 20).items()).extracting(t -> t.id())
+                .containsExactly(lan2.id());
+        HoiVienResponse a = hoiVien.list(null, null, null, 1, 20).getItems().stream()
+                .filter(h -> h.getId().equals(id(hvHaiGoi))).findFirst().orElseThrow();
+        assertThat(a.getSaleTakeCareGhiChu()).isEqualTo("Nhắn Zalo");
+        assertThatThrownBy(() -> takeCare.xoa(hvHaiGoi, id))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(404));
+    }
+
+    @Test
+    @DisplayName("V64: quản lý đổi Sale take care trên mọi gói còn hạn; giao lại cùng người / người sai vai trò bị chặn")
+    void doiNguoiTakeCare() {
+        long leader = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_LEADER);
+        long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF, b1));
+        assertThatThrownBy(() -> takeCare.giao(hvHaiGoi, new GiaoTakeCare("sale", leader, "Chia lại khách")))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(403));
+
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_LEADER, b1));
+        // Gói MBS đang có STAFF làm sale (bàn giao), gói PT bảo lưu chưa có sale (giao mới): 2 gói.
+        assertThat(takeCare.giao(hvHaiGoi, new GiaoTakeCare("sale", leader, "Chia lại khách")).soGoi()).isEqualTo(2);
+        HoiVienResponse a = hoiVien.list(null, null, null, 1, 20).getItems().stream()
+                .filter(h -> h.getId().equals(id(hvHaiGoi))).findFirst().orElseThrow();
+        assertThat(a.getSaleTakeCareTen()).isEqualTo("LEADER " + TENANT);
+        assertThat(a.getPtTakeCareTen()).isEqualTo("COACH " + TENANT); // vai trò kia giữ nguyên
+
+        assertThatThrownBy(() -> takeCare.giao(hvHaiGoi, new GiaoTakeCare("sale", leader, "Lần nữa")))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getErrors()).containsKey("nhanVienId"));
+        // STAFF không có vai trò công việc PT / COACH ở CLB của gói.
+        assertThatThrownBy(() -> takeCare.giao(hvHaiGoi, new GiaoTakeCare("pt", staff, "Thử")))
+                .isInstanceOf(RuntimeException.class);
+        // Hội viên chỉ có gói đã hết hạn.
+        assertThatThrownBy(() -> takeCare.giao(hvHetHan5, new GiaoTakeCare("sale", leader, "Thử")))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(409));
     }
 
     // ── dữ liệu ──────────────────────────────────────────────────────
