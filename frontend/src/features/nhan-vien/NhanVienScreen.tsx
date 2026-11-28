@@ -7,7 +7,6 @@ import {
   Medal,
   ScanFace,
   Settings2,
-  ShieldCheck,
   Users,
   Wallet,
   type LucideIcon,
@@ -16,7 +15,6 @@ import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { coQuyenBatKy } from '@/lib/auth/capabilities';
 import { hasMinRole, type Role } from '@/lib/auth/permissions';
-import { MaTranPhanQuyen } from './components/MaTranPhanQuyen';
 import { BangLuongKhu } from './components/khu/BangLuongKhu';
 import { CaiDatKhu } from './components/khu/CaiDatKhu';
 import { DanhSachKhu } from './components/khu/DanhSachKhu';
@@ -40,13 +38,12 @@ import { ThanhTab } from '@/components/ui';
      Pro Skill HLV  thẻ hồ sơ chuyên môn của HLV
      Chấm công      đăng ký khuôn mặt nhân viên + nhật ký chấm công từ máy (FACE_PERSON_MAP / FACE_DEVICE_MANAGE;
                     phần hội viên ở Check-in, khai báo máy ở Cài đặt — chốt 17/11/2026)
-     Phân quyền     ma trận chức năng × chức vụ
      Cài đặt        bộ phận, mức đóng BH, % hoa hồng, giá theo hạng, danh mục HLV
 
    Khu hiện theo chức vụ (backend vẫn chặn thật): Bảng lương và Cài đặt từ Quản
    lý CLB trở lên. CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
 
-type Khu = 'danh-sach' | 'nghi-phep' | 'xep-ca' | 'cham-cong' | 'bang-luong' | 'pro-skill' | 'phan-quyen' | 'cai-dat';
+type Khu = 'danh-sach' | 'nghi-phep' | 'xep-ca' | 'cham-cong' | 'bang-luong' | 'pro-skill' | 'cai-dat';
 
 /** `quyenAny`: hiện khu khi có ít nhất một mã ở tenant hoặc một CLB (backend kiểm lại theo CLB). */
 const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role; quyenAny?: readonly string[] }[] = [
@@ -56,7 +53,6 @@ const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role; quyenAny?: read
   { id: 'cham-cong', icon: ScanFace, quyenAny: ['FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE'] },
   { id: 'bang-luong', icon: Wallet, minRole: 'manager' },
   { id: 'pro-skill', icon: Medal },
-  { id: 'phan-quyen', icon: ShieldCheck },
   { id: 'cai-dat', icon: Settings2, minRole: 'manager' },
 ];
 
@@ -100,7 +96,6 @@ export function NhanVienScreen() {
       {khu === 'cham-cong' && ds.some((k) => k.id === 'cham-cong') ? <KhuChamCong /> : null}
       {khu === 'bang-luong' ? <BangLuongKhu /> : null}
       {khu === 'pro-skill' ? <ProSkillKhu /> : null}
-      {khu === 'phan-quyen' ? <MaTranPhanQuyen /> : null}
       {khu === 'cai-dat' ? <CaiDatKhu /> : null}
     </div>
   );
