@@ -43,7 +43,7 @@ import java.util.Set;
  *       Chưa có chấm công → công thực tế ƯỚC TÍNH = ngày làm trong tháng (tính từ ngày vào làm tới
  *       ngày nghỉ việc) − ngày nghỉ có lương − ngày nghỉ không lương.</li>
  *   <li><b>Hoa hồng bán</b>: doanh số đã xác minh × % theo chức vụ. Doanh số = phiếu thu đã xác
- *       nhận (thu − chi) có ngày thu trong tháng; hợp đồng có nhiều người bán (sales_attributions)
+ *       nhận có ngày thu trong tháng, trừ phí POS, bỏ VAT, không trừ hoàn tiền (L5); hợp đồng có nhiều người bán (sales_attributions)
  *       thì chia đều, không có thì ghi cho sale phụ trách lead (31/10: không lùi về người lập). Chỉ
  *       hợp đồng — đơn bán tại quầy (vé ngày, hàng lẻ) là nghiệp vụ lễ tân, không tính hoa hồng.</li>
  *   <li><b>Lương dạy lớp</b>: mỗi buổi lớp / SGT có người tham dự = đơn giá × hệ số thời lượng
@@ -54,7 +54,8 @@ import java.util.Set;
 public class BangLuongService {
 
     static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
-    static final Set<String> LOAI_LOP = Set.of("class", "lop", "group", "sgt");
+    /** session_kind của buổi lớp. Lịch lớp nhóm ghi {@code group_class} (ck_sessions_1); các giá trị còn lại là dữ liệu cũ. */
+    static final Set<String> LOAI_LOP = Set.of("group_class", "class", "lop", "group", "sgt");
     static final Map<String, Double> HE_SO = new LinkedHashMap<>();
 
     static {
@@ -453,12 +454,19 @@ public class BangLuongService {
      * <p>31/10: chỉ HỢP ĐỒNG ({@code orders.channel = 'contract'}). Đơn bán tại quầy (vé ngày, hàng lẻ —
      * {@code pos}) là nghiệp vụ lễ tân, không tính hoa hồng. Hợp đồng ghi cho người bán được gán
      * ({@code sales_attributions}, chia đều); chưa gán → sale phụ trách lead; không bao giờ người lập.
+     *
+     * <p>L5 (SRS Nhân sự): doanh số = phần phiếu thu phân bổ vào dòng hợp đồng, trừ phí POS phân bổ, bỏ VAT
+     * theo thuế suất của dòng — cùng công thức cột {@code legacy_wb_basis} của {@code v_daily_collections}.
+     * Chỉ phiếu thu ({@code receipt}); hoàn tiền cho khách KHÔNG trừ doanh số (GĐ-02). Phiếu thu bị huỷ
+     * không còn {@code confirmed} nên tự rơi khỏi tổng.
      */
     Map<Long, Long> doanhSo(Long tenantId, YearMonth ym) {
-        String sql = "with p as (select p.order_id, sum(case when p.direction = 'receipt' then p.amount else -p.amount end) as tien "
+        String sql = "with p as (select p.order_id, sum((pa.gross_amount - pa.allocated_pos_fee) / (1 + i.tax_rate)) as tien "
                 + "  from payments p join orders o on o.id = p.order_id "
-                + "  where p.tenant_id = :t and p.status = 'confirmed' and o.status <> 'cancelled' "
-                + "  and o.channel = 'contract' "
+                + "  join payment_allocations pa on pa.payment_id = p.id "
+                + "  join order_items i on i.id = pa.order_item_id "
+                + "  where p.tenant_id = :t and p.status = 'confirmed' and p.direction = 'receipt' "
+                + "  and o.status <> 'cancelled' and o.channel = 'contract' "
                 + "  and p.paid_at >= :tu and p.paid_at < :den group by p.order_id), "
                 + "a as (select distinct oi.order_id, sa.employee_id from sales_attributions sa "
                 + "  join order_items oi on oi.id = sa.order_item_id where sa.tenant_id = :t), "

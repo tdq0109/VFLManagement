@@ -2003,6 +2003,8 @@
   "lead.hoSo.thieuTapThu": "Still needed for trial:",
   "lead.hoSo.themN": "+{so} more",
   "nhanSu.luong.mucNhan": "Payroll sections",
+  "nhanSu.luong.soThamKhao": "Reference only",
+  "nhanSu.luong.soThamKhaoGhiChu": "This payroll is for comparison only: it does not yet apply the new teaching pay, tiered commission or approved pay periods. Do not pay from it.",
   "nhanSu.luong.muc.bhxh": "Social insurance",
   "nhanSu.luong.muc.coBan": "Base salary",
   "nhanSu.luong.muc.hoaHong": "Commission & total pay",

@@ -13,7 +13,7 @@ import { LuongCoBanTab } from '../bang-luong/LuongCoBanTab';
 import { LuongLopTab } from '../bang-luong/LuongLopTab';
 import { PhieuLuongTab } from '../bang-luong/PhieuLuongTab';
 import { ThanhCongCu, type DungCongCu } from '../bang-luong/chung';
-import { ThanhTab, type MucTab } from '@/components/ui';
+import { Pill, ThanhTab, type MucTab } from '@/components/ui';
 
 /* Khu Bảng lương (Quản lý CLB trở lên — khung màn đã chặn).
 
@@ -52,6 +52,11 @@ export function BangLuongKhu() {
 
   return (
     <div className="space-y-4">
+      {/* Số gợi ý, chưa theo luật lương mới (SRS Nhân sự, Đợt 2–3): ghi rõ để không ai trả lương theo nó. */}
+      <p className="flex flex-wrap items-center gap-2 text-sm text-muted" role="note">
+        <Pill tone="warn">{t('nhanSu.luong.soThamKhao')}</Pill>
+        {t('nhanSu.luong.soThamKhaoGhiChu')}
+      </p>
       <ThanhTab kieu="khoi" items={ds} value={dang} onChange={setMuc} aria-label={t('nhanSu.luong.mucNhan')} />
       <div role="tabpanel" aria-label={String(ds.find((m) => m.id === dang)?.label ?? '')}>
         {dang === 'bhxh' ? <BhxhTab locationId={locationId} tim={tim} congCu={congCu} /> : null}
