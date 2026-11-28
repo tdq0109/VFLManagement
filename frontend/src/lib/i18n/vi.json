@@ -2796,6 +2796,7 @@
   "lichPt.dat.khachHetGoi": "Khách không có gói PT còn hạn, còn buổi.",
   "lichPt.dat.hetHan": "HSD {ngay}",
   "lichPt.lich.oTrong": "{hlv}, khung trống {gio}",
+  "lichPt.lich.nhapDup": "nhấp đúp hoặc Enter để đặt",
   "lichPt.lich.goiYDat": "Nhấp đúp khung trống để đặt lịch nhanh. Màn cảm ứng: chạm một lần. Bàn phím: Tab vào lưới, phím mũi tên chọn khung, Enter để đặt.",
   "lichPt.cot.gio": "Giờ",
   "lichPt.cot.khach": "Hội viên",
