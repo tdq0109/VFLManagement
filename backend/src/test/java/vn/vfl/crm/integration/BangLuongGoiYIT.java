@@ -5,9 +5,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
+import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.hr.BangLuongService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
@@ -18,8 +20,10 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * S-01B (kế hoạch 4 tuần, SRS Nhân sự Đợt 0) — hai lỗi của bảng lương gợi ý:
@@ -94,7 +98,7 @@ class BangLuongGoiYIT {
             long hoan = phieu(st, don, "refund", thu, 1080000, 0, "2026-10-20 10:00+07");
             st.executeUpdate(phanBo(hoan, dong, 1080000, 80000, 0));
         }
-        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_DIRECTOR));
+        lamNguoi(giamDoc(Set.of("HR_VIEW", "PAYROLL_VIEW")));
     }
 
     @AfterEach
@@ -126,7 +130,31 @@ class BangLuongGoiYIT {
         assertThat(dong.doanhSoXacMinh()).isEqualTo(9_900_000L);
     }
 
+    @Test
+    @DisplayName("S-03: thiếu PAYROLL_VIEW thì không xem được bảng lương, dù là Giám đốc")
+    void thieuPayrollViewThiBi403() {
+        lamNguoi(giamDoc(Set.of("HR_VIEW")));
+
+        assertThatThrownBy(() -> bangLuong.hoaHong(THANG, String.valueOf(b1)))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("S-03: thiếu HR_VIEW thì không vào được Nhân sự — không còn qua cổng bằng tên vai trò")
+    void thieuHrViewThiBiChan() {
+        lamNguoi(giamDoc(Set.of("PAYROLL_VIEW")));
+
+        assertThatThrownBy(() -> bangLuong.luongLop(THANG, String.valueOf(b1)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
     // ─────────────────────────────────────────────────────────────────
+
+    private TenantUserPrincipal giamDoc(Set<String> quyen) {
+        return world.principalWithAuthorities(TENANT, CustomerScopeFixtures.ROLE_DIRECTOR, quyen);
+    }
+
 
     private long phieu(Statement st, long don, String chieu, Long goc, long tien, long phiPos, String luc)
             throws SQLException {

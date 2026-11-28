@@ -8,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
 import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.exception.ProblemException;
@@ -120,7 +121,7 @@ public class HrCaiDatService {
     @PreAuthorize(NhanVienService.WRITE)
     public NhanSuViews.CaiDatHr luu(NhanSuViews.CaiDatHrInput in) {
         NhanVienService.Ctx c = nhanVien.ctx();
-        if (!suaDuoc(c)) throw new ProblemException(403, "Chỉ Giám đốc / CEO sửa được cài đặt Nhân sự.");
+        if (!suaDuoc(c)) throw new ProblemException(403, "Bạn chưa có quyền sửa cài đặt Nhân sự (HR_SETTINGS).");
         if (in == null) throw ProblemException.badRequest("Thiếu dữ liệu.");
         ProblemException.Errors err = new ProblemException.Errors();
         if (in.mucDongBhNhanVien() != null && (in.mucDongBhNhanVien() < 0 || in.mucDongBhNhanVien() > 1_000_000_000L)) {
@@ -191,7 +192,7 @@ public class HrCaiDatService {
     }
 
     static boolean suaDuoc(NhanVienService.Ctx c) {
-        return c.rank() >= NhanVienService.RANK.get("director");
+        return c.co(MaQuyenSrs.HR_SETTINGS);
     }
 
     /* ─────────── Tính P1 / P2 / BH ─────────── */

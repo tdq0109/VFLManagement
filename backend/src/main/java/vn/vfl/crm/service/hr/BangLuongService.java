@@ -5,6 +5,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
 import vn.vfl.crm.entity.hr.CompensationTerm;
 import vn.vfl.crm.entity.hr.LeaveRequest;
@@ -88,7 +89,7 @@ public class BangLuongService {
     public NhanSuViews.LuongNhanVien luongCua(String id) {
         NhanVienService.Ctx c = nv.ctx();
         NhanVienService.HoSo h = nv.tai(c, id);
-        if (!NhanVienService.xemDuocBaoMat(c, h)) throw new ProblemException(403, "Bạn không xem được lương của người này.");
+        if (!NhanVienService.xemDuocLuong(c, h)) throw new ProblemException(403, "Bạn không xem được lương của người này.");
         return luongView(c, h);
     }
 
@@ -146,8 +147,9 @@ public class BangLuongService {
                 suaLuongDuoc(c, h));
     }
 
+    /** Đặt lương (UC-NS-04): sửa hồ sơ + xem lương, với người cấp thấp hơn hẳn. */
     static boolean suaLuongDuoc(NhanVienService.Ctx c, NhanVienService.HoSo h) {
-        return NhanVienService.capTren(c, h) && c.rank() >= NhanVienService.RANK.get("manager");
+        return NhanVienService.capTren(c, h) && c.co(MaQuyenSrs.HR_MANAGE) && c.co(MaQuyenSrs.PAYROLL_VIEW);
     }
 
     /* ═══════════════ BHXH ═══════════════ */
@@ -384,12 +386,12 @@ public class BangLuongService {
 
     /** Người trong phạm vi mà người gọi xem được lương. */
     List<NhanVienService.HoSo> nguoiXemLuong(NhanVienService.Ctx c, String locationId) {
-        return nv.trongPhamVi(c, locationId).stream().filter(h -> NhanVienService.xemDuocBaoMat(c, h)).toList();
+        return nv.trongPhamVi(c, locationId).stream().filter(h -> NhanVienService.xemDuocLuong(c, h)).toList();
     }
 
     static void yeuCauQuanLy(NhanVienService.Ctx c) {
-        if (c.rank() < NhanVienService.RANK.get("manager")) {
-            throw new ProblemException(403, "Chỉ Quản lý CLB trở lên xem được bảng lương.");
+        if (!c.co(MaQuyenSrs.PAYROLL_VIEW)) {
+            throw new ProblemException(403, "Bạn chưa có quyền xem bảng lương (PAYROLL_VIEW).");
         }
     }
 

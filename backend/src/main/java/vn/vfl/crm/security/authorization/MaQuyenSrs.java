@@ -102,6 +102,22 @@ public final class MaQuyenSrs {
     /** V60: máy khuôn mặt — ghép người trên máy với khách / nhân viên. */
     public static final String FACE_PERSON_MAP = "FACE_PERSON_MAP";
 
+    // ───────────────────────────── SRS Nhân sự v1.1 (UC-NS-25), danh mục và cấp mặc định: V65
+    /** Xem danh sách, hồ sơ nhân viên trong phạm vi CLB. */
+    public static final String HR_VIEW = "HR_VIEW";
+    /** Thêm, sửa hồ sơ nhân viên (mã cũ HR_MANAGE vẫn tương đương STAFF_MANAGE). */
+    public static final String HR_MANAGE = "HR_MANAGE";
+    /** Sửa tham số nhân sự. */
+    public static final String HR_SETTINGS = "HR_SETTINGS";
+    /** Xem bản rõ CCCD / số tài khoản (BR-NS-21). */
+    public static final String HR_PII_VIEW = "HR_PII_VIEW";
+    /** Xem bảng lương, thu nhập của nhân viên trong phạm vi. */
+    public static final String PAYROLL_VIEW = "PAYROLL_VIEW";
+    /** Duyệt kỳ lương, soạn phiếu lương. */
+    public static final String PAYROLL_APPROVE = "PAYROLL_APPROVE";
+    /** Phát hành phiếu lương. */
+    public static final String PAYROLL_ISSUE = "PAYROLL_ISSUE";
+
     /**
      * Mọi mã ở trên, viết dạng chuỗi. Tên bắt đầu bằng QUYEN để
      * {@code SchemaConformanceIT.moiMaQuyenDangDoiDeuCoTrongCatalog} quét được: một mã SRS service
@@ -120,7 +136,9 @@ public final class MaQuyenSrs {
             // Đợt D
             "CHECKIN_OVERRIDE",
             // V60 — máy khuôn mặt
-            "FACE_DEVICE_MANAGE", "FACE_PERSON_MAP");
+            "FACE_DEVICE_MANAGE", "FACE_PERSON_MAP",
+            // V65 — Nhân sự
+            "HR_VIEW", "HR_MANAGE", "HR_SETTINGS", "HR_PII_VIEW", "PAYROLL_VIEW", "PAYROLL_APPROVE", "PAYROLL_ISSUE");
 
     /** Mã cũ → các mã SRS thay thế nó (đã đóng bắc cầu). */
     static final Map<String, Set<String>> CU_SANG_SRS = Map.ofEntries(

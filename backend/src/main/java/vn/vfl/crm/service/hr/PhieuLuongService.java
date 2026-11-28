@@ -5,6 +5,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
 import vn.vfl.crm.entity.hr.PayrollLine;
 import vn.vfl.crm.entity.hr.PayrollPeriod;
@@ -169,7 +170,7 @@ public class PhieuLuongService {
         yeuCauSoan(c);
         if (in == null) throw ProblemException.badRequest("Thiếu dữ liệu.");
         NhanVienService.HoSo h = nv.tai(c, in.nhanVienId());
-        if (!NhanVienService.xemDuocBaoMat(c, h) || h.laChinhMinh(c)) {
+        if (!NhanVienService.xemDuocLuong(c, h) || h.laChinhMinh(c)) {
             throw new ProblemException(403, "Không soạn được phiếu lương cho người này.");
         }
         YearMonth ym = BangLuongService.thang(in.ky());
@@ -230,7 +231,7 @@ public class PhieuLuongService {
     @PreAuthorize(NhanVienService.WRITE)
     public NhanSuViews.PhieuLuong phatHanh(String id) {
         NhanVienService.Ctx c = nv.ctx();
-        if (!"ceo".equals(c.role())) throw new ProblemException(403, "Chỉ CEO phát hành phiếu lương.");
+        if (!c.co(MaQuyenSrs.PAYROLL_ISSUE)) throw new ProblemException(403, "Bạn chưa có quyền phát hành phiếu lương (PAYROLL_ISSUE).");
         PayrollSlip s = phieu(c, id);
         NhanVienService.HoSo h = nv.tai(c, String.valueOf(s.getEmployee().getId()));
         if (!"draft".equals(s.getStatus())) throw ProblemException.conflict("Phiếu đã phát hành.");
@@ -247,18 +248,18 @@ public class PhieuLuongService {
     /* ═══════════════ Nội bộ ═══════════════ */
 
     static void yeuCauSoan(NhanVienService.Ctx c) {
-        if (c.rank() < NhanVienService.RANK.get("director")) {
-            throw new ProblemException(403, "Chỉ Giám đốc / CEO soạn và xem phiếu lương của nhân viên.");
+        if (!c.co(MaQuyenSrs.PAYROLL_APPROVE)) {
+            throw new ProblemException(403, "Bạn chưa có quyền soạn và xem phiếu lương của nhân viên (PAYROLL_APPROVE).");
         }
     }
 
     private static NhanSuViews.QuyenPhieu quyen(NhanVienService.Ctx c) {
-        return new NhanSuViews.QuyenPhieu(c.rank() >= NhanVienService.RANK.get("director"), "ceo".equals(c.role()));
+        return new NhanSuViews.QuyenPhieu(c.co(MaQuyenSrs.PAYROLL_APPROVE), c.co(MaQuyenSrs.PAYROLL_ISSUE));
     }
 
     private Map<Long, NhanVienService.HoSo> phamVi(NhanVienService.Ctx c) {
         return nv.trongPhamVi(c, null).stream()
-                .filter(h -> NhanVienService.xemDuocBaoMat(c, h))
+                .filter(h -> NhanVienService.xemDuocLuong(c, h))
                 .collect(Collectors.toMap(h -> h.e().getId(), Function.identity(), (a, b) -> a));
     }
 
