@@ -5,7 +5,7 @@ import { BookOpenCheck, FileText, HandCoins, ShieldPlus, Wallet } from 'lucide-r
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { hasMinRole } from '@/lib/auth/permissions';
+import { coQuyenBatKy } from '@/lib/auth/capabilities';
 import { thangNay } from '../../nhanSu';
 import { BhxhTab } from '../bang-luong/BhxhTab';
 import { HoaHongTab } from '../bang-luong/HoaHongTab';
@@ -22,7 +22,7 @@ import { Pill, ThanhTab, type MucTab } from '@/components/ui';
    Xuất CSV) mà trạng thái nằm ở khu này, nên đổi mục vẫn giữ tháng và chuỗi
    tìm. Mỗi mục: dải số tổng → bảng → một dòng ghi chú cách tính.
 
-   Phiếu lương chỉ hiện với Giám đốc / CEO (backend cũng chặn 403 và mục tự
+   Phiếu lương chỉ hiện với người có PAYROLL_APPROVE (backend cũng chặn 403 và mục tự
    hiện câu báo khi bị từ chối). CLB lấy từ ô chọn CLB chung của khung ứng
    dụng; "Tất cả CLB" → không gửi locationId. */
 
@@ -38,7 +38,7 @@ export function BangLuongKhu() {
   const [thang, setThang] = useState(() => thangNay());
   const [tim, setTim] = useState('');
 
-  const coPhieu = hasMinRole(actor, 'director');
+  const coPhieu = coQuyenBatKy(actor, 'PAYROLL_APPROVE');
   const ds: MucTab<Muc>[] = [
     { id: 'bhxh', label: t('nhanSu.luong.muc.bhxh'), icon: ShieldPlus },
     { id: 'co-ban', label: t('nhanSu.luong.muc.coBan'), icon: Wallet },

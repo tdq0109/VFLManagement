@@ -40,8 +40,8 @@ import { ThanhTab } from '@/components/ui';
                     phần hội viên ở Check-in, khai báo máy ở Cài đặt — chốt 17/11/2026)
      Cài đặt        bộ phận, mức đóng BH, % hoa hồng, giá theo hạng, danh mục HLV
 
-   Khu hiện theo chức vụ (backend vẫn chặn thật): Bảng lương và Cài đặt từ Quản
-   lý CLB trở lên. CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
+   Khu hiện theo mã quyền (backend vẫn chặn thật): Bảng lương cần PAYROLL_VIEW,
+   Cài đặt cần PAYROLL_VIEW hoặc HR_SETTINGS (V65 cấp cho Quản lý CLB trở lên). CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
 
 type Khu = 'danh-sach' | 'nghi-phep' | 'xep-ca' | 'cham-cong' | 'bang-luong' | 'pro-skill' | 'cai-dat';
 
@@ -51,9 +51,9 @@ const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role; quyenAny?: read
   { id: 'nghi-phep', icon: CalendarOff },
   { id: 'xep-ca', icon: CalendarClock, minRole: 'leader' },
   { id: 'cham-cong', icon: ScanFace, quyenAny: ['FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE'] },
-  { id: 'bang-luong', icon: Wallet, minRole: 'manager' },
+  { id: 'bang-luong', icon: Wallet, quyenAny: ['PAYROLL_VIEW'] },
   { id: 'pro-skill', icon: Medal },
-  { id: 'cai-dat', icon: Settings2, minRole: 'manager' },
+  { id: 'cai-dat', icon: Settings2, quyenAny: ['PAYROLL_VIEW', 'HR_SETTINGS'] },
 ];
 
 export function NhanVienScreen() {
