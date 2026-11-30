@@ -352,6 +352,7 @@ public class BangLuongService {
                 .setParameter("den", ym.plusMonths(1).atDay(1).atStartOfDay(VN).toOffsetDateTime())
                 .getResultList();
         Map<Long, StaffProSkill> ps = proSkill(c.tenantId());
+        Map<Long, List<ClassRate>> classRates = classRates(c.tenantId());
         List<NhanSuViews.BuoiDay> buoi = new ArrayList<>();
         Map<Long, long[]> tong = new HashMap<>();
         for (Object[] r : rows) {
@@ -366,7 +367,8 @@ public class BangLuongService {
             int soNguoi = ((Number) r[8]).intValue();
             double heSo = phut >= 55 ? 1.0 : phut >= 40 ? 0.8 : 0.6;
             StaffProSkill p = hlvId == null ? null : ps.get(hlvId);
-            BigDecimal gia = p == null ? null : sgt ? p.getRateSgt() : p.getRateClass();
+            BigDecimal gia = sgt ? (p == null ? null : p.getRateSgt())
+                    : classRateAt(classRates, hlvId, bd.atZoneSameInstant(VN).toLocalDate(), p);
             String lyDo = hlvId == null ? "chua-gan-hlv" : soNguoi == 0 ? "chua-co-nguoi" : gia == null ? "chua-co-don-gia" : null;
             long tien = lyDo == null ? Math.round(gia.doubleValue() * heSo) : 0;
             buoi.add(new NhanSuViews.BuoiDay(String.valueOf(((Number) r[0]).longValue()), LeadFlow.iso(bd), (String) r[3],
@@ -380,6 +382,41 @@ public class BangLuongService {
             }
         }
         return new KetQuaDay(buoi, tong);
+    }
+
+    /** Class rate of a pay term (UC-NS-04, S-05): the rate moved out of Pro Skill into compensation_terms. */
+    record ClassRate(LocalDate from, LocalDate until, BigDecimal rate) {}
+
+    /** employee_id → pay terms that carry a class rate, oldest first. */
+    private Map<Long, List<ClassRate>> classRates(Long tenantId) {
+        Map<Long, List<ClassRate>> out = new HashMap<>();
+        for (Object o : em.createNativeQuery("""
+                        select employee_id, valid_from, valid_until, class_rate from compensation_terms
+                         where tenant_id = :t and class_rate is not null order by valid_from""")
+                .setParameter("t", tenantId).getResultList()) {
+            Object[] r = (Object[]) o;
+            out.computeIfAbsent(((Number) r[0]).longValue(), k -> new ArrayList<>())
+                    .add(new ClassRate(toDate(r[1]), toDate(r[2]), (BigDecimal) r[3]));
+        }
+        return out;
+    }
+
+    /** Class rate on the session day: the pay term first; Pro Skill only while no term carries a rate. */
+    private static BigDecimal classRateAt(Map<Long, List<ClassRate>> rates, Long coachId, LocalDate day,
+                                          StaffProSkill proSkill) {
+        if (coachId != null) {
+            for (ClassRate r : rates.getOrDefault(coachId, List.of())) {
+                if (!r.from().isAfter(day) && (r.until() == null || !r.until().isBefore(day))) return r.rate();
+            }
+        }
+        return proSkill == null ? null : proSkill.getRateClass();
+    }
+
+    private static LocalDate toDate(Object o) {
+        if (o == null) return null;
+        if (o instanceof LocalDate d) return d;
+        if (o instanceof java.sql.Date d) return d.toLocalDate();
+        return LocalDate.parse(o.toString());
     }
 
     /* ═══════════════ Nguồn số liệu ═══════════════ */

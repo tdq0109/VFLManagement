@@ -21,6 +21,7 @@ import vn.vfl.crm.controller.crm.LeadFlowController;
 import vn.vfl.crm.controller.crm.LeadHoSoController;
 import vn.vfl.crm.controller.crm.LeadVanHanhController;
 import vn.vfl.crm.controller.hr.AttendanceController;
+import vn.vfl.crm.controller.hr.EmployeeHrController;
 import vn.vfl.crm.controller.hr.NhanSuController;
 import vn.vfl.crm.controller.lichpt.LichPtController;
 import vn.vfl.crm.controller.hr.NhanVienController;
@@ -47,6 +48,7 @@ import java.util.Map;
         NhanVienController.class,
         NhanSuController.class,
         AttendanceController.class,
+        EmployeeHrController.class,
         TenantAdminController.class,
         /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,
            nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */

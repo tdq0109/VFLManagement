@@ -65,6 +65,10 @@ export const keys = {
     detail: (id: string) => ['nhan-vien', 'detail', id] as const,
     danhMuc: ['nhan-vien-danh-muc'] as const,
     luong: (id: string) => ['nhan-vien', 'luong', id] as const,
+    /* HR profile (S-04 / S-05): under the same prefix so employee changes refresh them too. */
+    positions: (id: string) => ['nhan-vien', 'positions', id] as const,
+    managerCandidates: (id: string) => ['nhan-vien', 'manager-candidates', id] as const,
+    payTerms: (id: string) => ['nhan-vien', 'pay-terms', id] as const,
   },
   /* Màn Nhân sự ngoài danh bạ: nghỉ phép, công bù, bảng lương, phiếu lương,
      Pro Skill, cài đặt. Cùng tiền tố 'nhan-su' để một lần invalidate là đủ. */

@@ -635,7 +635,7 @@ public class NhanVienService {
      * Dựng lại chức vụ của tài khoản: tenant_user_roles = đúng một role; user_branch_roles =
      * role đó tại CLB chính + CLB của vị trí đang giữ (toàn hệ thống: mọi CLB đang hoạt động).
      */
-    private void datChucVu(Long tenantId, HoSo h, String vaiTro, boolean allLocations) {
+    void datChucVu(Long tenantId, HoSo h, String vaiTro, boolean allLocations) {
         if (h.u() == null) return;
         String code = FE_TO_DB.get(vaiTro);
         AppRole role = em.createQuery("select r from AppRole r where r.tenant.id = :t and r.code = :c", AppRole.class)
@@ -873,12 +873,12 @@ public class NhanVienService {
     }
 
     /** Chiều 1 — người thao tác phải cao hơn HẲN người bị thao tác. */
-    private static void caoHon(Ctx c, HoSo h, String msg) {
+    static void caoHon(Ctx c, HoSo h, String msg) {
         if (c.rank() <= h.rank()) throw new ProblemException(403, msg);
     }
 
     /** CLB thuộc tenant và trong phạm vi người thao tác (chiều 2). */
-    private Branch branch(Ctx c, String id, String field) {
+    Branch branch(Ctx c, String id, String field) {
         Long bid = LeadFlow.parseIdOrNull(id);
         Branch b = bid == null ? null : em.find(Branch.class, bid);
         if (b == null || !b.getTenant().getId().equals(c.tenantId()) || !c.canSeeBranch(b.getId())) {
