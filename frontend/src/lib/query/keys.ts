@@ -172,6 +172,13 @@ export const keys = {
     /** POC khuôn mặt: môi trường này có đặt FACE_URL không. */
     khuonMatBat: ['check-in', 'khuon-mat', 'bat'] as const,
   },
+  /* Attendance (V66): shift monitor and an employee's punches of a day. */
+  attendance: {
+    all: ['attendance'] as const,
+    monitor: (locationId: string, date: string) => ['attendance', 'monitor', locationId, date] as const,
+    punches: (locationId: string, employeeId: string, date: string) =>
+      ['attendance', 'punches', locationId, employeeId, date] as const,
+  },
   /* Máy chấm công khuôn mặt (V60) — máy, nhật ký sự kiện, người trên máy. */
   thietBiKhuonMat: {
     all: ['thiet-bi-khuon-mat'] as const,
@@ -357,6 +364,8 @@ export const AFFECTED_BY = {
   vaoCua: [keys.checkIn.all, keys.tongQuan.all, keys.lead.all, keys.lichPt.all],
   /* Máy khuôn mặt: ghép người / xử lý lại tạo lượt vào (Check-in, Tổng quan) và phiên chấm công. */
   khuonMatThayDoi: [keys.thietBiKhuonMat.all, keys.checkIn.all, keys.tongQuan.all, keys.thongBao.all],
+  /* A punch changes the shift monitor and the punch list. */
+  attendancePunched: [keys.attendance.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
   /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')

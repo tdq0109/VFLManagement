@@ -36,7 +36,7 @@ import { ThanhTab } from '@/components/ui';
      Xếp ca         lưới nhân viên × tuần, mẫu ca, giờ hoạt động CLB (Lịch PT đọc ca này)
      Bảng lương     BHXH · Lương cơ bản · Hoa hồng & lương tổng · Lương dạy lớp · Phiếu lương
      Pro Skill HLV  thẻ hồ sơ chuyên môn của HLV
-     Chấm công      đăng ký khuôn mặt nhân viên + nhật ký chấm công từ máy (FACE_PERSON_MAP / FACE_DEVICE_MANAGE;
+     Chấm công      giám sát ca trong ngày (ATTENDANCE_MANAGE, S-16) + đăng ký khuôn mặt nhân viên + nhật ký chấm công từ máy (FACE_PERSON_MAP / FACE_DEVICE_MANAGE;
                     phần hội viên ở Check-in, khai báo máy ở Cài đặt — chốt 17/11/2026)
      Cài đặt        bộ phận, mức đóng BH, % hoa hồng, giá theo hạng, danh mục HLV
 
@@ -50,7 +50,7 @@ const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role; quyenAny?: read
   { id: 'danh-sach', icon: Users },
   { id: 'nghi-phep', icon: CalendarOff },
   { id: 'xep-ca', icon: CalendarClock, minRole: 'leader' },
-  { id: 'cham-cong', icon: ScanFace, quyenAny: ['FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE'] },
+  { id: 'cham-cong', icon: ScanFace, quyenAny: ['ATTENDANCE_MANAGE', 'FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE'] },
   { id: 'bang-luong', icon: Wallet, quyenAny: ['PAYROLL_VIEW'] },
   { id: 'pro-skill', icon: Medal },
   { id: 'cai-dat', icon: Settings2, quyenAny: ['PAYROLL_VIEW', 'HR_SETTINGS'] },

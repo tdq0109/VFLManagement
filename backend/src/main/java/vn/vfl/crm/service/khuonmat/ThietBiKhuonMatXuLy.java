@@ -12,6 +12,7 @@ import vn.vfl.crm.dto.khuonmat.KhuonMatViews.KetQuaNhan;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.service.access.CheckInQuayService;
+import vn.vfl.crm.service.hr.AttendanceService;
 import vn.vfl.crm.service.thongbao.ThongBaoGhi;
 
 import java.math.BigDecimal;
@@ -37,8 +38,8 @@ import java.util.Set;
  *       mã hội viên / mã nhân viên (đúng một kết quả). Không ra ai → {@code unmapped}, chờ ghép tay.</li>
  *   <li>Hội viên → {@link CheckInQuayService#vaoCua} (luật CHK-02…05 giữ nguyên). Sự kiện vào cửa cũ hơn
  *       {@code stale_after_seconds} (máy gửi bù) → {@code stale}, không tự trừ lượt.</li>
- *   <li>Nhân viên → {@code employee_attendance} theo GIỜ MÁY: lần nhận diện đầu trong ngày là giờ vào, các lần
- *       sau đẩy giờ ra. Gửi bù vẫn ghi (giờ công không phụ thuộc lúc nhận).</li>
+ *   <li>Nhân viên → một lượt {@code attendance_punches} theo GIỜ MÁY ({@link AttendanceService}, V66); phiên công
+ *       của ngày gom lượt mọi nguồn: sớm nhất là giờ vào, muộn nhất là giờ ra. Gửi bù vẫn ghi.</li>
  * </ol>
  * Cửa do MÁY mở; CRM chỉ ghi nhận. Bị từ chối ({@code denied}) nghĩa là người đó đã vào dù CRM không cho —
  * lễ tân / quản lý nhận thông báo.
@@ -48,16 +49,13 @@ import java.util.Set;
 @Slf4j
 public class ThietBiKhuonMatXuLy {
 
-    static final String NGUON_CHAM_CONG = "face_device";
-    /** Đóng phiên mở từ ngày trước khi máy chỉ thấy nhân viên một lần trong ngày đó. */
-    static final String LY_DO_THIEU_GIO_RA = "Máy khuôn mặt: chỉ có giờ vào, thiếu lần quét ra — quản lý bổ sung giờ ra.";
-
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @PersistenceContext
     private EntityManager em;
 
     private final CheckInQuayService checkIn;
+    private final AttendanceService attendanceService;
     private final ThongBaoGhi thongBao;
 
     /** Một dòng nhật ký kèm cấu hình máy. */
@@ -195,70 +193,12 @@ public class ThietBiKhuonMatXuLy {
             return ket(d, "denied", "employee", null, nhanVienId, null, null, null, null, "EMPLOYEE_TERMINATED",
                     "Nhân viên " + nv[1] + " đã nghỉ việc — không chấm công", nguoiXuLy);
         }
-        ZoneId zone = muiGio(d.tenantId(), d.branchId());
-        OffsetDateTime dau = d.luc().atZoneSameInstant(zone).toLocalDate().atStartOfDay(zone).toOffsetDateTime();
-        OffsetDateTime luc = d.luc();
-
-        List<?> cung = em.createNativeQuery("""
-                        select id, clock_in_at, clock_out_at from employee_attendance
-                         where tenant_id = :t and employee_id = :e and source = :src and approval_status <> 'rejected'
-                           and clock_in_at >= :dau and clock_in_at < :den
-                         order by clock_in_at limit 1""")
-                .setParameter("t", d.tenantId()).setParameter("e", nhanVienId).setParameter("src", NGUON_CHAM_CONG)
-                .setParameter("dau", dau).setParameter("den", dau.plusDays(1)).getResultList();
-        if (!cung.isEmpty()) {
-            Object[] r = (Object[]) cung.getFirst();
-            long id = ((Number) r[0]).longValue();
-            OffsetDateTime vao = odt(r[1]);
-            OffsetDateTime ra = odt(r[2]);
-            OffsetDateTime vaoMoi = luc.isBefore(vao) ? luc : vao;
-            OffsetDateTime cuoi = ra == null ? vao : ra;
-            OffsetDateTime raMoi = luc.isAfter(cuoi) ? luc : cuoi;
-            if (!raMoi.isAfter(vaoMoi)) raMoi = null; // ck_employee_attendance_1: giờ ra phải sau giờ vào
-            String hanhDong = vaoMoi.isEqual(vao) && java.util.Objects.equals(raMoi, ra) ? "no_change"
-                    : luc.isBefore(vao) ? "clock_in" : "clock_out";
-            if (!"no_change".equals(hanhDong)) {
-                em.createNativeQuery("""
-                                update employee_attendance set clock_in_at = :vao, clock_out_at = :ra, updated_at = now()
-                                 where tenant_id = :t and id = :id""")
-                        .setParameter("vao", vaoMoi).setParameter("ra", raMoi)
-                        .setParameter("t", d.tenantId()).setParameter("id", id).executeUpdate();
-            }
-            return ket(d, "processed", "employee", null, nhanVienId, null, null, id, hanhDong, null, null, nguoiXuLy);
-        }
-
-        // Ngày mới. Phiên còn mở (uq_employee_open_attendance: một phiên mở / nhân viên).
-        List<?> mo = em.createNativeQuery("""
-                        select id, clock_in_at, source from employee_attendance
-                         where tenant_id = :t and employee_id = :e and clock_out_at is null and approval_status <> 'rejected'""")
-                .setParameter("t", d.tenantId()).setParameter("e", nhanVienId).getResultList();
-        for (Object o : mo) {
-            Object[] r = (Object[]) o;
-            OffsetDateTime vao = odt(r[1]);
-            if (NGUON_CHAM_CONG.equals(r[2]) && vao.isBefore(dau)) {
-                // Ngày trước máy chỉ thấy một lần: đóng phiên đó (không bịa giờ ra), để quản lý bổ sung.
-                em.createNativeQuery("""
-                                update employee_attendance set clock_out_at = clock_in_at + interval '1 second',
-                                       adjustment_reason = :ly, updated_at = now()
-                                 where tenant_id = :t and id = :id""")
-                        .setParameter("ly", LY_DO_THIEU_GIO_RA).setParameter("t", d.tenantId())
-                        .setParameter("id", ((Number) r[0]).longValue()).executeUpdate();
-            } else {
-                return ket(d, "error", "employee", null, nhanVienId, null, null, null, null, "OPEN_ATTENDANCE",
-                        "Nhân viên " + nv[1] + " đang có phiên chấm công mở (nguồn " + r[2] + ", vào lúc " + gio(vao)
-                                + ") — đóng phiên đó trước", nguoiXuLy);
-            }
-        }
-        Number id = (Number) em.createNativeQuery("""
-                        insert into employee_attendance (tenant_id, employee_id, branch_id, clock_in_at, source,
-                               approval_status, idempotency_key)
-                        values (:t, :e, :b, :vao, :src, 'pending', :k)
-                        returning id""")
-                .setParameter("t", d.tenantId()).setParameter("e", nhanVienId).setParameter("b", d.branchId())
-                .setParameter("vao", luc).setParameter("src", NGUON_CHAM_CONG).setParameter("k", khoaChongLap(d))
-                .getSingleResult();
-        return ket(d, "processed", "employee", null, nhanVienId, null, null, id.longValue(), "clock_in", null, null,
-                nguoiXuLy);
+        // Record one punch in the shared log (V66); the day's session folds punches from every source.
+        AttendanceService.PunchResult punch = attendanceService.recordPunch(new AttendanceService.NewPunch(
+                d.tenantId(), nhanVienId, d.branchId(), AttendanceService.SOURCE_FACE_DEVICE, d.luc(),
+                "face:" + khoaChongLap(d), d.id(), maThietBi(d), null));
+        return ket(d, "processed", "employee", null, nhanVienId, null, null, punch.sessionId(), punch.action(), null,
+                null, nguoiXuLy);
     }
 
     /* ════════════════════════ Ghép người ════════════════════════ */
@@ -415,15 +355,6 @@ public class ThietBiKhuonMatXuLy {
         return ra;
     }
 
-    private ZoneId muiGio(long tenantId, long branchId) {
-        List<?> ds = em.createNativeQuery("select timezone from branches where tenant_id = :t and id = :b")
-                .setParameter("t", tenantId).setParameter("b", branchId).getResultList();
-        try {
-            return ds.isEmpty() || ds.getFirst() == null ? VN : ZoneId.of((String) ds.getFirst());
-        } catch (RuntimeException e) {
-            return VN;
-        }
-    }
 
     private static String gio(OffsetDateTime t) {
         return t.atZoneSameInstant(VN).toLocalDateTime().withNano(0).toString().replace('T', ' ');

@@ -117,6 +117,8 @@ public final class MaQuyenSrs {
     public static final String PAYROLL_APPROVE = "PAYROLL_APPROVE";
     /** Phát hành phiếu lương. */
     public static final String PAYROLL_ISSUE = "PAYROLL_ISSUE";
+    /** Attendance: shift monitor, punch log, punching for staff at the desk (UC-NS-08, UC-NS-27). */
+    public static final String ATTENDANCE_MANAGE = "ATTENDANCE_MANAGE";
 
     /**
      * Mọi mã ở trên, viết dạng chuỗi. Tên bắt đầu bằng QUYEN để
@@ -138,7 +140,8 @@ public final class MaQuyenSrs {
             // V60 — máy khuôn mặt
             "FACE_DEVICE_MANAGE", "FACE_PERSON_MAP",
             // V65 — Nhân sự
-            "HR_VIEW", "HR_MANAGE", "HR_SETTINGS", "HR_PII_VIEW", "PAYROLL_VIEW", "PAYROLL_APPROVE", "PAYROLL_ISSUE");
+            "HR_VIEW", "HR_MANAGE", "HR_SETTINGS", "HR_PII_VIEW", "PAYROLL_VIEW", "PAYROLL_APPROVE", "PAYROLL_ISSUE",
+            "ATTENDANCE_MANAGE");
 
     /** Mã cũ → các mã SRS thay thế nó (đã đóng bắc cầu). */
     static final Map<String, Set<String>> CU_SANG_SRS = Map.ofEntries(
