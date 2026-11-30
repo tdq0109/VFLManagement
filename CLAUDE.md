@@ -81,6 +81,20 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Commit theo Conventional Commits, mô tả tiếng Việt: `feat(lead): …`, `fix(hop-dong): …`.
 - Một tính năng đụng cả API và màn: sửa `backend/` và `frontend/src/features/<nhom>/api.ts` trong **cùng một PR**.
 
+## Ngôn ngữ trong code mới (từ 30/11/2026)
+
+Phần **mới viết** (file, lớp, API mới) dùng **tiếng Anh**:
+- Tên lớp, hàm, biến, hằng, package / thư mục mới (Java, TypeScript): `AttendanceService`, `recordPunch`, `features/attendance`.
+- Comment, Javadoc / JSDoc, tên và `@DisplayName` của test.
+- Đường dẫn API và tên trường JSON của endpoint mới: `/api/v1/attendance/monitor`, `clockInAt`, `lateMinutes`.
+- Tên bảng / cột trong migration vẫn tiếng Anh như trước.
+
+Giữ **tiếng Việt**:
+- Chữ người dùng đọc: nhãn màn hình (`vi.json`), thông báo lỗi trong `ProblemException` (`title`, `errors`).
+- Commit message, mô tả PR, tài liệu `.md`.
+
+Code cũ đang sửa thì giữ tên cũ, không đổi tên hàng loạt. Thêm hàm mới vào lớp cũ thì đặt tên tiếng Anh.
+
 ## Khi thêm hoặc sửa tính năng
 
 1. Có giao diện → làm theo `frontend/CLAUDE.md` + `frontend/docs/CHUAN_UI.md` (nút, form, Enter chuyển ô, phân trang 20/50/100, xác nhận thao tác nguy hiểm, tablet ngang 1024px).
