@@ -11,6 +11,14 @@ test.vfl.vn {
 		}
 		reverse_proxy vfl-test-backend:8080
 	}
+	# Mini App A One: đi thẳng vào backend. Proxy /api của frontend bỏ header Authorization nên token ứng dụng
+	# không qua được đường đó.
+	handle /api/v1/ung-dung/* {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy vfl-test-backend:8080
+	}
 	handle {
 		reverse_proxy vfl-test-frontend:3000
 	}
