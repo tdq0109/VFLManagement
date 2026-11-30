@@ -1,0 +1,324 @@
+// Bản nối backend thật: đăng nhập thử và lịch PT. Lớp nhóm, báo giờ bận, đặt hộ chưa có API nên không hiện ở đây.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
+import { useStore } from '../store'
+import { DAY, MIN, fmtDate, fmtRange, fmtTime, relDay, sameDay, startOfDay } from '../lib/time'
+import { Button, Chip, DateStrip, Empty, Note, Page, Row, Section, Sheet, SlotGrid, StatusChip, nextDays } from '../ui/kit'
+import { ApiError, dangNhapThu, ngayIso, taoApi, type Api, type Buoi, type Goi, type Hlv, type Phien, type ThaoTac, type VaiTro } from './client'
+
+const DURATIONS = [60, 45, 30]
+const ms = (iso: string) => new Date(iso).getTime()
+const phut = (b: Buoi) => Math.round((ms(b.ketThuc) - ms(b.batDau)) / MIN)
+
+interface Ctx { api: Api; ten: string; baoLoi: (e: unknown) => void; thoat: () => void }
+
+export default function ApiApp() {
+  const { say } = useStore()
+  const [phien, setPhien] = useState<Phien | null>(null) // chỉ giữ trong bộ nhớ: tải lại trang là đăng nhập lại
+
+  const thoat = useCallback(() => setPhien(null), [])
+  const baoLoi = useCallback((e: unknown) => {
+    say(e instanceof Error ? e.message : 'Có lỗi xảy ra', 'bad')
+    if (e instanceof ApiError && e.status === 401) setPhien(null) // phiên hết hạn
+  }, [say])
+  const api = useMemo(() => (phien ? taoApi(phien.token) : null), [phien])
+
+  if (!phien || !api) return <div className="content"><DangNhap xong={setPhien} /></div>
+  const ctx: Ctx = { api, ten: phien.ten, baoLoi, thoat }
+  return (
+    <div className="content">
+      {phien.vaiTro === 'hlv' ? <LichHlv {...ctx} /> : (
+        <Routes>
+          <Route path="/dat-pt" element={<DatLich {...ctx} />} />
+          <Route path="*" element={<HoiVien {...ctx} />} />
+        </Routes>
+      )}
+    </div>
+  )
+}
+
+function DangNhap({ xong }: { xong: (p: Phien) => void }) {
+  const { say } = useStore()
+  const nav = useNavigate()
+  const [so, setSo] = useState('')
+  const [ma, setMa] = useState('')
+  const [vaiTro, setVaiTro] = useState<VaiTro>('hoi-vien')
+  const [busy, setBusy] = useState(false)
+  return (
+    <form
+      className="login"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setBusy(true)
+        try {
+          const p = await dangNhapThu(so.trim(), ma.trim(), vaiTro)
+          nav('/', { replace: true })
+          xong(p)
+        } catch (err) {
+          say(err instanceof Error ? err.message : 'Đăng nhập không thành công', 'bad')
+          setBusy(false)
+        }
+      }}
+    >
+      <div className="mark">A One<small>Gym &amp; Fitness</small></div>
+      <p className="lead">Đăng nhập thử với máy chủ A One.</p>
+      <div className="chips">
+        <Chip active={vaiTro === 'hoi-vien'} onClick={() => setVaiTro('hoi-vien')}>Hội viên</Chip>
+        <Chip active={vaiTro === 'hlv'} onClick={() => setVaiTro('hlv')}>HLV</Chip>
+      </div>
+      <label className="field"><span>Số điện thoại</span><input className="input" type="tel" autoComplete="tel" value={so} onChange={(e) => setSo(e.target.value)} required /></label>
+      <label className="field"><span>Mã đăng nhập thử</span><input className="input" type="password" autoComplete="off" value={ma} onChange={(e) => setMa(e.target.value)} required /></label>
+      <div style={{ marginTop: 16 }}><Button type="submit" block disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button></div>
+    </form>
+  )
+}
+
+/** Tải dữ liệu, giữ trạng thái đang tải và cho tải lại. */
+function useTai<T>(tai: () => Promise<T>, baoLoi: (e: unknown) => void) {
+  const [data, setData] = useState<T | null>(null)
+  const [dangTai, setDangTai] = useState(true)
+  const [lan, setLan] = useState(0)
+  useEffect(() => {
+    let bo = false
+    setDangTai(true)
+    tai()
+      .then((d) => !bo && setData(d))
+      .catch((e) => !bo && baoLoi(e))
+      .finally(() => !bo && setDangTai(false))
+    return () => { bo = true }
+  }, [tai, baoLoi, lan])
+  return { data, dangTai, taiLai: useCallback(() => setLan((n) => n + 1), []) }
+}
+
+const NUT: Record<ThaoTac, string> = { 'doi-lich': 'Đổi lịch', huy: 'Huỷ buổi', 'xac-nhan': 'Xác nhận', 'hoan-thanh': 'Hoàn thành', vang: 'Ghi vắng' }
+const HOI_LAI: Partial<Record<ThaoTac, string>> = {
+  huy: 'Huỷ muộn có thể bị trừ buổi theo quy định của CLB.',
+  'hoan-thanh': 'Buổi tập sẽ được ghi hoàn thành và trừ vào gói của hội viên.',
+  vang: 'Ghi hội viên vắng buổi này. Có thể bị trừ buổi theo quy định của CLB.',
+}
+
+/** Một buổi PT. Nút hiện đúng theo `thaoTac` máy chủ trả về. */
+function TheBuoi({ b, khach, lam }: { b: Buoi; khach?: boolean; lam: (viec: ThaoTac, b: Buoi) => Promise<void> }) {
+  const { now } = useStore()
+  const [hoi, setHoi] = useState<ThaoTac | null>(null)
+  const [busy, setBusy] = useState(false)
+  const ai = khach ? b.khachTen : b.hlvTen
+  // Máy chủ không trả nút đổi khi quá hạn; nói rõ lý do để hội viên khỏi tìm nút.
+  const quaHanDoi = !khach && (b.trangThai === 'pending' || b.trangThai === 'confirmed')
+    && !b.thaoTac.includes('doi-lich') && !!b.hanDoiLich && ms(b.hanDoiLich) <= now
+  const chay = async (viec: ThaoTac) => {
+    setBusy(true)
+    await lam(viec, b)
+    setBusy(false)
+    setHoi(null)
+  }
+  return (
+    <div className="card">
+      <div className="row">
+        <div className="timebox"><strong>{fmtTime(ms(b.batDau))}</strong><span>{phut(b)} phút</span></div>
+        <div className="grow">
+          <strong className="ellipsis" style={{ display: 'block' }}>{ai}</strong>
+          <span className="muted small">{relDay(ms(b.batDau), now)} · {b.locationTen}</span>
+        </div>
+        <StatusChip status={b.trangThai} />
+      </div>
+      {b.trangThai === 'cancelled' && b.daTruBuoi && <p className="small" style={{ marginTop: 8, color: 'var(--bad)' }}>Đã bị trừ 1 buổi</p>}
+      {quaHanDoi && <p className="muted small" style={{ marginTop: 8 }}>Đã quá hạn đổi lịch (hạn {fmtTime(ms(b.hanDoiLich!))} ngày {fmtDate(ms(b.hanDoiLich!))}). Cần đổi thì liên hệ HLV hoặc lễ tân.</p>}
+      {b.thaoTac.length > 0 && (
+        <div className="actions">
+          {b.thaoTac.map((v) => (
+            <Button key={v} small kind={v === 'huy' || v === 'vang' ? 'danger' : v === 'doi-lich' ? 'ghost' : 'primary'} disabled={busy}
+              onClick={() => (HOI_LAI[v] ? setHoi(v) : void chay(v))}>{NUT[v]}</Button>
+          ))}
+        </div>
+      )}
+      <Sheet open={hoi !== null} title={hoi ? `${NUT[hoi]}?` : ''} onClose={() => setHoi(null)}>
+        <Row label="Buổi tập" value={`${fmtRange(ms(b.batDau), phut(b))} · ${fmtDate(ms(b.batDau))}`} />
+        <Row label={khach ? 'Hội viên' : 'HLV'} value={ai ?? ''} />
+        <div style={{ marginTop: 12 }}><Note tone="warn">{hoi && HOI_LAI[hoi]}</Note></div>
+        <div className="actions">
+          <Button kind="ghost" onClick={() => setHoi(null)}>Đóng</Button>
+          <Button kind="danger" disabled={busy} onClick={() => hoi && void chay(hoi)}>Đồng ý</Button>
+        </div>
+      </Sheet>
+    </div>
+  )
+}
+
+function HoiVien({ api, ten, baoLoi, thoat }: Ctx) {
+  const { now, say } = useStore()
+  const nav = useNavigate()
+  const tai = useCallback(() => Promise.all([api.toi(), api.buoiCuaToi()]), [api])
+  const { data, dangTai, taiLai } = useTai(tai, baoLoi)
+  const goi = data?.[0].goi ?? []
+  const buoi = data?.[1] ?? []
+  const sapToi = buoi.filter((b) => b.trangThai !== 'cancelled' && ms(b.ketThuc) >= now).sort((a, b) => ms(a.batDau) - ms(b.batDau))
+  const daQua = buoi.filter((b) => !sapToi.includes(b)).sort((a, b) => ms(b.batDau) - ms(a.batDau))
+
+  const lam = async (viec: ThaoTac, b: Buoi) => {
+    if (viec === 'doi-lich') return nav(`/dat-pt?doi=${b.id}`)
+    try {
+      const x = await api.huy(b.id)
+      say(x.daTruBuoi ? 'Đã huỷ. Buổi này bị trừ vì huỷ muộn' : 'Đã huỷ buổi tập')
+      taiLai()
+    } catch (e) {
+      baoLoi(e)
+    }
+  }
+
+  return (
+    <Page title={ten} sub="Hội viên" right={<Button small kind="ghost" onClick={thoat}>Đăng xuất</Button>}>
+      <Section title="Gói PT" action={<button type="button" className="link" onClick={taiLai}>Tải lại</button>}>
+        {goi.length === 0 ? <Empty title={dangTai ? 'Đang tải…' : 'Chưa có gói PT'} /> : (
+          <div className="list">
+            {goi.map((g) => (
+              <div className="card" key={`${g.goiId}-${g.participantId}`}>
+                <strong>{g.tenGoi}</strong>
+                <div className="muted small">
+                  {g.khongGioiHan ? 'Không giới hạn buổi' : `Còn ${g.conLai}/${g.tong} buổi, đặt thêm được ${g.khaDung}`}
+                  {g.hetHan ? ` · hạn ${fmtDate(ms(g.hetHan))}` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+      <div style={{ marginTop: 14 }}><Button block disabled={!goi.some((g) => g.datDuoc)} onClick={() => nav('/dat-pt')}>Đặt lịch PT</Button></div>
+      <Section title="Sắp tới">
+        {sapToi.length === 0 ? <Empty title={dangTai ? 'Đang tải…' : 'Chưa có buổi nào sắp tới'} /> : <div className="list">{sapToi.map((b) => <TheBuoi key={b.id} b={b} lam={lam} />)}</div>}
+      </Section>
+      {daQua.length > 0 && (
+        <Section title="Đã qua và đã huỷ"><div className="list">{daQua.map((b) => <TheBuoi key={b.id} b={b} lam={lam} />)}</div></Section>
+      )}
+    </Page>
+  )
+}
+
+/** Đặt buổi mới, hoặc đổi giờ khi có ?doi=<id buổi>. */
+function DatLich({ api, baoLoi }: Ctx) {
+  const { now, say } = useStore()
+  const nav = useNavigate()
+  const [q] = useSearchParams()
+  const doi = q.get('doi')
+  const tai = useCallback(() => Promise.all([api.toi(), api.buoiCuaToi()]), [api])
+  const { data } = useTai(tai, baoLoi)
+  const buoiCu = data?.[1].find((b) => b.id === doi)
+  const dsGoi: Goi[] = data?.[0].goi.filter((g) => (doi ? g.goiId === buoiCu?.goiId : g.datDuoc)) ?? []
+
+  const [chonGoi, setChonGoi] = useState<Goi | null>(null)
+  const goi = chonGoi ?? (dsGoi.length === 1 ? dsGoi[0] : undefined)
+  const [dsHlv, setDsHlv] = useState<Hlv[]>([])
+  const [chonHlv, setChonHlv] = useState('')
+  const hlvId = buoiCu?.hlvId ?? (chonHlv || (dsHlv.some((h) => h.id === goi?.hlvPhuTrachId) ? goi!.hlvPhuTrachId! : ''))
+  const [dur, setDur] = useState(60)
+  const thoiLuong = buoiCu ? phut(buoiCu) : dur
+  const [day, setDay] = useState(startOfDay(now))
+  const [slot, setSlot] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const goiId = goi?.goiId
+  useEffect(() => {
+    if (!goiId || doi) return
+    let bo = false
+    api.hlv(goiId).then((d) => !bo && setDsHlv(d)).catch((e) => !bo && baoLoi(e))
+    return () => { bo = true }
+  }, [api, goiId, doi, baoLoi])
+
+  const taiKhung = useCallback(
+    () => (goiId && hlvId ? api.khungTrong(goiId, hlvId, ngayIso(day), thoiLuong) : Promise.resolve(null)),
+    [api, goiId, hlvId, day, thoiLuong],
+  )
+  const { data: khung, dangTai, taiLai } = useTai(taiKhung, baoLoi)
+  // Máy chủ chỉ trả khung trống; giữ lại chuỗi giờ gốc để gửi đúng khi đặt.
+  const gio = new Map((khung?.khung ?? []).map((k) => [ms(k.batDau), k.batDau]))
+
+  const gui = async () => {
+    const batDau = slot ? gio.get(slot) : undefined
+    if (!batDau || !goi) return
+    setBusy(true)
+    try {
+      if (doi) await api.doiLich(doi, batDau)
+      else await api.datLich({ goiId: goi.goiId, participantId: goi.participantId, hlvId, batDau, thoiLuongPhut: thoiLuong })
+      say(doi ? 'Đã đổi lịch buổi tập' : 'Đã đặt lịch')
+      nav('/', { replace: true })
+    } catch (e) {
+      baoLoi(e)
+      setSlot(null)
+      setBusy(false)
+      taiLai()
+    }
+  }
+
+  return (
+    <Page title={doi ? 'Đổi lịch PT' : 'Đặt lịch PT'} back>
+      {dsGoi.length > 1 && !doi && (
+        <Section title="Chọn gói">
+          <div className="chips">{dsGoi.map((g) => <Chip key={`${g.goiId}-${g.participantId}`} active={g === goi} onClick={() => { setChonGoi(g); setChonHlv(''); setDsHlv([]); setSlot(null) }}>{g.tenGoi}</Chip>)}</div>
+        </Section>
+      )}
+      {data && dsGoi.length === 0 && <Empty title="Không có gói PT đặt được" hint="Liên hệ CLB." />}
+      {goi && (
+        <>
+          <Section title="HLV">
+            {buoiCu ? <div className="card">{buoiCu.hlvTen}</div> : (
+              <select className="input" value={hlvId} onChange={(e) => { setChonHlv(e.target.value); setSlot(null) }}>
+                <option value="">Chọn HLV</option>
+                {dsHlv.map((h) => <option key={h.id} value={h.id}>{h.hoTen}</option>)}
+              </select>
+            )}
+          </Section>
+          {!doi && (
+            <Section title="Thời lượng">
+              <div className="chips">{DURATIONS.map((d) => <Chip key={d} active={d === dur} onClick={() => { setDur(d); setSlot(null) }}>{d} phút</Chip>)}</div>
+            </Section>
+          )}
+          <Section title="Chọn ngày"><DateStrip days={nextDays(now, 14)} value={day} onChange={(d) => { setDay(d); setSlot(null) }} /></Section>
+          <Section title="Chọn giờ">
+            {!hlvId ? <Empty title="Chọn HLV để xem giờ trống" /> : dangTai ? <Empty title="Đang tải giờ trống…" /> : (
+              <SlotGrid
+                slots={[...gio.keys()].map((start) => ({ start, free: true }))}
+                value={slot}
+                onChange={setSlot}
+                emptyText={khung?.chuaXepCa.length ? 'HLV chưa có ca làm ngày này' : 'Hết khung trống ngày này'}
+              />
+            )}
+          </Section>
+          <div style={{ marginTop: 16 }}><Button block disabled={!slot || busy} onClick={() => void gui()}>{doi ? 'Lưu giờ mới' : 'Đặt lịch'}</Button></div>
+        </>
+      )}
+    </Page>
+  )
+}
+
+const XEM_LUI = 7
+const XEM_TOI = 14
+
+function LichHlv({ api, ten, baoLoi, thoat }: Ctx) {
+  const { now, say } = useStore()
+  const homNay = startOfDay(now)
+  const [day, setDay] = useState(homNay)
+  const tai = useCallback(() => api.lichHlv(ngayIso(homNay - XEM_LUI * DAY), ngayIso(homNay + (XEM_TOI - 1) * DAY)), [api, homNay])
+  const { data, dangTai, taiLai } = useTai(tai, baoLoi)
+  const buoi = (data ?? []).filter((b) => b.trangThai !== 'cancelled').sort((a, b) => ms(a.batDau) - ms(b.batDau))
+  const trongNgay = buoi.filter((b) => sameDay(ms(b.batDau), day))
+
+  const lam = async (viec: ThaoTac, b: Buoi) => {
+    if (viec !== 'xac-nhan' && viec !== 'hoan-thanh' && viec !== 'vang') return
+    try {
+      await api.thaoTacHlv(b.id, viec)
+      say(viec === 'xac-nhan' ? 'Đã xác nhận buổi tập' : viec === 'vang' ? 'Đã ghi vắng' : 'Đã hoàn thành buổi tập')
+      taiLai()
+    } catch (e) {
+      baoLoi(e)
+    }
+  }
+
+  return (
+    <Page title={ten} sub="HLV" right={<Button small kind="ghost" onClick={thoat}>Đăng xuất</Button>}>
+      <DateStrip days={nextDays(homNay - XEM_LUI * DAY, XEM_LUI + XEM_TOI)} value={day} onChange={setDay} marks={new Set(buoi.map((b) => startOfDay(ms(b.batDau))))} />
+      <Section title={`Buổi PT ${fmtDate(day)}`} action={<button type="button" className="link" onClick={taiLai}>Tải lại</button>}>
+        {trongNgay.length === 0 ? <Empty title={dangTai ? 'Đang tải…' : 'Không có buổi nào'} /> : <div className="list">{trongNgay.map((b) => <TheBuoi key={b.id} b={b} khach lam={lam} />)}</div>}
+      </Section>
+    </Page>
+  )
+}

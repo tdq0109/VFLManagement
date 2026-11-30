@@ -1,0 +1,112 @@
+// Gọi API Mini App của ERP (/api/v1/ung-dung). Mọi luật nằm ở máy chủ; app chỉ hiển thị và gửi thao tác.
+// Hình dạng dữ liệu bám theo UngDungViews / LichPtViews ở backend.
+import type { PtStatus } from '../lib/types'
+
+export const IS_API: boolean = typeof __API__ !== 'undefined' && __API__ === true
+
+export type VaiTro = 'hoi-vien' | 'hlv'
+
+export interface Phien { token: string; vaiTro: VaiTro; ten: string }
+
+export interface Goi {
+  goiId: string
+  participantId?: string
+  tenGoi: string
+  trangThai: string
+  hlvPhuTrachId?: string
+  hlvPhuTrachTen?: string
+  locationTen?: string
+  khongGioiHan: boolean
+  tong?: number
+  daDung: number
+  conLai?: number
+  khaDung?: number
+  hetHan?: string
+  datDuoc: boolean
+}
+
+export interface Hlv { id: string; hoTen: string }
+
+export type ThaoTac = 'doi-lich' | 'huy' | 'xac-nhan' | 'hoan-thanh' | 'vang'
+
+export interface Buoi {
+  id: string
+  goiId?: string
+  hlvId: string
+  hlvTen: string
+  khachTen?: string
+  locationTen?: string
+  batDau: string
+  ketThuc: string
+  trangThai: PtStatus
+  daTruBuoi: boolean
+  hanDoiLich?: string
+  thaoTac: ThaoTac[]
+}
+
+export interface KhungTrong {
+  khung: { batDau: string }[]
+  /** Ngày HLV chưa được xếp ca. */
+  chuaXepCa: unknown[]
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+/** Câu báo lỗi của máy chủ (ProblemDetails): ưu tiên lỗi gắn vào ô, rồi tới tiêu đề. */
+export function cauBaoLoi(body: unknown, status: number): string {
+  const b = (body ?? {}) as { title?: string; errors?: Record<string, string[]> }
+  const oDau = b.errors ? Object.values(b.errors)[0]?.[0] : undefined
+  return oDau ?? b.title ?? `Máy chủ báo lỗi ${status}`
+}
+
+async function goi<T>(path: string, token: string | null, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  let res: Response
+  try {
+    res = await fetch(`/api/v1/ung-dung${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0)
+  }
+  const data: unknown = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(cauBaoLoi(data, res.status), res.status)
+  return data as T
+}
+
+export const dangNhapThu = (soDienThoai: string, ma: string, vaiTro: VaiTro) =>
+  goi<Phien>('/dang-nhap-thu', null, { soDienThoai, ma, vaiTro })
+
+export function taoApi(token: string) {
+  const q = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString()
+  return {
+    toi: () => goi<{ ten: string; goi: Goi[] }>('/toi', token),
+    hlv: (goiId: string) => goi<Hlv[]>(`/pt/hlv?${q({ goiId })}`, token),
+    khungTrong: (goiId: string, hlvId: string, ngay: string, thoiLuong: number) =>
+      goi<KhungTrong>(`/pt/khung-trong?${q({ goiId, hlvId, ngay, thoiLuong })}`, token),
+    buoiCuaToi: () => goi<Buoi[]>('/pt', token),
+    datLich: (in_: { goiId: string; participantId?: string; hlvId: string; batDau: string; thoiLuongPhut: number; ghiChu?: string }) =>
+      goi<Buoi>('/pt', token, in_),
+    doiLich: (id: string, batDau: string) => goi<Buoi>(`/pt/${id}/doi-lich`, token, { batDau }),
+    huy: (id: string) => goi<Buoi>(`/pt/${id}/huy`, token, {}),
+    lichHlv: (tuNgay: string, denNgay: string) => goi<Buoi[]>(`/hlv/lich?${q({ tuNgay, denNgay })}`, token),
+    thaoTacHlv: (id: string, viec: 'xac-nhan' | 'hoan-thanh' | 'vang') => goi<Buoi>(`/hlv/pt/${id}/${viec}`, token, {}),
+  }
+}
+
+export type Api = ReturnType<typeof taoApi>
+
+/** yyyy-MM-dd theo giờ máy (không dùng toISOString vì lệch ngày ở múi giờ +7). */
+export function ngayIso(ts: number): string {
+  const d = new Date(ts)
+  const p2 = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+}
