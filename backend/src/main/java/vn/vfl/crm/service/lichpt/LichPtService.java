@@ -830,6 +830,20 @@ public class LichPtService {
             """;
 
 
+    /** Mini App: gói PT còn dùng của MỘT khách, trong các CLB người gọi xem được. Lọc trong SQL (không dính trần 500 dòng). */
+    @Transactional(readOnly = true)
+    public List<LichPtViews.GoiPt> goiCuaKhach(long khachId) {
+        Nguoi n = new Nguoi();
+        return goi(n, " and c.id = :c and m.status in ('active', 'frozen', 'scheduled')", Map.of("c", khachId));
+    }
+
+    /** Mini App: buổi PT của MỘT khách từ mốc {@code tu} trở đi. */
+    @Transactional(readOnly = true)
+    public List<LichPtViews.BuoiPt> buoiCuaKhach(long khachId, OffsetDateTime tu) {
+        Nguoi n = new Nguoi();
+        return buoi(n, " and b.customer_id = :c and s.starts_at >= :tu", Map.of("c", khachId, "tu", tu));
+    }
+
     /** Một quyền lợi PT: thông tin gói, sổ trừ buổi (mới nhất trước), các buổi đã đặt. */
     @Transactional(readOnly = true)
     public LichPtViews.LichSuGoi lichSuGoi(String entitlementId, String participantId) {
