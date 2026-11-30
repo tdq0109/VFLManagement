@@ -79,6 +79,11 @@ services:
       # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
       CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://test.vfl.vn}
+      # Mini App A One (chỉ bản test). Trống = tắt. MA_DANG_NHAP_THU >= 24 ký tự mới bật đăng nhập thử.
+      # Production cố ý KHÔNG có ba biến này.
+      CRM_UNG_DUNG_TENANT: ${CRM_UNG_DUNG_TENANT:-}
+      CRM_UNG_DUNG_TAI_KHOAN: ${CRM_UNG_DUNG_TAI_KHOAN:-}
+      CRM_UNG_DUNG_MA_DANG_NHAP_THU: ${CRM_UNG_DUNG_MA_DANG_NHAP_THU:-}
       JAVA_TOOL_OPTIONS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -Djava.awt.headless=true -Duser.timezone=Asia/Ho_Chi_Minh}
       LOGGING_LEVEL_VN_VFL_CRM: ${BACKEND_LOG_LEVEL:-INFO}
       LOGGING_LEVEL_ORG_HIBERNATE_SQL: WARN

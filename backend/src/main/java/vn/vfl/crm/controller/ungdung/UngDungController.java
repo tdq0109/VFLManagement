@@ -1,0 +1,103 @@
+package vn.vfl.crm.controller.ungdung;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.dto.ungdung.UngDungViews;
+import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.security.UngDungAuthFilter;
+import vn.vfl.crm.service.ungdung.UngDungDanhTinh;
+import vn.vfl.crm.service.ungdung.UngDungService;
+
+import java.util.List;
+
+/** API cho Zalo Mini App A One. Không nhận mã khách / mã HLV từ client: lấy từ token. */
+@RestController
+@RequestMapping("/api/v1/ung-dung")
+public class UngDungController {
+
+    private final UngDungDanhTinh danhTinh;
+    private final UngDungService service;
+
+    public UngDungController(UngDungDanhTinh danhTinh, UngDungService service) {
+        this.danhTinh = danhTinh;
+        this.service = service;
+    }
+
+    @PostMapping("/dang-nhap-thu")
+    public UngDungViews.Phien dangNhapThu(@RequestBody UngDungViews.DangNhapThu body) {
+        return danhTinh.dangNhapThu(body);
+    }
+
+    @GetMapping("/toi")
+    public UngDungViews.ToiLa toi(HttpServletRequest req) {
+        return service.toiLa(nguoi(req));
+    }
+
+    @GetMapping("/pt/hlv")
+    public List<UngDungViews.Hlv> dsHlv(HttpServletRequest req, @RequestParam String goiId) {
+        return service.dsHlv(nguoi(req), goiId);
+    }
+
+    @GetMapping("/pt/khung-trong")
+    public LichPtViews.KetQuaKhungTrong khungTrong(HttpServletRequest req, @RequestParam String goiId,
+                                                   @RequestParam String hlvId, @RequestParam String ngay,
+                                                   @RequestParam(required = false) Integer thoiLuong) {
+        return service.khungTrong(nguoi(req), goiId, hlvId, ngay, thoiLuong);
+    }
+
+    @GetMapping("/pt")
+    public List<UngDungViews.Buoi> buoi(HttpServletRequest req) {
+        return service.buoiCuaToi(nguoi(req));
+    }
+
+    @PostMapping("/pt")
+    public UngDungViews.Buoi dat(HttpServletRequest req, @RequestBody UngDungViews.DatLich body) {
+        return service.datLich(nguoi(req), body);
+    }
+
+    @PostMapping("/pt/{id}/doi-lich")
+    public UngDungViews.Buoi doi(HttpServletRequest req, @PathVariable String id,
+                                 @RequestBody UngDungViews.DoiLich body) {
+        return service.doiLich(nguoi(req), id, body);
+    }
+
+    @PostMapping("/pt/{id}/huy")
+    public UngDungViews.Buoi huy(HttpServletRequest req, @PathVariable String id,
+                                 @RequestBody(required = false) UngDungViews.Huy body) {
+        return service.huy(nguoi(req), id, body);
+    }
+
+    @GetMapping("/hlv/lich")
+    public List<UngDungViews.Buoi> lichHlv(HttpServletRequest req, @RequestParam(required = false) String tuNgay,
+                                           @RequestParam(required = false) String denNgay) {
+        return service.lichHlv(nguoi(req), tuNgay, denNgay);
+    }
+
+    @PostMapping("/hlv/pt/{id}/xac-nhan")
+    public UngDungViews.Buoi xacNhan(HttpServletRequest req, @PathVariable String id) {
+        return service.xacNhan(nguoi(req), id);
+    }
+
+    @PostMapping("/hlv/pt/{id}/hoan-thanh")
+    public UngDungViews.Buoi hoanThanh(HttpServletRequest req, @PathVariable String id) {
+        return service.hoanThanh(nguoi(req), id);
+    }
+
+    @PostMapping("/hlv/pt/{id}/vang")
+    public UngDungViews.Buoi vang(HttpServletRequest req, @PathVariable String id) {
+        return service.vang(nguoi(req), id);
+    }
+
+    /** Token CRM của nhân viên qua được Spring Security nhưng không phải phiên Mini App. */
+    private static UngDungDanhTinh.NguoiDung nguoi(HttpServletRequest req) {
+        if (req.getAttribute(UngDungAuthFilter.ATTR_NGUOI_DUNG) instanceof UngDungDanhTinh.NguoiDung nd) return nd;
+        throw new ProblemException(401, "Phiên ứng dụng không hợp lệ. Hãy đăng nhập lại.");
+    }
+}

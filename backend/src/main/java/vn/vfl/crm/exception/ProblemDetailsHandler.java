@@ -50,7 +50,8 @@ import java.util.Map;
            nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */
         SanPhamController.class,
         KhuyenMaiController.class,
-        VoucherController.class})
+        VoucherController.class,
+        vn.vfl.crm.controller.ungdung.UngDungController.class})
 public class ProblemDetailsHandler {
 
     private static final MediaType PROBLEM_JSON = MediaType.valueOf("application/problem+json");
