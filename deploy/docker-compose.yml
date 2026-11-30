@@ -1,4 +1,4 @@
-# VFL ERP trên VPS (103.90.227.243, /opt/vfl) — chạy bằng ảnh do CI build sẵn trên GHCR.
+# VFL ERP trên VPS (14.225.198.70, /opt/vfl) — chạy bằng ảnh do CI build sẵn trên GHCR.
 #
 # Cùng tên project `vfl` và cùng tên volume với bộ chạy tay cũ (build trên VPS, 26/10), nên khi
 # chuyển sang file này: container được thay tại chỗ, phiên đăng nhập trong Redis và chứng chỉ

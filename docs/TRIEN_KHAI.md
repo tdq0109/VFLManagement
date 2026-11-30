@@ -29,7 +29,7 @@ Push / merge vào main (thêm)
 
 | | |
 |---|---|
-| Máy | `103.90.227.243` — Ubuntu 24.04, 10 nhân, 15 GB RAM |
+| Máy | `14.225.198.70` — Ubuntu 24.04, 10 nhân, 15 GB RAM |
 | Địa chỉ | https://erp.vfl.vn (Caddy trong compose, profile `caddy`, tự gia hạn Let's Encrypt) |
 | Thư mục | `/opt/vfl` — `docker-compose.yml`, `deploy.sh`, `.env`, `Caddyfile`, `caddy-sites/`, `backup.sh`, `backup/` |
 | User | `vfl` (sudo + docker, chỉ đăng nhập bằng khoá). Root và mật khẩu SSH đã tắt. |
@@ -46,9 +46,9 @@ Từ PowerShell trên máy đã có khoá SSH của `vfl` (`%USERPROFILE%\.ssh\i
 
 ```powershell
 cd "E:\VFL Alpha Management\VFLManagement"
-ssh vfl@103.90.227.243 "mkdir -p /opt/vfl/upload/cd"
-scp deploy/chuyen-sang-cd.sh deploy/docker-compose.yml deploy/deploy.sh deploy/Caddyfile deploy/.env.example vfl@103.90.227.243:/opt/vfl/upload/cd/
-ssh vfl@103.90.227.243 "bash /opt/vfl/upload/cd/chuyen-sang-cd.sh"
+ssh vfl@14.225.198.70 "mkdir -p /opt/vfl/upload/cd"
+scp deploy/chuyen-sang-cd.sh deploy/docker-compose.yml deploy/deploy.sh deploy/Caddyfile deploy/.env.example vfl@14.225.198.70:/opt/vfl/upload/cd/
+ssh vfl@14.225.198.70 "bash /opt/vfl/upload/cd/chuyen-sang-cd.sh"
 ```
 
 `chuyen-sang-cd.sh`:
@@ -67,7 +67,7 @@ Cùng tên project `vfl` và tên volume với bộ cũ → phiên đăng nhập
 
 | Secret | Giá trị |
 |---|---|
-| `VPS_HOST` | `103.90.227.243` |
+| `VPS_HOST` | `14.225.198.70` |
 | `VPS_USER` | `vfl` |
 | `VPS_PORT` | `22` |
 | `VPS_KNOWN_HOSTS` | các dòng khoá máy chủ (chống giả mạo máy chủ) |
@@ -90,7 +90,7 @@ mở ufw 80/443, đặt 5 secret như 2.2. Lần chạy CI đầu tự chép `do
 ## 3. Vận hành
 
 ```bash
-ssh vfl@103.90.227.243
+ssh vfl@14.225.198.70
 cd /opt/vfl
 
 ./deploy.sh status              # phiên bản đang chạy, container, sức khoẻ
@@ -138,7 +138,7 @@ của production trên mạng đó.
 
 ### 5.1 Cài lần đầu (một lần)
 
-1. **DNS:** bản ghi `A` `test.vfl.vn` → `103.90.227.243` (nếu dùng Cloudflare: tắt proxy — mây xám — để Caddy
+1. **DNS:** bản ghi `A` `test.vfl.vn` → `14.225.198.70` (nếu dùng Cloudflare: tắt proxy — mây xám — để Caddy
    tự xin chứng chỉ).
 2. **VPS** (user `vfl`):
 
@@ -177,7 +177,7 @@ Required reviewers). Biến tuỳ chọn `VPS_TEST_DIR` (mặc định `/opt/vfl
 | Chép TOÀN BỘ dữ liệu production sang test (khách, lead, hợp đồng, tiền…; hai bên phải cùng phiên bản migration) | `cd /opt/vfl-test && ./nap-du-lieu-tu-production.sh --tat-ca` |
 | Log backend test | `cd /opt/vfl-test && docker compose logs -f --tail=200 vfl-test-backend` |
 | psql vào DB test | `cd /opt/vfl-test && docker compose exec vfl-test-db psql -U postgres vfl_test` |
-| DBeaver từ máy mình | SSH tunnel `vfl@103.90.227.243` → `localhost:55434`, DB `vfl_test`, user `postgres`, mật khẩu `TEST_DB_PASSWORD` |
+| DBeaver từ máy mình | SSH tunnel `vfl@14.225.198.70` → `localhost:55434`, DB `vfl_test`, user `postgres`, mật khẩu `TEST_DB_PASSWORD` |
 | Xoá hẳn bản test (cả DB) | `cd /opt/vfl-test && docker compose down -v` |
 
 - Một migration lỗi trên bản test: backend test không lên → deploy.sh tự quay lui ảnh, nhưng **DB test có thể đã
