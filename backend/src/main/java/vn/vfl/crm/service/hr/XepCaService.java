@@ -488,6 +488,7 @@ public class XepCaService {
         OffsetDateTime bayGio = OffsetDateTime.now();
 
         int tao = 0;
+        long caDau = 0; // audit_logs.entity_id bắt buộc: ca đầu của đợt, cả đợt nằm trong after_data
         List<XepCaViews.BoQua> boQua = new ArrayList<>();
         for (long nv : nvIds) {
             for (LocalDate d : ngays) {
@@ -502,12 +503,12 @@ public class XepCaService {
                     boQua.add(new XepCaViews.BoQua(String.valueOf(nv), d.toString(), ly));
                     continue;
                 }
-                chen(c, nv, branch, g, bd, kt);
-                tao++;
+                long ca = chen(c, nv, branch, g, bd, kt);
+                if (tao++ == 0) caDau = ca;
             }
         }
         if (tao > 0) {
-            audit.log("EmployeeShift", null, caNhan ? "TU_KHAI_CA" : "XEP_CA",
+            audit.log("EmployeeShift", caDau, caNhan ? "TU_KHAI_CA" : "XEP_CA",
                     Map.of(), Map.of("clb", branch, "soCa", tao, "nhanVien", nvIds.toString(), "ngay", ngays.toString(),
                             "gio", g.bd() + "-" + g.kt() + (g.quaDem() ? "+1" : "")), branch);
         }
@@ -720,6 +721,7 @@ public class XepCaService {
         Set<Long> cuaClb = nhanVienCuaClb(c.tenantId(), branch);
 
         int tao = 0;
+        long caDau = 0;
         List<XepCaViews.BoQua> boQua = new ArrayList<>();
         for (Object row : em.createNativeQuery("""
                         select es.employee_id, cast(floor(extract(epoch from es.starts_at) * 1000) as bigint),
@@ -751,12 +753,12 @@ public class XepCaService {
                 continue;
             }
             long mau = lng(r[3]);
-            chen(c, nv, branch, new Gio(bdCu.toLocalTime(), ktCu.toLocalTime(), false, ((Number) r[4]).intValue(),
+            long ca = chen(c, nv, branch, new Gio(bdCu.toLocalTime(), ktCu.toLocalTime(), false, ((Number) r[4]).intValue(),
                     mau == 0 ? null : mau), bd, kt);
-            tao++;
+            if (tao++ == 0) caDau = ca;
         }
         if (tao > 0) {
-            audit.log("EmployeeShift", null, "CHEP_TUAN", Map.of("tuTuan", tu.toString()),
+            audit.log("EmployeeShift", caDau, "CHEP_TUAN", Map.of("tuTuan", tu.toString()),
                     Map.of("denTuan", den.toString(), "soCa", tao, "clb", branch), branch);
         }
         return new XepCaViews.KetQua(tao, boQua);
@@ -819,6 +821,7 @@ public class XepCaService {
         OffsetDateTime bayGio = OffsetDateTime.now();
 
         int tao = 0;
+        long chanDau = 0;
         List<XepCaViews.BoQua> boQua = new ArrayList<>();
         for (long nv : nvIds) {
             for (LocalDate d : ngays) {
@@ -848,11 +851,11 @@ public class XepCaService {
                         .setParameter("ca", ca == null ? 0L : lng(ca)).setParameter("bd", bd).setParameter("kt", kt)
                         .setParameter("loai", loai).setParameter("ly", lyDo).setParameter("rieng", rieng)
                         .setParameter("u", c.userId()));
-                tao++;
+                if (tao++ == 0) chanDau = id;
             }
         }
         if (tao > 0) {
-            audit.log("EmployeeBusyBlock", null, caNhan ? "TU_CHAN_GIO" : "TAO_LICH_CHAN", Map.of(),
+            audit.log("EmployeeBusyBlock", chanDau, caNhan ? "TU_CHAN_GIO" : "TAO_LICH_CHAN", Map.of(),
                     Map.of("clb", branch, "so", tao, "nhanVien", nvIds.toString(), "ngay", ngays.toString(),
                             "gio", bdG + "-" + ktG, "loai", loai), branch);
         }
