@@ -103,7 +103,7 @@ const HOI_LAI: Partial<Record<ThaoTac, string>> = {
   vang: 'Ghi hội viên vắng buổi này. Có thể bị trừ buổi theo quy định của CLB.',
 }
 
-const HLV_HUY = 'Buổi đã xác nhận mà huỷ muộn có thể trừ 1 buổi của hội viên theo quy định CLB.'
+const HLV_HUY = 'HLV huỷ thì hội viên không bị trừ buổi.'
 
 /** Một buổi PT. Nút hiện đúng theo `thaoTac` máy chủ trả về. */
 function TheBuoi({ b, khach, lam }: { b: Buoi; khach?: boolean; lam: (viec: ThaoTac, b: Buoi) => Promise<void> }) {
@@ -314,8 +314,8 @@ function LichHlv({ api, ten, baoLoi, thoat }: Ctx) {
   const lam = async (viec: ThaoTac, b: Buoi) => {
     if (viec === 'doi-lich') return
     try {
-      const x = await api.thaoTacHlv(b.id, viec)
-      if (viec === 'huy') say(x.daTruBuoi ? 'Đã huỷ. Hội viên bị trừ 1 buổi vì huỷ muộn' : 'Đã huỷ buổi tập')
+      await api.thaoTacHlv(b.id, viec)
+      if (viec === 'huy') say('Đã huỷ buổi tập')
       else say(viec === 'xac-nhan' ? 'Đã xác nhận buổi tập' : viec === 'vang' ? 'Đã ghi vắng' : 'Đã hoàn thành buổi tập')
       taiLai()
     } catch (e) {

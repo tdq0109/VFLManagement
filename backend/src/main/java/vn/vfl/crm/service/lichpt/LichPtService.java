@@ -107,9 +107,11 @@ public class LichPtService {
      * @param rieng       là dòng riêng của CLB (không phải luật chung / mặc định)
      * @param datTruocNgay RV-T10: đặt lịch xa nhất bao nhiêu ngày tới (PTB-02), mặc định 14
      * @param buoiMoiNgay  RV-T36: tối đa bao nhiêu buổi / ngày / khách (PTB-02), mặc định 5
+     * @param truHuyMuon   huỷ muộn có trừ buổi không (V65); null = theo thiết lập của gói
+     * @param hanHuy       khi bật trừ: huỷ sát giờ hơn số phút này là huỷ muộn
      */
     record LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng,
-                  int datTruocNgay, int buoiMoiNgay) {
+                  int datTruocNgay, int buoiMoiNgay, Boolean truHuyMuon, Integer hanHuy) {
         static final int DAT_TRUOC_MAC_DINH = 14;
         static final int BUOI_MOI_NGAY_MAC_DINH = 5;
 
@@ -117,12 +119,22 @@ public class LichPtService {
         static final LuatPt MAC_DINH = new LuatPt(true, 30, 15, null, false);
 
         LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng) {
-            this(canXacNhan, moCheckIn, anHan, hanDoiLich, rieng, DAT_TRUOC_MAC_DINH, BUOI_MOI_NGAY_MAC_DINH);
+            this(canXacNhan, moCheckIn, anHan, hanDoiLich, rieng, DAT_TRUOC_MAC_DINH, BUOI_MOI_NGAY_MAC_DINH,
+                    null, null);
         }
 
-        /** Mốc không đổi lịch được nữa (ms) — theo luật, hoặc theo hạn huỷ của gói. */
+        /** Hạn huỷ đang áp dụng (phút): của CLB khi đã bật trừ buổi, không thì của gói. */
+        int hanHuyPhut(int cutoffGoiPhut) {
+            return Boolean.TRUE.equals(truHuyMuon) && hanHuy != null ? hanHuy : cutoffGoiPhut;
+        }
+
+        boolean truKhiHuyMuon(boolean theoGoi) {
+            return truHuyMuon != null ? truHuyMuon : theoGoi;
+        }
+
+        /** Mốc không đổi lịch được nữa (ms) — theo luật, hoặc theo hạn huỷ đang áp dụng. */
         long hanDoi(long batDau, int cutoffGoiPhut) {
-            return batDau - (long) (hanDoiLich != null ? hanDoiLich : cutoffGoiPhut) * 60_000L;
+            return batDau - (long) (hanDoiLich != null ? hanDoiLich : hanHuyPhut(cutoffGoiPhut)) * 60_000L;
         }
 
         long moCheckInLuc(long batDau) {
@@ -255,7 +267,7 @@ public class LichPtService {
 
     private static LichPtViews.CauHinh cauHinhView(String locationId, LuatPt l) {
         return new LichPtViews.CauHinh(locationId, locationId != null && l.rieng(), l.canXacNhan(),
-                l.moCheckIn(), l.anHan(), l.hanDoiLich());
+                l.moCheckIn(), l.anHan(), l.hanDoiLich(), l.truHuyMuon(), l.hanHuy());
     }
 
     /**
@@ -278,7 +290,8 @@ public class LichPtService {
         Map<Long, LuatPt> out = new LinkedHashMap<>();
         for (Object row : em.createNativeQuery("""
                         select coalesce(branch_id, 0) as clb, require_confirmation, checkin_open_minutes, grace_minutes,
-                               coalesce(reschedule_cutoff_minutes, -1) as han_doi, max_advance_days, max_daily_sessions
+                               coalesce(reschedule_cutoff_minutes, -1) as han_doi, max_advance_days, max_daily_sessions,
+                               deduct_late_cancel, late_cancel_cutoff_minutes
                           from pt_booking_policies
                          where tenant_id = :t
                         """)
@@ -287,7 +300,8 @@ public class LichPtService {
             long b = lng(r[0]);
             int han = ((Number) r[4]).intValue();
             out.put(b, new LuatPt(Boolean.TRUE.equals(r[1]), ((Number) r[2]).intValue(), ((Number) r[3]).intValue(),
-                    han < 0 ? null : han, b != 0, ((Number) r[5]).intValue(), ((Number) r[6]).intValue()));
+                    han < 0 ? null : han, b != 0, ((Number) r[5]).intValue(), ((Number) r[6]).intValue(),
+                    (Boolean) r[7], r[8] == null ? null : ((Number) r[8]).intValue()));
         }
         return out;
     }
@@ -1294,7 +1308,10 @@ public class LichPtService {
         return motBuoi(n, b.id);
     }
 
-    /** Huỷ buổi (PTB-05). Huỷ muộn (quá cancel_cutoff của gói) và gói có deduct_late_cancel → trừ buổi. */
+    /**
+     * Huỷ buổi (PTB-05). Trừ buổi khi đủ cả: huỷ muộn, đang bật trừ (cấu hình Lịch PT, chưa đặt thì theo gói)
+     * và người huỷ không phải bên CLB / HLV ({@code clbHuy}).
+     */
     @Transactional
     public LichPtViews.BuoiPt huy(String bookingId, LichPtViews.GhiChu in) {
         Nguoi n = new Nguoi();
@@ -1309,8 +1326,11 @@ public class LichPtService {
         String lyDo = in == null ? null : LeadFlow.trimToNull(in.ghiChu());
         if (lyDo == null) throw ProblemException.field(400, "Nhập lý do huỷ.", "ghiChu", "Nhập lý do huỷ.");
 
-        boolean muon = !chuaXacNhan && System.currentTimeMillis() > b.batDau - b.cancelCutoffPhut * 60_000L;
-        boolean tru = muon && b.truHuyMuon && !b.khongGioiHan;
+        LuatPt luat = n.luat(b.branch);
+        boolean clbHuy = Boolean.TRUE.equals(in.clbHuy());
+        boolean muon = !chuaXacNhan
+                && System.currentTimeMillis() > b.batDau - luat.hanHuyPhut(b.cancelCutoffPhut) * 60_000L;
+        boolean tru = muon && !clbHuy && luat.truKhiHuyMuon(b.truHuyMuon) && !b.khongGioiHan;
         if (tru) tru(n, b, "Huỷ muộn: " + lyDo);
         chay(em.createNativeQuery("""
                         update bookings set status = 'cancelled', reserved_units = 0, cancelled_at = now(),
@@ -1321,7 +1341,7 @@ public class LichPtService {
         chay(em.createNativeQuery("update sessions set status = 'cancelled', cancellation_reason = :ly, updated_at = now() "
                         + "where tenant_id = :t and id = :s")
                 .setParameter("ly", lyDo).setParameter("t", n.tenantId).setParameter("s", b.session));
-        suKien(n, b.id, b.trangThai, "cancelled", (muon ? "Huỷ muộn" + (tru ? " (đã trừ buổi)" : "") + ": " : "") + lyDo,
+        suKien(n, b.id, b.trangThai, "cancelled", (clbHuy ? "(CLB/HLV huỷ) " : "") + (muon ? "Huỷ muộn" + (tru ? " (đã trừ buổi)" : "") + ": " : "") + lyDo,
                 "status", 0, 0, null, null);
         dongBoLead(b, "cancelled");
         dongBoHetBuoi(n, b);
@@ -1576,6 +1596,10 @@ public class LichPtService {
         if (mo == null || mo < 0 || mo > 1440) errors.add("moCheckInTruocPhut", "Từ 0 đến 1440 phút.");
         if (anHan == null || anHan < 0 || anHan > 240) errors.add("anHanPhut", "Từ 0 đến 240 phút.");
         if (han != null && (han < 0 || han > 10080)) errors.add("hanDoiLichPhut", "Từ 0 đến 10080 phút (7 ngày).");
+        Boolean truMuon = in.huyMuonTruBuoi();
+        Integer hanHuy = in.hanHuyPhut();
+        if (Boolean.TRUE.equals(truMuon) && hanHuy == null) errors.add("hanHuyPhut", "Nhập hạn huỷ.");
+        else if (hanHuy != null && (hanHuy < 1 || hanHuy > 10080)) errors.add("hanHuyPhut", "Từ 1 đến 10080 phút (7 ngày).");
         errors.throwIfAny("Cấu hình chưa hợp lệ.");
 
         LuatPt truoc = branch == 0L ? n.luatChung() : n.luat(branch);
@@ -1587,24 +1611,33 @@ public class LichPtService {
             chay(em.createNativeQuery("""
                             insert into pt_booking_policies (id, tenant_id, branch_id, require_confirmation,
                                                              checkin_open_minutes, grace_minutes,
-                                                             reschedule_cutoff_minutes, updated_by)
-                            values (:id, :t, nullif(:b, 0), :xn, :mo, :an, nullif(:han, -1), :u)
+                                                             reschedule_cutoff_minutes, deduct_late_cancel,
+                                                             late_cancel_cutoff_minutes, updated_by)
+                            values (:id, :t, nullif(:b, 0), :xn, :mo, :an, nullif(:han, -1),
+                                    cast(nullif(:tru, '') as boolean), nullif(:hanHuy, -1), :u)
                             """)
                     .setParameter("id", id).setParameter("t", n.tenantId).setParameter("b", branch)
                     .setParameter("xn", in.canXacNhan()).setParameter("mo", mo).setParameter("an", anHan)
-                    .setParameter("han", han == null ? -1 : han).setParameter("u", n.userId));
+                    .setParameter("han", han == null ? -1 : han).setParameter("u", n.userId)
+                    .setParameter("tru", truMuon == null ? "" : truMuon.toString())
+                    .setParameter("hanHuy", hanHuy == null ? -1 : hanHuy));
         } else {
             chay(em.createNativeQuery("""
                             update pt_booking_policies
                                set require_confirmation = :xn, checkin_open_minutes = :mo, grace_minutes = :an,
-                                   reschedule_cutoff_minutes = nullif(:han, -1), updated_by = :u, updated_at = now()
+                                   reschedule_cutoff_minutes = nullif(:han, -1),
+                                   deduct_late_cancel = cast(nullif(:tru, '') as boolean),
+                                   late_cancel_cutoff_minutes = nullif(:hanHuy, -1), updated_by = :u, updated_at = now()
                              where tenant_id = :t and id = :id
                             """)
                     .setParameter("xn", in.canXacNhan()).setParameter("mo", mo).setParameter("an", anHan)
                     .setParameter("han", han == null ? -1 : han).setParameter("u", n.userId)
+                    .setParameter("tru", truMuon == null ? "" : truMuon.toString())
+                    .setParameter("hanHuy", hanHuy == null ? -1 : hanHuy)
                     .setParameter("t", n.tenantId).setParameter("id", id));
         }
-        LuatPt sau = new LuatPt(in.canXacNhan(), mo, anHan, han, branch != 0L);
+        LuatPt sau = new LuatPt(in.canXacNhan(), mo, anHan, han, branch != 0L,
+                truoc.datTruocNgay(), truoc.buoiMoiNgay(), truMuon, hanHuy);
         auditService.log("PtBookingPolicy", id, "UPDATE", luatMap(truoc), luatMap(sau), branch == 0L ? null : branch);
         return cauHinhView(branch == 0L ? null : String.valueOf(branch), sau);
     }
@@ -1615,6 +1648,8 @@ public class LichPtService {
         m.put("moCheckInTruocPhut", l.moCheckIn());
         m.put("anHanPhut", l.anHan());
         m.put("hanDoiLichPhut", l.hanDoiLich() == null ? "theo gói" : l.hanDoiLich());
+        m.put("huyMuonTruBuoi", l.truHuyMuon() == null ? "theo gói" : l.truHuyMuon());
+        m.put("hanHuyPhut", l.hanHuy());
         m.put("rieng", l.rieng());
         return m;
     }
