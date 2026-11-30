@@ -118,6 +118,11 @@ app:
     refresh-token-expiry-days: 7
   cors:
     allowed-origins: http://localhost:3000,http://localhost:5173
+  # Mini App A One. Trống = tắt. Chỉ đặt trên máy test; đăng nhập thử cần mã >= 24 ký tự.
+  ung-dung:
+    tenant: ${CRM_UNG_DUNG_TENANT:}
+    tai-khoan: ${CRM_UNG_DUNG_TAI_KHOAN:}
+    ma-dang-nhap-thu: ${CRM_UNG_DUNG_MA_DANG_NHAP_THU:}
   face-webhook:
     # V60: khoá HMAC chung với face-bridge (WEBHOOK_SECRET). Trống = từ chối mọi webhook máy khuôn mặt (401).
     secret: ${CRM_FACE_WEBHOOK_SECRET:}
