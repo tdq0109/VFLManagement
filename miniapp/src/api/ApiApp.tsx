@@ -103,6 +103,9 @@ function TheBuoi({ b, khach, lam }: { b: Buoi; khach?: boolean; lam: (viec: Thao
   const [hoi, setHoi] = useState<ThaoTac | null>(null)
   const [busy, setBusy] = useState(false)
   const ai = khach ? b.khachTen : b.hlvTen
+  // Máy chủ không trả nút đổi khi quá hạn; nói rõ lý do để hội viên khỏi tìm nút.
+  const quaHanDoi = !khach && (b.trangThai === 'pending' || b.trangThai === 'confirmed')
+    && !b.thaoTac.includes('doi-lich') && !!b.hanDoiLich && ms(b.hanDoiLich) <= now
   const chay = async (viec: ThaoTac) => {
     setBusy(true)
     await lam(viec, b)
@@ -120,6 +123,7 @@ function TheBuoi({ b, khach, lam }: { b: Buoi; khach?: boolean; lam: (viec: Thao
         <StatusChip status={b.trangThai} />
       </div>
       {b.trangThai === 'cancelled' && b.daTruBuoi && <p className="small" style={{ marginTop: 8, color: 'var(--bad)' }}>Đã bị trừ 1 buổi</p>}
+      {quaHanDoi && <p className="muted small" style={{ marginTop: 8 }}>Đã quá hạn đổi lịch (hạn {fmtTime(ms(b.hanDoiLich!))} ngày {fmtDate(ms(b.hanDoiLich!))}). Cần đổi thì liên hệ HLV hoặc lễ tân.</p>}
       {b.thaoTac.length > 0 && (
         <div className="actions">
           {b.thaoTac.map((v) => (
