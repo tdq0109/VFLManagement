@@ -26,6 +26,23 @@ public final class UngDungViews {
 
     public record ToiLa(String vaiTro, String ten, List<Goi> goi) {}
 
+    /** Gói HLV phụ trách, để đặt hộ. Có tên hội viên, KHÔNG có số điện thoại. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record GoiHlv(String goiId, String participantId, String khachTen, String tenGoi, String locationTen,
+                         boolean khongGioiHan, Integer conLai, Integer khaDung, String hetHan, boolean datDuoc) {}
+
+    public record Clb(String id, String ten) {}
+
+    /** {@code tuHuyDuoc}: lịch chặn do chính HLV tạo (quản lý tạo thì chỉ xem). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Ban(String id, String batDau, String ketThuc, String lyDo, boolean tuHuyDuoc) {}
+
+    public record GioBan(List<Clb> clb, List<Ban> ban) {}
+
+    /** {@code batDau} / {@code ketThuc}: HH:mm theo giờ CLB. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record BaoBan(String locationId, String ngay, String batDau, String ketThuc, String lyDo) {}
+
     public record Hlv(String id, String hoTen) {}
 
     /** {@code khachTen} chỉ gửi cho HLV. {@code thaoTac}: những nút người đang xem bấm được. */

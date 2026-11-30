@@ -151,6 +151,50 @@ class UngDungLichPtIT {
                 "{\"soDienThoai\":\"0999999999\",\"ma\":\"" + MA + "\",\"vaiTro\":\"hoi-vien\"}")).startsWith("403");
     }
 
+    @Test
+    @DisplayName("HLV đặt hộ gói mình phụ trách rồi huỷ; báo bận thì hội viên không đặt được")
+    void hlvDatHoVaBaoBan() throws Exception {
+        long[] g = goi("PT 10 buổi", "active", "now() + interval '30 day'", 10);
+        LocalDate mai = LocalDate.now(VN).plusDays(1);
+        xepCa(mai);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            quyen(st, CustomerScopeFixtures.ROLE_COACH, "'BOOKING_CREATE','BOOKING_CANCEL'");
+        }
+        String pt = dangNhap("0911111111", "hlv");
+        String hv = dangNhap("0901234567", "hoi-vien");
+
+        // Chưa được giao phụ trách: không thấy, không đặt được.
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/goi"), pt, null)).isEqualTo("200 []");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/pt"), pt, datLich(g, mai, "09:00"))).startsWith("404");
+
+        giaoPhuTrach(g[1]);
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/goi"), pt, null))
+                .startsWith("200").contains("khachTen").doesNotContain("901 234");
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/khung-trong?goiId=" + g[3] + "&ngay=" + mai), pt, null))
+                .startsWith("200").contains("batDau");
+        String dat = goiApi(post("/api/v1/ung-dung/hlv/pt"), pt, datLich(g, mai, "09:00"));
+        assertThat(dat).startsWith("200").contains("\"huy\"");
+        String id = lay(dat, "id");
+        // Hội viên không dùng được đường của HLV.
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/pt/" + id + "/huy"), hv, "{}")).startsWith("403");
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/goi"), hv, null)).startsWith("403");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/pt/" + id + "/huy"), pt, "{}"))
+                .startsWith("200").contains("\"cancelled\"");
+
+        String ban = "{\"locationId\":\"" + b1 + "\",\"ngay\":\"" + mai
+                + "\",\"batDau\":\"14:00\",\"ketThuc\":\"15:00\",\"lyDo\":\"Việc riêng\"}";
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/ban"), pt, ban)).startsWith("200");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/ban"), pt, ban)).startsWith("409");
+        assertThat(goiApi(post("/api/v1/ung-dung/pt"), hv, datLich(g, mai, "14:00"))).startsWith("409");
+        String ds = goiApi(get("/api/v1/ung-dung/hlv/ban"), pt, null);
+        assertThat(ds).startsWith("200").contains("Việc riêng").contains("\"tuHuyDuoc\":true");
+        String banId = String.valueOf(so("SELECT max(id) FROM employee_busy_blocks WHERE tenant_id = " + T));
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/ban/" + banId + "/huy"), hv, null)).startsWith("403");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/ban/" + banId + "/huy"), pt, null)).startsWith("200");
+        assertThat(goiApi(post("/api/v1/ung-dung/pt"), hv, datLich(g, mai, "14:00"))).startsWith("200");
+    }
+
     // ═══════════════════════════════ Gọi API ═══════════════════════════════
 
     private String goiApi(MockHttpServletRequestBuilder req, String token, String body) throws Exception {
@@ -187,6 +231,15 @@ class UngDungLichPtIT {
             st.executeUpdate("INSERT INTO employee_shifts (tenant_id, employee_id, branch_id, starts_at, ends_at,"
                     + " assigned_by) VALUES (" + T + ", " + hlv + ", " + b1 + ", '" + ngay + " 06:00+07', '" + ngay
                     + " 21:00+07', " + admin + ")");
+        }
+    }
+
+    private void giaoPhuTrach(long membershipId) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("INSERT INTO membership_staff_assignments (tenant_id, membership_id, employee_id,"
+                    + " assignment_role, valid_from) VALUES (" + T + ", " + membershipId + ", " + hlv
+                    + ", 'trainer', now() - interval '1 day')");
         }
     }
 
@@ -240,6 +293,7 @@ class UngDungLichPtIT {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             for (String s : List.of(
                     "DELETE FROM booking_events WHERE tenant_id = " + T,
+                    "DELETE FROM employee_busy_blocks WHERE tenant_id = " + T,
                     "DELETE FROM employee_shifts WHERE tenant_id = " + T,
                     "DELETE FROM usage_ledger WHERE tenant_id = " + T,
                     "DELETE FROM bookings WHERE tenant_id = " + T,
