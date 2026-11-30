@@ -9,6 +9,13 @@ npm run dev -- --config vite.preview.config.ts   # hoặc: npm run build:preview
 ```
 Mở `index.html?as=member` hoặc `?as=trainer` để vào thẳng tài khoản mẫu.
 
+## Chạy nối API thật (bản test)
+```
+npm install
+npm run dev:api        # mở http://localhost:5173
+```
+Gọi `https://test.vfl.vn/api/v1/ung-dung` qua proxy của Vite (đổi đích bằng biến `AONE_API`). Đăng nhập bằng số điện thoại và mã đăng nhập thử đặt trên máy chủ; **không ghi mã vào repo**. Mới có lịch PT: hội viên đặt / đổi / huỷ, HLV xem lịch, xác nhận, hoàn thành, ghi vắng. Chưa chạy được trong Zalo.
+
 ## Chạy trong Zalo
 1. Cài `zmp-cli`, tạo Mini App trên Zalo Developers lấy App ID, rồi `zmp login` và `zmp init` trong thư mục này (sẽ sinh `zmp-cli.json`).
 2. `npm run dev` (zmp start) để thử bằng Zalo Mini App Simulator hoặc Zalo thật; `zmp deploy` để đăng.

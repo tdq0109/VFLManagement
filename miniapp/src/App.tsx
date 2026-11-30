@@ -3,6 +3,8 @@ import { HashRouter, MemoryRouter, NavLink, Navigate, Route, Routes } from 'reac
 import { StoreProvider, useStore } from './store'
 import { IS_PREVIEW, loginWithZalo } from './lib/zalo'
 import { demoAccount } from './lib/seed'
+import ApiApp from './api/ApiApp'
+import { IS_API } from './api/client'
 import { Button, Toasts } from './ui/kit'
 import { Icon, type IconName } from './ui/Icon'
 import BookPt from './screens/BookPt'
@@ -115,7 +117,7 @@ export default function App() {
       <Router>
         <div className="app">
           {IS_PREVIEW && <div className="banner">Bản xem thử · <b>dữ liệu mẫu</b></div>}
-          <Shell />
+          {IS_API ? <ApiApp /> : <Shell />}
           <Toasts />
         </div>
       </Router>

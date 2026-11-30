@@ -6,6 +6,7 @@ import { DAY, dowShort, fmtDayMonth, fmtTime, sameDay, startOfDay } from '../lib
 import type { Slot } from '../lib/rules'
 import { useStore } from '../store'
 import { IS_PREVIEW } from '../lib/zalo'
+import { IS_API } from '../api/client'
 import { Icon } from './Icon'
 
 /** Trang: tiêu đề lớn, trong Zalo header gốc lo nút Quay lại, bản xem thử tự vẽ nút Quay lại. */
@@ -15,7 +16,7 @@ export function Page({ title, sub, back, right, children }: { title?: string; su
     <div className="page">
       {(title || back) && (
         <div className="page-head">
-          {back && IS_PREVIEW && (
+          {back && (IS_PREVIEW || IS_API) && (
             <button className="icon-btn" onClick={() => nav(-1)} aria-label="Quay lại">
               <Icon name="left" />
             </button>

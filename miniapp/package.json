@@ -6,6 +6,7 @@
   "description": "A One — Zalo Mini App đặt lịch PT và lớp nhóm cho hội viên và HLV (bản giao diện, dữ liệu mẫu)",
   "scripts": {
     "dev": "vite",
+    "dev:api": "vite --config vite.api.config.ts",
     "build": "vite build",
     "build:preview": "vite build --config vite.preview.config.ts",
     "typecheck": "tsc --noEmit",
