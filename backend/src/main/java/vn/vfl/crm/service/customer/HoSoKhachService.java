@@ -287,7 +287,7 @@ public class HoSoKhachService {
                 .requestedBy(p.getUserId())
                 .build();
         em.persist(req);
-        audit.log("CustomerChangeRequest", null, "NAME_CHANGE_REQUESTED",
+        audit.log("CustomerChangeRequest", req.getId(), "NAME_CHANGE_REQUESTED",
                 Map.of("customerId", khach.getId(), "fullName", cu), Map.of("fullName", moi, "reason", lyDo.trim()));
         return DoiTen.CHO_DUYET;
     }
