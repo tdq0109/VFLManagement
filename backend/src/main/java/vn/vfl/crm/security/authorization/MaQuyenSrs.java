@@ -54,6 +54,8 @@ public final class MaQuyenSrs {
     public static final String PACKAGE_CHANGE_REQUEST = "PACKAGE_CHANGE_REQUEST";
     public static final String PACKAGE_CHANGE_APPROVE = "PACKAGE_CHANGE_APPROVE";
     public static final String PACKAGE_CHANGE_APPLY = "PACKAGE_CHANGE_APPLY";
+    /** V67: tự duyệt yêu cầu thay đổi gói do chính mình gửi. */
+    public static final String PACKAGE_CHANGE_SELF_APPROVE = "PACKAGE_CHANGE_SELF_APPROVE";
     public static final String CHECKIN_PERFORM = "CHECKIN_PERFORM";
     /** CHK-07: cho vào cửa ngoại lệ (Quản lý CLB). Danh mục: V30. */
     public static final String CHECKIN_OVERRIDE = "CHECKIN_OVERRIDE";
@@ -110,6 +112,7 @@ public final class MaQuyenSrs {
     static final List<String> QUYEN_DANG_KIEM = List.of(
             "CLUB_MANAGE", "SETTINGS_MANAGE", "PRODUCT_MANAGE", "LEAD_WORK", "VOUCHER_MANAGE",
             "VOUCHER_APPLY", "PACKAGE_CHANGE_REQUEST", "PACKAGE_CHANGE_APPROVE", "PACKAGE_CHANGE_APPLY",
+            "PACKAGE_CHANGE_SELF_APPROVE",
             "CHECKIN_PERFORM", "BOOKING_VIEW", "BOOKING_CREATE", "BOOKING_CONFIRM", "BOOKING_RESCHEDULE",
             "BOOKING_CANCEL", "PT_SESSION_OVERRIDE", "PT_SCHEDULE_MANAGE", "STAFF_MANAGE", "REPORT_SALES",
             "CUSTOMER_NAME_EDIT_APPROVE", "CUSTOMER_DEACTIVATE", "CUSTOMER_SEARCH",
