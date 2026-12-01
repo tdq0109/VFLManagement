@@ -44,7 +44,8 @@ public class MyHrService {
                 .setParameter("t", c.tenantId()).setParameter("e", me.e().getId())
                 .setParameter("since", NghiPhepService.dau(since)).setMaxResults(200).getResultList();
         List<MeViews.LeaveItem> items = leave.views(c, rows, Map.of(me.e().getId(), me)).stream()
-                .map(d -> new MeViews.LeaveItem(d.id(), d.loai(), d.tuNgay(), d.denNgay(), d.soNgay(), d.coLuong(),
+                .map(d -> new MeViews.LeaveItem(d.id(), d.loai(), d.tuNgay(), d.denNgay(), d.soNgay(), d.dayPart(),
+                        d.coLuong(),
                         d.trangThai(), d.lyDo(), d.nguoiDuyet(), d.duyetLuc(), d.ghiChuDuyet(), d.huyDuoc()))
                 .toList();
         return new MeViews.MyLeave(new MeViews.LeaveBalance(b.phepNamTong(), b.phepNamDaDung(), b.phepNamConLai(),

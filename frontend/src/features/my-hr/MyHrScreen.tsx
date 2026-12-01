@@ -106,8 +106,9 @@ function LeaveTab() {
                     {i.reason ? <div className="text-xs text-muted">{i.reason}</div> : null}
                   </Td>
                   <Td nhan={t('myHr.leave.col.dates')} className="tabular-nums">
-                    {i.from === i.to ? fmtDate(i.from) : `${fmtDate(i.from)} → ${fmtDate(i.to)}`} ·{' '}
-                    {t('myHr.leave.days', { n: i.days })}
+                    {i.from === i.to ? fmtDate(i.from) : `${fmtDate(i.from)} → ${fmtDate(i.to)}`}
+                    {i.dayPart !== 'full' ? ` · ${t(`leave.dayPart.${i.dayPart}`)}` : ''} ·{' '}
+                    {t('myHr.leave.days', { n: i.days.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) })}
                   </Td>
                   <Td nhan={t('myHr.leave.col.status')}>
                     <Pill tone={STATUS_TONE[i.status]}>{t(`myHr.leaveStatus.${i.status}`)}</Pill>

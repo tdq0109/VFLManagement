@@ -119,11 +119,11 @@ class HrSelfServiceIT {
 
         signIn(CustomerScopeFixtures.ROLE_STAFF);
         assertThatThrownBy(() -> leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "annual_paid", from,
-                today.plusDays(42).toString(), "nghỉ")))
+                today.plusDays(42).toString(), "nghỉ", null)))
                 .as("3 days > 2-day quota").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
-        var request = leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "annual_paid", from, from, "nghỉ"));
+        var request = leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "annual_paid", from, from, "nghỉ", null));
         assertThatThrownBy(() -> leave.taoDonPhep(new NhanSuViews.DonPhepInput(
-                String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_LEADER)), "unpaid", from, from, null)))
+                String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_LEADER)), "unpaid", from, from, null, null)))
                 .as("acting for someone else needs HR_VIEW (out of scope reads as not found)")
                 .isInstanceOf(ProblemException.class).extracting("status").isIn(403, 404);
 
@@ -144,6 +144,28 @@ class HrSelfServiceIT {
         assertThat(leave.choDuyet()).extracting(NhanSuViews.DonNghi::id).containsExactly(request.id());
         assertThat(leave.quyetDinh(request.id(), new NhanSuViews.QuyetDinh("duyet", null)).trangThai())
                 .as("same level, but the direct manager").isEqualTo("approved");
+    }
+
+    @Test
+    @DisplayName("half-day leave: morning and afternoon of one day, 0.5 day each, not on a multi-day request")
+    void halfDayLeave() {
+        signIn(CustomerScopeFixtures.ROLE_STAFF);
+        String day = today.toString(); // the balance counts the current year
+        var morning = leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "annual_paid", day, day, null, "morning"));
+        assertThat(morning.soNgay()).isEqualTo(0.5);
+        assertThat(morning.dayPart()).isEqualTo("morning");
+        var afternoon = leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "unpaid", day, day, null, "afternoon"));
+        assertThat(afternoon.dayPart()).as("the other half of the same day is free").isEqualTo("afternoon");
+        assertThatThrownBy(() -> leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "unpaid", day, day, null, "morning")))
+                .as("same half twice").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(409);
+        assertThatThrownBy(() -> leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "unpaid", day, day, null, null)))
+                .as("full day over two halves").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(409);
+        assertThatThrownBy(() -> leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "unpaid", day,
+                today.plusDays(1).toString(), null, "morning")))
+                .as("half day on a two-day request").isInstanceOf(ProblemException.class)
+                .extracting("errors").asString().contains("dayPart");
+        assertThat(me.myLeave().balance().used() + me.myLeave().balance().remaining())
+                .as("the pending morning counts 0.5 in the balance").isEqualTo(11.5);
     }
 
     @Test

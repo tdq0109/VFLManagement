@@ -21,11 +21,12 @@ public final class MeViews {
      *
      * @param type   weekly_off | annual_paid | personal_paid | unpaid | sick_bhxh
      * @param status requested | approved | rejected | cancelled
+     * @param dayPart full | morning | afternoon; a half day counts 0.5 in {@code days}
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LeaveItem(String id, String type, String from, String to, int days, boolean paid, String status,
-                            String reason, String decidedBy, String decidedAt, String decisionNote,
-                            boolean canCancel) {}
+    public record LeaveItem(String id, String type, String from, String to, double days, String dayPart,
+                            boolean paid, String status, String reason, String decidedBy, String decidedAt,
+                            String decisionNote, boolean canCancel) {}
 
     public record MyLeave(LeaveBalance balance, List<LeaveItem> items) {}
 

@@ -2,13 +2,13 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { Send } from 'lucide-react';
-import { Button, Card, FormField, NgayInput, VungNhap } from '@/components/ui';
+import { Button, Card, FormField, NgayInput, NhomChon, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { cn } from '@/lib/utils';
 import { useSoDuNghi } from '../../hooks/useNhanSu';
 import { useTaoDonPhep } from '../../hooks/useNhanSuMutations';
 import { soNgay } from '../../nhanSu';
-import { LOAI_PHEP, type DonPhepInput } from '../../nhanSuTypes';
+import { LOAI_PHEP, type DayPart, type DonPhepInput } from '../../nhanSuTypes';
 import { ChonNhanVien } from '../nhan-su/ChonNhanVien';
 import { soNgayGiua } from './nghiPhep';
 import { loiTruong, QuyTac } from './phan';
@@ -31,9 +31,12 @@ export function DonPhepThe({ locationId, selfOnly = false }: { locationId?: stri
   const [tuNgay, setTuNgay] = useState('');
   const [denNgay, setDenNgay] = useState('');
   const [lyDo, setLyDo] = useState('');
+  /* V68: half day (morning / afternoon) only on a one-day request — "Đến ngày" follows "Từ ngày". */
+  const [dayPart, setDayPart] = useState<DayPart>('full');
+  const half = dayPart !== 'full';
   const soDu = useSoDuNghi(nguoi);
 
-  const so = soNgayGiua(tuNgay, denNgay);
+  const so = half ? (tuNgay ? 0.5 : null) : soNgayGiua(tuNgay, denNgay);
   const loi = (ten: string) => loiTruong(tao.error, ten);
 
   const gui = (e: FormEvent) => {
@@ -43,8 +46,9 @@ export function DonPhepThe({ locationId, selfOnly = false }: { locationId?: stri
         nhanVienId: nguoi || undefined,
         loai: loai as LoaiPhep,
         tuNgay,
-        denNgay,
+        denNgay: half ? tuNgay : denNgay,
         lyDo: lyDo.trim() || undefined,
+        dayPart,
       },
       {
         onSuccess: () => {
@@ -113,15 +117,34 @@ export function DonPhepThe({ locationId, selfOnly = false }: { locationId?: stri
               ))}
             </select>
           </FormField>
-          <FormField label={t('chung.tuNgay')} htmlFor={`${id}-tu`} error={loi('tuNgay')} required>
+          <FormField label={t('leave.dayPart.label')} error={loi('dayPart')} required>
+            <NhomChon
+              aria-label={t('leave.dayPart.label')}
+              value={dayPart}
+              onChange={setDayPart}
+              options={[
+                { value: 'full', label: t('leave.dayPart.full') },
+                { value: 'morning', label: t('leave.dayPart.morning') },
+                { value: 'afternoon', label: t('leave.dayPart.afternoon') },
+              ]}
+            />
+          </FormField>
+          <FormField
+            label={half ? t('leave.dayPart.day') : t('chung.tuNgay')}
+            htmlFor={`${id}-tu`}
+            error={loi('tuNgay')}
+            hint={half && so !== null ? t('nhanSu.chung.ngay', { so: soNgay(so) }) : undefined}
+            required
+          >
             <NgayInput
               id={`${id}-tu`}
               className="field"
               value={tuNgay}
-              max={denNgay || undefined}
+              max={half ? undefined : denNgay || undefined}
               onChange={(e) => setTuNgay(e.target.value)}
             />
           </FormField>
+          {half ? null : (
           <FormField
             label={t('chung.denNgay')}
             htmlFor={`${id}-den`}
@@ -137,6 +160,7 @@ export function DonPhepThe({ locationId, selfOnly = false }: { locationId?: stri
               onChange={(e) => setDenNgay(e.target.value)}
             />
           </FormField>
+          )}
         </div>
         <FormField label={t('nhanSu.nghi.lyDo')} htmlFor={`${id}-lydo`} error={loi('lyDo')}>
           <textarea

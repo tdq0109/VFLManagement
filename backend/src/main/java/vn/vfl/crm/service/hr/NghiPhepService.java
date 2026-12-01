@@ -68,6 +68,9 @@ public class NghiPhepService {
     static final String OFF = "weekly_off";
     static final Set<String> LOAI_PHEP = Set.of("annual_paid", "personal_paid", "unpaid", "sick_bhxh");
     static final Set<String> CO_LUONG = Set.of("annual_paid", "personal_paid");
+    /** V68: full day, or the morning / afternoon of a one-day request (0.5 day). */
+    static final String FULL_DAY = "full";
+    static final Set<String> DAY_PARTS = Set.of(FULL_DAY, "morning", "afternoon");
     private static final Set<String> DANG_HIEU_LUC = Set.of("requested", "approved");
     private static final Map<String, Integer> LOAI_CONG_BU = Map.of(
             "earn_worked_off", 1, "earn_makeup", 1, "use_advance", -1, "use_redeem", -1);
@@ -216,7 +219,7 @@ public class NghiPhepService {
                 .setParameter("st", DANG_HIEU_LUC).setParameter("tu", dau(thu2)).setParameter("den", dau(thu2.plusDays(7)))
                 .getSingleResult();
         if (trongTuan > 0) return "Tuần này đã có ngày OFF (mỗi tuần 1 ngày).";
-        if (trung(tenantId, h.e().getId(), d, d, null)) return "Trùng với đơn nghỉ khác.";
+        if (trung(tenantId, h.e().getId(), d, d, FULL_DAY, null)) return "Trùng với đơn nghỉ khác.";
         return null;
     }
 
@@ -234,9 +237,15 @@ public class NghiPhepService {
         LocalDate den = ngayBatBuoc(in.denNgay(), "denNgay", err);
         String lyDo = LeadFlow.trimToNull(in.lyDo());
         if (lyDo != null && lyDo.length() > 500) err.add("lyDo", "Tối đa 500 ký tự.");
+        String dayPart = LeadFlow.trimToNull(in.dayPart()) == null ? FULL_DAY : in.dayPart().trim();
+        if (!DAY_PARTS.contains(dayPart)) err.add("dayPart", "Chọn cả ngày, sáng hoặc chiều.");
         err.throwIfAny("Đơn phép chưa hợp lệ.");
         if (den.isBefore(tu)) throw ProblemException.field(400, "Đơn phép chưa hợp lệ.", "denNgay", "Đến ngày phải sau Từ ngày.");
-        int soNgay = (int) ChronoUnit.DAYS.between(tu, den) + 1;
+        if (!FULL_DAY.equals(dayPart) && !den.equals(tu)) {
+            throw ProblemException.field(400, "Nghỉ nửa buổi chỉ chọn cho đơn một ngày.", "dayPart",
+                    "Đơn nhiều ngày thì chọn Cả ngày.");
+        }
+        double soNgay = FULL_DAY.equals(dayPart) ? ChronoUnit.DAYS.between(tu, den) + 1 : 0.5;
         if (soNgay > 180) throw ProblemException.field(400, "Đơn phép chưa hợp lệ.", "denNgay", "Tối đa 180 ngày một đơn.");
 
         boolean tuDangKy = h.laChinhMinh(c);
@@ -257,7 +266,7 @@ public class NghiPhepService {
                         "Còn " + (int) Math.max(0, phepNam - daTinh) + " ngày phép năm " + tu.getYear() + " (tính cả đơn đang chờ).");
             }
         }
-        if (trung(c.tenantId(), h.e().getId(), tu, den, null)) {
+        if (trung(c.tenantId(), h.e().getId(), tu, den, dayPart, null)) {
             throw ProblemException.field(409, "Trùng với đơn nghỉ khác đang chờ hoặc đã duyệt.", "tuNgay", "Trùng ngày.");
         }
         LeaveRequest r = LeaveRequest.builder()
@@ -265,6 +274,7 @@ public class NghiPhepService {
                 .employee(h.e())
                 .startsAt(dau(tu)).endsAt(dau(den.plusDays(1)))
                 .leaveType(loai).isPaid(CO_LUONG.contains(loai)).status("requested")
+                .dayPart(dayPart)
                 .reason(lyDo)
                 .createdBy(em.getReference(User.class, c.userId()))
                 .build();
@@ -460,10 +470,13 @@ public class NghiPhepService {
         return r;
     }
 
-    private boolean trung(Long tenantId, Long employeeId, LocalDate tu, LocalDate den, Long tru) {
+    /** Overlap with a pending / approved request; a morning and an afternoon of the same day do not overlap. */
+    private boolean trung(Long tenantId, Long employeeId, LocalDate tu, LocalDate den, String dayPart, Long tru) {
         return em.createQuery("select count(r) from LeaveRequest r where r.tenant.id = :t and r.employee.id = :e "
-                        + "and r.status in :st and r.startsAt < :den and r.endsAt > :tu and r.id <> :x", Long.class)
+                        + "and r.status in :st and r.startsAt < :den and r.endsAt > :tu and r.id <> :x "
+                        + "and (r.dayPart = 'full' or :part = 'full' or r.dayPart = :part)", Long.class)
                 .setParameter("t", tenantId).setParameter("e", employeeId).setParameter("st", DANG_HIEU_LUC)
+                .setParameter("part", dayPart)
                 .setParameter("tu", dau(tu)).setParameter("den", dau(den.plusDays(1)))
                 .setParameter("x", tru == null ? -1L : tru).getSingleResult() > 0;
     }
@@ -535,11 +548,12 @@ public class NghiPhepService {
             boolean choDuyet = "requested".equals(r.getStatus());
             out.add(new NhanSuViews.DonNghi(
                     String.valueOf(r.getId()), NhanVienService.rutGon(h), r.getLeaveType(),
-                    ngayDau(r).toString(), ngayCuoi(r).toString(), (int) soNgay(r),
+                    ngayDau(r).toString(), ngayCuoi(r).toString(), soNgay(r),
                     Boolean.TRUE.equals(r.getIsPaid()), r.getStatus(), r.getReason(),
                     tenNguoi(r.getCreatedBy()), LeadFlow.iso(r.getCreatedAt()),
                     tenNguoi(r.getApprovedBy()), LeadFlow.iso(r.getDecidedAt()), r.getDecisionNote(),
-                    choDuyet && approver.canApprove(h), huyDuoc(c, h, r, approver)));
+                    choDuyet && approver.canApprove(h), huyDuoc(c, h, r, approver),
+                    r.getDayPart() == null ? FULL_DAY : r.getDayPart()));
         }
         return out;
     }
@@ -563,6 +577,7 @@ public class NghiPhepService {
     }
 
     static double soNgay(LeaveRequest r) {
+        if (r.getDayPart() != null && !FULL_DAY.equals(r.getDayPart())) return 0.5;
         return ChronoUnit.DAYS.between(ngayDau(r), ngayCuoi(r)) + 1;
     }
 

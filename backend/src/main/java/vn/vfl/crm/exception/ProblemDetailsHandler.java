@@ -69,6 +69,7 @@ public class ProblemDetailsHandler {
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
+            Map.entry("ck_leave_requests_day_part", "Nghỉ nửa buổi chỉ chọn cho đơn một ngày (không áp cho OFF tuần)."),
             Map.entry("ck_ptbp_huy_muon", "Bật trừ buổi thì nhập hạn huỷ từ 1 phút đến 7 ngày."),
             Map.entry("ukaye4nalvpsbxpjq0vt2ulaiqi", "Mã doanh nghiệp này đã có."),
             Map.entry("ck_tenants_code", "Mã doanh nghiệp chỉ gồm chữ in hoa, số, - hoặc _."),

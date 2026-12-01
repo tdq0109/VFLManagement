@@ -16,7 +16,9 @@ export interface LeaveItem {
   type: LeaveType;
   from: string;
   to: string;
+  /** 0.5 for a half day. */
   days: number;
+  dayPart: 'full' | 'morning' | 'afternoon';
   paid: boolean;
   status: LeaveStatus;
   reason?: string;
