@@ -514,6 +514,14 @@ export interface FreezeSubmitCommand {
   idempotencyKey: string;
 }
 
+/** MEM-08: gói đích chọn được khi nâng cấp. Tiền gồm VAT; `lyDoKhongDuoc` = gói không nâng cấp được. */
+export interface NangCapLuaChon {
+  lyDoKhongDuoc?: string | null;
+  giaTriConLai?: number | null;
+  buoiConLai?: number | null;
+  goi: { versionId: string; ten: string; gia: number; tienBu: number }[];
+}
+
 export interface ChangeRequestSubmitCommand {
   requestType: MembershipChangeType;
   membershipId: string;

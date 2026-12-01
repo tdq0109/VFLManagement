@@ -27,6 +27,7 @@ public class ChangeRequestController {
 
     private final ChangeRequestService changeRequestService;
     private final ChangeRequestApplyDispatcher applyDispatcher;
+    private final vn.vfl.crm.service.membership.NangCapGoiService nangCapGoiService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<ChangeRequestResponse>> submit(
@@ -42,6 +43,13 @@ public class ChangeRequestController {
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.ok(
                 PageResponse.of(changeRequestService.list(status, membershipId, pageable))));
+    }
+
+    /** MEM-08: gói đích chọn được và số tiền khách phải bù. */
+    @GetMapping("/upgrade-options")
+    public ResponseEntity<ApiResponse<vn.vfl.crm.dto.membership.NangCapDtos.LuaChon>> upgradeOptions(
+            @RequestParam Long membershipId) {
+        return ResponseEntity.ok(ApiResponse.ok(nangCapGoiService.luaChon(membershipId)));
     }
 
     @GetMapping("/{id}")

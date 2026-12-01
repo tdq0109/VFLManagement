@@ -6,7 +6,7 @@ import { Button, ConfirmDialog, Drawer, FormField, NgayGioInput, NgayInput, Pill
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDate, fmtDateTime, money } from '@/lib/format';
-import { useCustomerOptions } from '../hooks/useMembershipQueries';
+import { useCustomerOptions, useUpgradeOptions } from '../hooks/useMembershipQueries';
 import {
   newMembershipCommandKey,
   useCancelMembershipFreeze,
@@ -122,6 +122,8 @@ export function MembershipRequestsPanel({
   const [cancelReason, setCancelReason] = useState('');
   const [selectedRequest, setSelectedRequest] = useState<MembershipChangeRequest | null>(null);
   const customerOptions = useCustomerOptions(customerSearch, queryScope, changeType === 'transfer' && showChange);
+  const upgradeOptions = useUpgradeOptions(membership.id, queryScope, changeType === 'upgrade' && showChange);
+  const goiDich = upgradeOptions.data?.goi.find((g) => g.versionId === targetProductVersionId);
   const freezeFields = freezeMut.error instanceof ApiError ? freezeMut.error.fieldErrors : {};
   const changeFields = changeMut.error instanceof ApiError ? changeMut.error.fieldErrors : {};
   const freezeAllowed = eligibility?.allowedActions.freeze;
@@ -139,7 +141,7 @@ export function MembershipRequestsPanel({
       changeType === 'transfer' ? oldParticipantId !== ''
         && (nguoiNhanMoi ? moiHoTen.trim() !== '' : newCustomerId !== '')
         && (Number(transferFeeAmount || '0') === 0 || transferFeeReason.trim() !== '') :
-        changeType === 'upgrade' ? targetProductVersionId.trim() !== '' :
+        changeType === 'upgrade' ? goiDich !== undefined :
           changeType === 'cancellation' ? benKhoiXuong !== '' && ngayHuy >= homNay() : true;
   const changeReady = hasVersion && reason.trim() !== '' && typeReady && changeAllowed?.allowed === true;
 
@@ -284,7 +286,25 @@ export function MembershipRequestsPanel({
               <FormField label={t('membership.change.transferFeeAmount')} htmlFor="change-transfer-fee" error={changeFields.transferFeeAmount} hint={t('membership.change.transferFeeHint')}><input id="change-transfer-fee" type="number" min="0" step="1000" className="field" value={transferFeeAmount} onChange={(event) => { setTransferFeeAmount(event.target.value); changePayloadChanged(); }} /></FormField>
               {Number(transferFeeAmount || '0') > 0 ? <FormField label={t('membership.change.transferFeeReason')} htmlFor="change-transfer-fee-reason" error={changeFields.transferFeeReason} required><input id="change-transfer-fee-reason" className="field" value={transferFeeReason} onChange={(event) => { setTransferFeeReason(event.target.value); changePayloadChanged(); }} /></FormField> : null}
             </> : null}
-            {changeType === 'upgrade' ? <FormField label={t('membership.change.targetProductVersion')} htmlFor="change-target-version" error={changeFields.targetProductVersionId} hint={t('membership.change.targetProductVersionHint')} required><input id="change-target-version" inputMode="numeric" className="field" value={targetProductVersionId} onChange={(event) => { setTargetProductVersionId(event.target.value); changePayloadChanged(); }} /></FormField> : null}
+            {changeType === 'upgrade' ? (
+              <QueryState isLoading={upgradeOptions.isLoading} isError={upgradeOptions.isError} error={upgradeOptions.error} onRetry={() => upgradeOptions.refetch()}>
+                {upgradeOptions.data?.lyDoKhongDuoc ? <p className="text-sm text-warn">{upgradeOptions.data.lyDoKhongDuoc}</p> : (
+                  <>
+                    <p className="text-sm text-muted">
+                      {t('membership.management.remainingValue')}: {money(upgradeOptions.data?.giaTriConLai ?? 0)}
+                      {upgradeOptions.data?.buoiConLai != null ? ` (${upgradeOptions.data.buoiConLai} ${t('membership.nangCap.buoi')})` : ''}
+                    </p>
+                    <FormField label={t('membership.nangCap.goiDich')} htmlFor="change-target-version" error={changeFields.targetProductVersionId} hint={t('membership.nangCap.luat')} required>
+                      <select id="change-target-version" className="field" value={targetProductVersionId} onChange={(event) => { setTargetProductVersionId(event.target.value); changePayloadChanged(); }}>
+                        <option value="">{upgradeOptions.data?.goi.length === 0 ? t('membership.nangCap.khongCoGoi') : t('membership.nangCap.chonGoi')}</option>
+                        {(upgradeOptions.data?.goi ?? []).map((g) => <option key={g.versionId} value={g.versionId}>{g.ten} · {money(g.gia)}</option>)}
+                      </select>
+                    </FormField>
+                    {goiDich ? <p className="text-sm font-semibold text-ink">{t('membership.management.priceDifference')}: {money(goiDich.tienBu)}</p> : null}
+                  </>
+                )}
+              </QueryState>
+            ) : null}
             {changeType === 'cancellation' ? <>
               <FormField label={t('dcGoi.huy.benKhoiXuong')} htmlFor="change-initiator" error={changeFields.cancelInitiator} required>
                 <select id="change-initiator" className="field" value={benKhoiXuong} onChange={(event) => { setBenKhoiXuong(event.target.value as BenKhoiXuongHuy | ''); changePayloadChanged(); }}>
@@ -297,13 +317,13 @@ export function MembershipRequestsPanel({
                 <NgayInput id="change-cancel-date" min={homNay()} className="field" value={ngayHuy} onChange={(event) => { setNgayHuy(event.target.value); changePayloadChanged(); }} />
               </FormField>
               <p className="text-xs text-muted">{t('dcGoi.huy.khongTuHoan')}</p>
-            </> : <FormField label={t('membership.change.effectiveAt')} htmlFor="change-effective"><NgayGioInput id="change-effective" className="field" value={effectiveAt} onChange={(event) => { setEffectiveAt(event.target.value); changePayloadChanged(); }} /></FormField>}
+            </> : changeType === 'upgrade' ? null : <FormField label={t('membership.change.effectiveAt')} htmlFor="change-effective"><NgayGioInput id="change-effective" className="field" value={effectiveAt} onChange={(event) => { setEffectiveAt(event.target.value); changePayloadChanged(); }} /></FormField>}
             <FormField label={t('membership.field.reason')} htmlFor="change-reason" error={changeFields.reason} required><textarea id="change-reason" className="field min-h-20" value={reason} onChange={(event) => { setReason(event.target.value); changePayloadChanged(); }} /></FormField>
             {!hasVersion ? <p className="text-xs text-warn">{t('membership.change.missingVersion')}</p> : null}
             {changeAllowed && !changeAllowed.allowed ? <p className="text-xs text-warn">{lyDoKhongDuoc(t, changeAllowed.reason)}</p> : null}
             <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={resetChange}>{t('action.huy')}</Button><Button data-nut-luu size="sm" disabled={!changeReady || changeMut.isPending} onClick={() => {
               if (!membership.updatedAt) return;
-              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: changeType === 'cancellation' ? (ngayHuy === homNay() ? undefined : ngayIso(ngayHuy)) : toIsoOffset(effectiveAt), cancelInitiator: changeType === 'cancellation' && benKhoiXuong !== '' ? benKhoiXuong : undefined, extensionReason: changeType === 'extension' && lyDoGiaHan !== '' ? lyDoGiaHan : undefined, proposedValidUntil: toIsoOffset(proposedValidUntil), newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: targetProductVersionId.trim() || undefined, transferFeeAmount: changeType === 'transfer' && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
+              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: changeType === 'cancellation' ? (ngayHuy === homNay() ? undefined : ngayIso(ngayHuy)) : changeType === 'upgrade' ? undefined : toIsoOffset(effectiveAt), cancelInitiator: changeType === 'cancellation' && benKhoiXuong !== '' ? benKhoiXuong : undefined, extensionReason: changeType === 'extension' && lyDoGiaHan !== '' ? lyDoGiaHan : undefined, proposedValidUntil: toIsoOffset(proposedValidUntil), newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: changeType === 'upgrade' ? targetProductVersionId : undefined, transferFeeAmount: changeType === 'transfer' && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
             }}><Send className="h-4 w-4" />{t('action.gui')}</Button></div>
           </VungNhap>
         ) : null}

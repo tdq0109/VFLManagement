@@ -121,6 +121,14 @@ export function useConfirmedOrders(scope: object, enabled: boolean) {
   });
 }
 
+export function useUpgradeOptions(membershipId: string, scope: object, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.hoiVien.all, 'upgrade-options', scope, membershipId] as const,
+    queryFn: () => hoiVienApi.upgradeOptions(membershipId),
+    enabled,
+  });
+}
+
 export function useCustomerOptions(search: string, scope: object, enabled: boolean) {
   return useQuery({
     queryKey: keys.hoiVien.customers(search, scope),
