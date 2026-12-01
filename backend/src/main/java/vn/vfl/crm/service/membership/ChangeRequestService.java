@@ -53,7 +53,7 @@ public class ChangeRequestService {
        xem MaQuyenSrs — nên ai đang làm được việc nào vẫn làm được việc đó. */
 
     /** Submit a request. */
-    private static final String PERM_REQUEST = "PACKAGE_CHANGE_REQUEST";
+    static final String PERM_REQUEST = "PACKAGE_CHANGE_REQUEST";
 
     /**
      * Decide a request. The contract code is {@code MEMBERSHIP_CHANGE_APPROVE}, deliberately
