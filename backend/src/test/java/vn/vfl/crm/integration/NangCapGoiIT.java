@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import vn.vfl.crm.dto.membership.ChangeRequestDecisionCommand;
 import vn.vfl.crm.dto.membership.ChangeRequestSubmitCommand;
 import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.repository.MembershipChangeRequestRepository;
 import vn.vfl.crm.repository.MembershipRepository;
 import vn.vfl.crm.service.membership.ChangeRequestService;
 import vn.vfl.crm.service.membership.NangCapGoiService;
@@ -37,6 +38,7 @@ class NangCapGoiIT {
 
     @Autowired private TenantFixtures tenants;
     @Autowired private ChangeRequestService yeuCau;
+    @Autowired private MembershipChangeRequestRepository yeuCauRepo;
     @Autowired private ChangeRequestApplyDispatcher apDung;
     @Autowired private NangCapGoiService nangCap;
     @Autowired private DonKhongHopDongService don;
@@ -91,7 +93,7 @@ class NangCapGoiIT {
         var yc = gui(cu, moi);
         nhu(CustomerScopeFixtures.ROLE_LEADER);
         var duyet = yeuCau.approve(Long.parseLong(yc.getId()), ChangeRequestDecisionCommand.builder()
-                .expectedVersion(yc.getUpdatedAt()).build());
+                .expectedVersion(yeuCauRepo.findById(Long.parseLong(yc.getId())).orElseThrow().getUpdatedAt()).build());
         assertThat(duyet.getFeeTotal()).isCloseTo(chon.goi().getFirst().tienBu(),
                 org.assertj.core.data.Offset.offset(BigDecimal.ONE));
 
