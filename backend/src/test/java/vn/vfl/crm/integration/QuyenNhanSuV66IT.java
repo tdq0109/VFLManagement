@@ -19,14 +19,14 @@ import java.util.TreeSet;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * V65 cấp mã quyền nhân sự cho vai trò ĐANG CÓ sao cho quyền hôm nay không đổi (S-03, UC-NS-25).
+ * V66 cấp mã quyền nhân sự cho vai trò ĐANG CÓ sao cho quyền hôm nay không đổi (S-03, UC-NS-25).
  *
- * <p>Vai trò của bài test được dựng SAU khi Flyway đã chạy, nên bài test chạy lại cả file V65 — vừa kiểm
+ * <p>Vai trò của bài test được dựng SAU khi Flyway đã chạy, nên bài test chạy lại cả file V66 — vừa kiểm
  * phần cấp quyền, vừa kiểm file chạy lại được như nó cam kết.
  */
 @RequiresTestDatabase
-@DisplayName("V65: cấp mã quyền nhân sự cho vai trò đang có")
-class QuyenNhanSuV65IT {
+@DisplayName("V66: cấp mã quyền nhân sự cho vai trò đang có")
+class QuyenNhanSuV66IT {
 
     private static final long TENANT = 944L;
 
@@ -45,9 +45,9 @@ class QuyenNhanSuV65IT {
             st.executeUpdate("INSERT INTO app_role_permissions (tenant_id, role_id, permission_id) SELECT " + TENANT
                     + ", " + world.roleId(TENANT, CustomerScopeFixtures.ROLE_ACCOUNTANT)
                     + ", id FROM permissions WHERE code = 'EMPLOYEE_VIEW' ON CONFLICT DO NOTHING");
-            String v65 = new String(getClass().getResourceAsStream("/db/migration/V65__nhan_su_vi_tri_dieu_khoan.sql")
+            String v66 = new String(getClass().getResourceAsStream("/db/migration/V66__nhan_su_vi_tri_dieu_khoan.sql")
                     .readAllBytes(), StandardCharsets.UTF_8);
-            st.execute(v65);
+            st.execute(v66);
         }
     }
 

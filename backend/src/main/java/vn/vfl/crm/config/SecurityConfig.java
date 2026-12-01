@@ -20,6 +20,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import vn.vfl.crm.security.JwtAuthenticationEntryPoint;
 import vn.vfl.crm.security.JwtAuthenticationFilter;
+import vn.vfl.crm.security.UngDungAuthFilter;
 
 import java.util.Arrays;
 import java.util.List;
@@ -31,14 +32,17 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtFilter;
     private final JwtAuthenticationEntryPoint entryPoint;
+    private final UngDungAuthFilter ungDungFilter;
 
     @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
 
     public SecurityConfig(JwtAuthenticationFilter jwtFilter,
-                          JwtAuthenticationEntryPoint entryPoint) {
+                          JwtAuthenticationEntryPoint entryPoint,
+                          UngDungAuthFilter ungDungFilter) {
         this.jwtFilter = jwtFilter;
         this.entryPoint = entryPoint;
+        this.ungDungFilter = ungDungFilter;
     }
 
     @Bean
@@ -50,6 +54,8 @@ public class SecurityConfig {
             .exceptionHandling(eh -> eh.authenticationEntryPoint(entryPoint))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/auth/**", "/api/auth/**").permitAll()
+                /* Mini App: chỉ đăng nhập là mở; mọi API ứng dụng khác cần token ứng dụng (UngDungAuthFilter). */
+                .requestMatchers(HttpMethod.POST, "/api/v1/ung-dung/dang-nhap-thu").permitAll()
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 /* V60/V61: webhook + lấy lệnh của face-bridge — xác thực bằng chữ ký HMAC trong controller, không JWT. */
                 .requestMatchers(HttpMethod.POST, "/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien",
@@ -57,7 +63,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(ungDungFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

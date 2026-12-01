@@ -1,5 +1,5 @@
 -- =============================================================================
--- V65 — Nhân sự: vị trí, điều khoản lương, tham số, mã quyền (SRS Nhân sự v1.1, 28/11/2026)
+-- V66 — Nhân sự: vị trí, điều khoản lương, tham số, mã quyền (SRS Nhân sự v1.1, 28/11/2026)
 --
 -- Kế hoạch 4 tuần: S-02 (nền tảng) và phần dữ liệu của S-03 (quyền theo mã).
 --   1. employee_job_roles: hạng PT/GV, quản lý trực tiếp, vị trí chính (BR-NS-02).
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS public.hr_parameters (
     CONSTRAINT uq_hr_parameters UNIQUE NULLS NOT DISTINCT (tenant_id, branch_id, param_key, valid_from)
 );
 COMMENT ON TABLE public.hr_parameters IS
-    'Tham số nhân sự có phiên bản (V65): branch_id NULL = toàn công ty; giá trị áp = dòng valid_from lớn nhất ≤ ngày. Chỉ thêm.';
+    'Tham số nhân sự có phiên bản (V66): branch_id NULL = toàn công ty; giá trị áp = dòng valid_from lớn nhất ≤ ngày. Chỉ thêm.';
 
 DO $$
 BEGIN

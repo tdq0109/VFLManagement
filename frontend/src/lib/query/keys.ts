@@ -176,7 +176,7 @@ export const keys = {
     /** POC khuôn mặt: môi trường này có đặt FACE_URL không. */
     khuonMatBat: ['check-in', 'khuon-mat', 'bat'] as const,
   },
-  /* Attendance (V66): shift monitor and an employee's punches of a day. */
+  /* Attendance (V67): shift monitor and an employee's punches of a day. */
   attendance: {
     all: ['attendance'] as const,
     monitor: (locationId: string, date: string) => ['attendance', 'monitor', locationId, date] as const,

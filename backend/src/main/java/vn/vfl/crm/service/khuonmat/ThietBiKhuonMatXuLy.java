@@ -38,7 +38,7 @@ import java.util.Set;
  *       mã hội viên / mã nhân viên (đúng một kết quả). Không ra ai → {@code unmapped}, chờ ghép tay.</li>
  *   <li>Hội viên → {@link CheckInQuayService#vaoCua} (luật CHK-02…05 giữ nguyên). Sự kiện vào cửa cũ hơn
  *       {@code stale_after_seconds} (máy gửi bù) → {@code stale}, không tự trừ lượt.</li>
- *   <li>Nhân viên → một lượt {@code attendance_punches} theo GIỜ MÁY ({@link AttendanceService}, V66); phiên công
+ *   <li>Nhân viên → một lượt {@code attendance_punches} theo GIỜ MÁY ({@link AttendanceService}, V67); phiên công
  *       của ngày gom lượt mọi nguồn: sớm nhất là giờ vào, muộn nhất là giờ ra. Gửi bù vẫn ghi.</li>
  * </ol>
  * Cửa do MÁY mở; CRM chỉ ghi nhận. Bị từ chối ({@code denied}) nghĩa là người đó đã vào dù CRM không cho —
@@ -193,7 +193,7 @@ public class ThietBiKhuonMatXuLy {
             return ket(d, "denied", "employee", null, nhanVienId, null, null, null, null, "EMPLOYEE_TERMINATED",
                     "Nhân viên " + nv[1] + " đã nghỉ việc — không chấm công", nguoiXuLy);
         }
-        // Record one punch in the shared log (V66); the day's session folds punches from every source.
+        // Record one punch in the shared log (V67); the day's session folds punches from every source.
         AttendanceService.PunchResult punch = attendanceService.recordPunch(new AttendanceService.NewPunch(
                 d.tenantId(), nhanVienId, d.branchId(), AttendanceService.SOURCE_FACE_DEVICE, d.luc(),
                 "face:" + khoaChongLap(d), d.id(), maThietBi(d), null));

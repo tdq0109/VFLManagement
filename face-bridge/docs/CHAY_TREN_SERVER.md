@@ -97,7 +97,7 @@ bật trước thì deploy không kéo được ảnh và tự quay lui.
    (bỏ dòng này nếu IP CLB thay đổi — FPT/Viettel thường cấp IP động / CGNAT).
 6. https://test.vfl.vn → **Check-in ▾ Máy khuôn mặt → Thiết bị → Thêm máy**: S/N `2568049`, CLB, mục đích
    (DB test chép từ production chưa có máy này).
-7. Máy chấm công → trang MQTT: Địa chỉ `103.90.227.243` (hoặc tên miền trỏ về VPS), Cổng `1884`,
+7. Máy chấm công → trang MQTT: Địa chỉ `14.225.198.70` (hoặc tên miền trỏ về VPS), Cổng `1884`,
    tài khoản `FACE_MQTT_DEVICE_USER` / `FACE_MQTT_DEVICE_PASS`. Máy chỉ nối MỘT broker — broker cũ (PC trong CLB)
    thôi nhận dữ liệu.
 8. Kiểm tra trên VPS (`cd /opt/vfl-test`):

@@ -54,7 +54,8 @@ import java.util.Map;
            nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */
         SanPhamController.class,
         KhuyenMaiController.class,
-        VoucherController.class})
+        VoucherController.class,
+        vn.vfl.crm.controller.ungdung.UngDungController.class})
 public class ProblemDetailsHandler {
 
     private static final MediaType PROBLEM_JSON = MediaType.valueOf("application/problem+json");
@@ -64,6 +65,7 @@ public class ProblemDetailsHandler {
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
+            Map.entry("ck_ptbp_huy_muon", "Bật trừ buổi thì nhập hạn huỷ từ 1 phút đến 7 ngày."),
             Map.entry("ukaye4nalvpsbxpjq0vt2ulaiqi", "Mã doanh nghiệp này đã có."),
             Map.entry("ck_tenants_code", "Mã doanh nghiệp chỉ gồm chữ in hoa, số, - hoặc _."),
             Map.entry("ux_staff_pro_skills", "Người này đã có hồ sơ Pro Skill."),

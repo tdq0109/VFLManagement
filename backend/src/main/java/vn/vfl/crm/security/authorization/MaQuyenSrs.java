@@ -102,7 +102,7 @@ public final class MaQuyenSrs {
     /** V60: máy khuôn mặt — ghép người trên máy với khách / nhân viên. */
     public static final String FACE_PERSON_MAP = "FACE_PERSON_MAP";
 
-    // ───────────────────────────── SRS Nhân sự v1.1 (UC-NS-25), danh mục và cấp mặc định: V65
+    // ───────────────────────────── SRS Nhân sự v1.1 (UC-NS-25), danh mục và cấp mặc định: V66
     /** Xem danh sách, hồ sơ nhân viên trong phạm vi CLB. */
     public static final String HR_VIEW = "HR_VIEW";
     /** Thêm, sửa hồ sơ nhân viên (mã cũ HR_MANAGE vẫn tương đương STAFF_MANAGE). */
@@ -139,7 +139,7 @@ public final class MaQuyenSrs {
             "CHECKIN_OVERRIDE",
             // V60 — máy khuôn mặt
             "FACE_DEVICE_MANAGE", "FACE_PERSON_MAP",
-            // V65 — Nhân sự
+            // V66 — Nhân sự
             "HR_VIEW", "HR_MANAGE", "HR_SETTINGS", "HR_PII_VIEW", "PAYROLL_VIEW", "PAYROLL_APPROVE", "PAYROLL_ISSUE",
             "ATTENDANCE_MANAGE");
 

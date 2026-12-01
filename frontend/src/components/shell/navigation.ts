@@ -266,7 +266,7 @@ export const NAV: readonly NavItem[] = [
     labelConKey: 'nav.nhom.nhanSu.nhanVien',
     href: '/nhan-vien',
     nhom: 'nhanSu',
-    /* SRS Nhân sự v1.1 (S-03): theo mã quyền, V65 cấp HR_VIEW cho Quản lý tổ trở lên. */
+    /* SRS Nhân sự v1.1 (S-03): theo mã quyền, V66 cấp HR_VIEW cho Quản lý tổ trở lên. */
     permissionAny: ['HR_VIEW'],
   },
   /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.

@@ -164,7 +164,7 @@ public class CustomerScopeFixtures {
                     "DELETE FROM audit_logs WHERE tenant_id = " + tenantId,
                     // V63 — nhật ký take care trỏ vào members / employees.
                     "DELETE FROM member_take_cares WHERE tenant_id = " + tenantId,
-                    // V66 — punch log: sessions point at punches, punches point at face device events, and events
+                    // V67 — punch log: sessions point at punches, punches point at face device events, and events
                     // point back at sessions. Break the cycle before deleting any of them.
                     "UPDATE employee_attendance SET first_punch_id = NULL, last_punch_id = NULL WHERE tenant_id = " + tenantId,
                     "DELETE FROM attendance_punches WHERE tenant_id = " + tenantId,

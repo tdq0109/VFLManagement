@@ -26,7 +26,7 @@ import java.util.Set;
 
 /**
  * Positions of an employee by club and date, with PT / teacher rank and a direct manager (HR SRS v1.1, UC-NS-03,
- * BR-NS-02; columns from V65).
+ * BR-NS-02; columns from V66).
  *
  * <ul>
  *   <li>Adding the same position at the same club ends the current one the day before the new start date
