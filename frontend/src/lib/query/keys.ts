@@ -176,6 +176,13 @@ export const keys = {
     /** POC khuôn mặt: môi trường này có đặt FACE_URL không. */
     khuonMatBat: ['check-in', 'khuon-mat', 'bat'] as const,
   },
+  /* HR parameters (UC-NS-05) and "Của tôi" (S-08). */
+  hrParameters: (locationId: string) => ['nhan-su', 'hr-parameters', locationId] as const,
+  my: {
+    all: ['my-hr'] as const,
+    leave: ['my-hr', 'leave'] as const,
+    attendance: (date: string) => ['my-hr', 'attendance', date] as const,
+  },
   /* Attendance (V67): shift monitor and an employee's punches of a day. */
   attendance: {
     all: ['attendance'] as const,
@@ -345,7 +352,7 @@ export const AFFECTED_BY = {
   /* Bộ phận đổi: ô chọn bộ phận (danh mục) + nhãn bộ phận trên danh bạ. */
   boPhanThayDoi: [keys.nhanVien.danhMuc, keys.nhanVien.all],
   /* Đơn nghỉ, công bù, lương, phiếu lương, Pro Skill, cài đặt HR. */
-  nhanSuThayDoi: [keys.nhanSu.all, keys.nhanVien.all],
+  nhanSuThayDoi: [keys.nhanSu.all, keys.nhanVien.all, keys.my.all],
   // Đổi giá đụng tới cả khuyến mãi: cảnh báo "phá giá sàn" tính từ giá sản phẩm
   sanPhamThayDoi: [keys.sanPham.all, keys.khuyenMai.all, keys.tongQuan.all],
   khuyenMaiThayDoi: [keys.khuyenMai.all, keys.tongQuan.all],
@@ -369,7 +376,7 @@ export const AFFECTED_BY = {
   /* Máy khuôn mặt: ghép người / xử lý lại tạo lượt vào (Check-in, Tổng quan) và phiên chấm công. */
   khuonMatThayDoi: [keys.thietBiKhuonMat.all, keys.checkIn.all, keys.tongQuan.all, keys.thongBao.all],
   /* A punch changes the shift monitor and the punch list. */
-  attendancePunched: [keys.attendance.all],
+  attendancePunched: [keys.attendance.all, keys.my.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
   /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')

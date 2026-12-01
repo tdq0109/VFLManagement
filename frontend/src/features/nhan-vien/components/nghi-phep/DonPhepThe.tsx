@@ -22,7 +22,7 @@ import { loiTruong, QuyTac } from './phan';
 
 type LoaiPhep = DonPhepInput['loai'];
 
-export function DonPhepThe({ locationId }: { locationId?: string }) {
+export function DonPhepThe({ locationId, selfOnly = false }: { locationId?: string; /** "Của tôi" (S-08): only for oneself, no person picker. */ selfOnly?: boolean }) {
   const t = useT();
   const id = useId();
   const tao = useTaoDonPhep();
@@ -87,6 +87,7 @@ export function DonPhepThe({ locationId }: { locationId?: string }) {
       <VungNhap>
       <form onSubmit={gui} className="flex flex-1 flex-col gap-3" noValidate>
         <div className="grid gap-3 sm:grid-cols-2">
+          {selfOnly ? null : (
           <FormField label={t('nhanSu.nghi.nguoi')} htmlFor={`${id}-nguoi`}>
             <ChonNhanVien
               id={`${id}-nguoi`}
@@ -96,6 +97,7 @@ export function DonPhepThe({ locationId }: { locationId?: string }) {
               locationId={locationId}
             />
           </FormField>
+          )}
           <FormField label={t('nhanSu.nghi.phep.loai')} htmlFor={`${id}-loai`} error={loi('loai')} required>
             <select
               id={`${id}-loai`}

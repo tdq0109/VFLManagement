@@ -74,12 +74,15 @@ public class BangLuongService {
     private final HrCaiDatService caiDat;
     private final NghiPhepService nghi;
     private final AuditService audit;
+    private final HrParameterService hrParameters;
 
-    public BangLuongService(NhanVienService nv, HrCaiDatService caiDat, NghiPhepService nghi, AuditService audit) {
+    public BangLuongService(NhanVienService nv, HrCaiDatService caiDat, NghiPhepService nghi, AuditService audit,
+                            HrParameterService hrParameters) {
         this.nv = nv;
         this.caiDat = caiDat;
         this.nghi = nghi;
         this.audit = audit;
+        this.hrParameters = hrParameters;
     }
 
     /* ═══════════════ Lương của một người ═══════════════ */
@@ -233,7 +236,8 @@ public class BangLuongService {
             long tong = luong.getOrDefault(h.e().getId(), 0L);
             long chiPhi = Math.round(tong / (double) congChuan * (thucTe + coLuong));
             out.put(h.e().getId(), new NhanSuViews.DongLuongCoBan(NhanVienService.rutGon(h), tong, congChuan, thucTe,
-                    coLuong, khongLuong, Math.max(0, NghiPhepService.PHEP_NAM - phepNamDaDung.getOrDefault(h.e().getId(), 0d)),
+                    coLuong, khongLuong, Math.max(0, hrParameters.integer(c.tenantId(), h.e().getHomeBranch().getId(),
+                            HrParameterService.ANNUAL_LEAVE_DAYS, cuoi) - phepNamDaDung.getOrDefault(h.e().getId(), 0d)),
                     uocTinh, chiPhi));
         }
         return out;

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.hr.AttendanceViews;
+import vn.vfl.crm.dto.hr.MeViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.MaQuyenSrs;
@@ -48,8 +49,6 @@ public class AttendanceService {
     static final Set<String> DESK_SOURCES = Set.of("qr", "kiosk_face");
     /** A second scan of the same person at the desk within this many seconds counts as a duplicate. */
     static final int DUPLICATE_WINDOW_SECONDS = 60;
-    static final int DEFAULT_EARLY_MINUTES = 30;
-    static final int DEFAULT_LATE_MINUTES = 240;
 
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -57,6 +56,7 @@ public class AttendanceService {
     private EntityManager em;
 
     private final PermissionEvaluator permissionEvaluator;
+    private final HrParameterService hrParameters;
 
     /** A punch to record. {@code idempotencyKey} is unique within the tenant. */
     public record NewPunch(long tenantId, long employeeId, long branchId, String source, OffsetDateTime punchedAt,
@@ -190,8 +190,8 @@ public class AttendanceService {
             late = (int) Math.max(0, Duration.between(start, clockIn).toMinutes());
             early = clockOut == null ? null : (int) Math.max(0, Duration.between(clockOut, end).toMinutes());
             LocalDate day = dayStart.atZoneSameInstant(zone).toLocalDate();
-            int before = numberParameter(tenantId, branchId, "attendance_early_minutes", day, DEFAULT_EARLY_MINUTES);
-            int after = numberParameter(tenantId, branchId, "attendance_late_minutes", day, DEFAULT_LATE_MINUTES);
+            int before = hrParameters.integer(tenantId, branchId, HrParameterService.ATTENDANCE_EARLY_MINUTES, day);
+            int after = hrParameters.integer(tenantId, branchId, HrParameterService.ATTENDANCE_LATE_MINUTES, day);
             valid = clockOut != null && !clockIn.isBefore(start.minusMinutes(before))
                     && !clockIn.isAfter(start.plusMinutes(after));
         }
@@ -207,26 +207,6 @@ public class AttendanceService {
                 .setParameter("shift", shiftId).setParameter("late", late).setParameter("early", early)
                 .setParameter("valid", valid).setParameter("t", tenantId).setParameter("id", sessionId)
                 .executeUpdate();
-    }
-
-    /**
-     * Numeric HR parameter (hr_parameters, V66): the club's row before the company-wide row, latest
-     * {@code valid_from} not after the day. Falls back to the SRS default when not set.
-     */
-    private int numberParameter(long tenantId, long branchId, String key, LocalDate day, int fallback) {
-        List<?> rows = em.createNativeQuery("""
-                        select param_value #>> '{}' from hr_parameters
-                         where tenant_id = :t and param_key = :k and valid_from <= :d
-                           and (branch_id = :b or branch_id is null)
-                         order by branch_id nulls last, valid_from desc limit 1""")
-                .setParameter("t", tenantId).setParameter("k", key).setParameter("d", day)
-                .setParameter("b", branchId).getResultList();
-        if (rows.isEmpty() || rows.getFirst() == null) return fallback;
-        try {
-            return (int) Math.round(Double.parseDouble(rows.getFirst().toString()));
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
     }
 
     private static PunchResult duplicate(long punchId, Session s) {
@@ -426,6 +406,10 @@ public class AttendanceService {
         long tenantId = p.getActiveTenantId();
         ZoneId zone = branchZone(tenantId, branchId);
         OffsetDateTime from = parseDate(dateText, zone).atStartOfDay(zone).toOffsetDateTime();
+        return punches(tenantId, employeeId, from);
+    }
+
+    private List<AttendanceViews.Punch> punches(long tenantId, long employeeId, OffsetDateTime from) {
         List<?> rows = em.createNativeQuery("""
                         select x.id, x.punched_at, x.source, x.device_ref, x.branch_id, b.name
                           from attendance_punches x
@@ -441,6 +425,36 @@ public class AttendanceService {
                     String.valueOf(lng(r[4])), (String) r[5]));
         }
         return out;
+    }
+
+    /**
+     * The employee's own day for "Của tôi" (S-08): shift span, the session folded from every source and the
+     * punches. No permission check: the caller passes the signed-in employee only.
+     */
+    MeViews.MyAttendanceDay dayOf(long tenantId, long employeeId, long homeBranchId, String dateText) {
+        ZoneId zone = branchZone(tenantId, homeBranchId);
+        LocalDate day = parseDate(dateText, zone);
+        OffsetDateTime from = day.atStartOfDay(zone).toOffsetDateTime();
+        List<?> shift = em.createNativeQuery("""
+                        select min(starts_at), max(ends_at) from employee_shifts
+                         where tenant_id = :t and employee_id = :e and status <> 'cancelled'
+                           and starts_at >= :from and starts_at < :to""")
+                .setParameter("t", tenantId).setParameter("e", employeeId).setParameter("from", from)
+                .setParameter("to", from.plusDays(1)).getResultList();
+        Object[] sh = (Object[]) shift.getFirst();
+        List<?> session = em.createNativeQuery("""
+                        select id, clock_in_at, clock_out_at, late_minutes, early_leave_minutes, approval_status
+                          from employee_attendance
+                         where tenant_id = :t and employee_id = :e and clock_in_at >= :from and clock_in_at < :to
+                         order by clock_in_at, id limit 1""")
+                .setParameter("t", tenantId).setParameter("e", employeeId).setParameter("from", from)
+                .setParameter("to", from.plusDays(1)).getResultList();
+        Object[] se = session.isEmpty() ? null : (Object[]) session.getFirst();
+        return new MeViews.MyAttendanceDay(day.toString(), odt(sh[0]), odt(sh[1]),
+                se == null ? null : String.valueOf(lng(se[0])), se == null ? null : odt(se[1]),
+                se == null ? null : odt(se[2]), se == null ? null : intOrNull(se[3]),
+                se == null ? null : intOrNull(se[4]), se == null ? null : (String) se[5],
+                punches(tenantId, employeeId, from));
     }
 
     private long requireMonitor(TenantUserPrincipal p, String locationId) {
