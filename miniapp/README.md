@@ -14,7 +14,7 @@ Mở `index.html?as=member` hoặc `?as=trainer` để vào thẳng tài khoản
 npm install
 npm run dev:api        # mở http://localhost:5173
 ```
-Gọi `https://test.vfl.vn/api/v1/ung-dung` qua proxy của Vite (đổi đích bằng biến `AONE_API`). Đăng nhập bằng số điện thoại và mã đăng nhập thử đặt trên máy chủ; **không ghi mã vào repo**. Mới có lịch PT: hội viên đặt / đổi / huỷ, HLV xem lịch, xác nhận, hoàn thành, ghi vắng. Chưa chạy được trong Zalo.
+Gọi `https://test.vfl.vn/api/v1/ung-dung` qua proxy của Vite (đổi đích bằng biến `AONE_API`). Đăng nhập bằng số điện thoại và mã đăng nhập thử đặt trên máy chủ; **không ghi mã vào repo**. Mới có lịch PT: hội viên đặt / đổi / huỷ, HLV xem lịch, xác nhận, hoàn thành, ghi vắng, huỷ, đặt hộ hội viên mình phụ trách, báo giờ bận. Chưa chạy được trong Zalo.
 
 ## Chạy trong Zalo
 1. Cài `zmp-cli`, tạo Mini App trên Zalo Developers lấy App ID, rồi `zmp login` và `zmp init` trong thư mục này (sẽ sinh `zmp-cli.json`).

@@ -2,6 +2,8 @@
 
 Bản giao diện hiện chạy bằng dữ liệu mẫu trong `src/store.tsx`. Mỗi hàm của store tương ứng một lời gọi dưới đây. Đây là ĐỀ XUẤT, chưa đối chiếu với controller thật của ERP; cần rà với các module `lich-pt`, `lop-nhom`, hội viên trước khi làm.
 
+> **Đã làm trên ERP (nguồn đúng: `UngDungController`, tiền tố `/api/v1/ung-dung`, chỉ GET/POST):** đăng nhập thử; hội viên xem gói, đặt/đổi/huỷ PT; HLV xem lịch, xác nhận/hoàn thành/vắng/huỷ (`/hlv/pt/{id}/…`), đặt hộ (`/hlv/goi`, `/hlv/khung-trong`, `/hlv/pt`), giờ bận (`/hlv/ban`, `/hlv/ban/{id}/huy`). Chưa làm: đăng nhập Zalo, lớp nhóm. Phần dưới là đề xuất ban đầu.
+
 ## 1. Đăng nhập Zalo (bắt buộc làm ở máy chủ)
 
 Mini App chỉ lấy được `accessToken` và `phoneToken` từ `zmp-sdk`. Số điện thoại thật chỉ lấy được khi máy chủ đổi token với Zalo bằng secret key của ứng dụng, nên KHÔNG khớp được hội viên ở phía client.

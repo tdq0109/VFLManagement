@@ -50,6 +50,24 @@ export interface KhungTrong {
   chuaXepCa: unknown[]
 }
 
+/** Gói HLV phụ trách (đặt hộ). */
+export interface GoiHlv {
+  goiId: string
+  participantId?: string
+  khachTen: string
+  tenGoi: string
+  locationTen?: string
+  khongGioiHan: boolean
+  conLai?: number
+  khaDung?: number
+  datDuoc: boolean
+}
+
+export interface GioBan {
+  clb: { id: string; ten: string }[]
+  ban: { id: string; batDau: string; ketThuc: string; lyDo?: string; tuHuyDuoc: boolean }[]
+}
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
     super(message)
@@ -98,7 +116,14 @@ export function taoApi(token: string) {
     doiLich: (id: string, batDau: string) => goi<Buoi>(`/pt/${id}/doi-lich`, token, { batDau }),
     huy: (id: string) => goi<Buoi>(`/pt/${id}/huy`, token, {}),
     lichHlv: (tuNgay: string, denNgay: string) => goi<Buoi[]>(`/hlv/lich?${q({ tuNgay, denNgay })}`, token),
-    thaoTacHlv: (id: string, viec: 'xac-nhan' | 'hoan-thanh' | 'vang') => goi<Buoi>(`/hlv/pt/${id}/${viec}`, token, {}),
+    thaoTacHlv: (id: string, viec: 'xac-nhan' | 'hoan-thanh' | 'vang' | 'huy') => goi<Buoi>(`/hlv/pt/${id}/${viec}`, token, {}),
+    goiHlv: () => goi<GoiHlv[]>('/hlv/goi', token),
+    khungTrongHlv: (goiId: string, participantId: string, ngay: string, thoiLuong: number) =>
+      goi<KhungTrong>(`/hlv/khung-trong?${q({ goiId, participantId, ngay, thoiLuong })}`, token),
+    datHo: (in_: { goiId: string; participantId?: string; batDau: string; thoiLuongPhut: number }) => goi<Buoi>('/hlv/pt', token, in_),
+    gioBan: () => goi<GioBan>('/hlv/ban', token),
+    baoBan: (in_: { locationId: string; ngay: string; batDau: string; ketThuc: string; lyDo: string }) => goi<null>('/hlv/ban', token, in_),
+    boBan: (id: string) => goi<null>(`/hlv/ban/${id}/huy`, token, {}),
   }
 }
 
