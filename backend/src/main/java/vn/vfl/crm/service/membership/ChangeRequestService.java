@@ -183,6 +183,8 @@ public class ChangeRequestService {
                 .newCustomer(payload.newCustomer())
                 .oldParticipant(payload.oldParticipant())
                 .proposedValidUntil(cmd.getProposedValidUntil())
+                .targetProductVersionId("upgrade".equals(cmd.getRequestType())
+                        ? cmd.getTargetProductVersionId() : null)
                 .proposal(payload.proposalJson())
                 .transferFeeAmount(payload.transferFeeAmount())
                 .transferFeeReason(payload.transferFeeReason())
