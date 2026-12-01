@@ -213,6 +213,8 @@ class NangCapGoiIT {
 
     private void don() throws Exception {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            // Đơn phí ↔ yêu cầu ↔ thay đổi gói ↔ dòng đơn tham chiếu vòng nhau: tắt khoá ngoại khi dọn.
+            st.execute("SET session_replication_role = replica");
             for (String sql : List.of(
                     "DELETE FROM notifications WHERE tenant_id = " + T,
                     "DELETE FROM usage_ledger WHERE tenant_id = " + T,
