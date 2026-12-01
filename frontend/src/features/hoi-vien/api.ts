@@ -32,6 +32,9 @@ import type {
   MembershipStatus,
   ProductVersionOption,
   NangCapLuaChon,
+  BaoPhiThayDoi,
+  CaiDatGoi,
+  ThamSoBaoPhi,
   RenewalResult,
   StaffAssignment,
   StaffAssignmentCommand,
@@ -779,6 +782,15 @@ export const hoiVienApi = {
   },
   async upgradeOptions(membershipId: string): Promise<NangCapLuaChon> {
     return unwrap(await api.get<ApiEnvelope<NangCapLuaChon>>(`${CHANGE_BASE}/upgrade-options`, { query: { membershipId } }));
+  },
+  async feeQuote(params: ThamSoBaoPhi): Promise<BaoPhiThayDoi> {
+    return unwrap(await api.get<ApiEnvelope<BaoPhiThayDoi>>('/v1/membership-settings/fee-quote', { query: { ...params } }));
+  },
+  async packageSettings(): Promise<CaiDatGoi> {
+    return unwrap(await api.get<ApiEnvelope<CaiDatGoi>>('/v1/membership-settings'));
+  },
+  async savePackageSettings(input: CaiDatGoi): Promise<CaiDatGoi> {
+    return unwrap(await api.put<ApiEnvelope<CaiDatGoi>>('/v1/membership-settings', input));
   },
   async submitChange(command: ChangeRequestSubmitCommand): Promise<MembershipChangeRequest> {
     return mapChange(unwrap(await api.post<ApiEnvelope<ChangeRequestWire>>(CHANGE_BASE, command, { headers: commandHeaders(command.idempotencyKey) })));

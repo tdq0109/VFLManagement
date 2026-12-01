@@ -50,7 +50,11 @@ public final class GiaHanLuat {
                 || r.getMembership().getValidUntil() == null) {
             return 0;
         }
-        long phut = Duration.between(r.getMembership().getValidUntil(), r.getProposedValidUntil()).toMinutes();
+        /* Gói đã hết hạn lúc gửi: chỉ tính số ngày khách được thêm kể từ lúc gửi, không tính
+           quãng đã bỏ trống. */
+        var goc = r.getMembership().getValidUntil();
+        if (r.getRequestedAt() != null && r.getRequestedAt().isAfter(goc)) goc = r.getRequestedAt();
+        long phut = Duration.between(goc, r.getProposedValidUntil()).toMinutes();
         return (int) Math.max(0, (phut + 24 * 60 - 1) / (24 * 60));
     }
 
@@ -68,6 +72,23 @@ public final class GiaHanLuat {
         if (!mienPhi(r)) return false;
         int n = soNgay(r);
         return n > 0 && n <= hanMuc;
+    }
+
+    /** Gói đã qua hạn (kể cả khi job chưa kịp đổi trạng thái). */
+    public static boolean daHetHan(vn.vfl.crm.entity.membership.Membership m, java.time.OffsetDateTime luc) {
+        return "expired".equals(m.getStatus())
+                || ("active".equals(m.getStatus()) && m.getValidUntil() != null && !m.getValidUntil().isAfter(luc));
+    }
+
+    /** Lý do không gia hạn được gói đã hết hạn; null = được (hoặc gói chưa hết hạn). */
+    public static String lyDoKhongGiaHan(vn.vfl.crm.entity.membership.Membership m,
+                                         ThamSoGoi.GiaHanHetHan thamSo, java.time.OffsetDateTime luc) {
+        if (!daHetHan(m, luc)) return null;
+        if (!thamSo.cho()) return "Gói đã hết hạn — không gia hạn được, hãy bán tái tục.";
+        if (m.getValidUntil() == null || m.getValidUntil().plusDays(thamSo.trongNgay()).isBefore(luc)) {
+            return "Gói hết hạn quá " + thamSo.trongNgay() + " ngày — không gia hạn được, hãy bán tái tục.";
+        }
+        return null;
     }
 
     public static int hanMucTuDuyet(ThamSoGoi thamSo, Long tenantId) {

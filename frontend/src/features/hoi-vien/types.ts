@@ -522,7 +522,33 @@ export interface NangCapLuaChon {
   goi: { versionId: string; ten: string; gia: number; tienBu: number }[];
 }
 
+/** Cài đặt chuyển nhượng và gia hạn gói đã hết hạn (chỉ Quản trị sửa được). */
+export interface CaiDatGoi {
+  chuyenNhuong: { bat: boolean; coPhi: boolean; nguoiNhanCungClb: boolean; lichDaDat: 'BLOCK_TRANSFER' | 'LEAVE_WITH_OUTGOING' };
+  giaHan: { choGiaHanHetHan: boolean; hetHanTrongNgay: number };
+  duocSua: boolean;
+}
+
+/** Xem trước hạn mới và phí (gồm VAT) của yêu cầu gia hạn / chuyển nhượng. */
+export interface BaoPhiThayDoi {
+  lyDoKhongDuoc?: string | null;
+  hanCu?: string | null;
+  hanMoi?: string | null;
+  phi?: number | null;
+  thieuSanPhamPhi: boolean;
+}
+
+export interface ThamSoBaoPhi {
+  membershipId: string;
+  type: 'extension' | 'transfer';
+  days?: number;
+  reason?: string;
+  amount?: string;
+}
+
 export interface ChangeRequestSubmitCommand {
+  /** Gia hạn: số ngày thêm; máy chủ tính ngày hết hạn mới. */
+  extensionDays?: number;
   requestType: MembershipChangeType;
   membershipId: string;
   reason: string;

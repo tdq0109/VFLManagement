@@ -147,6 +147,8 @@ public class ChangeRequestService {
             return toResponse(principal, existing);
         }
 
+        if ("extension".equals(cmd.getRequestType())) chuanBiGiaHan(tenantId, membership, cmd);
+
         TypedPayload payload = validateTyped(tenantId, cmd, branchId);
 
         if ("upgrade".equals(cmd.getRequestType()) && nangCap != null) {
@@ -205,6 +207,31 @@ public class ChangeRequestService {
                 branchId);
 
         return toResponse(principal, request);
+    }
+
+    /** Gói hết hạn chỉ gia hạn được trong khoảng cho phép; số ngày → ngày hết hạn mới. */
+    private void chuanBiGiaHan(Long tenantId, Membership membership, ChangeRequestSubmitCommand cmd) {
+        OffsetDateTime luc = OffsetDateTime.now();
+        var thamSo = thamSoGoi == null ? vn.vfl.crm.service.thamso.ThamSoGoi.GiaHanHetHan.MAC_DINH
+                : thamSoGoi.giaHanHetHan(tenantId);
+        if (thamSo == null) thamSo = vn.vfl.crm.service.thamso.ThamSoGoi.GiaHanHetHan.MAC_DINH;
+        String lyDo = GiaHanLuat.lyDoKhongGiaHan(membership, thamSo, luc);
+        if (lyDo != null) {
+            throw new ProblemException(409, lyDo, null, "EXTENSION_EXPIRED");
+        }
+        boolean hetHan = GiaHanLuat.daHetHan(membership, luc);
+        if (cmd.getExtensionDays() != null) {
+            if (cmd.getExtensionDays() < 1 || cmd.getExtensionDays() > 3650) {
+                throw new FieldValidationException("extensionDays", "Số ngày từ 1 đến 3650.");
+            }
+            if (membership.getValidUntil() == null) {
+                throw new FieldValidationException("extensionDays", "Gói chưa có ngày hết hạn để gia hạn.");
+            }
+            cmd.setProposedValidUntil((hetHan ? luc : membership.getValidUntil()).plusDays(cmd.getExtensionDays()));
+        }
+        if (hetHan && cmd.getProposedValidUntil() != null && !cmd.getProposedValidUntil().isAfter(luc)) {
+            throw new FieldValidationException("proposedValidUntil", "Ngày hết hạn mới phải sau hôm nay.");
+        }
     }
 
     /** What validation produced: the resolved FK plus the JSONB to store. */

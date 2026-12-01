@@ -58,6 +58,9 @@ public class MembershipActivationService {
      */
     private static final String PERM_RETRY = "MEMBERSHIP_ACTIVATION_RETRY";
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thamso.ThamSoGoi thamSoGoi;
+
     private final MembershipRepository membershipRepository;
     private final MembershipEligibilityService eligibilityService;
     private final ActivationPolicyProvider activationPolicyProvider;
@@ -110,6 +113,10 @@ public class MembershipActivationService {
                 MaQuyenSrs.PACKAGE_CHANGE_REQUEST, branchId);
         boolean canResume = permissionEvaluator.hasPermission(principal,
                 MaQuyenSrs.PACKAGE_RESUME, branchId);
+        boolean quaHanGiaHan = GiaHanLuat.lyDoKhongGiaHan(membership,
+                thamSoGoi == null ? vn.vfl.crm.service.thamso.ThamSoGoi.GiaHanHetHan.MAC_DINH
+                        : thamSoGoi.giaHanHetHan(principal.getActiveTenantId()),
+                java.time.OffsetDateTime.now()) != null;
         boolean huyDuoc = HuyGoiLuat.huyDuoc(status, HuyGoiLuat.laGoiPt(membership));
 
         Map<String, EligibilityResponse.ActionAvailability> ra = new java.util.LinkedHashMap<>();
@@ -124,8 +131,8 @@ public class MembershipActivationService {
                                 : "NOT_ELIGIBLE"),
                 "freeze", availability(canRequest && "active".equals(status),
                         !canRequest ? "NO_PERMISSION" : "NOT_ACTIVE"),
-                "requestExtension", availability(canManage && !"cancelled".equals(status),
-                        !canManage ? "NO_PERMISSION" : "CANCELLED"),
+                "requestExtension", availability(canManage && !"cancelled".equals(status) && !quaHanGiaHan,
+                        !canManage ? "NO_PERMISSION" : quaHanGiaHan ? "EXTENSION_EXPIRED" : "CANCELLED"),
                 "requestTransfer", availability(canManage && !"cancelled".equals(status),
                         !canManage ? "NO_PERMISSION" : "CANCELLED"),
                 "requestUpgrade", availability(canManage && !"cancelled".equals(status),
