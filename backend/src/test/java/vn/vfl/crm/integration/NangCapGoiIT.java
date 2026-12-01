@@ -190,7 +190,7 @@ class NangCapGoiIT {
                 new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
     }
 
-    private long chen(String sql) throws SQLException {
+    private long chen(String sql) throws Exception {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             st.execute("SELECT set_config('crm.tenant_id', '" + T + "', false)");
             st.execute("SELECT set_config('crm.user_id', '" + admin + "', false)");
@@ -201,7 +201,7 @@ class NangCapGoiIT {
         }
     }
 
-    private String chuoi(String sql) throws SQLException {
+    private String chuoi(String sql) throws Exception {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement();
              ResultSet rs = st.executeQuery(sql)) {
             rs.next();
