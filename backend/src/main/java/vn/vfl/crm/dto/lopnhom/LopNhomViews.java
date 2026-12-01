@@ -35,13 +35,20 @@ public final class LopNhomViews {
     public record Lop(String id, String ten, String danhMucId, String danhMucTen, String locationId, String locationTen,
                       String hlvId, String hlvTen, String studioId, String studioTen, int siSoToiDa, int soDangKy,
                       String batDau, String ketThuc, String gioBatDau, int thoiLuongPhut, List<Integer> thu,
-                      String trangThai, String ghiChu, int soBuoi, int soBuoiConLai) {}
+                      String trangThai, String ghiChu, int soBuoi, int soBuoiConLai, int hanHuyPhut) {}
 
     /** Tạo / sửa lớp. {@code batDau}, {@code ketThuc}: yyyy-MM-dd; {@code gioBatDau}: HH:mm. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record LuuLop(String ten, String danhMucId, String locationId, String hlvId, String studioId,
                          Integer siSoToiDa, String batDau, String ketThuc, String gioBatDau, Integer thoiLuongPhut,
-                         List<Integer> thu, String ghiChu) {}
+                         List<Integer> thu, String ghiChu, Integer hanHuyPhut) {
+        public LuuLop(String ten, String danhMucId, String locationId, String hlvId, String studioId,
+                      Integer siSoToiDa, String batDau, String ketThuc, String gioBatDau, Integer thoiLuongPhut,
+                      List<Integer> thu, String ghiChu) {
+            this(ten, danhMucId, locationId, hlvId, studioId, siSoToiDa, batDau, ketThuc, gioBatDau, thoiLuongPhut,
+                    thu, ghiChu, null);
+        }
+    }
 
     /** Một buổi của lớp. {@code trangThai}: scheduled | in_progress | completed | cancelled. */
     public record BuoiLop(String id, String lopId, String ten, String danhMucTen, String batDau, String ketThuc,
@@ -55,10 +62,10 @@ public final class LopNhomViews {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record LyDo(String lyDo) {}
 
-    /** Đăng ký của hội viên vào lớp. {@code trangThai}: registered | cancelled. */
+    /** Đăng ký của hội viên vào lớp. {@code trangThai}: registered | cancelled. {@code buoiId} trống = cả khoá. */
     public record DangKy(String id, String lopId, String khachId, String khachTen, String soDienThoai, String maKhach,
                          String maGoi, String goiHetHan, String trangThai, String dangKyLuc, String nguoiDangKy,
-                         String huyLuc, String lyDoHuy) {}
+                         String huyLuc, String lyDoHuy, String buoiId) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TaoDangKy(String khachId) {}
