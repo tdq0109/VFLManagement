@@ -66,6 +66,7 @@ public class ChangeRequestService {
 
     /** Apply an approved request — HV10. Referenced only for allowedActions. */
     public static final String PERM_APPLY = "PACKAGE_CHANGE_APPLY";
+    public static final String PERM_SELF_APPROVE = "PACKAGE_CHANGE_SELF_APPROVE";
 
     private static final Set<String> TYPES = Set.of(
             "extension", "transfer", "upgrade", "cancellation", "free_activation");
@@ -487,7 +488,8 @@ public class ChangeRequestService {
 
         // Requester ≠ approver. The contract names this as P06's default, and it is the one
         // control that is meaningful even before the rest of P06 lands.
-        /* BR-29: không tự duyệt — kể cả Quản lý CLB với huỷ gói / chuyển nhượng. Đợt C: trả 403
+        /* V67: người giữ PACKAGE_CHANGE_SELF_APPROVE được tự duyệt. Còn lại giữ BR-29:
+           không tự duyệt — kể cả Quản lý CLB với huỷ gói / chuyển nhượng. Đợt C: trả 403
            mã SRS SELF_APPROVAL_NOT_ALLOWED (trước là 422 SELF_APPROVAL_FORBIDDEN) để mọi luồng
            duyệt (giảm tay, hoàn tiền, yêu cầu gói) báo cùng một mã. */
         /* MEM-09 / RV-T27 / BR-29 (QĐ11): gia hạn MIỄN PHÍ tới hạn mức (mặc định 7 ngày) Quản lý CLB
@@ -495,6 +497,7 @@ public class ChangeRequestService {
            (AC-045). */
         boolean giaHanMienPhi = GiaHanLuat.mienPhi(request);
         boolean trongHanMuc = GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi(), principal.getActiveTenantId()));
+        boolean tuDuyet = permissionEvaluator.hasPermission(principal, PERM_SELF_APPROVE, branchId);
         boolean banDieuHanh = permissionEvaluator.hasPermission(principal, GiaHanLuat.PERM_BAN_DIEU_HANH, branchId);
         if ("approved".equals(target) && giaHanMienPhi && !trongHanMuc && !banDieuHanh) {
             throw new ProblemException(403, "Gia hạn " + GiaHanLuat.soNgay(request) + " ngày vượt hạn mức Quản lý CLB tự duyệt ("
@@ -503,7 +506,7 @@ public class ChangeRequestService {
         }
         if (request.getRequestedBy() != null
                 && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())
-                && !trongHanMuc) {
+                && !trongHanMuc && !tuDuyet) {
             throw new ProblemException(403, "Người gửi yêu cầu không được tự duyệt yêu cầu của mình",
                     null, "SELF_APPROVAL_NOT_ALLOWED");
         }
@@ -646,7 +649,8 @@ public class ChangeRequestService {
         boolean isRequester = request.getRequestedBy() != null
                 && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())
                 /* RV-T27: gia hạn miễn phí trong hạn mức — Quản lý CLB tự duyệt được. */
-                && !GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi, principal.getActiveTenantId()));
+                && !GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi, principal.getActiveTenantId()))
+                && !permissionEvaluator.hasPermission(principal, PERM_SELF_APPROVE, branchId);
 
         boolean canApprove = permissionEvaluator.hasPermission(principal, PERM_APPROVE, branchId);
         boolean canApply = permissionEvaluator.hasPermission(principal, PERM_APPLY, branchId);
