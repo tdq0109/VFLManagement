@@ -715,6 +715,17 @@ public class LopNhomService {
         return kq;
     }
 
+    /** Các CLB (trong phạm vi người gọi) mà khách này đủ điều kiện học lớp nhóm. */
+    @Transactional(readOnly = true)
+    public List<Long> clbHocDuoc(long khachId) {
+        Nguoi n = Nguoi.hienTai();
+        return clbXem(n, null).stream()
+                .filter(b -> !em.createNativeQuery(SQL_GOI_HOP_LE + " and c.id = :c")
+                        .setParameter("t", n.t()).setParameter("b", b).setParameter("c", khachId)
+                        .setMaxResults(1).getResultList().isEmpty())
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<LopNhomViews.DangKy> dangKy(String lopId) {
         Nguoi n = Nguoi.hienTai();

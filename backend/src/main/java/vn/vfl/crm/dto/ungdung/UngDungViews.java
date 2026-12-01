@@ -31,6 +31,20 @@ public final class UngDungViews {
     public record GoiHlv(String goiId, String participantId, String khachTen, String tenGoi, String locationTen,
                          boolean khongGioiHan, Integer conLai, Integer khaDung, String hetHan, boolean datDuoc) {}
 
+    /** {@code dangKy}: null | buoi | ca-khoa. {@code thaoTac}: dang-ky, huy. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record LopBuoi(String id, String ten, String danhMucTen, String batDau, String ketThuc, String hlvTen,
+                          String studioTen, String locationTen, String trangThai, int siSoToiDa, int soDangKy,
+                          String dangKy, String hanHuy, List<String> thaoTac) {}
+
+    public record HocVien(String dangKyId, String khachTen, boolean caKhoa) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record HocVienChon(String khachId, String hoTen, String maKhach) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ThemHocVien(String khachId) {}
+
     public record Clb(String id, String ten) {}
 
     /** {@code tuHuyDuoc}: lịch chặn do chính HLV tạo (quản lý tạo thì chỉ xem). */

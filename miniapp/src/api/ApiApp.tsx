@@ -1,10 +1,10 @@
-// Bản nối backend thật: đăng nhập thử, lịch PT, HLV đặt hộ và báo giờ bận. Lớp nhóm chưa có API nên không hiện ở đây.
+// Bản nối backend thật: đăng nhập thử, lịch PT, lớp nhóm đăng ký từng buổi, HLV đặt hộ và báo giờ bận.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { DAY, MIN, fmtDate, fmtMinutes, fmtRange, fmtTime, relDay, sameDay, startOfDay } from '../lib/time'
 import { Button, Chip, DateStrip, Empty, Note, Page, Row, Section, Sheet, SlotGrid, StatusChip, nextDays } from '../ui/kit'
-import { ApiError, dangNhapThu, ngayIso, taoApi, type Api, type Buoi, type Goi, type GoiHlv, type Hlv, type Phien, type ThaoTac, type VaiTro } from './client'
+import { ApiError, dangNhapThu, ngayIso, taoApi, type Api, type Buoi, type Goi, type GoiHlv, type Hlv, type HocVienChon, type LopBuoi, type Phien, type ThaoTac, type VaiTro } from './client'
 
 const DURATIONS = [60, 45, 30]
 const ms = (iso: string) => new Date(iso).getTime()
@@ -31,11 +31,13 @@ export default function ApiApp() {
         <Routes>
           <Route path="/dat-ho" element={<DatHo {...ctx} />} />
           <Route path="/ban" element={<BaoBan {...ctx} />} />
+          <Route path="/lop" element={<LopHlv {...ctx} />} />
           <Route path="*" element={<LichHlv {...ctx} />} />
         </Routes>
       ) : (
         <Routes>
           <Route path="/dat-pt" element={<DatLich {...ctx} />} />
+          <Route path="/lop" element={<LopHoiVien {...ctx} />} />
           <Route path="*" element={<HoiVien {...ctx} />} />
         </Routes>
       )}
@@ -192,6 +194,7 @@ function HoiVien({ api, ten, baoLoi, thoat }: Ctx) {
         )}
       </Section>
       <div style={{ marginTop: 14 }}><Button block disabled={!goi.some((g) => g.datDuoc)} onClick={() => nav('/dat-pt')}>Đặt lịch PT</Button></div>
+      <div style={{ marginTop: 8 }}><Button block kind="ghost" onClick={() => nav('/lop')}>Lớp nhóm</Button></div>
       <Section title="Sắp tới">
         {sapToi.length === 0 ? <Empty title={dangTai ? 'Đang tải…' : 'Chưa có buổi nào sắp tới'} /> : <div className="list">{sapToi.map((b) => <TheBuoi key={b.id} b={b} lam={lam} />)}</div>}
       </Section>
@@ -327,6 +330,7 @@ function LichHlv({ api, ten, baoLoi, thoat }: Ctx) {
     <Page title={ten} sub="HLV" right={<Button small kind="ghost" onClick={thoat}>Đăng xuất</Button>}>
       <div className="actions" style={{ marginTop: 0, marginBottom: 14 }}>
         <Button onClick={() => nav('/dat-ho')}>Đặt hộ hội viên</Button>
+        <Button kind="ghost" onClick={() => nav('/lop')}>Lớp nhóm</Button>
         <Button kind="ghost" onClick={() => nav('/ban')}>Giờ bận</Button>
       </div>
       <DateStrip days={nextDays(homNay - XEM_LUI * DAY, XEM_LUI + XEM_TOI)} value={day} onChange={setDay} marks={new Set(buoi.map((b) => startOfDay(ms(b.batDau))))} />
@@ -484,5 +488,151 @@ function BaoBan({ api, baoLoi }: Ctx) {
         )}
       </Section>
     </Page>
+  )
+}
+
+function TheLop({ l, children }: { l: LopBuoi; children?: React.ReactNode }) {
+  return (
+    <div className="card">
+      <div className="row">
+        <div className="grow">
+          <strong>{l.ten}</strong>
+          <div className="muted small">{fmtDate(ms(l.batDau))} · {fmtTime(ms(l.batDau))} – {fmtTime(ms(l.ketThuc))}</div>
+          <div className="muted small">{[l.hlvTen, l.studioTen, l.locationTen].filter(Boolean).join(' · ')}</div>
+          <div className="muted small">
+            {l.soDangKy}/{l.siSoToiDa} chỗ
+            {l.trangThai === 'cancelled' ? ' · Buổi đã huỷ' : l.dangKy === 'ca-khoa' ? ' · Bạn đăng ký cả khoá' : l.dangKy ? ' · Đã đăng ký' : ''}
+          </div>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function LopHoiVien({ api, baoLoi }: Ctx) {
+  const { say } = useStore()
+  const tai = useCallback(() => api.lop(), [api])
+  const { data, dangTai, taiLai } = useTai(tai, baoLoi)
+  const [busy, setBusy] = useState(false)
+  const [hoi, setHoi] = useState<LopBuoi | null>(null)
+
+  const lam = async (viec: () => Promise<unknown>, xong: string) => {
+    setBusy(true)
+    try {
+      await viec()
+      say(xong)
+    } catch (e) {
+      baoLoi(e)
+    }
+    setBusy(false)
+    taiLai()
+  }
+
+  return (
+    <Page title="Lớp nhóm" sub="14 ngày tới" back>
+      {!data?.length ? <Empty title={dangTai ? 'Đang tải…' : 'Chưa có lớp nào cho bạn'} hint={dangTai ? undefined : 'Chỉ gói có quyền học lớp nhóm mới đăng ký được.'} /> : (
+        <div className="list">
+          {data.map((l) => (
+            <TheLop key={l.id} l={l}>
+              {l.thaoTac.includes('dang-ky') && <Button small disabled={busy} onClick={() => void lam(() => api.dangKyLop(l.id), 'Đã đăng ký lớp')}>Đăng ký</Button>}
+              {l.thaoTac.includes('huy') && <Button small kind="ghost" disabled={busy} onClick={() => setHoi(l)}>Huỷ</Button>}
+              {!l.dangKy && l.thaoTac.length === 0 && l.soDangKy >= l.siSoToiDa && <span className="muted small">Hết chỗ</span>}
+              {l.dangKy === 'buoi' && l.trangThai === 'scheduled' && !l.thaoTac.includes('huy') && <span className="muted small">Quá hạn huỷ</span>}
+            </TheLop>
+          ))}
+        </div>
+      )}
+      <Sheet open={!!hoi} title="Huỷ đăng ký buổi này?" onClose={() => setHoi(null)}>
+        {hoi && <p>{hoi.ten} · {fmtDate(ms(hoi.batDau))} {fmtTime(ms(hoi.batDau))}</p>}
+        <div className="actions">
+          <Button kind="ghost" onClick={() => setHoi(null)}>Không</Button>
+          <Button onClick={() => { const l = hoi!; setHoi(null); void lam(() => api.huyLop(l.id), 'Đã huỷ đăng ký') }}>Đồng ý</Button>
+        </div>
+      </Sheet>
+    </Page>
+  )
+}
+
+/** HLV: buổi lớp mình dạy; bấm "Học viên" để thêm / bỏ người đăng ký lẻ. */
+function LopHlv({ api, baoLoi }: Ctx) {
+  const tai = useCallback(() => api.lopHlv(), [api])
+  const { data, dangTai, taiLai } = useTai(tai, baoLoi)
+  const [chon, setChon] = useState<string | null>(null)
+  const buoi = data?.find((l) => l.id === chon)
+
+  return (
+    <Page title="Lớp tôi dạy" sub="14 ngày tới" back>
+      {!data?.length ? <Empty title={dangTai ? 'Đang tải…' : 'Bạn chưa có buổi lớp nào'} /> : (
+        <div className="list">
+          {data.map((l) => (
+            <TheLop key={l.id} l={l}>
+              <Button small kind="ghost" onClick={() => setChon(l.id)}>Học viên</Button>
+            </TheLop>
+          ))}
+        </div>
+      )}
+      <Sheet open={!!buoi} title={buoi ? `${buoi.ten} · ${fmtDate(ms(buoi.batDau))}` : ''} onClose={() => setChon(null)}>
+        {buoi && <HocVienLop key={buoi.id} api={api} baoLoi={baoLoi} l={buoi} doi={taiLai} />}
+      </Sheet>
+    </Page>
+  )
+}
+
+function HocVienLop({ api, baoLoi, l, doi }: { api: Api; baoLoi: Ctx['baoLoi']; l: LopBuoi; doi: () => void }) {
+  const { now, say } = useStore()
+  const tai = useCallback(() => api.hocVien(l.id), [api, l.id])
+  const { data, taiLai } = useTai(tai, baoLoi)
+  const [q, setQ] = useState('')
+  const [tim, setTim] = useState<HocVienChon[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const conNhan = l.trangThai === 'scheduled' && ms(l.batDau) > now
+
+  const lam = async (viec: () => Promise<unknown>, xong: string) => {
+    setBusy(true)
+    try {
+      await viec()
+      say(xong)
+      setTim(null)
+      setQ('')
+      taiLai()
+      doi()
+    } catch (e) {
+      baoLoi(e)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <>
+      {!data?.length ? <p className="muted small">Chưa có học viên.</p> : data.map((h) => (
+        <div className="row" key={h.dangKyId} style={{ padding: '6px 0' }}>
+          <span className="grow">{h.khachTen}</span>
+          {h.caKhoa ? <span className="muted small">Cả khoá</span> : (
+            <Button small kind="ghost" disabled={busy} onClick={() => void lam(() => api.boHocVien(l.id, h.dangKyId), 'Đã bỏ khỏi buổi')}>Bỏ</Button>
+          )}
+        </div>
+      ))}
+      {conNhan && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            api.timHocVien(l.id, q.trim()).then(setTim, baoLoi)
+          }}
+        >
+          <label className="field"><span>Thêm hội viên (tên, mã hoặc số điện thoại)</span>
+            <input className="input" value={q} minLength={2} required onChange={(e) => setQ(e.target.value)} />
+          </label>
+          <Button type="submit" block kind="ghost">Tìm</Button>
+          {tim?.length === 0 && <p className="muted small">Không có hội viên đủ điều kiện khớp từ khoá.</p>}
+          {tim?.map((h) => (
+            <div className="row" key={h.khachId} style={{ padding: '6px 0' }}>
+              <span className="grow">{h.hoTen}{h.maKhach ? <span className="muted small"> · {h.maKhach}</span> : null}</span>
+              <Button small disabled={busy} onClick={() => void lam(() => api.themHocVien(l.id, h.khachId), 'Đã thêm vào buổi')}>Thêm</Button>
+            </div>
+          ))}
+        </form>
+      )}
+    </>
   )
 }
