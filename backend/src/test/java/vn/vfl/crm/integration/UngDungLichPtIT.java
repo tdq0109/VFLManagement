@@ -6,12 +6,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.service.lichpt.LichPtService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
 import vn.vfl.crm.support.RequiresTestDatabase;
 import vn.vfl.crm.support.TenantFixtures;
@@ -47,6 +50,7 @@ class UngDungLichPtIT {
 
     @Autowired private TenantFixtures tenants;
     @Autowired private WebApplicationContext web;
+    @Autowired private LichPtService lichPt;
 
     private MockMvc mvc;
     private CustomerScopeFixtures world;
@@ -195,6 +199,52 @@ class UngDungLichPtIT {
         assertThat(goiApi(post("/api/v1/ung-dung/pt"), hv, datLich(g, mai, "14:00"))).startsWith("200");
     }
 
+    @Test
+    @DisplayName("Công tắc huỷ muộn: bật thì hội viên huỷ bị trừ, HLV huỷ không trừ; tắt thì không trừ")
+    void congTacHuyMuon() throws Exception {
+        long[] g = goi("PT 10 buổi", "active", "now() + interval '30 day'", 10);
+        LocalDate mai = LocalDate.now(VN).plusDays(1);
+        xepCa(mai);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            quyen(st, CustomerScopeFixtures.ROLE_COACH, "'BOOKING_CREATE','BOOKING_CANCEL'");
+        }
+        // Hạn huỷ 7 ngày: buổi ngày mai huỷ lúc nào cũng là huỷ muộn.
+        datCauHinh(true, 10080);
+        String hv = dangNhap("0901234567", "hoi-vien");
+        String pt = dangNhap("0911111111", "hlv");
+
+        String a = datVaXacNhan(g, mai, "09:00", hv, pt);
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/pt/" + a + "/huy"), pt, "{}"))
+                .startsWith("200").contains("\"daTruBuoi\":false");
+        String b = datVaXacNhan(g, mai, "10:00", hv, pt);
+        assertThat(goiApi(post("/api/v1/ung-dung/pt/" + b + "/huy"), hv, "{}"))
+                .startsWith("200").contains("\"daTruBuoi\":true");
+
+        datCauHinh(false, 10080);
+        String c = datVaXacNhan(g, mai, "11:00", hv, pt);
+        assertThat(goiApi(post("/api/v1/ung-dung/pt/" + c + "/huy"), hv, "{}"))
+                .startsWith("200").contains("\"daTruBuoi\":false");
+    }
+
+    private void datCauHinh(boolean tru, int hanPhut) {
+        var p = world.principal(T, CustomerScopeFixtures.ROLE_ADMIN, b1);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
+        try {
+            var sau = lichPt.datCauHinh(new LichPtViews.DatCauHinh(null, true, 30, 15, null, tru, hanPhut));
+            assertThat(sau.huyMuonTruBuoi()).isEqualTo(tru);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private String datVaXacNhan(long[] g, LocalDate ngay, String gio, String hv, String pt) throws Exception {
+        String id = lay(goiApi(post("/api/v1/ung-dung/pt"), hv, datLich(g, ngay, gio)), "id");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/pt/" + id + "/xac-nhan"), pt, null)).startsWith("200");
+        return id;
+    }
+
     // ═══════════════════════════════ Gọi API ═══════════════════════════════
 
     private String goiApi(MockHttpServletRequestBuilder req, String token, String body) throws Exception {
@@ -294,6 +344,7 @@ class UngDungLichPtIT {
             for (String s : List.of(
                     "DELETE FROM booking_events WHERE tenant_id = " + T,
                     "DELETE FROM employee_busy_blocks WHERE tenant_id = " + T,
+                    "DELETE FROM pt_booking_policies WHERE tenant_id = " + T,
                     "DELETE FROM employee_shifts WHERE tenant_id = " + T,
                     "DELETE FROM usage_ledger WHERE tenant_id = " + T,
                     "DELETE FROM bookings WHERE tenant_id = " + T,

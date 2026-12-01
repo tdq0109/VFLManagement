@@ -167,13 +167,13 @@ public class UngDungService {
                 in.batDau(), in.thoiLuongPhut(), g.locationId(), in.ghiChu(), "goi")), true);
     }
 
-    /** Quyền huỷ và việc trừ buổi khi huỷ muộn theo đúng luật LichPtService, như huỷ trên CRM. */
+    /** Quyền huỷ theo LichPtService. HLV là bên huỷ nên hội viên không bị trừ buổi. */
     @Transactional
     public UngDungViews.Buoi huyHlv(UngDungDanhTinh.NguoiDung nd, String buoiId, UngDungViews.Huy in) {
         buoiCuaHlv(nd, buoiId);
         String lyDo = in == null ? null : LeadFlow.trimToNull(in.lyDo());
         return buoiView(lichPt.huy(buoiId, new LichPtViews.GhiChu(
-                "HLV huỷ trên app" + (lyDo == null ? "" : ": " + lyDo))), true);
+                "HLV huỷ trên app" + (lyDo == null ? "" : ": " + lyDo), true)), true);
     }
 
     /* ════════════════════════ HLV: giờ bận ════════════════════════ */
