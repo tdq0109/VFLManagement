@@ -497,6 +497,7 @@ public class ChangeRequestService {
            (AC-045). */
         boolean giaHanMienPhi = GiaHanLuat.mienPhi(request);
         boolean trongHanMuc = GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi(), principal.getActiveTenantId()));
+        boolean tuDuyet = permissionEvaluator.hasPermission(principal, PERM_SELF_APPROVE, branchId);
         boolean banDieuHanh = permissionEvaluator.hasPermission(principal, GiaHanLuat.PERM_BAN_DIEU_HANH, branchId);
         if ("approved".equals(target) && giaHanMienPhi && !trongHanMuc && !banDieuHanh) {
             throw new ProblemException(403, "Gia hạn " + GiaHanLuat.soNgay(request) + " ngày vượt hạn mức Quản lý CLB tự duyệt ("
@@ -505,8 +506,7 @@ public class ChangeRequestService {
         }
         if (request.getRequestedBy() != null
                 && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())
-                && !trongHanMuc
-                && !permissionEvaluator.hasPermission(principal, PERM_SELF_APPROVE, branchId)) {
+                && !trongHanMuc && !tuDuyet) {
             throw new ProblemException(403, "Người gửi yêu cầu không được tự duyệt yêu cầu của mình",
                     null, "SELF_APPROVAL_NOT_ALLOWED");
         }
