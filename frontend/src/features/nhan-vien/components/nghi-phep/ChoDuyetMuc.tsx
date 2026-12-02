@@ -91,7 +91,7 @@ function DongChoDuyet({ don }: { don: DonNghi }) {
         <div className="min-w-0 flex-1 space-y-0.5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             {don.loai !== 'weekly_off' ? <Pill tone={don.coLuong ? 'ok' : 'default'}>{t(`nhanSu.loaiNghi.${don.loai}`)}</Pill> : null}
-            <KhoangNgay tu={don.tuNgay} den={don.denNgay} so={don.soNgay} coThu />
+            <KhoangNgay tu={don.tuNgay} den={don.denNgay} so={don.soNgay} coThu dayPart={don.dayPart} />
           </div>
           {don.lyDo ? <p className="break-words text-ink">{don.lyDo}</p> : null}
           <p className="text-xs text-muted">

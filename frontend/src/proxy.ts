@@ -35,6 +35,17 @@ export function proxy(req: NextRequest): NextResponse {
       url.search = '';
       return NextResponse.redirect(url);
     }
+    /* Access token expired but the session is still alive (refresh token): renew it like any other page
+       instead of showing the form, so the login page and "/" behave the same. If renewal fails,
+       /api/auth/lam-moi clears both cookies and comes back here, so this cannot loop. */
+    if (hasRefresh) {
+      const back = req.nextUrl.searchParams.get('tu') ?? '/';
+      const url = req.nextUrl.clone();
+      url.pathname = '/api/auth/lam-moi';
+      url.search = '';
+      url.searchParams.set('tu', back);
+      return NextResponse.redirect(url);
+    }
     return NextResponse.next();
   }
 

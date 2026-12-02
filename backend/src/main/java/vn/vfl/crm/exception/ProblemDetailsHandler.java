@@ -20,6 +20,10 @@ import vn.vfl.crm.controller.crm.LeadBaoCaoController;
 import vn.vfl.crm.controller.crm.LeadFlowController;
 import vn.vfl.crm.controller.crm.LeadHoSoController;
 import vn.vfl.crm.controller.crm.LeadVanHanhController;
+import vn.vfl.crm.controller.hr.AttendanceController;
+import vn.vfl.crm.controller.hr.EmployeeHrController;
+import vn.vfl.crm.controller.hr.HrParameterController;
+import vn.vfl.crm.controller.hr.MeController;
 import vn.vfl.crm.controller.hr.NhanSuController;
 import vn.vfl.crm.controller.lichpt.LichPtController;
 import vn.vfl.crm.controller.hr.NhanVienController;
@@ -45,6 +49,10 @@ import java.util.Map;
         ClbController.class,
         NhanVienController.class,
         NhanSuController.class,
+        AttendanceController.class,
+        EmployeeHrController.class,
+        HrParameterController.class,
+        MeController.class,
         TenantAdminController.class,
         /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,
            nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */
@@ -60,6 +68,8 @@ public class ProblemDetailsHandler {
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
+            Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
+            Map.entry("ck_leave_requests_day_part", "Nghỉ nửa buổi chỉ chọn cho đơn một ngày (không áp cho OFF tuần)."),
             Map.entry("ux_class_registrations_buoi", "Hội viên đã đăng ký buổi này."),
             Map.entry("ck_class_series_cancel_cutoff", "Hạn tự huỷ từ 0 đến 168 giờ."),
             Map.entry("ck_ptbp_huy_muon", "Bật trừ buổi thì nhập hạn huỷ từ 1 phút đến 7 ngày."),

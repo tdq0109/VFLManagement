@@ -5,7 +5,7 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { nhanVienApi } from '../api';
-import type { DoiViTriInput, DoiVaiTroInput, NhanVien, NhanVienInput, NhanVienStatus } from '../types';
+import type { DoiVaiTroInput, NhanVien, NhanVienInput, NhanVienStatus } from '../types';
 
 /* Toàn bộ logic ghi của nhóm Nhân viên. Lỗi ProblemDetails không nuốt, màn đọc
    mutation.error để gắn vào ô nhập.
@@ -77,23 +77,6 @@ export function useDoiTrangThaiNhanVien() {
         qc.setQueryData(keys.nhanVien.detail(updated.id), updated);
         await invalidateAffected(qc, 'nhanVienThayDoi');
         toast.ok(t('chung.daDoiTrangThai'));
-      },
-      onError: baoLoi,
-    }),
-  );
-}
-
-export function useDoiViTri() {
-  const qc = useQueryClient();
-  const t = useT();
-  const baoLoi = useBaoLoiGhi();
-  return useMotLuot(
-    useMutation({
-      mutationFn: (vars: { id: string; input: DoiViTriInput }) => nhanVienApi.doiViTri(vars.id, vars.input),
-      onSuccess: async (updated: NhanVien) => {
-        qc.setQueryData(keys.nhanVien.detail(updated.id), updated);
-        await invalidateAffected(qc, 'nhanVienThayDoi');
-        toast.ok(t('nhanVien.daLuuViTri'));
       },
       onError: baoLoi,
     }),
