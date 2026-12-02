@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Camera, ImagePlus, ScanFace, Trash2, X } from 'lucide-react';
 import { keys } from '@/lib/query/keys';
-import { Button, ConfirmDialog, FormField, HopThoai, NhomChon, Pill, toast } from '@/components/ui';
+import { Button, ConfirmDialog, HopThoai, Pill, toast } from '@/components/ui';
 import type { PillProps } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime } from '@/lib/format';
@@ -69,9 +69,7 @@ const hopMucDich = (m: ThietBi, loai: NguoiDangKy['loai']) =>
 export function TrangThaiTrenMay({ m }: { m: HoSoTrenMay }) {
   const t = useT();
   const nhan =
-    m.lenh === 'capture_face' && (m.trangThai === 'pending' || m.trangThai === 'sent')
-      ? t('khuonMat.hs.choChupTrenMay')
-      : m.lenh === 'delete_person' && m.trangThai === 'done'
+    m.lenh === 'delete_person' && m.trangThai === 'done'
       ? t('khuonMat.hs.daXoaKhoiMay')
       : m.lenh === 'delete_person'
         ? t('khuonMat.hs.dangXoa')
@@ -115,17 +113,12 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
   const [dongY, setDongY] = useState(false);
   const [ketQua, setKetQua] = useState<DongKetQua[]>([]);
   const [dangGui, setDangGui] = useState(false);
-  /* Photo source: browser camera / files, or the door device takes the photo itself (Hikvision over ISUP). */
-  const [source, setSource] = useState<'photos' | 'device'>('photos');
-  const [captureDevice, setCaptureDevice] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const { video, sanSang, loi: loiCamera } = useCamera(camera);
 
   const coWebcam = webcamBat && nguoi.loai === 'khach';
   const guiWebcam = coWebcam && !boWebcam && anh.length >= TOI_THIEU_WEBCAM;
   const mayChon = dsMay.filter((m) => !boMay.has(m.id));
-  const onDevice = source === 'device';
-  const captureOn = dsMay.find((m) => m.id === captureDevice) ?? dsMay[0];
 
   const datAnh = (ds: string[]) => {
     setAnh(ds);
@@ -184,25 +177,22 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
         await luu.mutateAsync({
           khachId: nguoi.loai === 'khach' ? nguoi.id : undefined,
           nhanVienId: nguoi.loai === 'nhan-vien' ? nguoi.id : undefined,
-          anh: onDevice ? [] : anh,
-          anhChinh: onDevice ? 1 : chinh + 1,
+          anh,
+          anhChinh: chinh + 1,
           dongY,
-          thietBiIds: onDevice ? [] : mayChon.map((m) => m.id),
-          captureDeviceId: onDevice ? captureOn?.id : undefined,
+          thietBiIds: mayChon.map((m) => m.id),
         });
         ra.push({
           ok: true,
-          text: onDevice
-            ? t('khuonMat.hs.daGuiLenhChup', { ten: captureOn?.ten ?? captureOn?.sn ?? '' })
-            : mayChon.length
-              ? t('khuonMat.hs.daLuuGuiMay', { so: mayChon.length })
-              : t('khuonMat.hs.daLuuKhongMay'),
+          text: mayChon.length
+            ? t('khuonMat.hs.daLuuGuiMay', { so: mayChon.length })
+            : t('khuonMat.hs.daLuuKhongMay'),
         });
       } catch (e) {
         ra.push({ ok: false, text: t('khuonMat.hs.loiLuu', { loi: (e as Error).message }) });
         return;
       }
-      if (guiWebcam && !onDevice) {
+      if (guiWebcam) {
         try {
           const kq = await webcamApi.dangKy(nguoi.id, nguoi.ten, anh);
           ra.push({ ok: true, text: t('khuonMat.hs.webcamOk', { so: kq.soMau }) });
@@ -283,44 +273,8 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
         </div>
       ) : null}
 
-      {dsMay.length ? (
-        <NhomChon
-          value={source}
-          onChange={(v) => {
-            setSource(v);
-            setKetQua([]);
-          }}
-          disabled={dangGui}
-          aria-label={t('khuonMat.anhKhuonMat')}
-          options={[
-            { value: 'photos', label: t('khuonMat.hs.nguonAnh'), icon: Camera },
-            { value: 'device', label: t('khuonMat.hs.nguonMay'), icon: ScanFace },
-          ]}
-        />
-      ) : null}
-
-      {onDevice ? (
-        <div className="space-y-1.5">
-          <FormField label={t('khuonMat.hs.mayChup')}>
-            <select
-              className="field"
-              value={captureOn?.id ?? ''}
-              onChange={(e) => setCaptureDevice(e.target.value)}
-              disabled={dangGui}
-            >
-              {dsMay.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {t('khuonMat.hs.mayCua', { ten: m.ten ?? m.sn, clb: m.clb })}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <p className="text-xs text-muted">{t('khuonMat.hs.mayChupGoiY')}</p>
-        </div>
-      ) : null}
-
       {/* Ảnh: chụp 5 ảnh liền (đủ cho webcam quầy) hoặc chọn 1–5 ảnh có sẵn. Bấm một ảnh để chọn ảnh gửi máy cửa. */}
-      <div className={cn('space-y-2', onDevice && 'hidden')}>
+      <div className="space-y-2">
         <div className="text-sm font-medium text-ink">{t('khuonMat.anhKhuonMat')}</div>
         {camera ? (
           loiCamera ? (
@@ -405,7 +359,7 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
       </div>
 
       {/* Nơi nhận */}
-      <fieldset className={cn('space-y-1.5', onDevice && 'hidden')}>
+      <fieldset className="space-y-1.5">
         <legend className="mb-1 text-sm font-medium text-ink">{t('khuonMat.hs.noiNhan')}</legend>
         {dsMay.length === 0 ? <p className="text-xs text-muted">{t('khuonMat.hs.khongCoMayHop')}</p> : null}
         {dsMay.map((m) => (
@@ -448,7 +402,7 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
 
       <Button
         className="w-full"
-        disabled={dangGui || !dongY || (onDevice ? !captureOn : anh.length === 0) || nguoi.ma === null}
+        disabled={dangGui || !dongY || anh.length === 0 || nguoi.ma === null}
         onClick={() => void gui()}
       >
         {hienCo ? t('khuonMat.hs.dangKyLai') : t('khuonMat.hs.luuVaGui')}

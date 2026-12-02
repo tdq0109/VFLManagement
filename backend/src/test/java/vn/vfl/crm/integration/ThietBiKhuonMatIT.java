@@ -396,55 +396,6 @@ class ThietBiKhuonMatIT {
     }
 
     @Test
-    @DisplayName("V70: chụp bằng máy — lưu hồ sơ + đồng ý không ảnh, bridge nhận CaptureFace, ảnh máy gửi về thành ảnh hồ sơ")
-    void captureOnDevice() throws Exception {
-        long a = khach("Chụp Trên Máy", "0909976030");
-        String ma = chuoi("SELECT customer_code FROM customers WHERE id = " + a);
-        String k = String.valueOf(a);
-        String may1 = String.valueOf(deviceId);
-        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
-
-        assertThatThrownBy(() -> hoSo.luu(new KhuonMatViews.DangKyHoSo(k, null, List.of(jpeg(480, 640)), 1, true,
-                List.of(), may1))).as("chụp bằng máy thì không gửi kèm ảnh").hasMessageContaining("không gửi kèm ảnh");
-
-        KhuonMatViews.HoSoKhuonMat h = hoSo.luu(new KhuonMatViews.DangKyHoSo(k, null, List.of(), null, true,
-                List.of(), may1));
-        assertThat(h.trangThai()).isEqualTo("active");
-        assertThat(h.soAnh()).isZero();
-        assertThat(h.trenMay()).singleElement().satisfies(m -> assertThat(m.lenh()).isEqualTo("capture_face"));
-
-        SecurityContextHolder.clearContext();
-        var may = nhan.traMay(SN);
-        var lay = lenh.lay(may, 3);
-        assertThat(lay).singleElement().satisfies(x -> {
-            assertThat(x.operator()).isEqualTo("CaptureFace");
-            assertThat(x.info()).containsEntry("customId", ma).doesNotContainKey("pic");
-        });
-        long id = Long.parseLong(lay.getFirst().id());
-        String photo = jpeg(352, 432);
-        assertThat(lenh.ketQua(may, id, true, "200", "ok", "CUS7413", photo)).isEqualTo("done");
-
-        assertThat(so("SELECT count(*) FROM face_profile_photos WHERE tenant_id = " + TENANT
-                + " AND profile_id = " + h.id())).isEqualTo(1);
-        assertThat(so("SELECT count(*) FROM face_device_commands WHERE id = " + id
-                + " AND command = 'upsert_person' AND photo IS NOT NULL")).as("thành lệnh đăng ký thường").isEqualTo(1);
-        assertThat(so("SELECT count(*) FROM face_device_persons WHERE device_id = " + deviceId
-                + " AND device_person_id = 'CUS7413' AND customer_id = " + a + " AND matched_by = 'crm_register'"))
-                .isEqualTo(1);
-
-        // Máy chụp lỗi → lệnh failed, hồ sơ giữ nguyên (không ảnh).
-        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
-        assertThat(hoSo.anhChinh(Long.parseLong(h.id()))).isEqualTo(java.util.Base64.getDecoder().decode(photo));
-        long b = khach("Chụp Lỗi", "0909976031");
-        KhuonMatViews.HoSoKhuonMat h2 = hoSo.luu(new KhuonMatViews.DangKyHoSo(String.valueOf(b), null, List.of(), null,
-                true, List.of(), may1));
-        SecurityContextHolder.clearContext();
-        long id2 = Long.parseLong(lenh.lay(may, 3).getFirst().id());
-        assertThat(lenh.ketQua(may, id2, false, "timeout", "Khong chup duoc", null, null)).isEqualTo("failed");
-        assertThat(so("SELECT count(*) FROM face_profile_photos WHERE profile_id = " + h2.id())).isZero();
-    }
-
-    @Test
     @DisplayName("17/11: lễ tân (chỉ CHECKIN_PERFORM) đăng ký mặt + xem nhật ký HỘI VIÊN; không đụng được nhân viên / máy chấm công")
     void leTanChiLamHoiVien() throws Exception {
         long a = khach("Lễ Tân Đăng Ký", "0909976020");

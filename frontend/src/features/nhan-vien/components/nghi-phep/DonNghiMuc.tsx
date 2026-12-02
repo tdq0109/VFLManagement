@@ -198,7 +198,7 @@ export function DonNghiMuc({ locationId }: { locationId?: string }) {
                     ) : null}
                   </Td>
                   <Td>
-                    <KhoangNgay tu={d.tuNgay} den={d.denNgay} coThu={d.loai === 'weekly_off'} dayPart={d.dayPart} />
+                    <KhoangNgay tu={d.tuNgay} den={d.denNgay} coThu={d.loai === 'weekly_off'} />
                   </Td>
                   <Td align="right">{soNgay(d.soNgay)}</Td>
                   <Td align="center" className="text-xs">

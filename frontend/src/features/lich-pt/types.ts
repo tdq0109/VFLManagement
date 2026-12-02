@@ -34,10 +34,6 @@ export interface CauHinhPt {
   anHanPhut: number;
   /** Hạn đổi lịch trước giờ tập; undefined = theo hạn huỷ của từng gói. */
   hanDoiLichPhut?: number;
-  /** Huỷ muộn có trừ buổi; undefined = theo thiết lập của từng gói. */
-  huyMuonTruBuoi?: boolean;
-  /** Khi bật trừ: huỷ sát giờ hơn số phút này là huỷ muộn. */
-  hanHuyPhut?: number;
 }
 
 export interface DatCauHinhInput {
@@ -47,8 +43,6 @@ export interface DatCauHinhInput {
   anHanPhut: number;
   /** null = theo hạn huỷ của gói. */
   hanDoiLichPhut: number | null;
-  huyMuonTruBuoi: boolean;
-  hanHuyPhut: number | null;
 }
 
 /** Khung giờ trống (PTB-01): HLV rảnh trọn khung trong ca làm và giờ CLB. */

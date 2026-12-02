@@ -735,22 +735,6 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
 
-  /membership-change-requests/upgrade-options:
-    get:
-      operationId: listUpgradeOptions
-      tags: [membership-change]
-      summary: "[CURRENT] Target packages and amount to pay for upgrading a membership"
-      parameters:
-        - name: membershipId
-          in: query
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: >-
-            ApiResponse of { lyDoKhongDuoc, giaTriConLai, buoiConLai,
-            goi: [{ versionId, ten, gia, tienBu }] }
-
   /membership-change-requests/{id}:
     get:
       operationId: getChangeRequest

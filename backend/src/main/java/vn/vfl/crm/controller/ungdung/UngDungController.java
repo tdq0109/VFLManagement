@@ -13,7 +13,6 @@ import vn.vfl.crm.dto.ungdung.UngDungViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.UngDungAuthFilter;
 import vn.vfl.crm.service.ungdung.UngDungDanhTinh;
-import vn.vfl.crm.service.ungdung.UngDungLopService;
 import vn.vfl.crm.service.ungdung.UngDungService;
 
 import java.util.List;
@@ -26,12 +25,9 @@ public class UngDungController {
     private final UngDungDanhTinh danhTinh;
     private final UngDungService service;
 
-    private final UngDungLopService lopService;
-
-    public UngDungController(UngDungDanhTinh danhTinh, UngDungService service, UngDungLopService lopService) {
+    public UngDungController(UngDungDanhTinh danhTinh, UngDungService service) {
         this.danhTinh = danhTinh;
         this.service = service;
-        this.lopService = lopService;
     }
 
     @PostMapping("/dang-nhap-thu")
@@ -82,86 +78,6 @@ public class UngDungController {
     public List<UngDungViews.Buoi> lichHlv(HttpServletRequest req, @RequestParam(required = false) String tuNgay,
                                            @RequestParam(required = false) String denNgay) {
         return service.lichHlv(nguoi(req), tuNgay, denNgay);
-    }
-
-    @GetMapping("/lop")
-    public List<UngDungViews.LopBuoi> lop(HttpServletRequest req) {
-        return lopService.lopCuaToi(nguoi(req));
-    }
-
-    @PostMapping("/lop/{id}/dang-ky")
-    public void dangKyLop(HttpServletRequest req, @PathVariable String id) {
-        lopService.dangKy(nguoi(req), id);
-    }
-
-    @PostMapping("/lop/{id}/huy")
-    public void huyLop(HttpServletRequest req, @PathVariable String id) {
-        lopService.huy(nguoi(req), id);
-    }
-
-    @GetMapping("/hlv/lop")
-    public List<UngDungViews.LopBuoi> lopHlv(HttpServletRequest req) {
-        return lopService.lopCuaHlv(nguoi(req));
-    }
-
-    @GetMapping("/hlv/lop/{id}")
-    public List<UngDungViews.HocVien> hocVien(HttpServletRequest req, @PathVariable String id) {
-        return lopService.hocVien(nguoi(req), id);
-    }
-
-    @GetMapping("/hlv/lop/{id}/hoi-vien")
-    public List<UngDungViews.HocVienChon> timHoiVien(HttpServletRequest req, @PathVariable String id,
-                                                     @RequestParam(required = false) String q) {
-        return lopService.timHoiVien(nguoi(req), id, q);
-    }
-
-    @PostMapping("/hlv/lop/{id}/them")
-    public void themHocVien(HttpServletRequest req, @PathVariable String id, @RequestBody UngDungViews.ThemHocVien body) {
-        lopService.them(nguoi(req), id, body);
-    }
-
-    @PostMapping("/hlv/lop/{id}/bo/{dangKyId}")
-    public void boHocVien(HttpServletRequest req, @PathVariable String id, @PathVariable String dangKyId) {
-        lopService.bo(nguoi(req), id, dangKyId);
-    }
-
-    @GetMapping("/hlv/goi")
-    public List<UngDungViews.GoiHlv> goiHlv(HttpServletRequest req) {
-        return service.goiHlvPhuTrach(nguoi(req));
-    }
-
-    @GetMapping("/hlv/khung-trong")
-    public LichPtViews.KetQuaKhungTrong khungTrongHlv(HttpServletRequest req, @RequestParam String goiId,
-                                                      @RequestParam(required = false) String participantId,
-                                                      @RequestParam String ngay,
-                                                      @RequestParam(required = false) Integer thoiLuong) {
-        return service.khungTrongHlv(nguoi(req), goiId, participantId, ngay, thoiLuong);
-    }
-
-    @PostMapping("/hlv/pt")
-    public UngDungViews.Buoi datHo(HttpServletRequest req, @RequestBody UngDungViews.DatLich body) {
-        return service.datHo(nguoi(req), body);
-    }
-
-    @PostMapping("/hlv/pt/{id}/huy")
-    public UngDungViews.Buoi huyHlv(HttpServletRequest req, @PathVariable String id,
-                                    @RequestBody(required = false) UngDungViews.Huy body) {
-        return service.huyHlv(nguoi(req), id, body);
-    }
-
-    @GetMapping("/hlv/ban")
-    public UngDungViews.GioBan gioBan(HttpServletRequest req) {
-        return service.gioBan(nguoi(req));
-    }
-
-    @PostMapping("/hlv/ban")
-    public void baoBan(HttpServletRequest req, @RequestBody UngDungViews.BaoBan body) {
-        service.baoBan(nguoi(req), body);
-    }
-
-    @PostMapping("/hlv/ban/{id}/huy")
-    public void boBan(HttpServletRequest req, @PathVariable String id) {
-        service.boBan(nguoi(req), id);
     }
 
     @PostMapping("/hlv/pt/{id}/xac-nhan")

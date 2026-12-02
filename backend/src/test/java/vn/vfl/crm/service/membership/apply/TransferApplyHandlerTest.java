@@ -62,7 +62,6 @@ class TransferApplyHandlerTest {
     @Mock private UserRepository userRepository;
     @Mock private MemberProvisioningService memberProvisioningService;
     @Mock private TransferPolicyProvider transferPolicyProvider;
-    @Mock private vn.vfl.crm.repository.MembershipEntitlementRepository entitlementRepository;
 
     private TransferApplyHandler handler;
     private TenantUserPrincipal principal;
@@ -74,7 +73,7 @@ class TransferApplyHandlerTest {
         handler = new TransferApplyHandler(participantRepository, membershipChangeRepository,
                 branchAccessRepository, customerBranchRepository, accessTokenRepository,
                 bookingRepository, customerRepository, userRepository, memberProvisioningService,
-                transferPolicyProvider, nguoiNhan, new ObjectMapper(), entitlementRepository);
+                transferPolicyProvider, nguoiNhan, new ObjectMapper());
 
         principal = new TenantUserPrincipal(77L, "m@vfl.vn", "x", true,
                 List.of(new TenantUserPrincipal.TenantInfo(TENANT, "VFL", "VFL")),

@@ -5,7 +5,6 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
 import vn.vfl.crm.entity.hr.CompensationTerm;
 import vn.vfl.crm.entity.hr.LeaveRequest;
@@ -44,7 +43,7 @@ import java.util.Set;
  *       Chưa có chấm công → công thực tế ƯỚC TÍNH = ngày làm trong tháng (tính từ ngày vào làm tới
  *       ngày nghỉ việc) − ngày nghỉ có lương − ngày nghỉ không lương.</li>
  *   <li><b>Hoa hồng bán</b>: doanh số đã xác minh × % theo chức vụ. Doanh số = phiếu thu đã xác
- *       nhận có ngày thu trong tháng, trừ phí POS, bỏ VAT, không trừ hoàn tiền (L5); hợp đồng có nhiều người bán (sales_attributions)
+ *       nhận (thu − chi) có ngày thu trong tháng; hợp đồng có nhiều người bán (sales_attributions)
  *       thì chia đều, không có thì ghi cho sale phụ trách lead (31/10: không lùi về người lập). Chỉ
  *       hợp đồng — đơn bán tại quầy (vé ngày, hàng lẻ) là nghiệp vụ lễ tân, không tính hoa hồng.</li>
  *   <li><b>Lương dạy lớp</b>: mỗi buổi lớp / SGT có người tham dự = đơn giá × hệ số thời lượng
@@ -55,8 +54,7 @@ import java.util.Set;
 public class BangLuongService {
 
     static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
-    /** session_kind của buổi lớp. Lịch lớp nhóm ghi {@code group_class} (ck_sessions_1); các giá trị còn lại là dữ liệu cũ. */
-    static final Set<String> LOAI_LOP = Set.of("group_class", "class", "lop", "group", "sgt");
+    static final Set<String> LOAI_LOP = Set.of("class", "lop", "group", "sgt");
     static final Map<String, Double> HE_SO = new LinkedHashMap<>();
 
     static {
@@ -74,15 +72,12 @@ public class BangLuongService {
     private final HrCaiDatService caiDat;
     private final NghiPhepService nghi;
     private final AuditService audit;
-    private final HrParameterService hrParameters;
 
-    public BangLuongService(NhanVienService nv, HrCaiDatService caiDat, NghiPhepService nghi, AuditService audit,
-                            HrParameterService hrParameters) {
+    public BangLuongService(NhanVienService nv, HrCaiDatService caiDat, NghiPhepService nghi, AuditService audit) {
         this.nv = nv;
         this.caiDat = caiDat;
         this.nghi = nghi;
         this.audit = audit;
-        this.hrParameters = hrParameters;
     }
 
     /* ═══════════════ Lương của một người ═══════════════ */
@@ -92,7 +87,7 @@ public class BangLuongService {
     public NhanSuViews.LuongNhanVien luongCua(String id) {
         NhanVienService.Ctx c = nv.ctx();
         NhanVienService.HoSo h = nv.tai(c, id);
-        if (!NhanVienService.xemDuocLuong(c, h)) throw new ProblemException(403, "Bạn không xem được lương của người này.");
+        if (!NhanVienService.xemDuocBaoMat(c, h)) throw new ProblemException(403, "Bạn không xem được lương của người này.");
         return luongView(c, h);
     }
 
@@ -150,9 +145,8 @@ public class BangLuongService {
                 suaLuongDuoc(c, h));
     }
 
-    /** Đặt lương (UC-NS-04): sửa hồ sơ + xem lương, với người cấp thấp hơn hẳn. */
     static boolean suaLuongDuoc(NhanVienService.Ctx c, NhanVienService.HoSo h) {
-        return NhanVienService.capTren(c, h) && c.co(MaQuyenSrs.HR_MANAGE) && c.co(MaQuyenSrs.PAYROLL_VIEW);
+        return NhanVienService.capTren(c, h) && c.rank() >= NhanVienService.RANK.get("manager");
     }
 
     /* ═══════════════ BHXH ═══════════════ */
@@ -226,8 +220,7 @@ public class BangLuongService {
                 LocalDate a = NghiPhepService.ngayDau(r).isBefore(tu) ? tu : NghiPhepService.ngayDau(r);
                 LocalDate b = NghiPhepService.ngayCuoi(r).isAfter(den) ? den : NghiPhepService.ngayCuoi(r);
                 if (b.isBefore(a)) continue;
-                double n = (int) (java.time.temporal.ChronoUnit.DAYS.between(a, b) + 1) - demThu(a, b, off);
-                if (n > 0 && r.getDayPart() != null && !NghiPhepService.FULL_DAY.equals(r.getDayPart())) n = 0.5; // V71
+                int n = (int) (java.time.temporal.ChronoUnit.DAYS.between(a, b) + 1) - demThu(a, b, off);
                 if (Boolean.TRUE.equals(r.getIsPaid())) coLuong += n;
                 else khongLuong += n;
             }
@@ -237,8 +230,7 @@ public class BangLuongService {
             long tong = luong.getOrDefault(h.e().getId(), 0L);
             long chiPhi = Math.round(tong / (double) congChuan * (thucTe + coLuong));
             out.put(h.e().getId(), new NhanSuViews.DongLuongCoBan(NhanVienService.rutGon(h), tong, congChuan, thucTe,
-                    coLuong, khongLuong, Math.max(0, hrParameters.integer(c.tenantId(), h.e().getHomeBranch().getId(),
-                            HrParameterService.ANNUAL_LEAVE_DAYS, cuoi) - phepNamDaDung.getOrDefault(h.e().getId(), 0d)),
+                    coLuong, khongLuong, Math.max(0, NghiPhepService.PHEP_NAM - phepNamDaDung.getOrDefault(h.e().getId(), 0d)),
                     uocTinh, chiPhi));
         }
         return out;
@@ -357,7 +349,6 @@ public class BangLuongService {
                 .setParameter("den", ym.plusMonths(1).atDay(1).atStartOfDay(VN).toOffsetDateTime())
                 .getResultList();
         Map<Long, StaffProSkill> ps = proSkill(c.tenantId());
-        Map<Long, List<ClassRate>> classRates = classRates(c.tenantId());
         List<NhanSuViews.BuoiDay> buoi = new ArrayList<>();
         Map<Long, long[]> tong = new HashMap<>();
         for (Object[] r : rows) {
@@ -372,8 +363,7 @@ public class BangLuongService {
             int soNguoi = ((Number) r[8]).intValue();
             double heSo = phut >= 55 ? 1.0 : phut >= 40 ? 0.8 : 0.6;
             StaffProSkill p = hlvId == null ? null : ps.get(hlvId);
-            BigDecimal gia = sgt ? (p == null ? null : p.getRateSgt())
-                    : classRateAt(classRates, hlvId, bd.atZoneSameInstant(VN).toLocalDate(), p);
+            BigDecimal gia = p == null ? null : sgt ? p.getRateSgt() : p.getRateClass();
             String lyDo = hlvId == null ? "chua-gan-hlv" : soNguoi == 0 ? "chua-co-nguoi" : gia == null ? "chua-co-don-gia" : null;
             long tien = lyDo == null ? Math.round(gia.doubleValue() * heSo) : 0;
             buoi.add(new NhanSuViews.BuoiDay(String.valueOf(((Number) r[0]).longValue()), LeadFlow.iso(bd), (String) r[3],
@@ -389,51 +379,16 @@ public class BangLuongService {
         return new KetQuaDay(buoi, tong);
     }
 
-    /** Class rate of a pay term (UC-NS-04, S-05): the rate moved out of Pro Skill into compensation_terms. */
-    record ClassRate(LocalDate from, LocalDate until, BigDecimal rate) {}
-
-    /** employee_id → pay terms that carry a class rate, oldest first. */
-    private Map<Long, List<ClassRate>> classRates(Long tenantId) {
-        Map<Long, List<ClassRate>> out = new HashMap<>();
-        for (Object o : em.createNativeQuery("""
-                        select employee_id, valid_from, valid_until, class_rate from compensation_terms
-                         where tenant_id = :t and class_rate is not null order by valid_from""")
-                .setParameter("t", tenantId).getResultList()) {
-            Object[] r = (Object[]) o;
-            out.computeIfAbsent(((Number) r[0]).longValue(), k -> new ArrayList<>())
-                    .add(new ClassRate(toDate(r[1]), toDate(r[2]), (BigDecimal) r[3]));
-        }
-        return out;
-    }
-
-    /** Class rate on the session day: the pay term first; Pro Skill only while no term carries a rate. */
-    private static BigDecimal classRateAt(Map<Long, List<ClassRate>> rates, Long coachId, LocalDate day,
-                                          StaffProSkill proSkill) {
-        if (coachId != null) {
-            for (ClassRate r : rates.getOrDefault(coachId, List.of())) {
-                if (!r.from().isAfter(day) && (r.until() == null || !r.until().isBefore(day))) return r.rate();
-            }
-        }
-        return proSkill == null ? null : proSkill.getRateClass();
-    }
-
-    private static LocalDate toDate(Object o) {
-        if (o == null) return null;
-        if (o instanceof LocalDate d) return d;
-        if (o instanceof java.sql.Date d) return d.toLocalDate();
-        return LocalDate.parse(o.toString());
-    }
-
     /* ═══════════════ Nguồn số liệu ═══════════════ */
 
     /** Người trong phạm vi mà người gọi xem được lương. */
     List<NhanVienService.HoSo> nguoiXemLuong(NhanVienService.Ctx c, String locationId) {
-        return nv.trongPhamVi(c, locationId).stream().filter(h -> NhanVienService.xemDuocLuong(c, h)).toList();
+        return nv.trongPhamVi(c, locationId).stream().filter(h -> NhanVienService.xemDuocBaoMat(c, h)).toList();
     }
 
     static void yeuCauQuanLy(NhanVienService.Ctx c) {
-        if (!c.co(MaQuyenSrs.PAYROLL_VIEW)) {
-            throw new ProblemException(403, "Bạn chưa có quyền xem bảng lương (PAYROLL_VIEW).");
+        if (c.rank() < NhanVienService.RANK.get("manager")) {
+            throw new ProblemException(403, "Chỉ Quản lý CLB trở lên xem được bảng lương.");
         }
     }
 
@@ -498,19 +453,12 @@ public class BangLuongService {
      * <p>31/10: chỉ HỢP ĐỒNG ({@code orders.channel = 'contract'}). Đơn bán tại quầy (vé ngày, hàng lẻ —
      * {@code pos}) là nghiệp vụ lễ tân, không tính hoa hồng. Hợp đồng ghi cho người bán được gán
      * ({@code sales_attributions}, chia đều); chưa gán → sale phụ trách lead; không bao giờ người lập.
-     *
-     * <p>L5 (SRS Nhân sự): doanh số = phần phiếu thu phân bổ vào dòng hợp đồng, trừ phí POS phân bổ, bỏ VAT
-     * theo thuế suất của dòng — cùng công thức cột {@code legacy_wb_basis} của {@code v_daily_collections}.
-     * Chỉ phiếu thu ({@code receipt}); hoàn tiền cho khách KHÔNG trừ doanh số (GĐ-02). Phiếu thu bị huỷ
-     * không còn {@code confirmed} nên tự rơi khỏi tổng.
      */
     Map<Long, Long> doanhSo(Long tenantId, YearMonth ym) {
-        String sql = "with p as (select p.order_id, sum((pa.gross_amount - pa.allocated_pos_fee) / (1 + i.tax_rate)) as tien "
+        String sql = "with p as (select p.order_id, sum(case when p.direction = 'receipt' then p.amount else -p.amount end) as tien "
                 + "  from payments p join orders o on o.id = p.order_id "
-                + "  join payment_allocations pa on pa.payment_id = p.id "
-                + "  join order_items i on i.id = pa.order_item_id "
-                + "  where p.tenant_id = :t and p.status = 'confirmed' and p.direction = 'receipt' "
-                + "  and o.status <> 'cancelled' and o.channel = 'contract' "
+                + "  where p.tenant_id = :t and p.status = 'confirmed' and o.status <> 'cancelled' "
+                + "  and o.channel = 'contract' "
                 + "  and p.paid_at >= :tu and p.paid_at < :den group by p.order_id), "
                 + "a as (select distinct oi.order_id, sa.employee_id from sales_attributions sa "
                 + "  join order_items oi on oi.id = sa.order_item_id where sa.tenant_id = :t), "

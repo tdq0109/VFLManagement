@@ -43,9 +43,7 @@ class XepCaNhatKyIT {
         don();
         world.seedWorld(T, "t998");
         world.grantAllPermissions(T, CustomerScopeFixtures.ROLE_ADMIN);
-        // HR gates check permission codes since S-03 (V68), not role names.
-        TenantUserPrincipal p = world.principalWithAuthorities(T, CustomerScopeFixtures.ROLE_ADMIN,
-                java.util.Set.of("HR_VIEW", "HR_MANAGE"));
+        TenantUserPrincipal p = world.principal(T, CustomerScopeFixtures.ROLE_ADMIN);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
     }

@@ -1,6 +1,5 @@
 'use client';
 
-import { HrParametersPanel } from '@/features/hr-settings';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, Card, MoneyInput, Pill, QueryState } from '@/components/ui';
@@ -24,7 +23,6 @@ import { HANG_HLV, type CaiDatHr, type GiaTheoHang, type HangHlv, type LoaiHlv }
      Hoa hồng bán hàng    % theo chức vụ
      Đơn giá theo hạng    Junior / Senior / Master × lớp 60′ / SGT
      Danh mục loại HLV    loại + thẻ chuyên sâu gợi ý cho Pro Skill
-     HR parameters        leave rules, attendance window, thresholds by effective date (S-06, features/hr-settings)
    Bốn thẻ sau chỉ Giám đốc / CEO sửa (backend chặn thật); người khác xem. */
 
 export function CaiDatKhu() {
@@ -33,7 +31,6 @@ export function CaiDatKhu() {
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <BoPhanThe />
-      <HrParametersPanel />
       <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {q.data ? (
           <>

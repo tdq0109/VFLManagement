@@ -54,7 +54,6 @@ jobs:
       deploy: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.deploy == 'true' }}
       face: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.face == 'true' }}
       bridge: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bridge == 'true' }}
-      miniapp: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.miniapp == 'true' }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
@@ -72,8 +71,6 @@ jobs:
               - 'poc/face-checkin/**'
             bridge:
               - 'face-bridge/**'
-            miniapp:
-              - 'miniapp/**'
 
   # ───────────────────────── Backend: build + unit test ─────────────────────────
   backend-test:
@@ -161,30 +158,6 @@ jobs:
           name: backend-it-reports
           path: backend/target/surefire-reports/
           retention-days: 7
-
-  # ───────────────────────── Mini App A One: typecheck + test + build ─────────────────────────
-  # Chỉ kiểm, không deploy: Mini App phát hành qua Zalo, không chạy trên VPS.
-  miniapp-test:
-    name: Mini App — tsc, test, build
-    needs: changes
-    if: needs.changes.outputs.miniapp == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: miniapp
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: miniapp/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build:preview
-      - run: npm run build
 
   # ───────────────────────── Frontend: typecheck + lint + build ─────────────────────────
   frontend-test:

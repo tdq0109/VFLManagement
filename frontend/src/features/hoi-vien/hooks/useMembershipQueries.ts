@@ -1,4 +1,3 @@
-import type { ThamSoBaoPhi } from '../types';
 import { useQuery } from '@tanstack/react-query';
 import { keys } from '@/lib/query/keys';
 import { hoiVienApi } from '../api';
@@ -119,29 +118,6 @@ export function useConfirmedOrders(scope: object, enabled: boolean) {
     queryKey: keys.hoiVien.orders(scope),
     queryFn: () => hoiVienApi.confirmedOrders(),
     enabled,
-  });
-}
-
-export function useUpgradeOptions(membershipId: string, scope: object, enabled: boolean) {
-  return useQuery({
-    queryKey: [...keys.hoiVien.all, 'upgrade-options', scope, membershipId] as const,
-    queryFn: () => hoiVienApi.upgradeOptions(membershipId),
-    enabled,
-  });
-}
-
-export function useFeeQuote(params: ThamSoBaoPhi, scope: object, enabled: boolean) {
-  return useQuery({
-    queryKey: [...keys.hoiVien.all, 'fee-quote', scope, params] as const,
-    queryFn: () => hoiVienApi.feeQuote(params),
-    enabled,
-  });
-}
-
-export function usePackageSettings(scope: object) {
-  return useQuery({
-    queryKey: [...keys.hoiVien.all, 'package-settings', scope] as const,
-    queryFn: () => hoiVienApi.packageSettings(),
   });
 }
 

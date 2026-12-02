@@ -113,7 +113,7 @@ public class ThietBiKhuonMatWebhookController {
         ThietBiKhuonMatGhi.May may = sn.isEmpty() ? null : nhan.traMay(sn);
         if (may == null || id <= 0) return ResponseEntity.ok(Map.of("status", "ignored"));
         String s = lenh.ketQua(may, id, goc.path("ok").asBoolean(false), text(goc, "code"), text(goc, "detail"),
-                text(goc, "person_id"), text(goc, "photo"));
+                text(goc, "person_id"));
         return ResponseEntity.ok(Map.of("status", s == null ? "ignored" : s));
     }
 

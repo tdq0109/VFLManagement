@@ -8,6 +8,3 @@ export {
   type NhanVienStatus,
 } from './types';
 export { nhanVienApi } from './api';
-/* "Của tôi" (S-08, features/my-hr) reuses the leave cards in self-only mode. */
-export { DangKyOffThe } from './components/nghi-phep/DangKyOffThe';
-export { DonPhepThe } from './components/nghi-phep/DonPhepThe';

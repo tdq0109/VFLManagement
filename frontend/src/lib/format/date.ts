@@ -41,13 +41,6 @@ export function fmtDateTime(value: DateInput | null | undefined): string {
   return `${fmtDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
-/** Local time as 'HH:mm'; '—' when empty or unreadable. */
-export function fmtTime(value: DateInput | null | undefined): string {
-  const d = value == null ? null : asDate(value);
-  if (!d) return '—';
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
 /** 'DD/MM/YYYY' người dùng nhập → 'YYYY-MM-DD'. null nếu sai định dạng hoặc
     ngày không có thật (31/02). */
 export function vnDateToIso(input: string): string | null {

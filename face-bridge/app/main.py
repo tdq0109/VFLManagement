@@ -30,12 +30,7 @@ state: dict = {}
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if settings.device_protocol == "isup":
-        from .isup.gateway import IsupGateway  # loads the vendor SDK only in ISUP mode
-        worker = IsupGateway(engine)
-    else:
-        worker = MqttWorker(engine)
-    monitor, dispatcher = DeviceMonitor(engine), WebhookDispatcher(engine)
+    worker, monitor, dispatcher = MqttWorker(engine), DeviceMonitor(engine), WebhookDispatcher(engine)
     commands = CommandPoller(engine, worker)
     state.update(worker=worker, monitor=monitor, dispatcher=dispatcher, commands=commands)
     worker.start(); monitor.start(); dispatcher.start(); commands.start()

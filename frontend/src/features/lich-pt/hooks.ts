@@ -102,10 +102,7 @@ export const useDatTapThuPt = () => useLenhPt(lichPtApi.datTapThu, 'lichPt.tb.da
 export const useXacNhanPt = () => useLenhPt((id: string) => lichPtApi.xacNhan(id), 'lichPt.tb.daXacNhan');
 export const useDoiLichPt = () =>
   useLenhPt((v: { id: string; input: Parameters<typeof lichPtApi.doiLich>[1] }) => lichPtApi.doiLich(v.id, v.input), 'lichPt.tb.daDoi');
-export const useHuyPt = () => useLenhPt(
-  (v: { id: string; ghiChu: string; clbHuy: boolean }) => lichPtApi.huy(v.id, v.ghiChu, v.clbHuy),
-  'lichPt.tb.daHuy',
-);
+export const useHuyPt = () => useLenhPt((v: { id: string; ghiChu: string }) => lichPtApi.huy(v.id, v.ghiChu), 'lichPt.tb.daHuy');
 export const useCheckInPt = () => useLenhPt((id: string) => lichPtApi.checkIn(id), 'lichPt.tb.daCheckIn');
 export const useHoanThanhPt = () =>
   useLenhPt((v: { id: string; ghiChu?: string }) => lichPtApi.hoanThanh(v.id, v.ghiChu), 'lichPt.tb.daXong');
