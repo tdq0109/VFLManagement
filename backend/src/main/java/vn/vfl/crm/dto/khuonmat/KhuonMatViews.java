@@ -69,16 +69,8 @@ public final class KhuonMatViews {
      * 1–5 JPEG (data URL hoặc base64); {@code anhChinh} (1-based) là ảnh gửi máy cửa; {@code dongY} bắt buộc true;
      * {@code thietBiIds} các máy cần đẩy (rỗng = chỉ lưu hồ sơ, vd chỉ dùng webcam quầy).
      */
-    /**
-     * {@code captureDeviceId}: chụp bằng máy đó thay cho ảnh gửi lên ({@code anh} để trống, {@code thietBiIds} bỏ
-     * qua). Hồ sơ + đồng ý lưu ngay, ảnh về khi máy chụp xong.
-     */
     public record DangKyHoSo(String khachId, String nhanVienId, List<String> anh, Integer anhChinh, Boolean dongY,
-                             List<String> thietBiIds, String captureDeviceId) {
-        public DangKyHoSo(String khachId, String nhanVienId, List<String> anh, Integer anhChinh, Boolean dongY,
-                          List<String> thietBiIds) {
-            this(khachId, nhanVienId, anh, anhChinh, dongY, thietBiIds, null);
-        }
+                             List<String> thietBiIds) {
     }
 
     /** Trạng thái hồ sơ trên một máy: lệnh gần nhất ({@code upsert_person} / {@code delete_person}) và kết quả. */

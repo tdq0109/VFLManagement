@@ -41,9 +41,6 @@ export const lopNhomApi = {
   dangKy: (lopId: string): Promise<DangKyLop[]> => api.get<DangKyLop[]>(`${BASE}/lop/${lopId}/dang-ky`),
   taoDangKy: (lopId: string, khachId: string): Promise<DangKyLop> =>
     api.post<DangKyLop>(`${BASE}/lop/${lopId}/dang-ky`, { khachId }),
-  dangKyBuoi: (buoiId: string): Promise<DangKyLop[]> => api.get<DangKyLop[]>(`${BASE}/buoi/${buoiId}/dang-ky`),
-  taoDangKyBuoi: (buoiId: string, khachId: string): Promise<DangKyLop> =>
-    api.post<DangKyLop>(`${BASE}/buoi/${buoiId}/dang-ky`, { khachId }),
   huyDangKy: (id: string, lyDo?: string): Promise<DangKyLop> =>
     api.post<DangKyLop>(`${BASE}/dang-ky/${id}/huy`, { lyDo: lyDo ?? null }),
 };

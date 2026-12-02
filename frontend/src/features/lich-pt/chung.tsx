@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, NhomChon, Pill, type PillProps, VungNhap } from '@/components/ui';
+import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, Pill, type PillProps, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
@@ -106,12 +106,10 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
   const [anHan, setAnHan] = useState(String(ch.anHanPhut));
   const [theoGoi, setTheoGoi] = useState(ch.hanDoiLichPhut === undefined);
   const [hanGio, setHanGio] = useState(ch.hanDoiLichPhut === undefined ? '12' : String(ch.hanDoiLichPhut / 60));
-  const [truHuy, setTruHuy] = useState(ch.huyMuonTruBuoi === true);
-  const [hanHuyGio, setHanHuyGio] = useState(ch.hanHuyPhut === undefined ? '12' : String(ch.hanHuyPhut / 60));
   const luu = useDatCauHinhPt();
   const tenClb = locationId ? danhMuc.clb.find((c) => c.id === locationId)?.ten : undefined;
   const so = (v: string) => (v.trim() === '' ? NaN : Number(v));
-  const hopLe = Number.isInteger(so(mo)) && Number.isInteger(so(anHan)) && (theoGoi || so(hanGio) >= 0) && (!truHuy || (so(hanHuyGio) > 0 && so(hanHuyGio) <= 168));
+  const hopLe = Number.isInteger(so(mo)) && Number.isInteger(so(anHan)) && (theoGoi || so(hanGio) >= 0);
 
   return (
     <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('lichPt.cauHinh.tieuDe')} size="lg" focusODau>
@@ -127,8 +125,6 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
               moCheckInTruocPhut: so(mo),
               anHanPhut: so(anHan),
               hanDoiLichPhut: theoGoi ? null : Math.round(so(hanGio) * 60),
-              huyMuonTruBuoi: truHuy,
-              hanHuyPhut: truHuy ? Math.round(so(hanHuyGio) * 60) : null,
             },
             { onSuccess: onClose },
           );
@@ -180,32 +176,6 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
             {t('lichPt.cauHinh.gioTruocGioTap')}
           </label>
           <p className="text-xs text-muted">{t('lichPt.cauHinh.hanDoiLichGoiY')}</p>
-        </fieldset>
-
-        <fieldset className="space-y-2">
-          <label className="flex items-start gap-2 text-sm text-ink">
-            <input type="checkbox" className="mt-0.5" checked={truHuy} onChange={(e) => setTruHuy(e.target.checked)} />
-            <span>
-              <span className="font-medium">{t('lichPt.cauHinh.truHuyMuon')}</span>
-              <span className="block text-xs text-muted">{t('lichPt.cauHinh.truHuyMuonGoiY')}</span>
-            </span>
-          </label>
-          {truHuy ? (
-            <label className="flex flex-wrap items-center gap-2 text-sm text-ink">
-              {t('lichPt.cauHinh.huyMuonKhi')}
-              <input
-                type="number"
-                min={0.5}
-                max={168}
-                step={0.5}
-                aria-label={t('lichPt.cauHinh.soGioHuy')}
-                className="field h-8 w-24 py-1 text-sm max-xl:h-10"
-                value={hanHuyGio}
-                onChange={(e) => setHanHuyGio(e.target.value)}
-              />
-              {t('lichPt.cauHinh.gioTruocGioTap')}
-            </label>
-          ) : null}
         </fieldset>
 
         {luu.error ? <p className="text-sm text-bad">{loiCua(luu.error, t)}</p> : null}
@@ -960,31 +930,14 @@ function DoiLichForm({ b, danhMuc, onXong }: { b: BuoiPt; danhMuc?: DanhMucPt; o
 function HuyForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
   const t = useT();
   const [lyDo, setLyDo] = useState('');
-  const [ben, setBen] = useState('');
   const huy = useHuyPt();
-  /* Chỉ buổi đã xác nhận (không phải tập thử) mới có thể bị trừ buổi khi huỷ muộn. */
-  const hoiBen = b.trangThai === 'confirmed' && !b.leadId;
   return (
     <KhungForm tieuDe={t('lichPt.tt.huy')}>
       <p className="text-xs text-muted">{t('lichPt.goiY.huy')}</p>
-      {hoiBen ? (
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-ink">{t('lichPt.benHuy')}</p>
-          <NhomChon
-            aria-label={t('lichPt.benHuy')}
-            value={ben}
-            onChange={setBen}
-            options={[
-              { value: 'hoi-vien', label: t('lichPt.benHuyHoiVien') },
-              { value: 'clb', label: t('lichPt.benHuyClb') },
-            ]}
-          />
-        </div>
-      ) : null}
       <input className="field text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {huy.error ? <p className="text-sm text-bad">{loiCua(huy.error, t)}</p> : null}
       <div className="flex justify-end">
-        <Button size="sm" variant="danger" disabled={huy.isPending || !lyDo.trim() || (hoiBen && !ben)} onClick={() => huy.mutate({ id: b.id, ghiChu: lyDo.trim(), clbHuy: ben === 'clb' }, { onSuccess: onXong })}>
+        <Button size="sm" variant="danger" disabled={huy.isPending || !lyDo.trim()} onClick={() => huy.mutate({ id: b.id, ghiChu: lyDo.trim() }, { onSuccess: onXong })}>
           {t('lichPt.xacNhanHuy')}
         </Button>
       </div>

@@ -99,16 +99,8 @@ class CommandPoller(_Loop):
     def _run(self, cmd: dict):
         cid, sn, op = str(cmd.get("id")), str(cmd.get("deviceSn") or ""), str(cmd.get("operator") or "")
         info = dict(cmd.get("info") or {})
-        isup = hasattr(self.worker, "execute_command")
-        if (op not in ALLOWED_OPERATORS and not (isup and op == "CaptureFace")) or not sn:
+        if op not in ALLOWED_OPERATORS or not sn:
             self._report(cid, sn, False, "rejected", f"Bridge khong cho phep lenh '{op}'", None)
-            return
-        if isup:  # ISUP gateway: translated to ISAPI, no MQTT ack; CaptureFace also returns the photo
-            res = self.worker.execute_command(sn, op, info)
-            ok, code, detail, pid = res[:4]
-            self.stats["sent"] += 1
-            self.stats["ok" if ok else "failed"] += 1
-            self._report(cid, sn, ok, code, detail, pid, res[4] if len(res) > 4 else None)
             return
         info["facesluiceId"] = sn
         ack = self._send(sn, op, info)
@@ -144,8 +136,8 @@ class CommandPoller(_Loop):
         finally:
             self.worker.acks.drop(mid)
 
-    def _report(self, cid, sn, ok, code, detail, pid, extra=None):
-        body = {"id": cid, "device_sn": sn, "ok": ok, "code": code, "detail": detail, "person_id": pid, **(extra or {})}
+    def _report(self, cid, sn, ok, code, detail, pid):
+        body = {"id": cid, "device_sn": sn, "ok": ok, "code": code, "detail": detail, "person_id": pid}
         for attempt in range(3):
             try:
                 r = _signed_post(self.http, f"{settings.command_url}/ket-qua", body)

@@ -20,7 +20,7 @@ import { loiTruong, QuyTac } from './phan';
 
 const TOI_DA = 12;
 
-export function DangKyOffThe({ locationId, selfOnly = false }: { locationId?: string; /** "Của tôi" (S-08): only for oneself, no person picker. */ selfOnly?: boolean }) {
+export function DangKyOffThe({ locationId }: { locationId?: string }) {
   const t = useT();
   const id = useId();
   const dangKy = useDangKyOff();
@@ -61,7 +61,6 @@ export function DangKyOffThe({ locationId, selfOnly = false }: { locationId?: st
     <Card className="flex flex-col gap-3">
       <h3 className="text-base font-bold text-ink">{t('nhanSu.nghi.off.tieuDe')}</h3>
 
-      {selfOnly ? null : (
       <FormField label={t('nhanSu.nghi.nguoi')} htmlFor={`${id}-nguoi`}>
         <ChonNhanVien
           id={`${id}-nguoi`}
@@ -74,7 +73,6 @@ export function DangKyOffThe({ locationId, selfOnly = false }: { locationId?: st
           locationId={locationId}
         />
       </FormField>
-      )}
 
       <FormField label={t('nhanSu.nghi.off.ngay')} htmlFor={`${id}-ngay`} error={loiNgay}>
         <div className="flex gap-2">

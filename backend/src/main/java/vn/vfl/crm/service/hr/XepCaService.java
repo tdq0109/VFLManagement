@@ -950,7 +950,7 @@ public class XepCaService {
         ProblemException.Errors errors = new ProblemException.Errors();
         String ma = LeadFlow.trimToNull(in.ma());
         String ten = LeadFlow.trimToNull(in.ten());
-        if (ma != null && ma.length() > 30) errors.add("ma", "Mã ca tối đa 30 ký tự.");
+        if (ma == null || ma.length() > 30) errors.add("ma", "Nhập mã ca (tối đa 30 ký tự).");
         if (ten == null || ten.length() > 100) errors.add("ten", "Nhập tên ca (tối đa 100 ký tự).");
         LocalTime bd = gioPhut(in.batDau(), "batDau", errors);
         LocalTime kt = gioPhut(in.ketThuc(), "ketThuc", errors);
@@ -959,12 +959,6 @@ public class XepCaService {
         errors.throwIfAny("Mẫu ca chưa hợp lệ.");
         boolean quaDem = Boolean.TRUE.equals(in.quaDem()) || !kt.isAfter(bd);
         kiemThoiLuong(new Gio(bd, kt, quaDem, nghi, null));
-        // S-06: the code is optional on screen; an empty code on a new template is generated from its hours.
-        if (ma == null) {
-            ma = id == null ? generateTemplateCode(c.tenantId(), branch, bd, kt)
-                    : (String) motDong(em.createNativeQuery("select code from shift_templates where tenant_id = :t and id = :id")
-                            .setParameter("t", c.tenantId()).setParameter("id", id), "Không tìm thấy mẫu ca.")[0];
-        }
         ma = ma.toUpperCase();
         Number trung = (Number) em.createNativeQuery(
                         "select count(*) from shift_templates where tenant_id = :t and branch_id = :b and upper(code) = :ma and id <> :id")
@@ -1097,22 +1091,6 @@ public class XepCaService {
             }
             throw e;
         }
-    }
-
-    /**
-     * Code for a new shift template from its hours, unique in the club: "0600-1400", then "0600-1400-2", …
-     * (S-06: managers no longer type a code).
-     */
-    private String generateTemplateCode(long tenantId, long branchId, LocalTime start, LocalTime end) {
-        String base = String.format("%02d%02d-%02d%02d", start.getHour(), start.getMinute(), end.getHour(), end.getMinute());
-        for (int n = 1; n < 100; n++) {
-            String code = n == 1 ? base : base + "-" + n;
-            Number used = (Number) em.createNativeQuery(
-                            "select count(*) from shift_templates where tenant_id = :t and branch_id = :b and upper(code) = :c")
-                    .setParameter("t", tenantId).setParameter("b", branchId).setParameter("c", code).getSingleResult();
-            if (used.longValue() == 0) return code;
-        }
-        throw ProblemException.field(409, "Không sinh được mã ca.", "ma", "Nhập mã ca.");
     }
 
     private static Object[] motDong(Query q, String khongThay) {

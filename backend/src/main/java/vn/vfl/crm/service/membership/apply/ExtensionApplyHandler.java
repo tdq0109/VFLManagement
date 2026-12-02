@@ -64,13 +64,6 @@ public class ExtensionApplyHandler implements ChangeRequestApplyHandler {
                     "Ngày gia hạn (" + proposed + ") phải sau hạn hiện tại (" + current + ")");
         }
 
-        // Gói đã hết hạn (được nhận yêu cầu trong khoảng cho phép): hạn mới phải còn ở tương lai.
-        boolean hetHan = "expired".equals(membership.getStatus()) || !current.isAfter(context.appliedAt());
-        if (hetHan && !proposed.isAfter(context.appliedAt())) {
-            throw new PolicyViolationException("EXTENSION_NOT_FORWARD",
-                    "Ngày gia hạn (" + proposed + ") đã qua; huỷ yêu cầu và gửi lại");
-        }
-
         Tenant tenant = new Tenant();
         tenant.setId(context.tenantId());
 
@@ -97,9 +90,6 @@ public class ExtensionApplyHandler implements ChangeRequestApplyHandler {
                 .build());
 
         membership.setValidUntil(proposed);
-        if ("expired".equals(membership.getStatus())) {
-            membership.setStatus("active");
-        }
         membershipRepository.save(membership);
 
         log.debug("Extension applied to membership {}: {} -> {}",

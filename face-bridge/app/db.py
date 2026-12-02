@@ -69,17 +69,6 @@ device_status_log = Table(
     Column("at", DateTime, nullable=False),
 )
 
-# ISUP (Hikvision): people this bridge pushed to a terminal. employeeNo cannot contain '-', so events map back to
-# the CRM code and the name (ACS events carry neither) through this table.
-isup_persons = Table(
-    "isup_persons", metadata,
-    Column("sn", String(64), primary_key=True),
-    Column("employee_no", String(32), primary_key=True),
-    Column("custom_id", String(64)),
-    Column("name", String(255)),
-    Column("updated_at", DateTime, nullable=False),
-)
-
 # Hang doi day sang he thong noi bo (transactional outbox).
 outbox = Table(
     "outbox", metadata,

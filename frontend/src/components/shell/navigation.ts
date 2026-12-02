@@ -260,16 +260,13 @@ export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.lichPt', href: '/lich-pt', nhom: 'lichLop', permissionAny: ['MEMBER_VIEW'] },
   /* Lớp nhóm (CLS-01…03, SRS v2.2): LopNhomService — quản lý lớp CLASS_MANAGE, đăng ký CLASS_BOOK. */
   { labelKey: 'nav.lopNhom', href: '/lop-nhom', nhom: 'lichLop', permissionAny: ['CLASS_MANAGE', 'CLASS_BOOK'] },
-  /* "Của tôi" (S-08): every signed-in employee — own leave / day off, attendance, schedule. No permission. */
-  { labelKey: 'nav.me', href: '/me', nhom: 'nhanSu' },
   /* Nhóm "Nhân sự": Nhân viên · Tài khoản · Vai trò & quyền · Máy chấm công khuôn mặt. */
   {
     labelKey: 'nav.nhanVien',
     labelConKey: 'nav.nhom.nhanSu.nhanVien',
     href: '/nhan-vien',
     nhom: 'nhanSu',
-    /* SRS Nhân sự v1.1 (S-03): theo mã quyền, V68 cấp HR_VIEW cho Quản lý tổ trở lên. */
-    permissionAny: ['HR_VIEW'],
+    minRole: 'leader',
   },
   /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
 

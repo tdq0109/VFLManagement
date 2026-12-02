@@ -183,7 +183,7 @@ public class ProSkillService {
     }
 
     private NhanSuViews.ProSkill view(NhanVienService.Ctx c, NhanVienService.HoSo h, StaffProSkill p) {
-        boolean luong = NhanVienService.xemDuocLuong(c, h);
+        boolean luong = NhanVienService.xemDuocBaoMat(c, h);
         List<NhanSuViews.BangCap> bang;
         NhanSuViews.GioiThieu gt;
         try {

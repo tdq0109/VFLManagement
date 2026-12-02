@@ -47,11 +47,6 @@ public class LeaveRequest {
     @Column(name = "is_paid", nullable = false)
     private Boolean isPaid;
 
-    /** full | morning | afternoon (V71). Half day only on a one-day request; counts 0.5 day. */
-    @Column(name = "day_part", nullable = false, length = 10)
-    @lombok.Builder.Default
-    private String dayPart = "full";
-
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 

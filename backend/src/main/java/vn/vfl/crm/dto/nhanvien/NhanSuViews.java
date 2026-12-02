@@ -67,8 +67,7 @@ public final class NhanSuViews {
             String loai,
             String tuNgay,
             String denNgay,
-            /* 0.5 for a half day (V71) */
-            double soNgay,
+            int soNgay,
             boolean coLuong,
             /* requested | approved | rejected | cancelled */
             String trangThai,
@@ -79,9 +78,7 @@ public final class NhanSuViews {
             String duyetLuc,
             String ghiChuDuyet,
             boolean duyetDuoc,
-            boolean huyDuoc,
-            /* full | morning | afternoon (V71) */
-            String dayPart) {}
+            boolean huyDuoc) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DangKyOff(String nhanVienId, List<String> ngay) {}
@@ -91,9 +88,7 @@ public final class NhanSuViews {
     public record KetQuaDangKyOff(List<DonNghi> daGui, List<LoiNgay> loi) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record DonPhepInput(String nhanVienId, String loai, String tuNgay, String denNgay, String lyDo,
-                               /* full (default) | morning | afternoon — half day on a one-day request (V71) */
-                               String dayPart) {}
+    public record DonPhepInput(String nhanVienId, String loai, String tuNgay, String denNgay, String lyDo) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record QuyetDinh(String quyetDinh, String ghiChu) {}

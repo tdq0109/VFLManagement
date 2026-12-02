@@ -3,7 +3,7 @@ import { toast } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { useMotLuot } from '@/lib/query/motLuot';
-import { invalidateAffected, type DomainEvent } from '@/lib/query/keys';
+import { invalidateAffected, keys, type DomainEvent } from '@/lib/query/keys';
 import { nhanVienApi } from '../api';
 import { nhanSuApi } from '../nhanSuApi';
 import type {
@@ -12,6 +12,7 @@ import type {
   DangKyOffInput,
   DonGiaInput,
   DonPhepInput,
+  LuongInput,
   PhieuLuongInput,
   ProSkillInput,
   QuyetDinhInput,
@@ -71,6 +72,23 @@ export function useSuaBoPhan() {
     (v: { id: string; input: BoPhanInput }) => nhanVienApi.suaBoPhan(v.id, v.input),
     'nhanSu.boPhan.daLuu',
     'boPhanThayDoi',
+  );
+}
+
+export function useDatLuong() {
+  const qc = useQueryClient();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (v: { id: string; input: LuongInput }) => nhanVienApi.datLuong(v.id, v.input),
+      onSuccess: async (kq, v) => {
+        qc.setQueryData(keys.nhanVien.luong(v.id), kq);
+        await invalidateAffected(qc, 'nhanSuThayDoi');
+        toast.ok(t('nhanSu.luong.daLuu'));
+      },
+      onError: baoLoi,
+    }),
   );
 }
 

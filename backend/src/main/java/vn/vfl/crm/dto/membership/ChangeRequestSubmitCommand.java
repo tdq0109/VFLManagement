@@ -62,9 +62,6 @@ public class ChangeRequestSubmitCommand {
     /** extension: required. */
     private OffsetDateTime proposedValidUntil;
 
-    /** extension: số ngày muốn thêm — máy chủ tự tính ngày hết hạn mới (thay cho proposedValidUntil). */
-    private Integer extensionDays;
-
     /** transfer: required — the customer receiving the package. */
     private Long newCustomerId;
     /**
