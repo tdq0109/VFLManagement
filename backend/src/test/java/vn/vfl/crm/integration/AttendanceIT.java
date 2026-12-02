@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Attendance from the punch log (V67, UC-NS-08 / UC-NS-27) on the real schema with RLS: punches from every
+ * Attendance from the punch log (V69, UC-NS-08 / UC-NS-27) on the real schema with RLS: punches from every
  * source fold into one session per person per day, the session is matched with shifts, the front desk punches
  * by employee code, and the shift monitor reports on time / late / left early / missing / off shift.
  */

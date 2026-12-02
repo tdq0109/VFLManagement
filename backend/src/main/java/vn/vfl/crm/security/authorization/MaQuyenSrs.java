@@ -54,6 +54,8 @@ public final class MaQuyenSrs {
     public static final String PACKAGE_CHANGE_REQUEST = "PACKAGE_CHANGE_REQUEST";
     public static final String PACKAGE_CHANGE_APPROVE = "PACKAGE_CHANGE_APPROVE";
     public static final String PACKAGE_CHANGE_APPLY = "PACKAGE_CHANGE_APPLY";
+    /** V67: tự duyệt yêu cầu thay đổi gói do chính mình gửi. */
+    public static final String PACKAGE_CHANGE_SELF_APPROVE = "PACKAGE_CHANGE_SELF_APPROVE";
     public static final String CHECKIN_PERFORM = "CHECKIN_PERFORM";
     /** CHK-07: cho vào cửa ngoại lệ (Quản lý CLB). Danh mục: V30. */
     public static final String CHECKIN_OVERRIDE = "CHECKIN_OVERRIDE";
@@ -102,7 +104,7 @@ public final class MaQuyenSrs {
     /** V60: máy khuôn mặt — ghép người trên máy với khách / nhân viên. */
     public static final String FACE_PERSON_MAP = "FACE_PERSON_MAP";
 
-    // ───────────────────────────── SRS Nhân sự v1.1 (UC-NS-25), danh mục và cấp mặc định: V66
+    // ───────────────────────────── SRS Nhân sự v1.1 (UC-NS-25), danh mục và cấp mặc định: V68
     /** Xem danh sách, hồ sơ nhân viên trong phạm vi CLB. */
     public static final String HR_VIEW = "HR_VIEW";
     /** Thêm, sửa hồ sơ nhân viên (mã cũ HR_MANAGE vẫn tương đương STAFF_MANAGE). */
@@ -128,6 +130,7 @@ public final class MaQuyenSrs {
     static final List<String> QUYEN_DANG_KIEM = List.of(
             "CLUB_MANAGE", "SETTINGS_MANAGE", "PRODUCT_MANAGE", "LEAD_WORK", "VOUCHER_MANAGE",
             "VOUCHER_APPLY", "PACKAGE_CHANGE_REQUEST", "PACKAGE_CHANGE_APPROVE", "PACKAGE_CHANGE_APPLY",
+            "PACKAGE_CHANGE_SELF_APPROVE",
             "CHECKIN_PERFORM", "BOOKING_VIEW", "BOOKING_CREATE", "BOOKING_CONFIRM", "BOOKING_RESCHEDULE",
             "BOOKING_CANCEL", "PT_SESSION_OVERRIDE", "PT_SCHEDULE_MANAGE", "STAFF_MANAGE", "REPORT_SALES",
             "CUSTOMER_NAME_EDIT_APPROVE", "CUSTOMER_DEACTIVATE", "CUSTOMER_SEARCH",
@@ -139,7 +142,7 @@ public final class MaQuyenSrs {
             "CHECKIN_OVERRIDE",
             // V60 — máy khuôn mặt
             "FACE_DEVICE_MANAGE", "FACE_PERSON_MAP",
-            // V66 — Nhân sự
+            // V68 — Nhân sự
             "HR_VIEW", "HR_MANAGE", "HR_SETTINGS", "HR_PII_VIEW", "PAYROLL_VIEW", "PAYROLL_APPROVE", "PAYROLL_ISSUE",
             "ATTENDANCE_MANAGE");
 

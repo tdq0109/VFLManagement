@@ -183,7 +183,7 @@ export const keys = {
     leave: ['my-hr', 'leave'] as const,
     attendance: (date: string) => ['my-hr', 'attendance', date] as const,
   },
-  /* Attendance (V67): shift monitor and an employee's punches of a day. */
+  /* Attendance (V69): shift monitor and an employee's punches of a day. */
   attendance: {
     all: ['attendance'] as const,
     monitor: (locationId: string, date: string) => ['attendance', 'monitor', locationId, date] as const,
@@ -323,6 +323,7 @@ export const keys = {
     lop: (params: object) => ['lop-nhom', 'lop', params] as const,
     buoi: (params: object) => ['lop-nhom', 'buoi', params] as const,
     dangKy: (lopId: string) => ['lop-nhom', 'dang-ky', lopId] as const,
+    dangKyBuoi: (buoiId: string) => ['lop-nhom', 'dang-ky-buoi', buoiId] as const,
     hoiVien: (params: object) => ['lop-nhom', 'hoi-vien', params] as const,
   },
   baoCaoNgay: {

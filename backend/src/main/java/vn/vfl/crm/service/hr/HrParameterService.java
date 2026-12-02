@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * HR parameters with effective dates and an optional club scope (HR SRS v1.1, UC-NS-05; table hr_parameters
- * from V66, append-only).
+ * from V68, append-only).
  *
  * <p>The value on a day = the club's row with the latest {@code valid_from} not after that day, else the
  * company-wide row, else the SRS default (section 4.2 c). Rows are never updated: a change is a new row with a

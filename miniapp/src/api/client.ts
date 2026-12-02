@@ -68,6 +68,27 @@ export interface GioBan {
   ban: { id: string; batDau: string; ketThuc: string; lyDo?: string; tuHuyDuoc: boolean }[]
 }
 
+/** Một buổi lớp nhóm. `hanHuy`: hạn hội viên tự huỷ đăng ký lẻ. */
+export interface LopBuoi {
+  id: string
+  ten: string
+  danhMucTen?: string
+  batDau: string
+  ketThuc: string
+  hlvTen?: string
+  studioTen?: string
+  locationTen?: string
+  trangThai: string
+  siSoToiDa: number
+  soDangKy: number
+  dangKy?: 'buoi' | 'ca-khoa'
+  hanHuy?: string
+  thaoTac: ('dang-ky' | 'huy')[]
+}
+
+export interface HocVien { dangKyId: string; khachTen: string; caKhoa: boolean }
+export interface HocVienChon { khachId: string; hoTen: string; maKhach?: string }
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
     super(message)
@@ -121,6 +142,14 @@ export function taoApi(token: string) {
     khungTrongHlv: (goiId: string, participantId: string, ngay: string, thoiLuong: number) =>
       goi<KhungTrong>(`/hlv/khung-trong?${q({ goiId, participantId, ngay, thoiLuong })}`, token),
     datHo: (in_: { goiId: string; participantId?: string; batDau: string; thoiLuongPhut: number }) => goi<Buoi>('/hlv/pt', token, in_),
+    lop: () => goi<LopBuoi[]>('/lop', token),
+    dangKyLop: (id: string) => goi<null>(`/lop/${id}/dang-ky`, token, {}),
+    huyLop: (id: string) => goi<null>(`/lop/${id}/huy`, token, {}),
+    lopHlv: () => goi<LopBuoi[]>('/hlv/lop', token),
+    hocVien: (id: string) => goi<HocVien[]>(`/hlv/lop/${id}`, token),
+    timHocVien: (id: string, tim: string) => goi<HocVienChon[]>(`/hlv/lop/${id}/hoi-vien?${q({ q: tim })}`, token),
+    themHocVien: (id: string, khachId: string) => goi<null>(`/hlv/lop/${id}/them`, token, { khachId }),
+    boHocVien: (id: string, dangKyId: string) => goi<null>(`/hlv/lop/${id}/bo/${dangKyId}`, token, {}),
     gioBan: () => goi<GioBan>('/hlv/ban', token),
     baoBan: (in_: { locationId: string; ngay: string; batDau: string; ketThuc: string; lyDo: string }) => goi<null>('/hlv/ban', token, in_),
     boBan: (id: string) => goi<null>(`/hlv/ban/${id}/huy`, token, {}),

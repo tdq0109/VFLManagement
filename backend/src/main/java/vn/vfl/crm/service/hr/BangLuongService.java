@@ -227,7 +227,7 @@ public class BangLuongService {
                 LocalDate b = NghiPhepService.ngayCuoi(r).isAfter(den) ? den : NghiPhepService.ngayCuoi(r);
                 if (b.isBefore(a)) continue;
                 double n = (int) (java.time.temporal.ChronoUnit.DAYS.between(a, b) + 1) - demThu(a, b, off);
-                if (n > 0 && r.getDayPart() != null && !NghiPhepService.FULL_DAY.equals(r.getDayPart())) n = 0.5; // V68
+                if (n > 0 && r.getDayPart() != null && !NghiPhepService.FULL_DAY.equals(r.getDayPart())) n = 0.5; // V71
                 if (Boolean.TRUE.equals(r.getIsPaid())) coLuong += n;
                 else khongLuong += n;
             }

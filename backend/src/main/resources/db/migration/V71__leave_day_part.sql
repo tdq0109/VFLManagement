@@ -1,5 +1,5 @@
 -- =============================================================================
--- V68 — Half-day leave: morning / afternoon / full day (HR SRS v1.1, UC-NS-10, 01/12/2026)
+-- V71 — Half-day leave: morning / afternoon / full day (HR SRS v1.1, UC-NS-10, 01/12/2026)
 --
 -- leave_requests.day_part: full (default, every existing row) | morning | afternoon.
 -- A half day is allowed on a one-day request only and counts 0.5 day. starts_at / ends_at keep covering the
@@ -22,4 +22,4 @@ BEGIN
 END $$;
 
 COMMENT ON COLUMN public.leave_requests.day_part IS
-    'full | morning | afternoon (V68). Half day only on a one-day request, counts 0.5 day; weekly_off is always full.';
+    'full | morning | afternoon (V71). Half day only on a one-day request, counts 0.5 day; weekly_off is always full.';

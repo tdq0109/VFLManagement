@@ -68,7 +68,7 @@ public class NghiPhepService {
     static final String OFF = "weekly_off";
     static final Set<String> LOAI_PHEP = Set.of("annual_paid", "personal_paid", "unpaid", "sick_bhxh");
     static final Set<String> CO_LUONG = Set.of("annual_paid", "personal_paid");
-    /** V68: full day, or the morning / afternoon of a one-day request (0.5 day). */
+    /** V71: full day, or the morning / afternoon of a one-day request (0.5 day). */
     static final String FULL_DAY = "full";
     static final Set<String> DAY_PARTS = Set.of(FULL_DAY, "morning", "afternoon");
     private static final Set<String> DANG_HIEU_LUC = Set.of("requested", "approved");

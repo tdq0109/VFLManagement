@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
- * HR parameters with effective dates (HR SRS v1.1, UC-NS-05; table hr_parameters from V66). Matches
+ * HR parameters with effective dates (HR SRS v1.1, UC-NS-05; table hr_parameters from V68). Matches
  * {@code frontend/src/features/hr-settings/api.ts}. Numbers only for now; dates yyyy-MM-dd.
  */
 public final class HrParameterViews {

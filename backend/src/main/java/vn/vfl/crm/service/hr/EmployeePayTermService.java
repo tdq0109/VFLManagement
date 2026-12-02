@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Pay terms by effective date (HR SRS v1.1, UC-NS-04, BR-NS-03 / BR-NS-04; columns from V66).
+ * Pay terms by effective date (HR SRS v1.1, UC-NS-04, BR-NS-03 / BR-NS-04; columns from V68).
  *
  * <ul>
  *   <li>Two pay bases, both paid by workdays: {@code monthly} = fixed salary (Lương cứng), {@code daily} = pay per

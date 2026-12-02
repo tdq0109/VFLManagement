@@ -86,7 +86,7 @@ export const LOAI_PHEP: readonly Exclude<LoaiNghi, 'weekly_off'>[] = [
 export type TrangThaiDon = 'requested' | 'approved' | 'rejected' | 'cancelled';
 export const TRANG_THAI_DON: readonly TrangThaiDon[] = ['requested', 'approved', 'rejected', 'cancelled'];
 
-/** V68: full day, or the morning / afternoon of a one-day request (0.5 day). */
+/** V71: full day, or the morning / afternoon of a one-day request (0.5 day). */
 export type DayPart = 'full' | 'morning' | 'afternoon';
 
 export interface DonNghi {

@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { lopNhomApi } from './api';
 import {
   useBuoiLop,
+  useDangKyBuoi,
   useDangKyLop,
   useDanhMucLop,
   useDanhSachLop,
@@ -29,7 +30,7 @@ import type { BuoiLop, Lop, LuuLopInput, TrangThaiLop } from './types';
 
    Một lớp = tên, category, HLV đứng lớp, studio, sĩ số tối đa, ngày bắt đầu / kết thúc, lịch tuần (thứ +
    giờ + thời lượng). Lưu lớp là sinh các buổi; sửa lớp sinh lại các buổi tương lai; từng buổi sửa / huỷ
-   riêng được. Đăng ký hội viên theo lớp (cả khoá): cần gói hội viên có lớp nhóm (Class / Gym + Class)
+   riêng được. Đăng ký hội viên cả khoá (chi tiết lớp) hoặc từng buổi (lịch tuần): cần gói hội viên có lớp nhóm (Class / Gym + Class)
    đang hiệu lực tại CLB, không vượt sĩ số. */
 
 type Tab = 'lop' | 'lich' | 'danh-muc';
@@ -60,7 +61,7 @@ export function LopNhomScreen() {
       </div>
       {!locationId ? <p className="text-xs text-muted">{t('lopNhom.chonClb')}</p> : null}
       {tab === 'lop' ? <TabLop locationId={locationId} quanLy={quanLy} /> : null}
-      {tab === 'lich' ? <TabLich locationId={locationId} quanLy={quanLy} /> : null}
+      {tab === 'lich' ? <TabLich locationId={locationId} quanLy={quanLy} dangKy={quanLy || (Boolean(locationId) && coQuyenTaiClb(user, 'CLASS_BOOK', locationId))} /> : null}
       {tab === 'danh-muc' ? <TabDanhMuc locationId={locationId} quanLy={quanLy} /> : null}
     </div>
   );
@@ -234,6 +235,7 @@ function FormLop({ locationId, lop, onDong, onXong }: { locationId: string; lop:
     thoiLuongPhut: lop?.thoiLuongPhut ?? 60,
     thu: lop?.thu ?? [2, 4, 6],
     ghiChu: lop?.ghiChu ?? '',
+    hanHuyPhut: lop?.hanHuyPhut ?? 120,
   });
   const luu = useLenhLop((v: LuuLopInput) => (lop ? lopNhomApi.suaLop(lop.id, v) : lopNhomApi.taoLop(v)));
   const loi = luu.error instanceof ApiError ? luu.error.fieldErrors : {};
@@ -292,6 +294,18 @@ function FormLop({ locationId, lop, onDong, onXong }: { locationId: string; lop:
             </select>
           </FormField>
         </div>
+        <FormField label={t('lopNhom.hanHuy')} htmlFor={`${uid}-hh`} error={loi.hanHuyPhut} hint={t('lopNhom.hanHuyGoiY')}>
+          <input
+            id={`${uid}-hh`}
+            type="number"
+            min={0}
+            max={168}
+            step={0.5}
+            className="field"
+            value={(f.hanHuyPhut ?? 120) / 60}
+            onChange={(e) => doi('hanHuyPhut', Math.round(Number(e.target.value) * 60))}
+          />
+        </FormField>
         <FormField label={t('lopNhom.batDauLop')} htmlFor={`${uid}-bd`} required error={loi.batDau}>
           <NgayInput id={`${uid}-bd`} className="field" value={f.batDau} onChange={(e) => doi('batDau', e.target.value)} />
         </FormField>
@@ -545,7 +559,7 @@ function ChiTietLop({ lop, quanLy, onDong, onSua }: { lop: Lop | null; quanLy: b
 
 /* ════════════════════════ Tab Lịch tuần ════════════════════════ */
 
-function TabLich({ locationId, quanLy }: { locationId?: string; quanLy: boolean }) {
+function TabLich({ locationId, quanLy, dangKy }: { locationId?: string; quanLy: boolean; dangKy: boolean }) {
   const t = useT();
   const [dau, setDau] = useState(() => mondayOf(new Date()));
   const tuNgay = toIsoDate(dau);
@@ -586,7 +600,7 @@ function TabLich({ locationId, quanLy }: { locationId?: string; quanLy: boolean 
                   <button
                     key={b.id}
                     type="button"
-                    disabled={!quanLy || b.trangThai !== 'scheduled'}
+                    disabled={!dangKy || b.trangThai !== 'scheduled'}
                     onClick={() => setSua(b)}
                     className={cn(
                       'block w-full rounded-control border px-2 py-1 text-left text-xs',
@@ -607,12 +621,12 @@ function TabLich({ locationId, quanLy }: { locationId?: string; quanLy: boolean 
           })}
         </div>
       </QueryState>
-      {sua && locationId ? <SuaBuoi buoi={sua} locationId={locationId} onDong={() => setSua(null)} /> : null}
+      {sua && locationId ? <SuaBuoi buoi={sua} locationId={locationId} quanLy={quanLy} onDong={() => setSua(null)} /> : null}
     </>
   );
 }
 
-function SuaBuoi({ buoi, locationId, onDong }: { buoi: BuoiLop; locationId: string; onDong: () => void }) {
+function SuaBuoi({ buoi, locationId, quanLy, onDong }: { buoi: BuoiLop; locationId: string; quanLy: boolean; onDong: () => void }) {
   const t = useT();
   const studio = useStudio(locationId);
   const hlv = useHlvLop(locationId);
@@ -635,7 +649,9 @@ function SuaBuoi({ buoi, locationId, onDong }: { buoi: BuoiLop; locationId: stri
   const loi = luu.error instanceof ApiError ? luu.error.fieldErrors : {};
 
   return (
-    <HopThoai open onOpenChange={(m) => !m && onDong()} title={t('lopNhom.suaBuoi', { ten: buoi.ten })} description={fmtDateTime(buoi.batDau)} focusODau>
+    <HopThoai open onOpenChange={(m) => !m && onDong()} title={t(quanLy ? 'lopNhom.suaBuoi' : 'lopNhom.buoiTieuDe', { ten: buoi.ten })} description={fmtDateTime(buoi.batDau)} size="lg" focusODau>
+      <HocVienBuoi buoi={buoi} />
+      {quanLy ? (
       <VungNhap>
       <div className="grid gap-3 md:grid-cols-2">
         <FormField label={t('lopNhom.ngay')} htmlFor="sb-ngay" error={loi.batDau}>
@@ -681,7 +697,100 @@ function SuaBuoi({ buoi, locationId, onDong }: { buoi: BuoiLop; locationId: stri
         </div>
       </div>
       </VungNhap>
+      ) : null}
     </HopThoai>
+  );
+}
+
+/** Học viên của một buổi: cả khoá (chỉ xem, huỷ ở chi tiết lớp) và đăng ký riêng buổi này. */
+function HocVienBuoi({ buoi }: { buoi: BuoiLop }) {
+  const t = useT();
+  const ds = useDangKyBuoi(buoi.id);
+  const [q, setQ] = useState('');
+  const tim = useDebouncedValue(q.trim(), 300);
+  const [moThem, setMoThem] = useState(false);
+  const [hoiHuy, setHoiHuy] = useState<{ id: string; khachTen: string } | null>(null);
+  const hv = useHoiVienChon(buoi.locationId, tim, moThem);
+  const them = useLenhLop((khachId: string) => lopNhomApi.taoDangKyBuoi(buoi.id, khachId));
+  const huy = useLenhLop((id: string) => lopNhomApi.huyDangKy(id));
+  const hocVien = (ds.data ?? []).filter((d) => d.trangThai === 'registered');
+  const conCho = buoi.siSoToiDa - hocVien.length;
+  const [chuaBatDau] = useState(() => Date.parse(buoi.batDau) > Date.now());
+
+  return (
+    <section className="mb-4 space-y-2 border-b border-line pb-3 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold text-ink">{t('lopNhom.hocVienBuoi', { so: hocVien.length, toiDa: buoi.siSoToiDa })}</h3>
+        {chuaBatDau ? (
+          <Button size="sm" onClick={() => setMoThem((x) => !x)} disabled={conCho <= 0}>
+            <UserPlus className="h-4 w-4" aria-hidden />
+            {conCho <= 0 ? t('lopNhom.daDay') : t('lopNhom.themBuoiNay')}
+          </Button>
+        ) : null}
+      </div>
+      {moThem && conCho > 0 ? (
+        <div className="space-y-2">
+          <input type="search" className="field w-full" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('lopNhom.timHoiVien')} aria-label={t('lopNhom.timHoiVien')} />
+          {/* Lỗi không gắn ô đã báo bằng toast (useLenhLop); ở đây chỉ lỗi gắn hội viên (NOT_ELIGIBLE). */}
+          {them.error instanceof ApiError && them.error.fieldErrors.khachId ? <p className="text-xs text-bad">{them.error.fieldErrors.khachId}</p> : null}
+          <QueryState isLoading={hv.isLoading} isError={hv.isError} error={hv.error} isEmpty={(hv.data ?? []).length === 0} emptyText={t('lopNhom.khongCoHoiVien')}>
+            <ul className="max-h-52 divide-y divide-line overflow-y-auto rounded-control border border-line">
+              {(hv.data ?? []).map((h) => {
+                const daCo = hocVien.some((d) => d.khachId === h.khachId);
+                return (
+                  <li key={h.khachId} className="flex items-center gap-2 px-3 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium text-ink">{h.hoTen}</span>{' '}
+                      <span className="text-xs text-muted">{[h.maKhach, h.soDienThoai].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <Button size="sm" disabled={daCo || them.isPending} onClick={() => them.mutate(h.khachId, { onSuccess: () => toast.ok(t('lopNhom.daDangKy', { ten: h.hoTen })) })}>
+                      {daCo ? t('lopNhom.daCo') : t('lopNhom.dangKy')}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </QueryState>
+        </div>
+      ) : null}
+      <QueryState isLoading={ds.isLoading} isError={ds.isError} error={ds.error} isEmpty={hocVien.length === 0} emptyText={t('lopNhom.chuaCoHocVien')}>
+        <ul className="max-h-52 divide-y divide-line overflow-y-auto rounded-control border border-line">
+          {hocVien.map((d) => (
+            <li key={d.id} className="flex items-center gap-2 px-3 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium text-ink">{d.khachTen}</span>{' '}
+                <span className="text-xs text-muted">{[d.maKhach, d.soDienThoai].filter(Boolean).join(' · ')}</span>
+              </span>
+              {d.buoiId ? (
+                <Button size="sm" variant="ghost" disabled={huy.isPending} onClick={() => setHoiHuy(d)}>
+                  {t('lopNhom.huyDangKy')}
+                </Button>
+              ) : (
+                <Pill>{t('lopNhom.caKhoa')}</Pill>
+              )}
+            </li>
+          ))}
+        </ul>
+      </QueryState>
+      <ConfirmDialog
+        open={hoiHuy !== null}
+        onOpenChange={(o) => !o && setHoiHuy(null)}
+        title={t('lopNhom.huyDangKy')}
+        description={hoiHuy ? `${hoiHuy.khachTen} · ${buoi.ten} · ${fmtDateTime(buoi.batDau)}` : undefined}
+        confirmLabel={t('lopNhom.huyDangKy')}
+        danger
+        pending={huy.isPending}
+        onConfirm={() =>
+          hoiHuy &&
+          huy.mutate(hoiHuy.id, {
+            onSuccess: () => {
+              setHoiHuy(null);
+              toast.ok(t('lopNhom.daHuyDangKy'));
+            },
+          })
+        }
+      />
+    </section>
   );
 }
 

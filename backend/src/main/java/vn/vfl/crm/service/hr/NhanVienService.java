@@ -66,7 +66,7 @@ import java.util.regex.Pattern;
 @Service
 public class NhanVienService {
 
-    /* SRS Nhân sự v1.1 (UC-NS-25, S-03): kiểm mã quyền, không kiểm tên vai trò. V66 cấp HR_VIEW / HR_MANAGE cho
+    /* SRS Nhân sự v1.1 (UC-NS-25, S-03): kiểm mã quyền, không kiểm tên vai trò. V68 cấp HR_VIEW / HR_MANAGE cho
        đúng các vai trò trước đây đi qua cổng này (ADMIN, DIRECTOR, MANAGER, LEADER và người giữ mã cũ). */
     static final String READ = "hasAuthority('HR_VIEW')";
     /* STAFF_MANAGE (SRS v1.0) vẫn được nhận: vai trò giữ mã cũ EMPLOYEE_MANAGE / HR_MANAGE được MaQuyenSrs suy ra nó. */

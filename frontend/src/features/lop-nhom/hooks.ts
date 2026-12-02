@@ -60,3 +60,7 @@ export function useLenhLop<TVars, TData>(fn: (v: TVars) => Promise<TData>) {
     onError: baoLoi,
   });
 }
+
+export function useDangKyBuoi(buoiId: string) {
+  return useQuery({ queryKey: keys.lopNhom.dangKyBuoi(buoiId), queryFn: () => lopNhomApi.dangKyBuoi(buoiId) });
+}

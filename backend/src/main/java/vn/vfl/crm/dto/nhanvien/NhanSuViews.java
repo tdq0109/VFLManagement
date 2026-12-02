@@ -67,7 +67,7 @@ public final class NhanSuViews {
             String loai,
             String tuNgay,
             String denNgay,
-            /* 0.5 for a half day (V68) */
+            /* 0.5 for a half day (V71) */
             double soNgay,
             boolean coLuong,
             /* requested | approved | rejected | cancelled */
@@ -80,7 +80,7 @@ public final class NhanSuViews {
             String ghiChuDuyet,
             boolean duyetDuoc,
             boolean huyDuoc,
-            /* full | morning | afternoon (V68) */
+            /* full | morning | afternoon (V71) */
             String dayPart) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -92,7 +92,7 @@ public final class NhanSuViews {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DonPhepInput(String nhanVienId, String loai, String tuNgay, String denNgay, String lyDo,
-                               /* full (default) | morning | afternoon — half day on a one-day request (V68) */
+                               /* full (default) | morning | afternoon — half day on a one-day request (V71) */
                                String dayPart) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)

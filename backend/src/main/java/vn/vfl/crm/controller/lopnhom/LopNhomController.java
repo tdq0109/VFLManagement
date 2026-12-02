@@ -123,6 +123,16 @@ public class LopNhomController {
         return service.hoiVienHopLe(locationId, q);
     }
 
+    @GetMapping("/buoi/{id}/dang-ky")
+    public List<LopNhomViews.DangKy> dangKyBuoi(@PathVariable String id) {
+        return service.dangKyBuoi(id);
+    }
+
+    @PostMapping("/buoi/{id}/dang-ky")
+    public LopNhomViews.DangKy taoDangKyBuoi(@PathVariable String id, @RequestBody LopNhomViews.TaoDangKy body) {
+        return service.taoDangKyBuoi(id, body);
+    }
+
     @GetMapping("/lop/{id}/dang-ky")
     public List<LopNhomViews.DangKy> dangKy(@PathVariable String id) {
         return service.dangKy(id);

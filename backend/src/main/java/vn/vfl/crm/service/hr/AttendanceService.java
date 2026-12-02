@@ -26,7 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Attendance built from a punch log fed by every source (HR SRS v1.1, UC-NS-08, UC-NS-27; migration V67).
+ * Attendance built from a punch log fed by every source (HR SRS v1.1, UC-NS-08, UC-NS-27; migration V69).
  *
  * <ol>
  *   <li>Every punch is one row in {@code attendance_punches} (append-only, idempotency key against double
@@ -151,7 +151,7 @@ public class AttendanceService {
         return new PunchResult(punchId, sessionId, false, action, clockIn, clockOut);
     }
 
-    /** The day's session: clock-in within the day (club time), any source, sessions from before V67 included. */
+    /** The day's session: clock-in within the day (club time), any source, sessions from before V69 included. */
     private Session sessionOfDay(long tenantId, long employeeId, OffsetDateTime dayStart) {
         List<?> rows = em.createNativeQuery("""
                         select id, clock_in_at, clock_out_at, first_punch_id, last_punch_id from employee_attendance

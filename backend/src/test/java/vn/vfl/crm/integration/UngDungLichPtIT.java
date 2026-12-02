@@ -14,7 +14,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.dto.lopnhom.LopNhomViews;
 import vn.vfl.crm.service.lichpt.LichPtService;
+import vn.vfl.crm.service.lopnhom.LopNhomService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
 import vn.vfl.crm.support.RequiresTestDatabase;
 import vn.vfl.crm.support.TenantFixtures;
@@ -51,6 +53,7 @@ class UngDungLichPtIT {
     @Autowired private TenantFixtures tenants;
     @Autowired private WebApplicationContext web;
     @Autowired private LichPtService lichPt;
+    @Autowired private LopNhomService lopNhom;
 
     private MockMvc mvc;
     private CustomerScopeFixtures world;
@@ -245,6 +248,63 @@ class UngDungLichPtIT {
         return id;
     }
 
+    @Test
+    @DisplayName("Lớp nhóm: hội viên đăng ký / huỷ từng buổi theo hạn của lớp; HLV thêm, bỏ học viên buổi mình dạy")
+    void lopNhomTungBuoi() throws Exception {
+        long[] g = goi("Gym + Class", "active", "now() + interval '30 day'", 10);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("INSERT INTO membership_entitlements (tenant_id, membership_id, participant_id,"
+                    + " service_type_id, usage_kind, is_unlimited) VALUES (" + T + ", " + g[1]
+                    + ", " + g[2] + ", " + dichVu + ", 'class', true)");
+            quyen(st, CustomerScopeFixtures.ROLE_STAFF, "'CLASS_BOOK'");
+            quyen(st, CustomerScopeFixtures.ROLE_COACH, "'CLASS_BOOK'");
+        }
+        // Lớp học mỗi ngày từ ngày mai; hạn tự huỷ 7 ngày để buổi gần đã quá hạn, buổi xa còn hạn.
+        LocalDate mai = LocalDate.now(VN).plusDays(1);
+        String lopId;
+        var p = world.principal(T, CustomerScopeFixtures.ROLE_ADMIN, b1);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
+        try {
+            var dm = lopNhom.luuDanhMuc(null, new LopNhomViews.LuuDanhMuc("Yoga 996", null));
+            var studio = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S996", "Studio 996", 20));
+            lopId = lopNhom.taoLop(new LopNhomViews.LuuLop("Yoga 996", dm.id(), String.valueOf(b1), String.valueOf(hlv),
+                    studio.id(), 5, mai.toString(), mai.plusDays(12).toString(), "07:00", 60,
+                    List.of(1, 2, 3, 4, 5, 6, 7), null, 10080)).id();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        String gan = String.valueOf(so("SELECT id FROM sessions WHERE tenant_id = " + T + " AND series_id = " + lopId
+                + " ORDER BY starts_at LIMIT 1"));
+        String xa = String.valueOf(so("SELECT id FROM sessions WHERE tenant_id = " + T + " AND series_id = " + lopId
+                + " ORDER BY starts_at OFFSET 10 LIMIT 1"));
+        String hv = dangNhap("0901234567", "hoi-vien");
+        String pt = dangNhap("0911111111", "hlv");
+
+        assertThat(goiApi(get("/api/v1/ung-dung/lop"), hv, null)).startsWith("200").contains("Yoga 996").contains("dang-ky");
+        assertThat(goiApi(post("/api/v1/ung-dung/lop/" + gan + "/dang-ky"), hv, null)).startsWith("200");
+        assertThat(goiApi(post("/api/v1/ung-dung/lop/" + gan + "/dang-ky"), hv, null)).startsWith("409");
+        assertThat(goiApi(post("/api/v1/ung-dung/lop/" + gan + "/huy"), hv, null)).startsWith("409").contains("quá hạn");
+        assertThat(goiApi(post("/api/v1/ung-dung/lop/" + xa + "/dang-ky"), hv, null)).startsWith("200");
+        assertThat(goiApi(post("/api/v1/ung-dung/lop/" + xa + "/huy"), hv, null)).startsWith("200");
+
+        // Hội viên không dùng được đường của HLV; người khác không huỷ được đăng ký này.
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/lop/" + gan), hv, null)).startsWith("403");
+        assertThat(goiApi(post("/api/v1/ung-dung/lop/" + gan + "/huy"), dangNhap("0907654321", "hoi-vien"), null))
+                .startsWith("404");
+
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/lop"), pt, null)).startsWith("200").contains("Yoga 996");
+        String ds = goiApi(get("/api/v1/ung-dung/hlv/lop/" + gan), pt, null);
+        assertThat(ds).startsWith("200").contains("khachTen").doesNotContain("901 234");
+        String dk = lay(ds, "dangKyId");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/lop/" + xa + "/bo/" + dk), pt, null)).startsWith("404");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/lop/" + gan + "/bo/" + dk), pt, null)).startsWith("200");
+        assertThat(goiApi(post("/api/v1/ung-dung/hlv/lop/" + gan + "/them"), pt,
+                "{\"khachId\":\"" + khach + "\"}")).startsWith("200");
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/lop/" + gan + "/hoi-vien?q=a"), pt, null)).isEqualTo("200 []");
+    }
+
     // ═══════════════════════════════ Gọi API ═══════════════════════════════
 
     private String goiApi(MockHttpServletRequestBuilder req, String token, String body) throws Exception {
@@ -342,6 +402,7 @@ class UngDungLichPtIT {
     private void don() throws Exception {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             for (String s : List.of(
+                    "DELETE FROM class_registrations WHERE tenant_id = " + T,
                     "DELETE FROM booking_events WHERE tenant_id = " + T,
                     "DELETE FROM employee_busy_blocks WHERE tenant_id = " + T,
                     "DELETE FROM pt_booking_policies WHERE tenant_id = " + T,
@@ -351,6 +412,9 @@ class UngDungLichPtIT {
                     "DELETE FROM session_staff WHERE tenant_id = " + T,
                     "DELETE FROM sessions WHERE tenant_id = " + T,
                     "DELETE FROM membership_entitlements WHERE tenant_id = " + T,
+                    "DELETE FROM class_series WHERE tenant_id = " + T,
+                    "DELETE FROM class_categories WHERE tenant_id = " + T,
+                    "DELETE FROM spaces WHERE tenant_id = " + T + " AND code = 'S996'",
                     "DELETE FROM service_types WHERE tenant_id = " + T)) {
                 try {
                     st.executeUpdate(s);

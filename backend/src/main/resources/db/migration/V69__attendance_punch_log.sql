@@ -1,5 +1,5 @@
 -- =============================================================================
--- V67 — Attendance from a punch log fed by every source (HR SRS v1.1, UC-NS-08 / UC-NS-27, 30/11/2026)
+-- V69 — Attendance from a punch log fed by every source (HR SRS v1.1, UC-NS-08 / UC-NS-27, 30/11/2026)
 --
 -- 4-week plan: S-16B.
 --   1. attendance_punches: append-only punch log. Sources: DAH1017 face device, Face ID / QR at the front desk,
@@ -11,7 +11,7 @@
 --   3. Drops uq_employee_open_attendance ("one open session per employee"): a day with a single punch leaves
 --      the session without clock-out for the manager to complete (UC-NS-09) and no longer blocks the next day
 --      (the old OPEN_ATTENDANCE error).
--- Sessions from before V67 have no punches in the log: new punches still fold into that day's session.
+-- Sessions from before V69 have no punches in the log: new punches still fold into that day's session.
 -- Re-runnable.
 -- =============================================================================
 SET search_path = public, pg_catalog;
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS public.attendance_punches (
 CREATE INDEX IF NOT EXISTS ix_attendance_punches_employee ON public.attendance_punches (tenant_id, employee_id, punched_at);
 CREATE INDEX IF NOT EXISTS ix_attendance_punches_branch ON public.attendance_punches (tenant_id, branch_id, punched_at);
 COMMENT ON TABLE public.attendance_punches IS
-    'Attendance punch log from every source (V67, UC-NS-08). Append-only; employee_attendance sessions are folded from it.';
+    'Attendance punch log from every source (V69, UC-NS-08). Append-only; employee_attendance sessions are folded from it.';
 
 DO $$
 BEGIN
@@ -76,9 +76,9 @@ BEGIN
   END IF;
 END $$;
 COMMENT ON COLUMN public.employee_attendance.idempotency_key IS
-    'From V67: att:<employee>:<club-local date> — one session per person per day. Older sessions keep their key.';
-COMMENT ON COLUMN public.employee_attendance.late_minutes IS 'Minutes late against the start of the first shift of the day (V67).';
-COMMENT ON COLUMN public.employee_attendance.early_leave_minutes IS 'Minutes left early against the end of the last shift of the day (V67).';
+    'From V69: att:<employee>:<club-local date> — one session per person per day. Older sessions keep their key.';
+COMMENT ON COLUMN public.employee_attendance.late_minutes IS 'Minutes late against the start of the first shift of the day (V69).';
+COMMENT ON COLUMN public.employee_attendance.early_leave_minutes IS 'Minutes left early against the end of the last shift of the day (V69).';
 
 -- 3. No more "one open session per employee" --------------------------------------
 DROP INDEX IF EXISTS public.uq_employee_open_attendance;

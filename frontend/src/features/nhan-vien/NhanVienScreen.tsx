@@ -41,7 +41,7 @@ import { ThanhTab } from '@/components/ui';
      Cài đặt        bộ phận, mức đóng BH, % hoa hồng, giá theo hạng, danh mục HLV
 
    Khu hiện theo mã quyền (backend vẫn chặn thật): Bảng lương cần PAYROLL_VIEW,
-   Cài đặt cần PAYROLL_VIEW hoặc HR_SETTINGS (V66 cấp cho Quản lý CLB trở lên). CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
+   Cài đặt cần PAYROLL_VIEW hoặc HR_SETTINGS (V68 cấp cho Quản lý CLB trở lên). CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
 
 type Khu = 'danh-sach' | 'nghi-phep' | 'xep-ca' | 'cham-cong' | 'bang-luong' | 'pro-skill' | 'cai-dat';
 

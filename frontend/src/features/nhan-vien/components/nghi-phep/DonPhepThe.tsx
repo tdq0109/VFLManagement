@@ -31,7 +31,7 @@ export function DonPhepThe({ locationId, selfOnly = false }: { locationId?: stri
   const [tuNgay, setTuNgay] = useState('');
   const [denNgay, setDenNgay] = useState('');
   const [lyDo, setLyDo] = useState('');
-  /* V68: half day (morning / afternoon) only on a one-day request — "Đến ngày" follows "Từ ngày". */
+  /* V71: half day (morning / afternoon) only on a one-day request — "Đến ngày" follows "Từ ngày". */
   const [dayPart, setDayPart] = useState<DayPart>('full');
   const half = dayPart !== 'full';
   const soDu = useSoDuNghi(nguoi);
