@@ -14,6 +14,7 @@ import {
   type HoiVienProfileStatus,
 } from '../types';
 import { MembershipPackagePanel } from './MembershipPackagePanel';
+import { FaceIdPanel } from './FaceIdPanel';
 import { TakeCarePanel } from './TakeCarePanel';
 import { TrangThaiPill } from './TrangThaiPill';
 
@@ -100,6 +101,10 @@ export function HoiVienDetail({
   /* Cùng điều kiện với backend (MaQrVaoCuaService): lễ tân hoặc quản lý hội viên tại CLB của hồ sơ. */
   const coTheCapMaQr = coQuyenTaiClb(user, 'CHECKIN_PERFORM', hoiVien.locationId)
     || coQuyenTaiClb(user, 'MEMBER_MANAGE', hoiVien.locationId);
+  /* Cùng điều kiện với backend (ThietBiKhuonMatService.clbHoiVien): quyền check-in hoặc quyền máy khuôn mặt tại CLB. */
+  const coTheDangKyMat = coQuyenTaiClb(user, 'CHECKIN_PERFORM', hoiVien.locationId)
+    || coQuyenTaiClb(user, 'FACE_PERSON_MAP', hoiVien.locationId)
+    || coQuyenTaiClb(user, 'FACE_DEVICE_MANAGE', hoiVien.locationId);
   const reasonReady = !reasonRequired || reason.trim().length > 0;
 
   function closeConfirm() {
@@ -167,6 +172,15 @@ export function HoiVienDetail({
 
           {hoiVien.customerId && coTheCapMaQr ? (
             <MaQrVaoCua khachId={hoiVien.customerId} locationId={hoiVien.locationId} />
+          ) : null}
+
+          {hoiVien.customerId && coTheDangKyMat ? (
+            <FaceIdPanel
+              customerId={hoiVien.customerId}
+              hoTen={hoiVien.hoTen}
+              maHoiVien={hoiVien.maHoiVien}
+              locationId={hoiVien.locationId}
+            />
           ) : null}
 
           {canChangeStatus ? (
