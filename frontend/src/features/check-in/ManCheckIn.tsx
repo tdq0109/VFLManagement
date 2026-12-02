@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ThanhTab } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { DeskPunch } from '@/features/attendance';
 import { HoSoKhuonMatTab, NhatKyKhuonMat } from '@/features/thiet-bi-khuon-mat';
 import { CheckInScreen } from './CheckInScreen';
 
@@ -11,10 +12,11 @@ import { CheckInScreen } from './CheckInScreen';
      Tại quầy           tìm / quét QR / webcam, ghi lượt vào cửa (màn cũ)
      Đăng ký khuôn mặt  hồ sơ khuôn mặt của hội viên, gửi xuống máy dành cho hội viên
      Nhật ký vào cửa    sự kiện máy của hội viên (vào được, bị từ chối, lỗi)
+     Staff attendance   the receptionist punches staff in / out by QR card or employee code (S-16, UC-NS-08)
    Phần nhân viên ở Nhân viên › Chấm công; khai báo máy ở Cài đặt › Máy khuôn mặt.
    Tab đang mở nằm trên URL (?tab=) — gửi đường dẫn / F5 không mất. */
 
-const TABS = ['quay', 'dang-ky-mat', 'nhat-ky'] as const;
+const TABS = ['quay', 'dang-ky-mat', 'nhat-ky', 'cham-cong-nv'] as const;
 type Tab = (typeof TABS)[number];
 
 export function ManCheckIn() {
@@ -45,6 +47,7 @@ export function ManCheckIn() {
         {tab === 'quay' ? <CheckInScreen /> : null}
         {tab === 'dang-ky-mat' ? <HoSoKhuonMatTab doiTuong="hoi-vien" /> : null}
         {tab === 'nhat-ky' ? <NhatKyKhuonMat loai="khach" /> : null}
+        {tab === 'cham-cong-nv' ? <DeskPunch /> : null}
       </div>
     </div>
   );

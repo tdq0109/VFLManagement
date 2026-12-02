@@ -397,7 +397,7 @@ export function MauCaDialog({ data, onClose }: { data: BangCa; onClose: () => vo
         {form ? (
           <div className="space-y-3 rounded-card border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <FormField label={t('xepCa.maCa')} htmlFor="mc-ma" required>
+              <FormField label={t('xepCa.maCa')} htmlFor="mc-ma" hint={t('xepCa.codeAutoHint')}>
                 <input id="mc-ma" className="field text-sm uppercase" maxLength={30} value={form.ma} onChange={(e) => setForm({ ...form, ma: e.target.value })} />
               </FormField>
               <FormField label={t('xepCa.tenCa')} htmlFor="mc-ten" required>
@@ -421,7 +421,7 @@ export function MauCaDialog({ data, onClose }: { data: BangCa; onClose: () => vo
               <Button
                 data-nut-luu
                 size="sm"
-                disabled={luu.isPending || !form.ma.trim() || !form.ten.trim()}
+                disabled={luu.isPending || !form.ten.trim()}
                 onClick={() =>
                   luu.mutate(
                     {

@@ -164,6 +164,10 @@ public class CustomerScopeFixtures {
                     "DELETE FROM audit_logs WHERE tenant_id = " + tenantId,
                     // V63 — nhật ký take care trỏ vào members / employees.
                     "DELETE FROM member_take_cares WHERE tenant_id = " + tenantId,
+                    // V69 — punch log: sessions point at punches, punches point at face device events, and events
+                    // point back at sessions. Break the cycle before deleting any of them.
+                    "UPDATE employee_attendance SET first_punch_id = NULL, last_punch_id = NULL WHERE tenant_id = " + tenantId,
+                    "DELETE FROM attendance_punches WHERE tenant_id = " + tenantId,
                     // V60 — máy khuôn mặt: nhật ký trỏ vào lượt vào / chấm công / khách / nhân viên; máy trỏ vào users.
                     "DELETE FROM face_device_events WHERE tenant_id = " + tenantId,
                     "DELETE FROM face_device_commands WHERE tenant_id = " + tenantId,
@@ -172,6 +176,7 @@ public class CustomerScopeFixtures {
                     "DELETE FROM face_device_persons WHERE tenant_id = " + tenantId,
                     "DELETE FROM face_devices WHERE tenant_id = " + tenantId,
                     "DELETE FROM employee_attendance WHERE tenant_id = " + tenantId,
+                    "DELETE FROM employee_shifts WHERE tenant_id = " + tenantId,
                     // Child-before-parent, derived from the foreign keys that reference
                     // memberships / orders / customers. Getting this order wrong shows up as a
                     // cleanup failure on an unrelated test, so it is written out in full.

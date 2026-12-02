@@ -44,10 +44,6 @@ import java.util.*;
 @Slf4j
 public class ChangeRequestService {
 
-    /** Đọc số đã trả / thời hạn cho bảng "Trước / sau" của nâng cấp. Unit test tự dựng service thì null. */
-    @jakarta.persistence.PersistenceContext
-    private jakarta.persistence.EntityManager em;
-
     /** FAIL-04: đóng việc "chờ duyệt" ngay khi quyết định, không chờ SYS-05. Không bắt buộc: unit test tự dựng service. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBaoGhi;
@@ -57,7 +53,7 @@ public class ChangeRequestService {
        xem MaQuyenSrs — nên ai đang làm được việc nào vẫn làm được việc đó. */
 
     /** Submit a request. */
-    private static final String PERM_REQUEST = "PACKAGE_CHANGE_REQUEST";
+    static final String PERM_REQUEST = "PACKAGE_CHANGE_REQUEST";
 
     /**
      * Decide a request. The contract code is {@code MEMBERSHIP_CHANGE_APPROVE}, deliberately
@@ -70,6 +66,7 @@ public class ChangeRequestService {
 
     /** Apply an approved request — HV10. Referenced only for allowedActions. */
     public static final String PERM_APPLY = "PACKAGE_CHANGE_APPLY";
+    public static final String PERM_SELF_APPROVE = "PACKAGE_CHANGE_SELF_APPROVE";
 
     private static final Set<String> TYPES = Set.of(
             "extension", "transfer", "upgrade", "cancellation", "free_activation");
@@ -88,6 +85,10 @@ public class ChangeRequestService {
     /** ORD-06: đơn phí của yêu cầu có phí. */
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.sales.PhiYeuCauService phiYeuCau;
+
+    /** MEM-08. Trường, không qua constructor (test đơn vị dựng service không có nó). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private NangCapGoiService nangCap;
 
     /** RV-T27: hạn mức gia hạn miễn phí Quản lý CLB tự duyệt. */
     @org.springframework.beans.factory.annotation.Autowired
@@ -147,7 +148,14 @@ public class ChangeRequestService {
             return toResponse(principal, existing);
         }
 
+        if ("extension".equals(cmd.getRequestType())) chuanBiGiaHan(tenantId, membership, cmd);
+
         TypedPayload payload = validateTyped(tenantId, cmd, branchId);
+
+        if ("upgrade".equals(cmd.getRequestType()) && nangCap != null) {
+            payload = payload.voiProposal(themBaoGia(payload.proposalJson(),
+                    nangCap.baoGia(membership, cmd.getTargetProductVersionId())));
+        }
 
         changeRequestRepository.lockMembershipRequests(0x43485247, cmd.getMembershipId());
 
@@ -178,6 +186,8 @@ public class ChangeRequestService {
                 .newCustomer(payload.newCustomer())
                 .oldParticipant(payload.oldParticipant())
                 .proposedValidUntil(cmd.getProposedValidUntil())
+                .targetProductVersionId("upgrade".equals(cmd.getRequestType())
+                        ? cmd.getTargetProductVersionId() : null)
                 .proposal(payload.proposalJson())
                 .transferFeeAmount(payload.transferFeeAmount())
                 .transferFeeReason(payload.transferFeeReason())
@@ -200,13 +210,53 @@ public class ChangeRequestService {
         return toResponse(principal, request);
     }
 
+    /** Gói hết hạn chỉ gia hạn được trong khoảng cho phép; số ngày → ngày hết hạn mới. */
+    private void chuanBiGiaHan(Long tenantId, Membership membership, ChangeRequestSubmitCommand cmd) {
+        OffsetDateTime luc = OffsetDateTime.now();
+        var thamSo = thamSoGoi == null ? vn.vfl.crm.service.thamso.ThamSoGoi.GiaHanHetHan.MAC_DINH
+                : thamSoGoi.giaHanHetHan(tenantId);
+        if (thamSo == null) thamSo = vn.vfl.crm.service.thamso.ThamSoGoi.GiaHanHetHan.MAC_DINH;
+        String lyDo = GiaHanLuat.lyDoKhongGiaHan(membership, thamSo, luc);
+        if (lyDo != null) {
+            throw new ProblemException(409, lyDo, null, "EXTENSION_EXPIRED");
+        }
+        boolean hetHan = GiaHanLuat.daHetHan(membership, luc);
+        if (cmd.getExtensionDays() != null) {
+            if (cmd.getExtensionDays() < 1 || cmd.getExtensionDays() > 3650) {
+                throw new FieldValidationException("extensionDays", "Số ngày từ 1 đến 3650.");
+            }
+            if (membership.getValidUntil() == null) {
+                throw new FieldValidationException("extensionDays", "Gói chưa có ngày hết hạn để gia hạn.");
+            }
+            cmd.setProposedValidUntil((hetHan ? luc : membership.getValidUntil()).plusDays(cmd.getExtensionDays()));
+        }
+        if (hetHan && cmd.getProposedValidUntil() != null && !cmd.getProposedValidUntil().isAfter(luc)) {
+            throw new FieldValidationException("proposedValidUntil", "Ngày hết hạn mới phải sau hôm nay.");
+        }
+    }
+
     /** What validation produced: the resolved FK plus the JSONB to store. */
     private record TypedPayload(Customer newCustomer, MembershipParticipant oldParticipant,
                                 String proposalJson,
                                 java.math.BigDecimal transferFeeAmount,
                                 String transferFeeReason,
                                 String cancelInitiator,
-                                String extensionReason) {}
+                                String extensionReason) {
+        TypedPayload voiProposal(String json) {
+            return new TypedPayload(newCustomer, oldParticipant, json, transferFeeAmount, transferFeeReason,
+                    cancelInitiator, extensionReason);
+        }
+    }
+
+    private String themBaoGia(String json, NangCapGoiService.BaoGia gia) {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> m = objectMapper.readValue(json, LinkedHashMap.class);
+            return objectMapper.writeValueAsString(NangCapGoiService.ghiBaoGia(m, gia));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("Không ghi được báo giá nâng cấp", e);
+        }
+    }
 
     /**
      * Per-type validation, done here rather than left to the database.
@@ -438,7 +488,8 @@ public class ChangeRequestService {
 
         // Requester ≠ approver. The contract names this as P06's default, and it is the one
         // control that is meaningful even before the rest of P06 lands.
-        /* BR-29: không tự duyệt — kể cả Quản lý CLB với huỷ gói / chuyển nhượng. Đợt C: trả 403
+        /* V67: người giữ PACKAGE_CHANGE_SELF_APPROVE được tự duyệt. Còn lại giữ BR-29:
+           không tự duyệt — kể cả Quản lý CLB với huỷ gói / chuyển nhượng. Đợt C: trả 403
            mã SRS SELF_APPROVAL_NOT_ALLOWED (trước là 422 SELF_APPROVAL_FORBIDDEN) để mọi luồng
            duyệt (giảm tay, hoàn tiền, yêu cầu gói) báo cùng một mã. */
         /* MEM-09 / RV-T27 / BR-29 (QĐ11): gia hạn MIỄN PHÍ tới hạn mức (mặc định 7 ngày) Quản lý CLB
@@ -446,6 +497,7 @@ public class ChangeRequestService {
            (AC-045). */
         boolean giaHanMienPhi = GiaHanLuat.mienPhi(request);
         boolean trongHanMuc = GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi(), principal.getActiveTenantId()));
+        boolean tuDuyet = permissionEvaluator.hasPermission(principal, PERM_SELF_APPROVE, branchId);
         boolean banDieuHanh = permissionEvaluator.hasPermission(principal, GiaHanLuat.PERM_BAN_DIEU_HANH, branchId);
         if ("approved".equals(target) && giaHanMienPhi && !trongHanMuc && !banDieuHanh) {
             throw new ProblemException(403, "Gia hạn " + GiaHanLuat.soNgay(request) + " ngày vượt hạn mức Quản lý CLB tự duyệt ("
@@ -454,7 +506,7 @@ public class ChangeRequestService {
         }
         if (request.getRequestedBy() != null
                 && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())
-                && !trongHanMuc) {
+                && !trongHanMuc && !tuDuyet) {
             throw new ProblemException(403, "Người gửi yêu cầu không được tự duyệt yêu cầu của mình",
                     null, "SELF_APPROVAL_NOT_ALLOWED");
         }
@@ -498,6 +550,10 @@ public class ChangeRequestService {
     }
 
     private void lapDonPhiNeuCo(Long tenantId, MembershipChangeRequest request) {
+        if ("upgrade".equals(request.getRequestType()) && nangCap != null
+                && phiYeuCau.donPhiCuaYeuCau(tenantId, request.getId()).isEmpty()) {
+            nangCap.lapDon(request);
+        }
         if ("extension".equals(request.getRequestType()) && GiaHanLuat.CO_PHI.equals(request.getExtensionReason())) {
             /* MEM-09 (c) / AC-104: gia hạn có phí — đơn phí theo bảng phí gia hạn (đơn giá ngày × số
                ngày); ngày hết hạn chỉ cộng sau khi đơn phí thu đủ. */
@@ -593,7 +649,8 @@ public class ChangeRequestService {
         boolean isRequester = request.getRequestedBy() != null
                 && Objects.equals(request.getRequestedBy().getId(), principal.getUserId())
                 /* RV-T27: gia hạn miễn phí trong hạn mức — Quản lý CLB tự duyệt được. */
-                && !GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi, principal.getActiveTenantId()));
+                && !GiaHanLuat.tuDuyetDuoc(request, GiaHanLuat.hanMucTuDuyet(thamSoGoi, principal.getActiveTenantId()))
+                && !permissionEvaluator.hasPermission(principal, PERM_SELF_APPROVE, branchId);
 
         boolean canApprove = permissionEvaluator.hasPermission(principal, PERM_APPROVE, branchId);
         boolean canApply = permissionEvaluator.hasPermission(principal, PERM_APPLY, branchId);
@@ -651,14 +708,9 @@ public class ChangeRequestService {
             if (target != null) {
                 builder.proposedProductName(target.getProduct() == null ? null : target.getProduct().getName());
                 if (canReadFinance) {
-                    java.math.BigDecimal giaMoi = vn.vfl.crm.service.sales.pricing.ThueVat.tuChuaThue(
-                            Optional.ofNullable(target.getListPriceGross()).orElse(java.math.BigDecimal.ZERO),
-                            Optional.ofNullable(target.getTaxRate()).orElse(java.math.BigDecimal.ZERO)).gross();
-                    java.math.BigDecimal conLai = giaTriConLai(membership);
-                    if (conLai != null) {
-                        builder.remainingValue(conLai).newPackagePrice(giaMoi)
-                                .priceDifference(giaMoi.subtract(conLai));
-                    }
+                    builder.remainingValue(soTrongProposal(request, "giaTriConLai"))
+                            .newPackagePrice(soTrongProposal(request, "giaGoiMoi"))
+                            .priceDifference(soTrongProposal(request, "tienBu"));
                 }
             }
         }
@@ -680,38 +732,13 @@ public class ChangeRequestService {
         }
     }
 
-    /**
-     * MEM-08: giá trị còn lại = số đã trả cho gói × số ngày còn lại ÷ tổng số ngày mua (không tính
-     * ngày tặng). Số đã trả = khoản thu Đã xác nhận phân bổ vào dòng đơn của gói. Tổng ngày mua = thời
-     * hạn của phiên bản đã bán × số lượng, tính từ ngày bắt đầu; ngày còn lại không vượt tổng ngày mua
-     * (ngày tặng / gia hạn miễn phí không mang giá trị tiền). Ngày tính theo giờ CLB.
-     */
-    private java.math.BigDecimal giaTriConLai(Membership membership) {
-        if (em == null || membership.getOrderItem() == null || membership.getValidFrom() == null) return null;
-        Object[] r = (Object[]) em.createNativeQuery("""
-                        select coalesce((select sum(pa.gross_amount) from payment_allocations pa
-                                           join payments p on p.id = pa.payment_id
-                                          where pa.tenant_id = m.tenant_id and pa.order_item_id = m.order_item_id
-                                            and p.status = 'confirmed' and p.direction = 'receipt'), 0) as da_tra,
-                               ((m.valid_from at time zone b.timezone)
-                                  + make_interval(months => coalesce(v.duration_months, 0) * coalesce(oi.quantity, 1),
-                                                  days => coalesce(v.duration_days, 0) * coalesce(oi.quantity, 1)))::date
-                                 - (m.valid_from at time zone b.timezone)::date as tong_ngay,
-                               greatest(0, (m.valid_until at time zone b.timezone)::date
-                                             - (now() at time zone b.timezone)::date) as con_ngay
-                          from memberships m
-                          join order_items oi on oi.id = m.order_item_id
-                          join orders o on o.id = oi.order_id
-                          join branches b on b.id = o.branch_id
-                          join product_versions v on v.id = oi.product_version_id
-                         where m.id = :m""")
-                .setParameter("m", membership.getId()).getSingleResult();
-        java.math.BigDecimal daTra = new java.math.BigDecimal(r[0].toString());
-        int tong = ((Number) r[1]).intValue();
-        if (tong <= 0) return null;
-        int con = Math.min(((Number) r[2]).intValue(), tong);
-        return daTra.multiply(java.math.BigDecimal.valueOf(con))
-                .divide(java.math.BigDecimal.valueOf(tong), 0, java.math.RoundingMode.HALF_UP);
+    private java.math.BigDecimal soTrongProposal(MembershipChangeRequest request, String khoa) {
+        try {
+            var node = objectMapper.readTree(request.getProposal());
+            return node.hasNonNull(khoa) ? new java.math.BigDecimal(node.get(khoa).asText()) : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════

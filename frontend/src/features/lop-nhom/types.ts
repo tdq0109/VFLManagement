@@ -44,6 +44,8 @@ export interface Lop {
   ghiChu: string | null;
   soBuoi: number;
   soBuoiConLai: number;
+  /** Hội viên tự huỷ đăng ký muộn nhất trước giờ học bao nhiêu phút. */
+  hanHuyPhut: number;
 }
 
 export interface LuuLopInput {
@@ -59,6 +61,7 @@ export interface LuuLopInput {
   thoiLuongPhut: number;
   thu: number[];
   ghiChu?: string;
+  hanHuyPhut?: number;
 }
 
 export interface BuoiLop {
@@ -93,6 +96,8 @@ export interface DangKyLop {
   nguoiDangKy: string | null;
   huyLuc: string | null;
   lyDoHuy: string | null;
+  /** Trống = đăng ký cả khoá. */
+  buoiId?: string | null;
 }
 
 export interface HoiVienChon {

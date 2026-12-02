@@ -48,7 +48,11 @@ public final class LichPtViews {
             /* PTB-06/08: ân hạn sau giờ bắt đầu (phút) — còn check-in được; quá thì ghi Vắng */
             int anHanPhut,
             /* PTB-04: hạn đổi lịch trước giờ tập (phút); null = theo hạn huỷ của từng gói */
-            Integer hanDoiLichPhut) {}
+            Integer hanDoiLichPhut,
+            /* V65: huỷ muộn có trừ buổi; null = theo thiết lập của từng gói */
+            Boolean huyMuonTruBuoi,
+            /* khi bật trừ: huỷ sát giờ hơn số phút này là huỷ muộn */
+            Integer hanHuyPhut) {}
 
     public record DanhMuc(List<Clb> clb, List<Hlv> hlv, Quyen quyen, CauHinh cauHinh) {}
 
@@ -217,11 +221,17 @@ public final class LichPtViews {
 
     public record DoiLich(String batDau, Integer thoiLuongPhut, String hlvId, String lyDo) {}
 
-    public record GhiChu(String ghiChu) {}
+    /** {@code clbHuy} chỉ dùng khi huỷ: CLB / HLV là bên huỷ nên không trừ buổi của hội viên. */
+    public record GhiChu(String ghiChu, Boolean clbHuy) {
+        public GhiChu(String ghiChu) {
+            this(ghiChu, null);
+        }
+    }
 
     /** Sửa luật thời gian; locationId trống = luật chung. hanDoiLichPhut null = theo hạn huỷ của gói. */
     public record DatCauHinh(String locationId, Boolean canXacNhan, Integer moCheckInTruocPhut,
-                             Integer anHanPhut, Integer hanDoiLichPhut) {}
+                             Integer anHanPhut, Integer hanDoiLichPhut, Boolean huyMuonTruBuoi,
+                             Integer hanHuyPhut) {}
 
     /**
      * Override: đặt thẳng trạng thái, có lý do. {@code buoi}: {@code giu} (không đụng sổ),

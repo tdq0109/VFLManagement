@@ -6,6 +6,7 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { keys } from '@/lib/query/keys';
 import { hoiVienApi } from '../api';
 import type {
+  CaiDatGoi,
   ChangeDecisionCommand,
   ChangeRequestSubmitCommand,
   FreezeSubmitCommand,
@@ -135,6 +136,13 @@ export function useSubmitMembershipChange() {
   return useMembershipMutation({
     mutationFn: (command: ChangeRequestSubmitCommand) => hoiVienApi.submitChange(command),
     successKey: 'membership.toast.changeSubmitted',
+  });
+}
+
+export function useSavePackageSettings() {
+  return useMembershipMutation({
+    mutationFn: (input: CaiDatGoi) => hoiVienApi.savePackageSettings(input),
+    successKey: 'membership.caiDat.daLuu',
   });
 }
 

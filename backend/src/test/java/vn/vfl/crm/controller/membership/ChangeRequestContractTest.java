@@ -61,6 +61,8 @@ class ChangeRequestContractTest {
     @MockitoBean
     private vn.vfl.crm.service.membership.apply.ChangeRequestApplyDispatcher applyDispatcher;
     @MockitoBean
+    private vn.vfl.crm.service.membership.NangCapGoiService nangCapGoiService;
+    @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
 
     private static final OffsetDateTime REQUESTED_AT =
