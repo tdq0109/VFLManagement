@@ -4489,5 +4489,12 @@
   "khuonMat.hs.dayHoSo": "Push profiles",
   "khuonMat.hs.dayHoSoGoiY": "New / reset device: resend every profile already on other devices of this club",
   "khuonMat.hs.xacNhanDay": "Send to device {ten} every face profile that is on the other devices of this club?",
-  "khuonMat.hs.daDay": "Queued {so} enrolment commands for the device."
+  "khuonMat.hs.daDay": "Queued {so} enrolment commands for the device.",
+  "khuonMat.hs.nguonAnh": "Photos / computer camera",
+  "khuonMat.hs.nguonMay": "Capture on the door device",
+  "khuonMat.hs.mayChup": "Capturing device",
+  "khuonMat.hs.mayChupGoiY": "Press Save, then ask the person to stand in front of the device and look at the camera (it waits about 1 minute). The photo is stored in the profile. Hikvision devices only.",
+  "khuonMat.hs.daGuiLenhChup": "Profile saved and capture sent to {ten} — ask the person to stand in front of the device.",
+  "khuonMat.hs.choChupTrenMay": "waiting for capture",
+  "khuonMat.hs.lenh.capture_face": "Capture on device"
 }

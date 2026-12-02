@@ -4489,5 +4489,12 @@
   "khuonMat.hs.dayHoSo": "Đẩy hồ sơ",
   "khuonMat.hs.dayHoSoGoiY": "Máy mới / vừa reset: gửi lại mọi hồ sơ đã có trên máy khác cùng CLB",
   "khuonMat.hs.xacNhanDay": "Gửi lên máy {ten} mọi hồ sơ khuôn mặt đang có trên các máy khác cùng CLB?",
-  "khuonMat.hs.daDay": "Đã xếp {so} lệnh đăng ký cho máy."
+  "khuonMat.hs.daDay": "Đã xếp {so} lệnh đăng ký cho máy.",
+  "khuonMat.hs.nguonAnh": "Ảnh / camera máy tính",
+  "khuonMat.hs.nguonMay": "Chụp bằng máy cửa",
+  "khuonMat.hs.mayChup": "Máy chụp",
+  "khuonMat.hs.mayChupGoiY": "Bấm Lưu, rồi mời người đứng trước máy và nhìn vào camera (máy chờ khoảng 1 phút). Ảnh máy chụp được lưu vào hồ sơ. Chỉ máy Hikvision hỗ trợ.",
+  "khuonMat.hs.daGuiLenhChup": "Đã lưu hồ sơ và gửi lệnh chụp tới máy {ten} — mời người đứng trước máy.",
+  "khuonMat.hs.choChupTrenMay": "chờ chụp trên máy",
+  "khuonMat.hs.lenh.capture_face": "Chụp trên máy"
 }
