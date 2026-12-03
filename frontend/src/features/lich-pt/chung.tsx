@@ -13,6 +13,7 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { leadApi } from '@/features/lead/api';
 import { cn } from '@/lib/utils';
+import { CoachWeekGrid } from './CoachWeekGrid';
 import {
   loiCua,
   useCheckInPt,
@@ -725,6 +726,16 @@ export function DatLichDialog({
             <input id="pt-gc" className="field text-sm" value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
           </FormField>
         </div>
+
+        {hlvId && (clbChon ?? locationId) ? (
+          <CoachWeekGrid
+            coachId={hlvId}
+            locationId={clbChon ?? locationId}
+            durationMinutes={thoiLuong}
+            value={batDau}
+            onPick={setBatDau}
+          />
+        ) : null}
 
         {loi ? <p className="text-sm text-bad">{loiCua(loi, t)}</p> : null}
         <div className="flex justify-end gap-2 pt-1">
