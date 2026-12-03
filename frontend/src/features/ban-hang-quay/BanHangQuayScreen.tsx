@@ -20,6 +20,7 @@ import { useNgayLamViec } from './hooks/useGiamSatCa';
 import {
   useBanHang,
   useChotNgay,
+  useReviewDayClosing,
   useChuyenCa,
   useDongCa,
   useHuyGiaoDich,
@@ -67,6 +68,7 @@ export function BanHangQuayScreen() {
   const dongCaMut = useDongCa();
   const chuyenCaMut = useChuyenCa();
   const chotNgayMut = useChotNgay();
+  const reviewMut = useReviewDayClosing();
   const banHangMut = useBanHang(locationId ?? '');
   const huyMut = useHuyGiaoDich(locationId ?? '');
 
@@ -91,8 +93,6 @@ export function BanHangQuayScreen() {
   )}T${hai(bayGio.getHours())}:${hai(bayGio.getMinutes())}`;
   const ngayHomNay = ngayLamViec(mocBayGio, KHUNG);
 
-  const ngayQuery = useNgayLamViec(ngayHomNay, locationId);
-
   /* Cảnh báo mở ca muộn tính cho chính thời điểm này, trước khi bấm nút —
      nói sau khi đã mở thì người ta không còn lựa chọn nào để đổi. */
   const khungBayGio = khungCuaThoiDiem(mocBayGio, KHUNG);
@@ -106,10 +106,37 @@ export function BanHangQuayScreen() {
   const caMoMuonSoPhut = ca ? soPhutMoMuon(ca, KHUNG) : null;
   const caBiMoMuon = caMoMuonSoPhut !== null && caMoMuonSoPhut > DUNG_SAI_MO_MUON;
 
-  const chuoiNgay =
-    ngayQuery.data && ngayQuery.data.ca.length > 0
-      ? (gomTheoNgayVaClb(ngayQuery.data.ca, KHUNG, bayGio)[0] ?? null)
+  /* V73: the system closes past days by itself (they wait for review), so the closing tab lets the
+     reviewer pick any past day. null = today's business day. */
+  const [ngayChotChon, setNgayChotChon] = useState<string | null>(null);
+  const ngayChot = ngayChotChon ?? ngayHomNay;
+  const ngayChotQuery = useNgayLamViec(ngayChot, locationId);
+  const chuoiNgayChot =
+    ngayChotQuery.data && ngayChotQuery.data.ca.length > 0
+      ? (gomTheoNgayVaClb(ngayChotQuery.data.ca, KHUNG, bayGio)[0] ?? null)
       : null;
+  const chotNgayPanel = (
+    <ChotNgayPanel
+      ngay={ngayChot}
+      locationName={locationName}
+      chuoi={chuoiNgayChot}
+      khung={KHUNG}
+      daChot={ngayChotQuery.data?.chotNgay ?? null}
+      submitting={chotNgayMut.isPending}
+      onChotNgay={(ghiChu) => {
+        if (!locationId) return;
+        chotNgayMut.reset();
+        chotNgayMut.mutate({ ngay: ngayChot, locationId, ghiChu });
+      }}
+      maxNgay={ngayHomNay}
+      onNgayChange={(d) => setNgayChotChon(d === ngayHomNay ? null : d)}
+      reviewing={reviewMut.isPending}
+      onReview={(closingId, note) => {
+        reviewMut.reset();
+        reviewMut.mutate({ closingId, note });
+      }}
+    />
+  );
 
   /* Tài khoản nhận chuyển khoản tra theo CLB của ca đang mở, không theo CLB
      đang chọn trên thanh trên — cùng một luật với hợp đồng, xem
@@ -191,20 +218,7 @@ export function BanHangQuayScreen() {
 
           {/* Chưa mở ca vẫn phải chốt được ngày: ca cuối đóng xong là màn quay
               về đây, mà ngày thì vẫn còn chờ người xác nhận. */}
-          {chotNgayDuoc ? (
-            <ChotNgayPanel
-              ngay={ngayHomNay}
-              locationName={locationName}
-              chuoi={chuoiNgay}
-              khung={KHUNG}
-              daChot={ngayQuery.data?.chotNgay ?? null}
-              submitting={chotNgayMut.isPending}
-              onChotNgay={(ghiChu) => {
-                chotNgayMut.reset();
-                chotNgayMut.mutate({ ngay: ngayHomNay, locationId, ghiChu });
-              }}
-            />
-          ) : null}
+          {chotNgayDuoc ? chotNgayPanel : null}
         </div>
       ) : (
         <div className="space-y-4">
@@ -300,20 +314,7 @@ export function BanHangQuayScreen() {
             </Card>
           ) : null}
 
-          {tab === 'chot-ngay' ? (
-            <ChotNgayPanel
-              ngay={ngayHomNay}
-              locationName={locationName}
-              chuoi={chuoiNgay}
-              khung={KHUNG}
-              daChot={ngayQuery.data?.chotNgay ?? null}
-              submitting={chotNgayMut.isPending}
-              onChotNgay={(ghiChu) => {
-                chotNgayMut.reset();
-                chotNgayMut.mutate({ ngay: ngayHomNay, locationId, ghiChu });
-              }}
-            />
-          ) : null}
+          {tab === 'chot-ngay' ? chotNgayPanel : null}
 
           {tab === 'doi-soat' ? (
             <div className="mx-auto max-w-lg">

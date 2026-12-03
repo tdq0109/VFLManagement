@@ -4536,5 +4536,18 @@
   "khuonMat.hs.mayChupGoiY": "Press Save, then ask the person to stand in front of the device and look at the camera (it waits about 1 minute). The photo is stored in the profile. Hikvision devices only.",
   "khuonMat.hs.daGuiLenhChup": "Profile saved and capture sent to {ten} — ask the person to stand in front of the device.",
   "khuonMat.hs.choChupTrenMay": "waiting for capture",
-  "khuonMat.hs.lenh.capture_face": "Capture on device"
+  "khuonMat.hs.lenh.capture_face": "Capture on device",
+  "quay.chotNgay.chonNgay": "Business day",
+  "quay.chotNgay.tuChotChoDuyet": "Closed by the system at {luc} — waiting for the club manager / accountant to review",
+  "quay.chotNgay.tuChotHuongDan": "Shifts closed at closing time were not counted (counted = expected). Count the drawer, reconcile each shift in Shift monitor, then press Review.",
+  "quay.chotNgay.viDuGhiChuDuyet": "E.g. drawer counted next morning, matches the system.",
+  "quay.chotNgay.nutDuyet": "Review day closing",
+  "quay.chotNgay.dangDuyet": "Reviewing…",
+  "quay.chotNgay.daDuyetBoi": "Reviewed by {nguoi} at {luc}",
+  "quay.chotNgay.daDuyetToast": "Day {ngay} reviewed",
+  "quay.caTuDongDong": "Closed by system",
+  "doiSoatThang.tongHopHeThong": "Monthly summary saved by the system at {luc}",
+  "doiSoatThang.tongHopTien": "In {thu} · out {chi} · net {thuan} ({so} confirmed payments)",
+  "doiSoatThang.tongHopNgay": "{ngay} days closed · drawer cash expected {kyVong}, counted {dem}",
+  "doiSoatThang.tongHopChuaDuyet": "{so} system-closed days not reviewed yet"
 }
