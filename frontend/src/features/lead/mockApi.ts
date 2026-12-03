@@ -374,6 +374,7 @@ export const leadMockApi: LeadApi = {
       k.hoTen = input.hoTen.trim();
       k.soDienThoai = sdt;
       k.facebookUrl = fb;
+      if (input.diaChi !== undefined) k.diaChi = input.diaChi.trim() || undefined;
       k.coSo = Boolean(sdt);
       capKhachVaoLead(k);
 

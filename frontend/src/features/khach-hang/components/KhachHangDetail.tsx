@@ -2,6 +2,7 @@
 
 import { Button, Card, Pill, QueryState, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { fmtDate } from '@/lib/format';
 import { CongNoKhachHang } from '@/features/tien';
 import type { GoiCuaKhachHang, KhachHang } from '../types';
 import { HoSoSrsKhu } from './HoSoSrsKhu';
@@ -56,6 +57,10 @@ export function KhachHangDetail({
         {dong(t('chung.gioiTinh'), kh.gioiTinh)}
         {dong(t('chung.ngaySinh'), kh.ngaySinh)}
         {dong(t('chung.diaChi'), kh.diaChi)}
+        {dong(t('khachHang.lienHeKhanCap'), kh.lienHeKhanCap)}
+        {dong(t('khachHang.sdtKhanCap'), kh.sdtKhanCap)}
+        {dong(t('chung.cccd'), kh.cccdCuoi4 ? `••••${kh.cccdCuoi4}` : null)}
+        {dong(t('chung.ngayCapCccd'), kh.ngayCapCccd ? fmtDate(kh.ngayCapCccd) : null)}
         {dong(t('khachHang.nguon'), kh.nguon)}
         {dong(t('chung.ghiChu'), kh.ghiChu)}
         {canEdit && !kh.ngungDung ? <div className="pt-3">

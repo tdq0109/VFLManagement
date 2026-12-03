@@ -69,6 +69,7 @@ public class ProblemDetailsHandler {
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
             Map.entry("uq_pt_session_reviews_booking", "Buổi này đã được xác nhận."),
+            Map.entry("ix_v2_035", "CCCD này đã thuộc hồ sơ khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
             Map.entry("ck_branches_position", "Vị trí CLB không hợp lệ hoặc bán kính chấm công ngoài 20–5000 m."),

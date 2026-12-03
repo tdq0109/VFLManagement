@@ -82,11 +82,109 @@ public class HoSoKhachService {
     private final CustomerScopeResolver scope;
     private final PermissionEvaluator permissions;
     private final AuditService audit;
+    private final vn.vfl.crm.service.hr.PiiCipher pii;
+    private final com.fasterxml.jackson.databind.ObjectMapper json;
 
-    public HoSoKhachService(CustomerScopeResolver scope, PermissionEvaluator permissions, AuditService audit) {
+    public HoSoKhachService(CustomerScopeResolver scope, PermissionEvaluator permissions, AuditService audit,
+                            vn.vfl.crm.service.hr.PiiCipher pii, com.fasterxml.jackson.databind.ObjectMapper json) {
         this.scope = scope;
         this.permissions = permissions;
         this.audit = audit;
+        this.pii = pii;
+        this.json = json;
+    }
+
+    /** profile_data key of the ID card issue date (ISO yyyy-MM-dd). No column exists for it. */
+    static final String KHOA_NGAY_CAP_CCCD = "ngayCapCccd";
+
+    /** ID card issue date; null when none or unreadable. */
+    public LocalDate ngayCapCccd(Customer k) {
+        if (k == null || k.getProfileData() == null || k.getProfileData().isBlank()) return null;
+        try {
+            var v = json.readTree(k.getProfileData()).get(KHOA_NGAY_CAP_CCCD);
+            return v == null || !v.isTextual() ? null : LocalDate.parse(v.asText());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Sets the ID card issue date. {@code nhap} null = keep, blank = clear, otherwise yyyy-MM-dd
+     * not in the future.
+     *
+     * @return [old, new] for change history, or null when nothing changed
+     */
+    public String[] ganNgayCapCccd(Customer k, String nhap, String truong) {
+        if (nhap == null) return null;
+        LocalDate moi = null;
+        if (!nhap.isBlank()) {
+            try {
+                moi = LocalDate.parse(nhap.trim());
+            } catch (java.time.format.DateTimeParseException e) {
+                throw ProblemException.field(400, "Ngày cấp chưa hợp lệ.", truong, "Ngày không hợp lệ.");
+            }
+            if (moi.isAfter(LocalDate.now(VN))) {
+                throw ProblemException.field(400, "Ngày cấp chưa hợp lệ.", truong, "Ngày cấp không được sau hôm nay.");
+            }
+        }
+        LocalDate cu = ngayCapCccd(k);
+        if (Objects.equals(cu, moi)) return null;
+        try {
+            var goc = k.getProfileData() == null || k.getProfileData().isBlank()
+                    ? json.createObjectNode()
+                    : (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(k.getProfileData());
+            if (moi == null) goc.remove(KHOA_NGAY_CAP_CCCD);
+            else goc.put(KHOA_NGAY_CAP_CCCD, moi.toString());
+            k.setProfileData(json.writeValueAsString(goc));
+        } catch (Exception e) {
+            throw new IllegalStateException("Không ghi được hồ sơ khách " + k.getId(), e);
+        }
+        DateTimeFormatter f = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        return new String[]{cu == null ? null : cu.format(f), moi == null ? null : moi.format(f)};
+    }
+
+    /* ════════════════════════ Customer ID number (CCCD) ════════════════════════ */
+
+    /** Full ID number, decrypted — only for printing the contract. null when none / unreadable. */
+    public String cccd(Customer k) {
+        return k == null ? null : pii.giaiMa(k.getIdentityNumberEncrypted());
+    }
+
+    /** Last 4 digits for display; the full number never goes to the screen. */
+    public String cccdCuoi4(Customer k) {
+        String so = cccd(k);
+        return so == null || so.length() < 4 ? null : so.substring(so.length() - 4);
+    }
+
+    /**
+     * Sets the customer's ID number. {@code nhap} null or blank = keep the current one. Changing a
+     * number already on file needs a reason (SYS-06). The same number on another active profile of
+     * the tenant is refused (unique index on identity_lookup_hash).
+     *
+     * @return [old, new] masked for change history, or null when nothing changed
+     */
+    public String[] ganCccd(Customer k, String nhap, String lyDo, String truong, String truongLyDo) {
+        String so = nhap == null ? "" : nhap.replaceAll("[\\s.\\-]", "");
+        if (so.isEmpty()) return null;
+        if (!so.matches("\\d{12}")) throw ProblemException.field(400, "CCCD chưa hợp lệ.", truong, "CCCD gồm 12 chữ số.");
+        String cu = cccd(k);
+        if (so.equals(cu)) return null;
+        if (cu != null && trimToNull(lyDo) == null) {
+            throw new ProblemException(400, "Cần lý do khi sửa thông tin định danh.",
+                    Map.of(truongLyDo, List.of("Ghi lý do sửa CCCD.")), MA_LY_DO);
+        }
+        String bam = pii.bam(so);
+        List<?> trung = em.createQuery("select c.customerCode from Customer c where c.tenant.id = :t "
+                        + "and c.identityLookupHash = :h and c.id <> :id")
+                .setParameter("t", k.getTenant().getId()).setParameter("h", bam).setParameter("id", k.getId())
+                .setMaxResults(1).getResultList();
+        if (!trung.isEmpty()) {
+            throw ProblemException.field(409, "CCCD trùng hồ sơ khác.", truong,
+                    "CCCD này đã có ở hồ sơ " + trung.get(0) + ".");
+        }
+        k.setIdentityNumberEncrypted(pii.maHoa(so));
+        k.setIdentityLookupHash(bam);
+        return new String[]{cu == null ? null : "••••" + cu.substring(cu.length() - 4), "••••" + so.substring(8)};
     }
 
     /* ════════════════════════ SYS-01 — trùng SĐT ════════════════════════ */

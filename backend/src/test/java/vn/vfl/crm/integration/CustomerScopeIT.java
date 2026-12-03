@@ -326,6 +326,76 @@ class CustomerScopeIT {
     }
 
     @Nested
+    @DisplayName("Contract party B details can be completed on edit")
+    class ContractDetails {
+
+        @Test
+        @DisplayName("emergency contact and ID number are saved; only the last 4 digits come back")
+        void savesEmergencyContactAndIdNumber() throws Exception {
+            actingAs(world.principal(TENANT_A, ROLE_LEADER, world.branch1(TENANT_A)));
+            UpdateCustomerRequest req = new UpdateCustomerRequest();
+            req.setEmergencyContactName("Nguyen Thi Binh");
+            req.setEmergencyContactPhone("0909 876 543");
+            req.setCccd("079 095 001 234");
+            req.setNgayCapCccd("2021-08-15");
+
+            CustomerResponse out = customerService.update(world.customerAtB1(TENANT_A), req);
+            assertThat(out.getNgayCapCccd()).isEqualTo(java.time.LocalDate.of(2021, 8, 15));
+
+            assertThat(out.getEmergencyContactName()).isEqualTo("Nguyen Thi Binh");
+            assertThat(out.getEmergencyContactPhone()).isEqualTo("0909876543");
+            assertThat(out.getCccdCuoi4()).isEqualTo("1234");
+            try (java.sql.Connection c = fixtureAdmin.adminConnection();
+                 java.sql.Statement st = c.createStatement();
+                 java.sql.ResultSet rs = st.executeQuery("SELECT identity_number_encrypted, identity_lookup_hash "
+                         + "FROM customers WHERE id = " + world.customerAtB1(TENANT_A))) {
+                rs.next();
+                assertThat(rs.getString(1)).startsWith("v1:").doesNotContain("079095001234");
+                assertThat(rs.getString(2)).isNotBlank();
+            }
+        }
+
+        @Test
+        @DisplayName("a malformed ID number is refused on its field")
+        void malformedIdNumber() {
+            actingAs(world.principal(TENANT_A, ROLE_LEADER, world.branch1(TENANT_A)));
+            UpdateCustomerRequest req = new UpdateCustomerRequest();
+            req.setCccd("12345");
+            UpdateCustomerRequest tuongLai = new UpdateCustomerRequest();
+            tuongLai.setNgayCapCccd(java.time.LocalDate.now().plusDays(5).toString());
+            assertThatThrownBy(() -> customerService.update(world.customerAtB1(TENANT_A), tuongLai))
+                    .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(400));
+
+            assertThatThrownBy(() -> customerService.update(world.customerAtB1(TENANT_A), req))
+                    .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(400));
+        }
+
+        @Test
+        @DisplayName("replacing a stored ID number needs a reason; another profile's number is refused")
+        void changeNeedsReasonAndNoDuplicates() {
+            actingAs(world.principal(TENANT_A, ROLE_LEADER, world.branch1(TENANT_A)));
+            UpdateCustomerRequest first = new UpdateCustomerRequest();
+            first.setCccd("079095001234");
+            customerService.update(world.customerAtB1(TENANT_A), first);
+
+            UpdateCustomerRequest again = new UpdateCustomerRequest();
+            again.setCccd("079095009999");
+            assertThatThrownBy(() -> customerService.update(world.customerAtB1(TENANT_A), again))
+                    .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(400));
+
+            actingAs(world.principal(TENANT_A, ROLE_LEADER, world.branch2(TENANT_A)));
+            UpdateCustomerRequest dup = new UpdateCustomerRequest();
+            dup.setCccd("079095001234");
+            assertThatThrownBy(() -> customerService.update(world.customerAtB2(TENANT_A), dup))
+                    .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(409));
+        }
+    }
+
+    @Nested
     @DisplayName("Creating checks the receiving branch")
     class Creating {
 

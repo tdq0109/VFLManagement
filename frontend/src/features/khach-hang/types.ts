@@ -15,6 +15,12 @@ export interface KhachHang {
   gioiTinh: string | null;
   ngaySinh: IsoDate | null;
   diaChi: string | null;
+  /** Người liên hệ khẩn cấp — in lên Bên B của hợp đồng. */
+  lienHeKhanCap: string | null;
+  sdtKhanCap: string | null;
+  /** 4 số cuối CCCD; null = chưa có. */
+  cccdCuoi4: string | null;
+  ngayCapCccd: IsoDate | null;
   ghiChu: string | null;
   nguon: string | null;
   createdAt: string | null;
@@ -44,6 +50,13 @@ export interface KhachHangInput {
   gioiTinh?: string;
   ngaySinh?: string;
   diaChi?: string;
+  /** Chỉ khi sửa. Chuỗi rỗng = xoá. */
+  lienHeKhanCap?: string;
+  sdtKhanCap?: string;
+  /** Chỉ khi sửa. Bỏ trống = giữ nguyên CCCD đang lưu. */
+  cccd?: string;
+  /** Chỉ khi sửa. yyyy-MM-dd; chuỗi rỗng = xoá. */
+  ngayCapCccd?: string;
   ghiChu?: string;
   /** SYS-06 (sửa): bắt buộc khi đổi SĐT / ngày sinh / email / địa chỉ đang có, hoặc họ tên đã khoá. */
   lyDo?: string;
