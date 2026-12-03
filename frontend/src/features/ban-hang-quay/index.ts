@@ -17,6 +17,7 @@ export {
 } from './quay';
 export { banHangQuayApi } from './api';
 export { GiamSatCaScreen } from './GiamSatCaScreen';
+export { ShiftReportScreen } from './ShiftReportScreen';
 export { useMonthSummary } from './hooks/useGiamSatCa';
 export {
   NGUONG_LECH_NANG,

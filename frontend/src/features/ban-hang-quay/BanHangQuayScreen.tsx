@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card, ConfirmDialog, Pill, QueryState, ThanhTab, toast } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -44,6 +45,7 @@ function fieldErrorsOf(err: unknown): Record<string, string> | undefined {
 
 export function BanHangQuayScreen() {
   const t = useT();
+  const router = useRouter();
   const user = useSession();
   const { current: locationScope, options: locationOptions } = useLocationScope();
 
@@ -328,7 +330,8 @@ export function BanHangQuayScreen() {
                   dongCaMut.reset();
                   dongCaMut.mutate(
                     { caId: ca.id, input: { tienDemCuoiCa, ghiChu } },
-                    { onSuccess: () => setTab('ban-hang') },
+                    /* Open the shift report so the cashier can screenshot the closing figures. */
+                    { onSuccess: (dong) => router.push(`/ban-hang/quay/ca/${dong.id}`) },
                   );
                 }}
                 onChuyenCa={(tienDemCuoiCa, ghiChu) => {
