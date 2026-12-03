@@ -18,6 +18,12 @@ public class CustomerResponse {
     private LocalDate dateOfBirth;
     private String gender;
     private String address;
+    private String emergencyContactName;
+    private String emergencyContactPhone;
+    /** Last 4 digits of the ID number (CCCD); the full number is never returned. */
+    private String cccdCuoi4;
+    /** ID card issue date. */
+    private LocalDate ngayCapCccd;
     private String notes;
     private Long sourceId;
     private String sourceName;

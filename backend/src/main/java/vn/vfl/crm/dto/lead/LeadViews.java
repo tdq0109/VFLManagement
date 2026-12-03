@@ -29,7 +29,9 @@ public final class LeadViews {
             boolean coSo,
             /* customers.notes — ghi chú theo khách, dùng chung mọi màn. */
             String ghiChu,
-            String email) {}
+            String email,
+            /* customers.address */
+            String diaChi) {}
 
     /** lead_sources */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -178,7 +180,11 @@ public final class LeadViews {
 
     /** LeadChiTiet = LeadTomTat + suKien + hồ sơ mở rộng (JSON phẳng như `extends` bên TS). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LeadChiTiet(@JsonUnwrapped LeadTomTat lead, List<SuKienLead> suKien, HoSoMoRong hoSoMoRong) {}
+    public record LeadChiTiet(@JsonUnwrapped LeadTomTat lead, List<SuKienLead> suKien, HoSoMoRong hoSoMoRong,
+                              /* last 4 digits of the customer's ID number (CCCD); null = none on file */
+                              String cccdCuoi4,
+                              /* ID card issue date, yyyy-MM-dd */
+                              String ngayCapCccd) {}
 
     /** Một mục trong danh mục Quan tâm / Mục tiêu. */
     public record MucDanhMuc(String ma, String ten) {}

@@ -301,6 +301,9 @@ public class LeadCommandService {
         if (email != null && (email.length() > 254 || !EMAIL.matcher(email).matches())) {
             errors.add("email", "Email chưa đúng định dạng.");
         }
+        /* Address: null = keep (older clients do not send it), blank = clear. */
+        String diaChi = in.diaChi() == null ? khach.getAddress() : trimToNull(in.diaChi());
+        if (diaChi != null && diaChi.length() > 500) errors.add("diaChi", "Địa chỉ tối đa 500 ký tự.");
         if (in.nganSachThang() != null && (in.nganSachThang() < 0 || in.nganSachThang() > NGAN_SACH_TOI_DA)) {
             errors.add("nganSachThang", "Ngân sách không hợp lệ.");
         }
@@ -310,6 +313,7 @@ public class LeadCommandService {
         Map<String, Object[]> dinhDanh = new LinkedHashMap<>();
         dinhDanh.put("SĐT", new Object[]{khach.getPhone(), sdt});
         dinhDanh.put("email", new Object[]{khach.getEmail() == null ? null : khach.getEmail().toLowerCase(Locale.ROOT), email});
+        dinhDanh.put("địa chỉ", new Object[]{khach.getAddress(), diaChi});
         HoSoKhachService.kiemTraLyDo(dinhDanh, in.lyDoSua(), "lyDoSua");
         String tenCu = khach.getFullName();
         HoSoKhachService.DoiTen doiTen = hoSoKhach.doiHoTen(khach, hoTen, in.lyDoSua(), "lyDoSua");
@@ -338,6 +342,11 @@ public class LeadCommandService {
         LeadLichSu.so(doi, "soDienThoai", khach.getPhone(), sdt);
         LeadLichSu.so(doi, "email", khach.getEmail(), email);
         LeadLichSu.so(doi, "facebookUrl", khach.getFacebookUrl(), fb);
+        LeadLichSu.so(doi, "diaChi", khach.getAddress(), diaChi);
+        String[] doiCccd = hoSoKhach.ganCccd(khach, in.cccd(), in.lyDoSua(), "cccd", "lyDoSua");
+        if (doiCccd != null) doi.put("cccd", doiCccd);
+        String[] doiNgayCap = hoSoKhach.ganNgayCapCccd(khach, in.ngayCapCccd(), "ngayCapCccd");
+        if (doiNgayCap != null) doi.put("ngayCapCccd", doiNgayCap);
         LeadLichSu.so(doi, "clb", tenClbHoacNull(lead.getBranch()), tenClbHoacNull(clb));
         LeadLichSu.so(doi, "quanTam", danhMucHoSo.tenCua(quanTamCu, dmQuanTam), danhMucHoSo.tenCua(quanTam, dmQuanTam));
         LeadLichSu.so(doi, "mucTieu", danhMucHoSo.tenCua(mucTieuCu, dmMucTieu), danhMucHoSo.tenCua(mucTieu, dmMucTieu));
@@ -357,6 +366,7 @@ public class LeadCommandService {
         khach.setPhone(sdt);
         khach.setEmail(email);
         khach.setFacebookUrl(fb);
+        khach.setAddress(diaChi);
         // Ghi chú khách: bỏ trống = giữ nguyên. Ghi chú này còn do nguồn khác
         // ghi (tool đổ khách, màn Khách hàng) nên form Lead không xoá nó.
         if (ghiChuKhach != null) khach.setNotes(ghiChuKhach);

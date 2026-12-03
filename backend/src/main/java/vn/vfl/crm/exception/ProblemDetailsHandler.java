@@ -59,6 +59,7 @@ public class ProblemDetailsHandler {
     /** Tên unique index/constraint của DB → thông điệp cho người dùng. */
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
+            Map.entry("ix_v2_035", "CCCD này đã thuộc hồ sơ khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("ukaye4nalvpsbxpjq0vt2ulaiqi", "Mã doanh nghiệp này đã có."),
             Map.entry("ck_tenants_code", "Mã doanh nghiệp chỉ gồm chữ in hoa, số, - hoặc _."),

@@ -61,6 +61,24 @@ public class PiiCipher {
         }
     }
 
+    /**
+     * Keyed hash (HMAC-SHA256, hex) for exact-match lookups such as duplicate ID numbers, so the
+     * plain number never has to be stored or compared.
+     */
+    public String bam(String plain) {
+        if (plain == null) return null;
+        if (key == null) {
+            throw new ProblemException(503, "Chưa cấu hình khoá mã hoá dữ liệu cá nhân (app.pii.key) — chưa lưu được CCCD.");
+        }
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key.getEncoded(), "HmacSHA256"));
+            return java.util.HexFormat.of().formatHex(mac.doFinal(plain.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException("Không băm được dữ liệu cá nhân", e);
+        }
+    }
+
     public String giaiMa(String stored) {
         if (stored == null) return null;
         if (!stored.startsWith(PREFIX)) return stored;

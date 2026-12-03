@@ -69,6 +69,8 @@ export interface KhachHang {
   soDienThoai?: string;
   /** customers.email */
   email?: string;
+  /** customers.address — in lên Bên B của hợp đồng. */
+  diaChi?: string;
   facebookUrl?: string;
   /** ID theo Facebook Page, lấy từ inbox — dùng chống trùng. */
   facebookPsid?: string;
@@ -234,6 +236,10 @@ export interface LeadChiTiet extends LeadTomTat {
   suKien: SuKienLead[];
   /** Hồ sơ mở rộng theo bước — của KHÁCH, dùng lại ở mọi cơ hội sau. */
   hoSoMoRong?: HoSoMoRong;
+  /** 4 số cuối CCCD của khách; null = chưa có. Số đầy đủ chỉ in lên hợp đồng. */
+  cccdCuoi4?: string | null;
+  /** Ngày cấp CCCD, yyyy-MM-dd. */
+  ngayCapCccd?: string | null;
 }
 
 /* ---------- Hồ sơ mở rộng, việc cần làm, lịch sử (theo CRM v14) ---------- */
@@ -603,8 +609,14 @@ export interface HoSoInput {
   ghiChuKhach?: string;
   /** Hồ sơ mở rộng — chỉ các ô đổi, lưu cùng lệnh. Không gửi = không đụng tới. */
   hoSoMoRong?: HoSoMoRongInput;
-  /** SYS-06: lý do khi đổi SĐT / email đang có, hoặc đổi họ tên đã khoá. */
+  /** SYS-06: lý do khi đổi SĐT / email / địa chỉ đang có, hoặc đổi họ tên đã khoá. */
   lyDoSua?: string;
+  /** customers.address. Không gửi = giữ nguyên; chuỗi rỗng = xoá. */
+  diaChi?: string;
+  /** Số CCCD 12 số; bỏ trống = giữ nguyên. Lưu mã hoá. */
+  cccd?: string;
+  /** Ngày cấp CCCD, yyyy-MM-dd. Chuỗi rỗng = xoá; không gửi = giữ nguyên. */
+  ngayCapCccd?: string;
 }
 
 export interface GiaoSaleInput {
