@@ -283,6 +283,7 @@ export const keys = {
       ['hop-dong', 'khuyen-mai-ap-dung', locationId, loaiHopDong, sanPhamIds] as const,
   },
   /* Đợt C (c_donhang) — duyệt giảm tay vượt hạn mức (ORD-01). */
+  discountLimits: ['discount-limits'] as const,
   duyetGiam: {
     all: ['duyet-giam'] as const,
     list: (params: object) => ['duyet-giam', 'list', params] as const,

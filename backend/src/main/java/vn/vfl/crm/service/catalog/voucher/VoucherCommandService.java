@@ -57,6 +57,10 @@ public class VoucherCommandService {
 
     private final VoucherQueryService queries;
 
+    /** Company discount limits; optional so unit tests can build the service without it (then 30%). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thamso.ThamSoTien thamSoTien;
+
     public VoucherCommandService(VoucherQueryService queries) {
         this.queries = queries;
     }
@@ -338,11 +342,15 @@ public class VoucherCommandService {
         BigDecimal base = new BigDecimal(r[0].toString());
         if (base.signum() <= 0) return;
         BigDecimal daGiam = new BigDecimal(r[1].toString());
-        BigDecimal tran = base.multiply(new BigDecimal("0.30")).setScale(0, RoundingMode.HALF_UP);
+        /* A voucher may only fill up to the self-apply limit: approval of a larger total is tied to the
+           quote, and spending a voucher afterwards does not go back through approval. */
+        BigDecimal rate = thamSoTien == null ? new BigDecimal("0.30") : thamSoTien.hanMucGiam(tenantId).tuApToiDa();
+        BigDecimal tran = base.multiply(rate).setScale(0, RoundingMode.HALF_UP);
         BigDecimal tong = daGiam.add(BigDecimal.valueOf(giamMoi));
         if (tong.compareTo(tran) > 0) {
             throw new ProblemException(409, "Voucher làm tổng giảm " + tong.setScale(0, RoundingMode.HALF_UP)
-                    .toPlainString() + " vượt trần 30% giá niêm yết của đơn (tối đa " + tran.toPlainString() + ").",
+                    .toPlainString() + " vượt hạn mức " + rate.movePointRight(2).stripTrailingZeros().toPlainString()
+                    + "% giá niêm yết của đơn (tối đa " + tran.toPlainString() + ").",
                     null, "DISCOUNT_CAP_EXCEEDED");
         }
     }

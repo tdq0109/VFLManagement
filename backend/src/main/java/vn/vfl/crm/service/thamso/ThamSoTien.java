@@ -27,7 +27,7 @@ import java.math.BigDecimal;
  * <pre>
  * tenants.settings = {
  *   "thamSo": {
- *     "giamGiaTay": { "saleToiDa": 0.05, "quanLyToiDa": 0.15, "tranTong": 0.30 },   // RV-T25 a/b/c
+ *     "giamGiaTay": { "tuApToiDa": 0.30, "tranTong": 0.50 },   // see {@link #hanMucGiam}
  *     "hoanTien":   { "nguongBanDieuHanh": 2000000 }                                // RV-T26b
  *   }
  * }
@@ -40,29 +40,58 @@ import java.math.BigDecimal;
 @Slf4j
 public class ThamSoTien {
 
-    /** RV-T25 (a) Sale tự giảm tối đa. */
-    public static final BigDecimal MAC_DINH_SALE = new BigDecimal("0.05");
-    /** RV-T25 (b) Quản lý CLB tự giảm / duyệt tối đa. */
-    public static final BigDecimal MAC_DINH_QUAN_LY = new BigDecimal("0.15");
-    /** RV-T25 (c) Trần tổng mọi khoản giảm (khuyến mại + voucher + giảm tay). */
-    public static final BigDecimal MAC_DINH_TRAN = new BigDecimal("0.30");
+    /** Default self-apply limit: total discount (line + promotions + voucher + manual) anyone may apply without approval. */
+    public static final BigDecimal MAC_DINH_TU_AP = new BigDecimal("0.30");
+    /** Default hard ceiling of the total discount; above the self-apply limit and up to here needs approval. */
+    public static final BigDecimal MAC_DINH_TRAN = new BigDecimal("0.50");
     /** RV-T26 (b) Hoàn tiền TRÊN mức này cần thêm Ban điều hành duyệt (PAY-09: "trên 2.000.000đ"). */
     public static final BigDecimal MAC_DINH_NGUONG_HOAN = new BigDecimal("2000000");
 
     private final TenantRepository tenantRepository;
     private final ObjectMapper objectMapper;
 
-    /** Hạn mức giảm tay theo vai trò, dạng tỷ lệ 0..1 trên tổng giá niêm yết. */
-    public record HanMucGiam(BigDecimal saleToiDa, BigDecimal quanLyToiDa, BigDecimal tranTong) {
+    /**
+     * Discount limits of the company, as ratios 0..1 of the list-price total.
+     *
+     * @param tuApToiDa total discount anyone (Sale included) applies without approval
+     * @param tranTong  hard ceiling of the total discount; nobody exceeds it, even with approval
+     */
+    public record HanMucGiam(BigDecimal tuApToiDa, BigDecimal tranTong) {
     }
 
+    /** Limits for the tenant; a missing or broken key falls back to the default. tuApToiDa never exceeds tranTong. */
     @Transactional(readOnly = true)
     public HanMucGiam hanMucGiam(Long tenantId) {
         JsonNode n = thamSo(tenantId).path("giamGiaTay");
         BigDecimal tran = tyLe(n, "tranTong", MAC_DINH_TRAN, tenantId);
-        BigDecimal ql = tyLe(n, "quanLyToiDa", MAC_DINH_QUAN_LY, tenantId).min(tran);
-        BigDecimal sale = tyLe(n, "saleToiDa", MAC_DINH_SALE, tenantId).min(ql);
-        return new HanMucGiam(sale, ql, tran);
+        BigDecimal tuAp = tyLe(n, "tuApToiDa", MAC_DINH_TU_AP, tenantId).min(tran);
+        return new HanMucGiam(tuAp, tran);
+    }
+
+    /**
+     * Writes both limits into {@code settings.thamSo.giamGiaTay}, keeping every other setting. The
+     * caller validates the values and checks permission.
+     */
+    @Transactional
+    public HanMucGiam saveDiscountLimits(Long tenantId, BigDecimal tuApToiDa, BigDecimal tranTong) {
+        var tenant = tenantRepository.findById(tenantId).orElseThrow();
+        com.fasterxml.jackson.databind.node.ObjectNode root;
+        try {
+            String s = tenant.getSettings();
+            JsonNode doc = s == null || s.isBlank() ? null : objectMapper.readTree(s);
+            root = doc instanceof com.fasterxml.jackson.databind.node.ObjectNode o ? o : objectMapper.createObjectNode();
+        } catch (Exception e) {
+            throw new IllegalStateException("Tenant " + tenantId + ": settings is not valid JSON", e);
+        }
+        var limits = child(child(root, "thamSo"), "giamGiaTay");
+        limits.put("tuApToiDa", tuApToiDa);
+        limits.put("tranTong", tranTong);
+        // Per-role keys of the old rule (RV-T25) are no longer read.
+        limits.remove("saleToiDa");
+        limits.remove("quanLyToiDa");
+        tenant.setSettings(root.toString());
+        tenantRepository.save(tenant);
+        return new HanMucGiam(tuApToiDa, tranTong);
     }
 
     /** Số tiền hoàn lớn hơn giá trị này thì cần Ban điều hành duyệt sau Kế toán trưởng. */
@@ -75,6 +104,12 @@ public class ThamSoTien {
                     tenantId, v, MAC_DINH_NGUONG_HOAN);
         }
         return MAC_DINH_NGUONG_HOAN;
+    }
+
+    private com.fasterxml.jackson.databind.node.ObjectNode child(
+            com.fasterxml.jackson.databind.node.ObjectNode parent, String key) {
+        if (parent.get(key) instanceof com.fasterxml.jackson.databind.node.ObjectNode o) return o;
+        return parent.putObject(key);
     }
 
     private JsonNode thamSo(Long tenantId) {

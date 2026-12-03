@@ -41,6 +41,7 @@ import java.util.Map;
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {
+        vn.vfl.crm.controller.sales.DiscountLimitController.class,
         LeadFlowController.class,
         LeadBaoCaoController.class,
         LeadHoSoController.class,

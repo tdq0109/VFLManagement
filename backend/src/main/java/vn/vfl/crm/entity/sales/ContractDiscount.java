@@ -27,9 +27,8 @@ import java.time.OffsetDateTime;
  *
  * <h2>Trần 30% nằm ở DB</h2>
  *
- * {@code ck_contract_discounts_cap} bắt {@code cap_amount = round(base_amount × 0.30)} và
- * {@code discount_amount ≤ cap_amount}. Service đã kiểm, nhưng một luật về tiền chỉ sống trong
- * code là một luật mà lần sửa tới có thể bỏ qua.
+ * {@code ck_contract_discounts_cap} bắt {@code discount_amount ≤ cap_amount ≤ base_amount}. Since
+ * V72 the cap rate is a company setting ({@code ThamSoTien}), so the DB no longer fixes it at 30%.
  */
 @Entity
 @Table(name = "contract_discounts",
