@@ -129,7 +129,7 @@ public final class ContractPricingCalculator {
         // ── 3. Trần 30% trên TỔNG khoản giảm ─────────────────────────────────────────────
         BigDecimal discount = vnd(lineDiscount.add(sourceDiscount));
         BigDecimal cap = vnd(base.multiply(CAP_RATE));
-        kiemTran(base, discount, discount, cap, null);
+        kiemTran(base, discount, discount, cap, null, CAP_RATE);
 
         List<KhoanKm> km = req.source() == DiscountSource.PROGRAM && program != null
                 ? List.of(new KhoanKm(program, sourceDiscount, eligibleBase)) : List.of();
@@ -179,6 +179,17 @@ public final class ContractPricingCalculator {
      *                 {@code req.promotionIds()}
      */
     public static KetQuaCongDon tinhCongDon(Request req, List<Program> programs, BigDecimal voucherDaTieu) {
+        return tinhCongDon(req, programs, voucherDaTieu, CAP_RATE, CAP_RATE);
+    }
+
+    /**
+     * Stacked pricing with the company's limits. The total discount may go up to {@code ceilingRate}
+     * of the list price, but only a manual discount can take it past {@code selfApplyRate}: that
+     * excess goes through approval ({@code DuyetGiamTayService}), which hangs off the manual row.
+     * Without a manual discount the total stays within {@code selfApplyRate} (409 as before).
+     */
+    public static KetQuaCongDon tinhCongDon(Request req, List<Program> programs, BigDecimal voucherDaTieu,
+                                            BigDecimal selfApplyRate, BigDecimal ceilingRate) {
         Objects.requireNonNull(req, "request");
         List<Program> dsKm = programs == null ? List.of()
                 : programs.stream().filter(Objects::nonNull).toList();
@@ -212,8 +223,9 @@ public final class ContractPricingCalculator {
         BigDecimal sourceDiscount = vnd(giamKm.add(giamTay));
         BigDecimal discount = vnd(d.lineDiscount().add(sourceDiscount));
         BigDecimal chiuTran = vnd(discount.add(giamVoucher));
-        BigDecimal cap = vnd(d.base().multiply(CAP_RATE));
-        kiemTran(d.base(), discount, chiuTran, cap, giamVoucher);
+        BigDecimal rate = coManual ? ceilingRate : selfApplyRate;
+        BigDecimal cap = vnd(d.base().multiply(ceilingRate));
+        kiemTran(d.base(), discount, chiuTran, vnd(d.base().multiply(rate)), giamVoucher, rate);
 
         DiscountSource nguon = coProgram ? DiscountSource.PROGRAM
                 : coManual ? DiscountSource.MANUAL : DiscountSource.NONE;
@@ -371,7 +383,7 @@ public final class ContractPricingCalculator {
      * {@code DISCOUNT_CAP_EXCEEDED} (PAY-02); bản cũ giữ nguyên lỗi không mã.
      */
     private static void kiemTran(BigDecimal base, BigDecimal discount, BigDecimal chiuTran, BigDecimal cap,
-                                 BigDecimal voucher) {
+                                 BigDecimal voucher, BigDecimal capRate) {
         if (discount.signum() < 0) {
             throw ProblemException.badRequest("Số tiền giảm không được âm.");
         }
@@ -385,7 +397,8 @@ public final class ContractPricingCalculator {
                                 + "Gói miễn phí phải đi qua nguồn cấp gói đã duyệt.");
             }
         } else if (chiuTran.compareTo(cap) > 0) {
-            String msg = "Tổng giảm " + chiuTran.toPlainString() + " vượt trần 30% của giá trị hợp đồng "
+            String msg = "Tổng giảm " + chiuTran.toPlainString() + " vượt trần "
+                    + capRate.movePointRight(2).stripTrailingZeros().toPlainString() + "% của giá trị hợp đồng "
                     + "trước giảm (" + base.toPlainString() + "), tối đa " + cap.toPlainString()
                     + (voucher != null && voucher.signum() > 0
                     ? " (đã tính voucher " + voucher.toPlainString() + " đã tiêu cho đơn)." : ".");

@@ -10,7 +10,7 @@ export type TrangThaiDuyetGiam = 'cho-duyet' | 'da-duyet' | 'tu-choi' | 'da-huy'
 /** Tình trạng chặn chốt bán của một hợp đồng (khớp HopDong.duyetGiamTay). */
 export type TinhTrangGiamTay = 'khong-can' | 'cho-duyet' | 'da-duyet' | 'tu-choi';
 
-/** L1 = Quản lý CLB (≤ 15%), L2 = Ban điều hành (> 15%, ≤ trần 30%). */
+/** L1 = Quản lý CLB hoặc Ban điều hành duyệt. L2 (chỉ Ban điều hành) chỉ còn ở yêu cầu lập trước 03/12/2026. */
 export type CapDuyetGiam = 'L1' | 'L2';
 
 export interface NguoiRutGon {
@@ -29,7 +29,7 @@ export interface YeuCauDuyetGiam {
   /** Tổng giá niêm yết của đơn — mẫu số của tyLe. VND. */
   giaNiemYet: number;
   soTienGiam: number;
-  /** 0..1 */
+  /** 0..1 — total discount rate (manual + others) since 03/12/2026; manual alone before. */
   tyLe: number;
   /** Khuyến mại + voucher đã áp trước giảm tay. */
   giamKhac: number;

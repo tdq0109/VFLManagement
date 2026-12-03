@@ -13,8 +13,8 @@ import { soTien } from '../giaHopDong';
 
    Đợt C (PAY-02, ORD-01, QĐ2 họp 15/10): khuyến mại và giảm tay CỘNG DỒN, thứ tự áp
    KM → voucher → giảm tay. Vì vậy đây là HAI ô bật/tắt độc lập chứ không còn ba nút radio
-   "một nguồn" (D09 cũ). Giảm tay vượt hạn mức của người lập (Sale 5%, Quản lý CLB 15% — RV-T25)
-   vẫn lưu được báo giá nhưng phải chờ duyệt mới chốt bán được: panel báo trước điều đó từ
+   "một nguồn" (D09 cũ). Tổng giảm vượt hạn mức tự áp của công ty (mặc định 30%, mọi vai trò — quy tắc
+   03/12/2026) vẫn lưu được báo giá nhưng phải chờ duyệt mới chốt bán được: panel báo trước điều đó từ
    preview (`canDuyet`, `capDuyet`) để người bán không bất ngờ ở bước sau.
 
    Trần 30% do BACKEND quyết định. Con số trần hiển thị ở đây lấy từ chính phản hồi preview
@@ -391,7 +391,7 @@ export function NguonGiamPanel({
             <div
               className={cn('h-full rounded-full transition-all',
                 conLai !== undefined && conLai <= 0 ? 'bg-bad' : 'bg-brand')}
-              style={{ width: `${Math.min(100, phanTramDaGiam / 0.3)}%` }}
+              style={{ width: `${Math.min(100, phanTramDaGiam / Number(preview.capRate || 0.3))}%` }}
             />
           </div>
           <p className={cn('text-xs', conLai !== undefined && conLai <= 0 ? 'text-bad' : 'text-muted')}>
