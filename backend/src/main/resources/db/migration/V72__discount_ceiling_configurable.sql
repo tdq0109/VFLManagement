@@ -3,7 +3,7 @@
 -- Before: total discount (line cuts + promotions + voucher + manual) was capped at 30% of the
 -- list-price total, and a manual discount needed approval above 5% (Sale) / 15% (club manager).
 -- Now: anyone applies up to tenants.settings.thamSo.giamGiaTay.tuApToiDa (default 30%) without
--- approval; above that, up to tranTong (default 50%), the quote needs an L1 approval. Both
+-- approval; above that, up to tranTong (default 30%, raised per company), the quote needs an L1 approval. Both
 -- values are per company, so the fixed 0.30 in the CHECKs below moves to the application. The
 -- DB keeps only what is always true: the discount never exceeds the price.
 --

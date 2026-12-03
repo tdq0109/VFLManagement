@@ -27,7 +27,7 @@ import java.math.BigDecimal;
  * <pre>
  * tenants.settings = {
  *   "thamSo": {
- *     "giamGiaTay": { "tuApToiDa": 0.30, "tranTong": 0.50 },   // see {@link #hanMucGiam}
+ *     "giamGiaTay": { "tuApToiDa": 0.30, "tranTong": 0.30 },   // see {@link #hanMucGiam}
  *     "hoanTien":   { "nguongBanDieuHanh": 2000000 }                                // RV-T26b
  *   }
  * }
@@ -42,8 +42,11 @@ public class ThamSoTien {
 
     /** Default self-apply limit: total discount (line + promotions + voucher + manual) anyone may apply without approval. */
     public static final BigDecimal MAC_DINH_TU_AP = new BigDecimal("0.30");
-    /** Default hard ceiling of the total discount; above the self-apply limit and up to here needs approval. */
-    public static final BigDecimal MAC_DINH_TRAN = new BigDecimal("0.50");
+    /**
+     * Default hard ceiling of the total discount; above the self-apply limit and up to here needs
+     * approval. Equal to the self-apply default, so nothing goes past 30% until the company raises it.
+     */
+    public static final BigDecimal MAC_DINH_TRAN = new BigDecimal("0.30");
     /** RV-T26 (b) Hoàn tiền TRÊN mức này cần thêm Ban điều hành duyệt (PAY-09: "trên 2.000.000đ"). */
     public static final BigDecimal MAC_DINH_NGUONG_HOAN = new BigDecimal("2000000");
 
