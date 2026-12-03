@@ -57,7 +57,7 @@ export function ProSkillDrawer({ nhanVienId, loaiHlv, onClose }: Props) {
       <QueryState isLoading={!p && q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
         {p && !sua ? <XemProfile p={p} loaiHlv={loaiHlv} onSua={p.suaDuoc ? () => setSua(true) : undefined} /> : null}
         {p && sua ? (
-          <FormProSkill key={p.capNhatLuc ?? p.nhanVien.id} p={p} loaiHlv={loaiHlv} onXong={() => setSua(false)} />
+          <FormProSkill key={p.nhanVien.id} p={p} loaiHlv={loaiHlv} onXong={() => setSua(false)} />
         ) : null}
       </QueryState>
       </VungNhap>
@@ -95,7 +95,7 @@ export function ProSkillPanel({ nhanVienId }: { nhanVienId: string }) {
   return (
     <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
       {p && !sua ? <XemProfile p={p} loaiHlv={loaiHlv} onSua={p.suaDuoc ? () => setSua(true) : undefined} /> : null}
-      {p && sua ? <FormProSkill key={p.capNhatLuc ?? p.nhanVien.id} p={p} loaiHlv={loaiHlv} onXong={() => setSua(false)} /> : null}
+      {p && sua ? <FormProSkill key={p.nhanVien.id} p={p} loaiHlv={loaiHlv} onXong={() => setSua(false)} /> : null}
     </QueryState>
   );
 }
