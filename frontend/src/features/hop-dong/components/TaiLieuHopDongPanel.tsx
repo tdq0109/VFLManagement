@@ -1,14 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, FileText } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Eye, FileText, RefreshCw } from 'lucide-react';
+import { Button, ConfirmDialog } from '@/components/ui';
+import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { hopDongApi } from '../api';
 import { moPdf } from '../moPdf';
-import { useTaoTaiLieu } from '../hooks/useHopDongMutations';
+import { usePhatHanhLai, useTaoTaiLieu } from '../hooks/useHopDongMutations';
 import type { HopDong, TaiLieuHopDong } from '../types';
 
 /* Bản PDF của hợp đồng.
@@ -51,6 +52,11 @@ export function TaiLieuHopDongPanel({ hopDong }: Props) {
   const taiLieu = hopDong.taiLieu ?? [];
   const tao = useTaoTaiLieu();
   const canTao = thieuBan(hopDong);
+  const user = useSession();
+  /* Backend chỉ nhận quản trị cấp công ty; đây chỉ để ẩn nút. */
+  const laAdmin = user.role === 'admin' || (user.roles ?? []).includes('ADMIN');
+  const phatHanhLai = usePhatHanhLai();
+  const [hoiPhatHanhLai, setHoiPhatHanhLai] = useState(false);
 
   async function mo(khoa: string, tai: () => Promise<Blob>) {
     setLoi(null);
@@ -134,6 +140,31 @@ export function TaiLieuHopDongPanel({ hopDong }: Props) {
           {t('hopDong.taiLieu.xemHopDong')}
         </Button>
       ) : null}
+
+      {laAdmin && DA_QUA_PHAT_HANH.has(hopDong.trangThai) ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={phatHanhLai.isPending || dangMo !== null}
+          onClick={() => setHoiPhatHanhLai(true)}
+        >
+          <RefreshCw className="h-4 w-4" />
+          {t('hopDong.taiLieu.phatHanhLai')}
+        </Button>
+      ) : null}
+
+      <ConfirmDialog
+        open={hoiPhatHanhLai}
+        onOpenChange={setHoiPhatHanhLai}
+        danger
+        title={t('hopDong.taiLieu.phatHanhLaiHoi', { so: hopDong.maHopDong })}
+        description={t('hopDong.taiLieu.phatHanhLaiMoTa')}
+        confirmLabel={t('hopDong.taiLieu.phatHanhLai')}
+        pending={phatHanhLai.isPending}
+        onConfirm={() =>
+          phatHanhLai.mutate(hopDong.id, { onSettled: () => setHoiPhatHanhLai(false) })
+        }
+      />
 
       {loi ? <p className="text-xs text-bad">{loi}</p> : null}
     </div>

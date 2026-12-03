@@ -94,6 +94,37 @@ public class HoSoKhachService {
         this.json = json;
     }
 
+    /** Error code when a contract is created / issued for a customer with an incomplete profile. */
+    public static final String MA_THIEU_THONG_TIN = "CUSTOMER_PROFILE_INCOMPLETE";
+
+    /**
+     * Personal details the contract prints as party B that are still empty. The emergency contact
+     * is deliberately not required.
+     */
+    public List<String> thieuThongTinHopDong(Customer k) {
+        List<String> thieu = new ArrayList<>();
+        if (k == null) return List.of("khách hàng");
+        if (trimToNull(k.getFullName()) == null) thieu.add("họ tên");
+        if (trimToNull(k.getPhone()) == null) thieu.add("số điện thoại");
+        if (trimToNull(k.getEmail()) == null) thieu.add("email");
+        if (trimToNull(k.getGender()) == null) thieu.add("giới tính");
+        if (k.getDateOfBirth() == null) thieu.add("ngày sinh");
+        if (trimToNull(k.getAddress()) == null) thieu.add("địa chỉ");
+        if (cccd(k) == null) thieu.add("số CCCD");
+        if (ngayCapCccd(k) == null) thieu.add("ngày cấp CCCD");
+        return thieu;
+    }
+
+    /** Refuses (422) when the customer's personal details are not complete enough for a contract. */
+    public void kiemDuThongTinHopDong(Customer k) {
+        List<String> thieu = thieuThongTinHopDong(k);
+        if (thieu.isEmpty()) return;
+        String cau = "Khách còn thiếu: " + String.join(", ", thieu)
+                + ". Bổ sung hồ sơ khách (Lead → Sửa hồ sơ hoặc Khách hàng → Sửa) rồi làm lại.";
+        /* No field errors on purpose: every screen (create form, issue, confirm) then shows this sentence. */
+        throw new ProblemException(422, cau, Map.of(), MA_THIEU_THONG_TIN);
+    }
+
     /** profile_data key of the ID card issue date (ISO yyyy-MM-dd). No column exists for it. */
     static final String KHOA_NGAY_CAP_CCCD = "ngayCapCccd";
 

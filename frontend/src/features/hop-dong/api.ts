@@ -74,6 +74,8 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
             gender: moi.gioiTinh || undefined,
             dateOfBirth: moi.ngaySinh || undefined,
             address: moi.diaChi || undefined,
+            cccd: moi.cccd || undefined,
+            ngayCapCccd: moi.ngayCapCccd || undefined,
             sourceId: moi.nguonId,
             sourceDetailId: moi.nguonChiTietId || undefined,
           },
@@ -254,6 +256,11 @@ export const hopDongApi = {
       `taiLieu` mới. Bản đã có giữ nguyên, gọi lại không sinh thêm. */
   taoPdf(id: string): Promise<HopDong> {
     return api.post<HopDong>(`${BASE}/${id}/document`);
+  },
+
+  /** Chỉ admin: in lại và GHI ĐÈ bản PDF đã lưu bằng thông tin khách mới nhất. */
+  phatHanhLai(id: string): Promise<HopDong> {
+    return api.post<HopDong>(`${BASE}/${id}/document/phat-hanh-lai`);
   },
 
   /** Phụ lục của một hợp đồng hoặc của một yêu cầu thay đổi gói. */

@@ -262,6 +262,71 @@ class ContractNewCustomerIT {
                 .hasMessageContaining("Lead không thuộc khách");
     }
 
+    @Test
+    @DisplayName("khách mới thiếu CCCD / ngày cấp: 422 nêu rõ trường thiếu, không tạo gì")
+    void thieuThongTinCaNhanBiChan() throws Exception {
+        var req = yeuCau("Khách Thiếu", "0955000111");
+        req.getNewCustomer().setCccd(null);
+        req.getNewCustomer().setNgayCapCccd(null);
+
+        assertThatThrownBy(() -> commandService.tao(req, null))
+                .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(422);
+                    assertThat(e.getMessage()).contains("số CCCD").contains("ngày cấp CCCD")
+                            .doesNotContain("liên hệ");
+                });
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT count(*) FROM customers WHERE tenant_id = " + TENANT
+                    + " AND phone LIKE '%955000111'")).as("cả lệnh lùi").isEqualTo("0");
+        }
+    }
+
+    @Test
+    @DisplayName("Phát hành lại hợp đồng: chỉ admin công ty, chỉ sau phát hành; ghi đè bằng thông tin khách mới")
+    void phatHanhLaiChiAdmin() throws Exception {
+        var hd = commandService.tao(yeuCau("Khách Phát Hành Lại", "0966000111"), null);
+        Long id = Long.valueOf(hd.id());
+
+        assertThatThrownBy(() -> commandService.phatHanhLai(id))
+                .as("nhân viên bán không được")
+                .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(403));
+
+        /* Company-level admin (no branch), granted everything like tools/create_admin_account.sql. */
+        world.grantAllPermissions(TENANT, CustomerScopeFixtures.ROLE_ADMIN);
+        TenantUserPrincipal admin = world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(admin, null, admin.getAuthorities()));
+        assertThatThrownBy(() -> commandService.phatHanhLai(id))
+                .as("báo giá chưa phát hành")
+                .isInstanceOf(vn.vfl.crm.exception.StateConflictException.class);
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            st.executeUpdate("UPDATE contracts SET workflow_status = 'issued', issued_at = now()"
+                    + " WHERE id = " + id);
+        }
+        /* No stored copy yet: prints the missing one (insert only). */
+        commandService.phatHanhLai(id);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT count(*) FROM contract_documents WHERE contract_id = " + id))
+                    .isEqualTo("1");
+        }
+        /* Customer fixed after issue → reissue overwrites the stored copy with the new address. */
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            st.executeUpdate("UPDATE customers SET address = '99 Địa Chỉ Mới' WHERE id = " + hd.customerId());
+        }
+        commandService.phatHanhLai(id);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT count(*) FROM contract_documents WHERE contract_id = " + id))
+                    .as("ghi đè, không thêm bản").isEqualTo("1");
+            assertThat(chuoi(st, "SELECT terms_snapshot FROM contract_documents WHERE contract_id = " + id))
+                    .contains("99 Địa Chỉ Mới");
+            assertThat(chuoi(st, "SELECT (c.content_hash = d.sha256)::text FROM contracts c"
+                    + " JOIN contract_documents d ON d.contract_id = c.id WHERE c.id = " + id))
+                    .as("mã băm hợp đồng theo bản mới").isEqualTo("true");
+        }
+    }
+
     private CreateOrderRequest yeuCauChoKhach(long customerId, long leadId) {
         CreateOrderRequest req = yeuCau(null, null);
         req.setNewCustomer(null);
@@ -286,6 +351,12 @@ class ContractNewCustomerIT {
         moi.setPhone(sdt);
         moi.setEmail("moi@example.test");
         moi.setAddress("12 Lê Lợi");
+        /* Hotfix 03/12: a contract needs the full personal profile. CCCD derived from the phone so
+           two customers in one test never share it. */
+        moi.setDateOfBirth(java.time.LocalDate.of(1995, 8, 15));
+        moi.setGender("nam");
+        if (sdt != null) moi.setCccd("00" + sdt);
+        moi.setNgayCapCccd("2021-08-15");
         moi.setSourceId(String.valueOf(sourceId));
         req.setNewCustomer(moi);
         // 31/10: hợp đồng bắt buộc có người bán (người lập không tự động là người bán).

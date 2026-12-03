@@ -203,6 +203,16 @@ public class HopDongController {
         return commandService.taoTaiLieu(id);
     }
 
+    /**
+     * POST /api/v1/contracts/{id}/document/phat-hanh-lai — company admin only: re-print the stored
+     * PDFs with the customer's current details and overwrite them (contracts issued with an
+     * incomplete customer profile).
+     */
+    @PostMapping("/{id}/document/phat-hanh-lai")
+    public HopDongViews.HopDong phatHanhLai(@PathVariable Long id) {
+        return commandService.phatHanhLai(id);
+    }
+
     /** Thân của {@code POST /{id}/kiem-cham-dut}. */
     public record KiemChamDut(String lyDo) {
     }
