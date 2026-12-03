@@ -12,6 +12,7 @@ import { addDays, fmtDate, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, mauBuoi, type DatLichMacDinh } from './chung';
 import { useDanhMucPt, useLichPt } from './hooks';
+import { CoachCardDialog } from './CoachCardDialog';
 import { KhungTrongDialog } from './KhungTrongDialog';
 import type { BuoiPt, Khoang } from './types';
 
@@ -53,6 +54,8 @@ export function LichHlvScreen() {
   const [cheDo, setCheDo] = useState<CheDo>('ngay');
   const [moc, setMoc] = useState(() => new Date());
   const [hlvChon, setHlvChon] = useState<string | null>(null);
+  /* S-26: coach whose card is open. */
+  const [theHlv, setTheHlv] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dat, setDat] = useState<DatLichMacDinh | null>(null);
   const [moKhung, setMoKhung] = useState(false);
@@ -184,12 +187,14 @@ export function LichHlvScreen() {
               bayGio={q.dataUpdatedAt}
               onOpen={setActiveId}
               onDat={(hlv, luc) => setDat({ hlvId: hlv, batDau: luc })}
+              onXemHlv={setTheHlv}
             />
           </>
         )}
       </QueryState>
 
       <BuoiDrawer b={active} danhMuc={dm.data} onClose={() => setActiveId(null)} />
+      <CoachCardDialog coachId={theHlv} onClose={() => setTheHlv(null)} />
       {moKhung ? (
         <KhungTrongDialog
           danhMuc={dm.data}
@@ -239,6 +244,7 @@ function LuoiNgay({
   bayGio,
   onOpen,
   onDat,
+  onXemHlv,
 }: {
   ngay: Date;
   hlv: { id: string; hoTen: string }[];
@@ -250,6 +256,8 @@ function LuoiNgay({
   bayGio: number;
   onOpen: (id: string) => void;
   onDat: (hlvId: string, luc: Date) => void;
+  /** Opens the coach card (S-26). */
+  onXemHlv: (hlvId: string) => void;
 }) {
   const t = useT();
   const camUng = useCamUng();
@@ -338,7 +346,14 @@ function LuoiNgay({
           return (
             <div key={h.id} className="w-48 shrink-0 border-r border-line max-md:min-w-48 max-md:flex-1">
               <div className="flex h-10 flex-col justify-center border-b border-line px-2">
-                <span className="truncate text-sm font-semibold text-ink">{h.hoTen}</span>
+                <Button
+                  variant="link"
+                  className="justify-start truncate text-sm font-semibold"
+                  aria-label={t('lichPt.the.xem', { ten: h.hoTen })}
+                  onClick={() => onXemHlv(h.id)}
+                >
+                  {h.hoTen}
+                </Button>
                 <span className="text-xs text-muted">
                   {caH.length > 0 ? caH.map((k) => `${gio(k.batDau)}–${gio(k.ketThuc)}`).join(', ') : t('lichPt.chuaXepCa')}
                 </span>

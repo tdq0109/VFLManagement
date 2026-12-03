@@ -238,4 +238,21 @@ public final class LichPtViews {
      * {@code tru} (trừ một buổi nếu lượt này chưa trừ), {@code hoan} (đảo bút toán trừ của lượt này).
      */
     public record Override(String trangThai, String buoi, String lyDo) {}
+
+    /**
+     * Coach card shown while booking (S-26, GĐ-16): the Pro Skill profile without pay data. {@code coachTypes}
+     * are display names; {@code hasProfile} false = the coach has no Pro Skill profile yet (only name and code).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CoachCard(String id, String code, String fullName, String nickname, String photoUrl, String title,
+                            String rank, List<String> coachTypes, List<String> specialties,
+                            List<CoachCertificate> certificates, String yearsOfExperience,
+                            List<CoachExperience> experience, String philosophy, String languages,
+                            List<String> achievements, boolean hasProfile) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CoachCertificate(String name, String issuer, String year) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CoachExperience(String place, String role, String fromYear, String toYear) {}
 }

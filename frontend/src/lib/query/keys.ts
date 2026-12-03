@@ -261,6 +261,7 @@ export const keys = {
   lichPt: {
     all: ['lich-pt'] as const,
     danhMuc: (locationId?: string) => ['lich-pt', 'danh-muc', locationId ?? 'all'] as const,
+    coachCard: (coachId: string) => ['lich-pt', 'coach-card', coachId] as const,
     lich: (params: object) => ['lich-pt', 'lich', params] as const,
     goi: (params: object) => ['lich-pt', 'goi', params] as const,
     khungTrong: (params: object) => ['lich-pt', 'khung-trong', params] as const,

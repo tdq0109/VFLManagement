@@ -278,3 +278,25 @@ export interface OverrideInput {
   buoi: 'giu' | 'tru' | 'hoan';
   lyDo: string;
 }
+
+/** Coach card while booking (S-26, GET /lich-pt/coaches/{id}/card): Pro Skill profile without pay data. */
+export interface CoachCard {
+  id: string;
+  code?: string;
+  fullName: string;
+  nickname?: string;
+  photoUrl?: string;
+  title?: string;
+  rank?: string;
+  /** Display names. */
+  coachTypes: string[];
+  specialties: string[];
+  certificates: { name: string; issuer?: string; year?: string }[];
+  yearsOfExperience?: string;
+  experience: { place?: string; role?: string; fromYear?: string; toYear?: string }[];
+  philosophy?: string;
+  languages?: string;
+  achievements: string[];
+  /** false = the coach has no Pro Skill profile yet. */
+  hasProfile: boolean;
+}

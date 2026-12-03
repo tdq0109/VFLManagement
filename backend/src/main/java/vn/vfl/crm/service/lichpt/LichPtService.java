@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.service.hr.ProSkillService;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.MaQuyenSrs;
@@ -151,6 +152,7 @@ public class LichPtService {
 
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
+    private final ProSkillService proSkill;
 
     /* PTP-08: đồng bộ trạng thái Hết buổi ngay sau khi trừ / hoàn buổi (AC-066). Field injection để
        không đổi constructor đang dùng. */
@@ -165,9 +167,11 @@ public class LichPtService {
     @org.springframework.context.annotation.Lazy
     private vn.vfl.crm.service.crm.lead.LeadCommandService leadLenh;
 
-    public LichPtService(PermissionEvaluator permissionEvaluator, AuditService auditService) {
+    public LichPtService(PermissionEvaluator permissionEvaluator, AuditService auditService,
+                         ProSkillService proSkill) {
         this.permissionEvaluator = permissionEvaluator;
         this.auditService = auditService;
+        this.proSkill = proSkill;
     }
 
     /* ════════════════════════ Người đang thao tác ════════════════════════ */
@@ -263,6 +267,20 @@ public class LichPtService {
         return new LichPtViews.DanhMuc(dsClb, hlv(n.tenantId, clb),
                 new LichPtViews.Quyen(dat, ovr, n.employeeId == null ? null : String.valueOf(n.employeeId), suaLuat),
                 cauHinhView(motClb ? String.valueOf(b) : null, motClb ? n.luat(b) : n.luatChung()));
+    }
+
+    /**
+     * Coach card while booking (S-26, GĐ-16): anyone who sees PT bookings at a club where the coach works.
+     * Coach outside those clubs → 404, same as an unknown id.
+     */
+    @Transactional(readOnly = true)
+    public LichPtViews.CoachCard coachCard(String coachId) {
+        Nguoi n = new Nguoi();
+        Long id = LeadFlow.parseIdOrNull(coachId);
+        boolean visible = id != null && hlv(n.tenantId, n.clbLoc(null)).stream()
+                .anyMatch(h -> h.id().equals(String.valueOf(id)));
+        if (!visible) throw ProblemException.notFound("Không tìm thấy HLV.");
+        return proSkill.coachCard(n.tenantId, id);
     }
 
     private static LichPtViews.CauHinh cauHinhView(String locationId, LuatPt l) {

@@ -1,16 +1,16 @@
 'use client';
 
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Briefcase, ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button, Chip, Drawer, FormField, Pill, QueryState, VungNhap } from '@/components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
-import { money } from '@/lib/format';
 import { keys } from '@/lib/query/keys';
-import { useLuuProSkill } from '../../hooks/useNhanSuMutations';
+import { useProSkill } from '../../hooks/useNhanSu';
+import { useLuuProSkill, useThemProSkill } from '../../hooks/useNhanSuMutations';
 import { nhanSuApi } from '../../nhanSuApi';
-import { HANG_HLV, type BangCap, type LoaiHlv, type ProSkill, type ProSkillInput } from '../../nhanSuTypes';
+import { HANG_HLV, type BangCap, type Experience, type LoaiHlv, type ProSkill, type ProSkillInput } from '../../nhanSuTypes';
 import { AnhHlv } from './AnhHlv';
 
 /* Ngăn hồ sơ Pro Skill của một HLV.
@@ -19,7 +19,11 @@ import { AnhHlv } from './AnhHlv';
    bên trái, giới thiệu / triết lý / chuyên môn / bằng cấp / thành tích bên phải)
    để quản lý và khách đọc nhanh. "Sửa" (chính mình, hoặc Quản lý CLB trở lên với
    cấp dưới) mở form cùng ngăn. Xếp hạng chỉ cấp trên. Ảnh và file bằng cấp
-   nhận đường link — backend chưa có kho tệp. */
+   nhận đường link — backend chưa có kho tệp.
+
+   S-26: no teaching rates here (they are pay data, see Lương & BH / Bảng lương);
+   work experience added. ProSkillPanel shows the same profile as a tab of the
+   employee drawer. */
 
 interface Props {
   nhanVienId: string | null;
@@ -58,6 +62,41 @@ export function ProSkillDrawer({ nhanVienId, loaiHlv, onClose }: Props) {
       </QueryState>
       </VungNhap>
     </Drawer>
+  );
+}
+
+/** Coach profile as a tab of the employee drawer (S-26F). No profile yet → offer to create one. */
+export function ProSkillPanel({ nhanVienId }: { nhanVienId: string }) {
+  const t = useT();
+  const q = useQuery({
+    queryKey: [...keys.nhanSu.all, 'pro-skill-ct', nhanVienId],
+    queryFn: () => nhanSuApi.proSkillCua(nhanVienId),
+    retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
+  });
+  /* Coach types (names, suggested specialties) come with the Pro Skill list, shared with the Pro Skill tab. */
+  const ds = useProSkill(undefined);
+  const them = useThemProSkill();
+  const [sua, setSua] = useState(false);
+  const loaiHlv = ds.data?.loaiHlv ?? [];
+  const chuaCo = q.error instanceof ApiError && q.error.status === 404;
+
+  if (chuaCo) {
+    return (
+      <div className="space-y-3 rounded-card border border-dashed border-line p-6 text-center">
+        <p className="text-sm text-muted">{t('nhanSu.ps.chuaCoHoSo')}</p>
+        <Button size="sm" onClick={() => them.mutate(nhanVienId)} disabled={them.isPending}>
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          {t('nhanSu.ps.taoHoSo')}
+        </Button>
+      </div>
+    );
+  }
+  const p = q.data;
+  return (
+    <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
+      {p && !sua ? <XemProfile p={p} loaiHlv={loaiHlv} onSua={p.suaDuoc ? () => setSua(true) : undefined} /> : null}
+      {p && sua ? <FormProSkill key={p.capNhatLuc ?? p.nhanVien.id} p={p} loaiHlv={loaiHlv} onXong={() => setSua(false)} /> : null}
+    </QueryState>
   );
 }
 
@@ -148,6 +187,28 @@ function XemProfile({ p, loaiHlv, onSua }: { p: ProSkill; loaiHlv: readonly Loai
           )}
         </Muc>
 
+        {g?.experience?.length ? (
+          <Muc tieuDe={t('nhanSu.ps.kinhNghiem')}>
+            <ul className="space-y-1.5">
+              {g.experience.map((x, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm">
+                  <Briefcase className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+                  <span>
+                    <span className="font-semibold text-ink">{x.place}</span>
+                    {x.role ? <span className="text-ink"> · {x.role}</span> : null}
+                    {x.fromYear || x.toYear ? (
+                      <span className="tabular-nums text-muted">
+                        {' '}
+                        ({x.fromYear ?? '?'}–{x.toYear ?? t('nhanSu.ps.hienTai')})
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Muc>
+        ) : null}
+
         {g?.thanhTich?.length ? (
           <Muc tieuDe={t('nhanSu.ps.thanhTich')}>
             <ul className="list-disc space-y-0.5 pl-5 text-sm text-ink">
@@ -175,15 +236,6 @@ function XemProfile({ p, loaiHlv, onSua }: { p: ProSkill; loaiHlv: readonly Loai
               ) : null}
             </dl>
           </Muc>
-        ) : null}
-
-        {p.donGiaLop !== undefined || p.donGiaSgt !== undefined ? (
-          <p className="rounded-control bg-bg px-3 py-2 text-xs text-muted">
-            {t('nhanSu.ps.donGiaDong', {
-              lop: p.donGiaLop !== undefined ? money(p.donGiaLop) : '—',
-              sgt: p.donGiaSgt !== undefined ? money(p.donGiaSgt) : '—',
-            })}
-          </p>
         ) : null}
       </div>
     </div>
@@ -226,6 +278,7 @@ function FormProSkill({ p, loaiHlv, onXong }: { p: ProSkill; loaiHlv: readonly L
   const [chuyenSau, setChuyenSau] = useState<string[]>(p.chuyenSau);
   const [theMoi, setTheMoi] = useState('');
   const [bangCap, setBangCap] = useState<BangCap[]>(p.bangCap.length ? p.bangCap : []);
+  const [kinhNghiem, setKinhNghiem] = useState<Experience[]>(g?.experience ?? []);
 
   const loi = luu.error instanceof ApiError ? luu.error : null;
 
@@ -264,6 +317,14 @@ function FormProSkill({ p, loaiHlv, onXong }: { p: ProSkill; loaiHlv: readonly L
           .split('\n')
           .map((x) => x.trim())
           .filter(Boolean),
+        experience: kinhNghiem
+          .map((x) => ({
+            place: x.place?.trim() || undefined,
+            role: x.role?.trim() || undefined,
+            fromYear: x.fromYear?.trim() || undefined,
+            toYear: x.toYear?.trim() || undefined,
+          }))
+          .filter((x) => x.place || x.role),
       },
     };
     luu.mutate({ nhanVienId: p.nhanVien.id, input }, { onSuccess: onXong });
@@ -416,6 +477,65 @@ function FormProSkill({ p, loaiHlv, onXong }: { p: ProSkill; loaiHlv: readonly L
         <Button size="sm" variant="ghost" onClick={() => setBangCap([...bangCap, {}])} disabled={bangCap.length >= 20}>
           <Plus className="h-3.5 w-3.5" aria-hidden />
           {t('nhanSu.ps.themBang')}
+        </Button>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">{t('nhanSu.ps.kinhNghiem')}</legend>
+        {kinhNghiem.map((x, i) => {
+          const doi = (v: Partial<Experience>) => setKinhNghiem(kinhNghiem.map((y, j) => (j === i ? { ...y, ...v } : y)));
+          return (
+            <div key={i} className="grid gap-2 rounded-control border border-line p-2 sm:grid-cols-[1.4fr_1fr_80px_80px_auto]">
+              <input
+                aria-label={t('nhanSu.ps.noiLam')}
+                className="field h-9 py-1.5 text-sm"
+                placeholder={t('nhanSu.ps.noiLam')}
+                value={x.place ?? ''}
+                onChange={(e) => doi({ place: e.target.value })}
+              />
+              <input
+                aria-label={t('nhanSu.ps.viTriLam')}
+                className="field h-9 py-1.5 text-sm"
+                placeholder={t('nhanSu.ps.viTriLam')}
+                value={x.role ?? ''}
+                onChange={(e) => doi({ role: e.target.value })}
+              />
+              <input
+                aria-label={t('nhanSu.ps.tuNam')}
+                className="field h-9 py-1.5 text-sm tabular-nums"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder={t('nhanSu.ps.tuNam')}
+                value={x.fromYear ?? ''}
+                onChange={(e) => doi({ fromYear: e.target.value })}
+              />
+              <input
+                aria-label={t('nhanSu.ps.denNam')}
+                title={t('nhanSu.ps.denNamGoiY')}
+                className="field h-9 py-1.5 text-sm tabular-nums"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder={t('nhanSu.ps.denNam')}
+                value={x.toYear ?? ''}
+                onChange={(e) => doi({ toYear: e.target.value })}
+              />
+              <Button variant="ghost" size="icon" className="h-9 w-9 border-0 text-muted hover:bg-pill-bad-bg hover:text-bad"
+                aria-label={t('nhanSu.ps.xoaKinhNghiem')}
+                onClick={() => setKinhNghiem(kinhNghiem.filter((_, j) => j !== i))}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden />
+              </Button>
+            </div>
+          );
+        })}
+        {kinhNghiem.some((_, i) =>
+          ['place', 'fromYear', 'toYear'].some((k) => loi?.fieldError(`gioiThieu.experience.${i}.${k}`)),
+        ) || loi?.fieldError('gioiThieu.experience') ? (
+          <p className="text-xs text-bad">{t('nhanSu.ps.kinhNghiemLoi')}</p>
+        ) : null}
+        <Button size="sm" variant="ghost" onClick={() => setKinhNghiem([...kinhNghiem, {}])} disabled={kinhNghiem.length >= 10}>
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          {t('nhanSu.ps.themKinhNghiem')}
         </Button>
       </fieldset>
 

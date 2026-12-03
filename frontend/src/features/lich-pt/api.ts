@@ -2,6 +2,7 @@ import { api } from '@/lib/api';
 import type {
   BuoiPt,
   CauHinhPt,
+  CoachCard,
   DanhMucPt,
   DatCauHinhInput,
   DatLichInput,
@@ -25,6 +26,8 @@ const BASE = '/v1/lich-pt';
 
 export const lichPtApi = {
   danhMuc: (locationId?: string): Promise<DanhMucPt> => api.get(`${BASE}/danh-muc`, { query: { locationId } }),
+  /* S-26: coach card on the booking grid. */
+  coachCard: (coachId: string): Promise<CoachCard> => api.get(`${BASE}/coaches/${coachId}/card`),
   lich: (p: LichParams): Promise<LichPt> =>
     api.get(`${BASE}/lich`, { query: { tuNgay: p.tuNgay, denNgay: p.denNgay, locationId: p.locationId, hlvId: p.hlvId } }),
   khungTrong: (p: KhungTrongParams): Promise<KetQuaKhungTrong> =>
