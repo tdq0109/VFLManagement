@@ -103,6 +103,9 @@ public class LeadHopDongService {
     private final PromotionEligibilityService eligibility;
     private final vn.vfl.crm.service.finance.PhanBoThanhToan phanBoThanhToan;
     private final vn.vfl.crm.service.pos.GanCaThuNgan ganCa;
+    /** Hotfix 03/12: field-injected like the hooks below, so the constructor stays unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
 
     /* ── ĐIỂM MÓC ĐỢT C (giám sát đặt sẵn) — tiêm bằng trường để không đổi constructor ──
        Sự kiện "khoản thu đã xác nhận" cho biên nhận PAY-08 (c_tien). */
@@ -242,6 +245,8 @@ public class LeadHopDongService {
             throw ProblemException.field(400, "Hợp đồng chưa có sản phẩm.", "dong", "Chọn ít nhất một sản phẩm.");
         }
         Branch branch = clbChot(actor, lead, in == null ? null : in.locationId());
+        /* Hotfix 03/12: a contract needs party B's full personal details (emergency contact optional). */
+        hoSoKhach.kiemDuThongTinHopDong(lead.getCustomer());
         /* DISCOUNT_MANUAL (SRS) hoặc mã cũ — Sale theo bộ quyền SRS chỉ giữ mã mới. */
         boolean duocGiamTay = TenantContext.hasPermission(
                 vn.vfl.crm.security.authorization.MaQuyenSrs.DISCOUNT_MANUAL)

@@ -68,6 +68,7 @@ public class HopDongCommandService {
     private final vn.vfl.crm.service.customer.CustomerService customerService;
     private final vn.vfl.crm.service.crm.lead.LeadCommandService leadCommandService;
     private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
+    private final vn.vfl.crm.repository.CustomerRepository customerRepository;
     /* ── ĐIỂM MÓC ĐỢT C ──
        ORD-01 duyệt giảm tay (c_donhang), PAY-10 trả lượt voucher (c_donhang). */
     private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
@@ -164,6 +165,9 @@ public class HopDongCommandService {
         if (req.getNewCustomer() != null) {
             taoKhachVaLeadMoi(req);
         }
+        /* Hotfix 03/12: a contract needs party B's full personal details (emergency contact optional). */
+        hoSoKhach.kiemDuThongTinHopDong(req.getCustomerId() == null ? null
+                : customerRepository.findByTenantIdAndId(tenantId, req.getCustomerId()).orElse(null));
         taoNguoiThamGiaMoi(req);
         /* Khách đang có lead chưa đóng mà lập hợp đồng ở màn Hợp đồng (không đi từ màn Lead): gắn
            đơn vào lead đó — màn đã cảnh báo trước. Phiếu thu dương đầu tiên được xác nhận thì lead
@@ -488,6 +492,29 @@ public class HopDongCommandService {
     }
 
     /**
+     * Admin "Phát hành lại hợp đồng" (hotfix 03/12): overwrite the stored PDFs with the customer's
+     * current details. Company-level admin only; contract must be past issue.
+     */
+    @Transactional
+    public HopDongViews.HopDong phatHanhLai(Long contractId) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        if (principal == null || !vn.vfl.crm.service.admin.QuyenVaiTroService.laQuanTriCongTy(principal)) {
+            throw new vn.vfl.crm.exception.ProblemException(403,
+                    "Chỉ quản trị cấp công ty được phát hành lại hợp đồng.");
+        }
+        Contract c = nap(contractId, principal);
+        String wf = c.getWorkflowStatus();
+        if (!ContractWorkflow.ISSUED.equals(wf) && !ContractWorkflow.daQuaKy(wf)) {
+            throw new StateConflictException("INVALID_TRANSITION",
+                    "Chỉ phát hành lại hợp đồng đã phát hành trở đi (hiện: " + wf + ").");
+        }
+        pdfService.phatHanhLai(c, principal.getUserId());
+        c.setUpdatedBy(principal.getUserId());
+        contractRepository.save(c);
+        return queryService.detail(contractId);
+    }
+
+    /**
      * Ghi một lần thu tiền cho hợp đồng (PAY-03/04, PAY-22).
      *
      * <p>Sau demo 24/10 (SRS v2.2): mỗi lần khách trả sinh MỘT phiếu thu {@code BN-} theo mẫu biên nhận,
@@ -724,7 +751,8 @@ public class HopDongCommandService {
         Long customerId = Long.valueOf(lead.khachHang().id());
 
         customerService.completeNewCustomer(customerId, req.getBranchId(), moi.getEmail(),
-                moi.getDateOfBirth(), moi.getGender(), moi.getAddress(), moi.getNotes());
+                moi.getDateOfBirth(), moi.getGender(), moi.getAddress(), moi.getCccd(),
+                moi.getNgayCapCccd(), moi.getNotes());
 
         req.setCustomerId(customerId);
         req.setLeadId(Long.valueOf(lead.id()));

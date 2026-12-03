@@ -279,7 +279,7 @@ public class QuyenVaiTroService {
     }
 
     /** Vai trò ADMIN gán cấp công ty (không gắn CLB nào) — cùng luật phạm vi với PermissionEvaluator. */
-    private static boolean laQuanTriCongTy(TenantUserPrincipal p) {
+    public static boolean laQuanTriCongTy(TenantUserPrincipal p) {
         if (p.getRoles() == null || !p.getRoles().contains(VAI_TRO_QUAN_TRI)) return false;
         return p.getBranchRoles() == null
                 || p.getBranchRoles().values().stream().noneMatch(s -> s.contains(VAI_TRO_QUAN_TRI));

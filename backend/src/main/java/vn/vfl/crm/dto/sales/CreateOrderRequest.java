@@ -40,6 +40,12 @@ public class CreateOrderRequest {
         @jakarta.validation.constraints.Size(max = 30)
         private String gender;
         private String address;
+        /** ID card number (12 digits). Stored encrypted. */
+        @jakarta.validation.constraints.Size(max = 20)
+        private String cccd;
+        /** ID card issue date, yyyy-MM-dd. */
+        @jakarta.validation.constraints.Size(max = 10)
+        private String ngayCapCccd;
         private String notes;
         /** Nguồn khách (lead_sources.id). Bắt buộc — lead luôn có nguồn. */
         private String sourceId;

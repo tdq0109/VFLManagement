@@ -227,6 +227,21 @@ export function useTaoTaiLieu() {
   });
 }
 
+/** Chỉ admin: in lại + ghi đè PDF đã lưu bằng thông tin khách mới nhất. */
+export function usePhatHanhLai() {
+  const luu = useLuuVaLamMoi();
+  const baoLoi = useBaoLoiGhi();
+  const t = useT();
+  return useMutation({
+    mutationFn: (id: string) => hopDongApi.phatHanhLai(id),
+    onSuccess: async (hd: HopDong) => {
+      await luu(hd);
+      toast.ok(t('hopDong.taiLieu.phatHanhLaiXong'));
+    },
+    onError: baoLoi,
+  });
+}
+
 /** 03/11 — lưu lịch kỳ góp của hợp đồng (thay toàn bộ). Lỗi ô (tổng ≠ tổng hợp đồng…) do panel tự hiện. */
 export function useLuuLichTraGop() {
   const luu = useLuuVaLamMoi();

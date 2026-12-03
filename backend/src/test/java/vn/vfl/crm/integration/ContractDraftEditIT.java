@@ -44,6 +44,7 @@ class ContractDraftEditIT {
 
     @Autowired private TenantFixtures tenants;
     @Autowired private HopDongCommandService commandService;
+    @Autowired private vn.vfl.crm.service.hr.PiiCipher pii;
 
     private CustomerScopeFixtures world;
     private long versionId;
@@ -57,6 +58,9 @@ class ContractDraftEditIT {
         don();
         world.seedWorld(TENANT, "t918");
         buyer = world.customerAtB1(TENANT);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            vn.vfl.crm.support.HoSoHopDongDayDu.dien(st, pii, buyer);
+        }
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             for (String code : List.of("SALES_WRITE", "ORDER_CREATE", "PAYMENT_COLLECT",
                     "CONTRACT_DISCOUNT_MANUAL")) {
