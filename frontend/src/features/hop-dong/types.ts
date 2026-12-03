@@ -340,6 +340,10 @@ export interface KhachMoiInput {
   gioiTinh?: string;
   ngaySinh?: string;
   diaChi?: string;
+  /** Số CCCD (12 số) — hợp đồng in đủ. */
+  cccd?: string;
+  /** Ngày cấp CCCD, yyyy-MM-dd. */
+  ngayCapCccd?: string;
   /** Nguồn khách (lead) — bắt buộc, lead luôn có nguồn. */
   nguonId: string;
   nguonChiTietId?: string;

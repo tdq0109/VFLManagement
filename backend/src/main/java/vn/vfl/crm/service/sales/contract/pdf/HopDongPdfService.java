@@ -128,6 +128,8 @@ public class HopDongPdfService {
     /** In bản phát hành đúng lúc phát hành. */
     @Transactional(propagation = Propagation.MANDATORY)
     public ContractDocument phatHanh(Contract c, Long userId) {
+        /* Hotfix 03/12: no issued contract with an incomplete party B. */
+        hoSoKhach.kiemDuThongTinHopDong(c.getOrder() == null ? null : c.getOrder().getCustomer());
         return phatHanh(c, userId, false);
     }
 
@@ -203,23 +205,87 @@ public class HopDongPdfService {
         ContractDocument banPhatHanh = phatHanh(c, userId, c.getIssuedAt() != null);
         NoiDungHopDong nd = docSnapshot(banPhatHanh.getTermsSnapshot());
 
-        ZoneId tz = muiGio(c);
-        String luc = c.getSignedAt() == null ? null
-                : c.getSignedAt().atZoneSameInstant(tz).format(GIO_NGAY);
-        boolean trenMan = "on_screen".equals(c.getSignatureMode());
-        HopDongPdfRenderer.ChuKy chuKy = new HopDongPdfRenderer.ChuKy(
-                trenMan ? "Bên B ký trên màn hình" : "Bên B ký trên bản giấy",
-                luc,
-                trenMan ? c.getSignatureRef() : null);
-
         byte[] pdf = renderer.in(nd, new HopDongPdfRenderer.TuyChon(
-                chuKy, banPhatHanh.getSha256(), null, ghiChuInBu(c, inBu)));
+                chuKy(c), banPhatHanh.getSha256(), null, ghiChuInBu(c, inBu)));
         ContractDocument doc = luu(c, ContractDocument.SIGNED, pdf, banPhatHanh.getTermsSnapshot(), userId, inBu);
 
         c.setDocumentUrl(duongDan(c.getId(), LOAI_DA_KY));
         auditService.log("Contract", c.getId(), inBu ? "DOCUMENT_SIGNED_REPRINT" : "DOCUMENT_SIGNED",
                 null, doc.getSha256());
         return doc;
+    }
+
+    /** Signature block of the signed copy. */
+    private static HopDongPdfRenderer.ChuKy chuKy(Contract c) {
+        String luc = c.getSignedAt() == null ? null
+                : c.getSignedAt().atZoneSameInstant(muiGio(c)).format(GIO_NGAY);
+        boolean trenMan = "on_screen".equals(c.getSignatureMode());
+        return new HopDongPdfRenderer.ChuKy(
+                trenMan ? "Bên B ký trên màn hình" : "Bên B ký trên bản giấy",
+                luc,
+                trenMan ? c.getSignatureRef() : null);
+    }
+
+    /**
+     * Admin "Phát hành lại hợp đồng" (hotfix 03/12): contracts issued while the customer profile was
+     * incomplete. Re-prints the stored PDFs with party B rebuilt from the CURRENT customer record and
+     * OVERWRITES them; everything else (lines, totals, dates) stays as issued. The contract's
+     * content hash follows the new issued copy; the old hashes are kept in the audit log.
+     *
+     * <p>{@code contract_documents} is insert-only for the restricted app role (V18), so this needs a
+     * connection that may UPDATE it; otherwise 409 with a clear message.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void phatHanhLai(Contract c, Long userId) {
+        Customer kh = c.getOrder() == null ? null : c.getOrder().getCustomer();
+        hoSoKhach.kiemDuThongTinHopDong(kh);
+        Long tenantId = c.getTenant().getId();
+        var banPhatHanh = documentRepository.findByTenantIdAndContractIdAndKind(
+                tenantId, c.getId(), ContractDocument.ISSUED).orElse(null);
+        if (banPhatHanh == null) {
+            /* No stored copy yet: the normal path prints from live data already. */
+            taoConThieu(c, userId);
+            return;
+        }
+        Boolean duocSua = (Boolean) em.createNativeQuery(
+                "select has_table_privilege('public.contract_documents', 'UPDATE')").getSingleResult();
+        if (!Boolean.TRUE.equals(duocSua)) {
+            throw new vn.vfl.crm.exception.StateConflictException("DOCUMENT_OVERWRITE_NOT_ALLOWED",
+                    "Máy chủ không cho ghi đè bản PDF đã lưu (bảng chứng từ chỉ cho thêm). Liên hệ kỹ thuật.");
+        }
+
+        String hashPhatHanhCu = banPhatHanh.getSha256();
+        NoiDungHopDong nd = docSnapshot(banPhatHanh.getTermsSnapshot()).voiBenB(dungBenB(kh));
+        ghiDe(banPhatHanh, renderer.in(nd, new HopDongPdfRenderer.TuyChon(null, null, null, null)),
+                json(nd), userId);
+        c.setTermsSnapshot(banPhatHanh.getTermsSnapshot());
+        c.setContentHash(banPhatHanh.getSha256());
+
+        String hashKyCu = null;
+        var banKy = documentRepository.findByTenantIdAndContractIdAndKind(
+                tenantId, c.getId(), ContractDocument.SIGNED).orElse(null);
+        if (banKy != null) {
+            hashKyCu = banKy.getSha256();
+            ghiDe(banKy, renderer.in(nd, new HopDongPdfRenderer.TuyChon(
+                    chuKy(c), banPhatHanh.getSha256(), null, null)), banPhatHanh.getTermsSnapshot(), userId);
+        } else if (c.getSignedAt() != null) {
+            kyXong(c, userId, false);
+        }
+        auditService.log("Contract", c.getId(), "DOCUMENT_REISSUED",
+                java.util.Map.of("issuedSha256", hashPhatHanhCu,
+                        "signedSha256", hashKyCu == null ? "" : hashKyCu),
+                java.util.Map.of("issuedSha256", banPhatHanh.getSha256(),
+                        "signedSha256", banKy == null ? "" : banKy.getSha256()));
+    }
+
+    private void ghiDe(ContractDocument doc, byte[] pdf, String snapshot, Long userId) {
+        doc.setContent(pdf);
+        doc.setSizeBytes(pdf.length);
+        doc.setSha256(sha256(pdf));
+        doc.setTermsSnapshot(snapshot);
+        doc.setReprinted(false);
+        doc.setCreatedBy(userId);
+        documentRepository.save(doc);
     }
 
     /** Dòng cảnh báo in trên bản in bù; null với bản in đúng lúc. */
@@ -276,6 +342,27 @@ public class HopDongPdfService {
     // Dựng nội dung
     // ════════════════════════════════════════════════════════════════════
 
+    /** Party B from the live customer record. */
+    private NoiDungHopDong.BenB dungBenB(Customer kh) {
+        if (kh == null) {
+            return new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null, null, null, null, null);
+        }
+        return new NoiDungHopDong.BenB(
+                kh.getFullName(),
+                trim(kh.getCustomerCode()),
+                trim(kh.getPhone()),
+                kh.getDateOfBirth() == null ? null : kh.getDateOfBirth().format(NGAY),
+                kh.getGender() == null ? null
+                        : GIOI_TINH.getOrDefault(kh.getGender().trim().toLowerCase(), null),
+                trim(kh.getEmail()),
+                trim(kh.getAddress()),
+                lienHeKhanCap(kh),
+                trim(kh.getEmergencyContactName()),
+                trim(kh.getEmergencyContactPhone()),
+                pii.giaiMa(kh.getIdentityNumberEncrypted()),
+                hoSoKhach.ngayCapCccd(kh) == null ? null : hoSoKhach.ngayCapCccd(kh).format(NGAY));
+    }
+
     NoiDungHopDong dungNoiDung(Contract c) {
         Order o = c.getOrder();
         Tenant tenant = c.getTenant();
@@ -286,22 +373,7 @@ public class HopDongPdfService {
 
         NoiDungHopDong.BenA benA = dungBenA(c);
 
-        NoiDungHopDong.BenB benB = kh == null
-                ? new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null, null, null, null, null)
-                : new NoiDungHopDong.BenB(
-                        kh.getFullName(),
-                        trim(kh.getCustomerCode()),
-                        trim(kh.getPhone()),
-                        kh.getDateOfBirth() == null ? null : kh.getDateOfBirth().format(NGAY),
-                        kh.getGender() == null ? null
-                                : GIOI_TINH.getOrDefault(kh.getGender().trim().toLowerCase(), null),
-                        trim(kh.getEmail()),
-                        trim(kh.getAddress()),
-                        lienHeKhanCap(kh),
-                        trim(kh.getEmergencyContactName()),
-                        trim(kh.getEmergencyContactPhone()),
-                        pii.giaiMa(kh.getIdentityNumberEncrypted()),
-                        hoSoKhach.ngayCapCccd(kh) == null ? null : hoSoKhach.ngayCapCccd(kh).format(NGAY));
+        NoiDungHopDong.BenB benB = dungBenB(kh);
 
         List<OrderItem> items = new ArrayList<>(orderItemRepository.findByOrderId(o.getId()));
         items.sort((a, b) -> Integer.compare(

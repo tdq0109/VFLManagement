@@ -170,7 +170,8 @@ public class CustomerService {
     @Transactional
     public void completeNewCustomer(Long customerId, Long branchId, String email,
                                     java.time.LocalDate dateOfBirth, String gender,
-                                    String address, String notes) {
+                                    String address, String cccd, String ngayCapCccd,
+                                    String notes) {
         TenantUserPrincipal principal = requirePrincipal();
         Long tenantId = principal.getActiveTenantId();
         Customer customer = customerRepository.findByTenantIdAndId(tenantId, customerId)
@@ -180,6 +181,9 @@ public class CustomerService {
         if (gender != null && !gender.isBlank()) customer.setGender(gender.trim());
         if (address != null && !address.isBlank()) customer.setAddress(address.trim());
         if (notes != null && !notes.isBlank()) customer.setNotes(notes.trim());
+        /* A brand-new customer has no ID card yet, so no reason is needed. */
+        hoSoKhach.ganCccd(customer, cccd, null, "newCustomer.cccd", "newCustomer.cccd");
+        hoSoKhach.ganNgayCapCccd(customer, ngayCapCccd, "newCustomer.ngayCapCccd");
         customerRepository.save(customer);
 
         Tenant tenant = new Tenant();

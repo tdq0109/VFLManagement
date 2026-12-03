@@ -50,6 +50,13 @@ public record NoiDungHopDong(
            null ở snapshot cũ = hoi-vien. */
         String mauIn) {
 
+    /** Same content with party B replaced (admin "Phát hành lại hợp đồng"). */
+    public NoiDungHopDong voiBenB(BenB moi) {
+        return new NoiDungHopDong(soHopDong, loaiHopDong, ngayLap, ngayPhatHanh, hangMau, banNhapNoiBo,
+                benA, moi, dong, tongNiemYet, tongChietKhau, tongThanhToan, thueSuat, tienThue, daThanhToan,
+                conLai, tongBangChu, khuyenMai, xacNhanNoiBo, ghiChu, truocThue, giaGomThue, mauIn);
+    }
+
     /** Trang 1 dùng mẫu Hợp đồng huấn luyện viên. */
     public boolean laMauPt() {
         return "pt".equals(mauIn);

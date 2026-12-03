@@ -54,6 +54,7 @@ class ContractDocumentIT {
     @Autowired private ContractRepository contractRepository;
     @Autowired private ContractDocumentRepository documentRepository;
     @Autowired private PlatformTransactionManager txManager;
+    @Autowired private vn.vfl.crm.service.hr.PiiCipher pii;
     @PersistenceContext private EntityManager em;
 
     private long userId;
@@ -312,6 +313,7 @@ class ContractDocumentIT {
             long kh = mot(st, "INSERT INTO customers (tenant_id, full_name, phone, emergency_contact_name,"
                     + " emergency_contact_phone) VALUES (" + TENANT + ", 'Khách PDF Ấn Độ', '0909000906',"
                     + " 'Người Thân', '0909000907') RETURNING id");
+            vn.vfl.crm.support.HoSoHopDongDayDu.dien(st, pii, kh);
             long sp = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category)"
                     + " VALUES (" + TENANT + ", 'SP-" + so + "', 'Gói PDF 12 tháng', 'membership', 'MBS') RETURNING id");
             long pv = mot(st, "INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
