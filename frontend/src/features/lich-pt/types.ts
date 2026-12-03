@@ -183,10 +183,21 @@ export interface Khoang {
   ghiChu?: string;
 }
 
+/** Club opening hours of one day (S-13B); only clubs that declared hours. */
+export interface OpeningHours {
+  locationId: string;
+  /** yyyy-MM-dd */
+  date: string;
+  opensAt?: string;
+  closesAt?: string;
+  closed: boolean;
+}
+
 export interface LichPt {
   buoi: BuoiPt[];
   ca: Khoang[];
   ban: Khoang[];
+  openingHours?: OpeningHours[];
 }
 
 export interface LichParams {

@@ -14,7 +14,7 @@ import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, m
 import { useDanhMucPt, useLichPt } from './hooks';
 import { CoachCardDialog } from './CoachCardDialog';
 import { KhungTrongDialog } from './KhungTrongDialog';
-import type { BuoiPt, Khoang } from './types';
+import type { BuoiPt, Khoang, OpeningHours } from './types';
 
 /* (32, 33) Lịch HLV — tuần hoặc ngày.
 
@@ -75,6 +75,9 @@ export function LichHlvScreen() {
   const homNay = toIsoDate(new Date());
   const coDat = Boolean(dm.data?.quyen.datLich);
   const dsHlv = (dm.data?.hlv ?? []).filter((h) => !hlvId || h.id === hlvId);
+  /* S-13B: opening hours of the chosen club by day (all clubs at once have no single hours). */
+  const gioMoCua = (d: string) =>
+    locationId ? q.data?.openingHours?.find((g) => g.locationId === locationId && g.date === d) : undefined;
 
   return (
     <div className="space-y-4">
@@ -150,8 +153,12 @@ export function LichHlvScreen() {
             {ngays.map((d, i) => {
               const k = toIsoDate(d);
               const ds = buoi.filter((b) => toIsoDate(new Date(b.batDau)) === k);
+              const mo = gioMoCua(k);
               return (
-                <Card key={k} className={cn('flex min-h-40 flex-col gap-2 p-2', k === homNay && 'ring-1 ring-brand')}>
+                <Card
+                  key={k}
+                  className={cn('flex min-h-40 flex-col gap-2 p-2', k === homNay && 'ring-1 ring-brand', mo?.closed && 'bg-bg')}
+                >
                   <button
                     type="button"
                     className="flex items-baseline justify-between text-left"
@@ -165,6 +172,11 @@ export function LichHlvScreen() {
                     </span>
                     <span className="text-xs tabular-nums text-muted">{ds.length || ''}</span>
                   </button>
+                  {mo ? (
+                    <span className="text-xs text-muted">
+                      {mo.closed ? t('lichPt.lich.clbNghi') : `${gio(mo.opensAt ?? '')}–${gio(mo.closesAt ?? '')}`}
+                    </span>
+                  ) : null}
                   {ds.map((b) => (
                     <TheBuoi key={b.id} b={b} hienHlv={!hlvId} onOpen={setActiveId} />
                   ))}
@@ -183,6 +195,7 @@ export function LichHlvScreen() {
               buoi={buoi}
               ca={q.data?.ca ?? []}
               ban={q.data?.ban ?? []}
+              gioMo={gioMoCua(toIsoDate(dau))}
               coDat={coDat}
               bayGio={q.dataUpdatedAt}
               onOpen={setActiveId}
@@ -240,6 +253,7 @@ function LuoiNgay({
   buoi,
   ca,
   ban,
+  gioMo,
   coDat,
   bayGio,
   onOpen,
@@ -251,6 +265,8 @@ function LuoiNgay({
   buoi: BuoiPt[];
   ca: Khoang[];
   ban: Khoang[];
+  /** Club opening hours of the day (S-13B): outside them is greyed and not bookable. */
+  gioMo?: OpeningHours;
   coDat: boolean;
   /** Mốc "bây giờ" để bỏ khung đã qua — lấy theo lần tải lịch (tự làm mới 30 giây). */
   bayGio: number;
@@ -271,7 +287,17 @@ function LuoiNgay({
   const conTro = useRef('mouse');
   const [chon, setChon] = useState<{ hlv: string; o: number } | null>(null);
 
-  /* Ô trống của từng HLV: chưa qua giờ và không trùng buổi đã đặt của HLV đó. */
+  /* Outside opening hours: [from, to) ms ranges of the grid. */
+  const ngoaiGio = useMemo(() => {
+    const cuoiLuoi = goc + (GIO_CUOI - GIO_DAU) * 3_600_000;
+    if (!gioMo) return [] as [number, number][];
+    if (gioMo.closed || !gioMo.opensAt || !gioMo.closesAt) return [[goc, cuoiLuoi]] as [number, number][];
+    const mo = Date.parse(gioMo.opensAt);
+    const dong = Date.parse(gioMo.closesAt);
+    return ([[goc, mo], [dong, cuoiLuoi]] as [number, number][]).filter(([a, b]) => b > a);
+  }, [gioMo, goc]);
+
+  /* Ô trống của từng HLV: chưa qua giờ, trong giờ mở cửa và không trùng buổi đã đặt của HLV đó. */
   const oTrong = useMemo(() => {
     const m = new Map<string, number[]>();
     if (!coDat) return m;
@@ -282,12 +308,14 @@ function LuoiNgay({
       for (let o = 0; o < SO_O; o++) {
         const tu = goc + o * PHUT_O * 60_000;
         const den = tu + PHUT_O * 60_000;
-        if (tu >= nguong && !ds.some(([a, b]) => a < den && b > tu)) os.push(o);
+        if (tu >= nguong && !ds.some(([a, b]) => a < den && b > tu) && !ngoaiGio.some(([a, b]) => a < den && b > tu)) {
+          os.push(o);
+        }
       }
       m.set(h.id, os);
     }
     return m;
-  }, [coDat, hlv, buoi, goc, bayGio]);
+  }, [coDat, hlv, buoi, goc, bayGio, ngoaiGio]);
   const lucO = (o: number) => new Date(goc + o * PHUT_O * 60_000);
   /* Một điểm dừng Tab cho cả lưới: ô đang chọn, không thì ô trống đầu tiên. */
   const dau = hlv.map((h) => ({ hlv: h.id, o: oTrong.get(h.id)?.[0] })).find((x) => x.o !== undefined);
@@ -361,6 +389,14 @@ function LuoiNgay({
               <div className="relative" style={{ height: cao }}>
                 {gios.map((g) => (
                   <div key={g} className="pointer-events-none absolute inset-x-0 border-t border-line/60" style={{ top: (g - GIO_DAU) * pxGio }} />
+                ))}
+                {ngoaiGio.map(([a, b], i) => (
+                  <div
+                    key={`ngoai${i}`}
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-0 bg-bg"
+                    style={{ top: viTri(new Date(a).toISOString()), height: viTri(new Date(b).toISOString()) - viTri(new Date(a).toISOString()) }}
+                  />
                 ))}
                 {caH.map((k, i) => (
                   <div

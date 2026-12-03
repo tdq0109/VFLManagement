@@ -113,7 +113,15 @@ public final class LichPtViews {
             String locationId,
             String ghiChu) {}
 
-    public record Lich(List<BuoiPt> buoi, List<Khoang> ca, List<Khoang> ban) {}
+    /**
+     * {@code openingHours} (S-13B): club opening hours per day of the range, so the week grid can grey out
+     * "outside hours". Only days of clubs that declared hours (branch_operating_hours); none = no limit.
+     */
+    public record Lich(List<BuoiPt> buoi, List<Khoang> ca, List<Khoang> ban, List<OpeningHours> openingHours) {}
+
+    /** One club day: {@code closed} true = the club is closed that day (no {@code opensAt}/{@code closesAt}). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OpeningHours(String locationId, String date, String opensAt, String closesAt, boolean closed) {}
 
     /** Một khung đặt được (PTB-01): HLV rảnh trọn [batDau, ketThuc) trong ca làm và giờ CLB. */
     public record KhungTrong(String hlvId, String hlvTen, String ngay, String batDau, String ketThuc) {}

@@ -19,13 +19,19 @@ import vn.vfl.crm.support.TenantFixtures;
 
 import java.sql.Connection;
 import java.sql.Statement;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** S-26: coach profile without teaching rates, work experience, and the pay-free coach card for booking. */
+/**
+ * S-26: coach profile without teaching rates, work experience, and the pay-free coach card for booking.
+ * S-13B: the coach week schedule carries club opening hours.
+ */
 @RequiresTestDatabase
 @DisplayName("Coach profile (Pro Skill) and booking card")
 class CoachProfileIT {
@@ -45,6 +51,7 @@ class CoachProfileIT {
         world = new CustomerScopeFixtures(tenants);
         tenants.enableAppRoleLogin();
         admin("DELETE FROM staff_pro_skills WHERE tenant_id = " + TENANT);
+        admin("DELETE FROM branch_operating_hours WHERE tenant_id = " + TENANT);
         world.removeWorld(TENANT);
         world.seedWorld(TENANT, "t969");
         world.grantAllPermissions(TENANT, CustomerScopeFixtures.ROLE_ADMIN);
@@ -58,6 +65,7 @@ class CoachProfileIT {
     void cleanup() throws Exception {
         SecurityContextHolder.clearContext();
         admin("DELETE FROM staff_pro_skills WHERE tenant_id = " + TENANT);
+        admin("DELETE FROM branch_operating_hours WHERE tenant_id = " + TENANT);
         world.removeWorld(TENANT);
     }
 
@@ -123,6 +131,32 @@ class CoachProfileIT {
                 .isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.getStatus()).isEqualTo(404));
         assertThatThrownBy(() -> lichPt.coachCard("abc"))
                 .isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.getStatus()).isEqualTo(404));
+    }
+
+    @Test
+    @DisplayName("week schedule: opening hours per day of the chosen club, closed days flagged, undeclared days left out")
+    void weekScheduleOpeningHours() throws Exception {
+        long club = world.branch1(TENANT);
+        admin("INSERT INTO branch_operating_hours (tenant_id, branch_id, day_of_week, opens_at, closes_at) VALUES ("
+                + TENANT + ", " + club + ", 1, '06:00', '22:00')");
+        admin("INSERT INTO branch_operating_hours (tenant_id, branch_id, day_of_week, is_closed) VALUES ("
+                + TENANT + ", " + club + ", 2, true)");
+
+        /* Mon 07/12/2026 .. Wed 09/12/2026: Wednesday has no declared hours. */
+        LichPtViews.Lich week = lichPt.lich("2026-12-07", "2026-12-09", String.valueOf(club), null);
+        assertThat(week.openingHours()).hasSize(2);
+        LichPtViews.OpeningHours monday = week.openingHours().get(0);
+        assertThat(monday.date()).isEqualTo("2026-12-07");
+        assertThat(monday.closed()).isFalse();
+        ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+        assertThat(Instant.parse(monday.opensAt()))
+                .isEqualTo(LocalDate.of(2026, 12, 7).atTime(6, 0).atZone(zone).toInstant());
+        assertThat(Instant.parse(monday.closesAt()))
+                .isEqualTo(LocalDate.of(2026, 12, 7).atTime(22, 0).atZone(zone).toInstant());
+        LichPtViews.OpeningHours tuesday = week.openingHours().get(1);
+        assertThat(tuesday.date()).isEqualTo("2026-12-08");
+        assertThat(tuesday.closed()).isTrue();
+        assertThat(tuesday.opensAt()).isNull();
     }
 
     private void signIn(TenantUserPrincipal p) {

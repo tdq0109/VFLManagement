@@ -24,6 +24,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -578,7 +579,34 @@ public class LichPtService {
             ban.add(new LichPtViews.Khoang(String.valueOf(e), (String) r[1], isoMs(r[2]), isoMs(r[3]),
                     r[4] == null ? null : String.valueOf(lng(r[4])), (String) r[5]));
         }
-        return new LichPtViews.Lich(buoi, ca, ban);
+        return new LichPtViews.Lich(buoi, ca, ban, openingHours(n.tenantId, clb, tu, den));
+    }
+
+    /** Opening hours of each club for each day in [from, to] (club time zone); clubs without hours are left out. */
+    private List<LichPtViews.OpeningHours> openingHours(long tenantId, List<Long> clubs, LocalDate from, LocalDate to) {
+        Map<Long, Map<Integer, Object[]>> byClub = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select branch_id, day_of_week, is_closed, cast(opens_at as varchar), cast(closes_at as varchar),
+                               closes_next_day
+                          from branch_operating_hours where tenant_id = :t and branch_id in (:clb)
+                        """)
+                .setParameter("t", tenantId).setParameter("clb", clubs).getResultList()) {
+            Object[] r = (Object[]) row;
+            byClub.computeIfAbsent(lng(r[0]), k -> new LinkedHashMap<>())
+                    .put(((Number) r[1]).intValue(), Arrays.copyOfRange(r, 1, r.length));
+        }
+        List<LichPtViews.OpeningHours> out = new ArrayList<>();
+        byClub.forEach((club, days) -> {
+            ZoneId z = zoneCua(tenantId, club);
+            for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+                long[] open = khungGioCua(days.get(d.getDayOfWeek().getValue()), d, z);
+                if (open == null) continue;
+                boolean closed = open[0] == 0L && open[1] == 0L;
+                out.add(new LichPtViews.OpeningHours(String.valueOf(club), d.toString(),
+                        closed ? null : isoMs(open[0]), closed ? null : isoMs(open[1]), closed));
+            }
+        });
+        return out;
     }
 
     private static final String SQL_CA = """
