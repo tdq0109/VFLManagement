@@ -178,14 +178,20 @@ public final class NhanSuViews {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BangCap(String ten, String toChuc, String nam, String fileUrl) {}
 
+    /** One past job of a coach (S-26). {@code toYear} empty = still there. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Experience(String place, String role, String fromYear, String toYear) {}
+
+    /** Stored as staff_pro_skills.bio. {@code experience} added by S-26 (stays inside bio, no new column). */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GioiThieu(String chucDanh, String namKinhNghiem, String ngonNgu, String soThich,
-                            String trietLy, List<String> thanhTich) {}
+                            String trietLy, List<String> thanhTich, List<Experience> experience) {}
 
+    /** HR SRS v1.1 / S-26: no teaching rates here any more — they live in pay terms and the class-pay tab. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ProSkill(NguoiRutGon nhanVien, String anhUrl, List<String> loaiHlv, List<String> chuyenSau,
-                           List<BangCap> bangCap, GioiThieu gioiThieu, String hang, Long donGiaLop,
-                           Long donGiaSgt, String capNhatLuc, boolean suaDuoc, boolean xepHangDuoc) {}
+                           List<BangCap> bangCap, GioiThieu gioiThieu, String hang, String capNhatLuc,
+                           boolean suaDuoc, boolean xepHangDuoc) {}
 
     public record DanhSachProSkill(List<LoaiHlv> loaiHlv, List<ProSkill> hoSo, List<NguoiRutGon> chuaCo,
                                    boolean themDuoc) {}

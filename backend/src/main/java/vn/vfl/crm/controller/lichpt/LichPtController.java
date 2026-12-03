@@ -32,6 +32,12 @@ public class LichPtController {
         return lichPt.danhMuc(locationId);
     }
 
+    /** Coach card for the booking grid (S-26): Pro Skill profile without pay data. */
+    @GetMapping("/coaches/{coachId}/card")
+    public LichPtViews.CoachCard coachCard(@PathVariable String coachId) {
+        return lichPt.coachCard(coachId);
+    }
+
     /** Lịch HLV + buổi PT trong khoảng ngày (cũng dùng cho tab "Buổi hôm nay" với tuNgay = denNgay). */
     @GetMapping("/lich")
     public LichPtViews.Lich lich(@RequestParam(required = false) String tuNgay,

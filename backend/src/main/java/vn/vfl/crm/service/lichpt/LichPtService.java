@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.service.hr.ProSkillService;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.MaQuyenSrs;
@@ -23,6 +24,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -151,6 +153,7 @@ public class LichPtService {
 
     private final PermissionEvaluator permissionEvaluator;
     private final AuditService auditService;
+    private final ProSkillService proSkill;
 
     /* PTP-08: đồng bộ trạng thái Hết buổi ngay sau khi trừ / hoàn buổi (AC-066). Field injection để
        không đổi constructor đang dùng. */
@@ -165,9 +168,11 @@ public class LichPtService {
     @org.springframework.context.annotation.Lazy
     private vn.vfl.crm.service.crm.lead.LeadCommandService leadLenh;
 
-    public LichPtService(PermissionEvaluator permissionEvaluator, AuditService auditService) {
+    public LichPtService(PermissionEvaluator permissionEvaluator, AuditService auditService,
+                         ProSkillService proSkill) {
         this.permissionEvaluator = permissionEvaluator;
         this.auditService = auditService;
+        this.proSkill = proSkill;
     }
 
     /* ════════════════════════ Người đang thao tác ════════════════════════ */
@@ -263,6 +268,20 @@ public class LichPtService {
         return new LichPtViews.DanhMuc(dsClb, hlv(n.tenantId, clb),
                 new LichPtViews.Quyen(dat, ovr, n.employeeId == null ? null : String.valueOf(n.employeeId), suaLuat),
                 cauHinhView(motClb ? String.valueOf(b) : null, motClb ? n.luat(b) : n.luatChung()));
+    }
+
+    /**
+     * Coach card while booking (S-26, GĐ-16): anyone who sees PT bookings at a club where the coach works.
+     * Coach outside those clubs → 404, same as an unknown id.
+     */
+    @Transactional(readOnly = true)
+    public LichPtViews.CoachCard coachCard(String coachId) {
+        Nguoi n = new Nguoi();
+        Long id = LeadFlow.parseIdOrNull(coachId);
+        boolean visible = id != null && hlv(n.tenantId, n.clbLoc(null)).stream()
+                .anyMatch(h -> h.id().equals(String.valueOf(id)));
+        if (!visible) throw ProblemException.notFound("Không tìm thấy HLV.");
+        return proSkill.coachCard(n.tenantId, id);
     }
 
     private static LichPtViews.CauHinh cauHinhView(String locationId, LuatPt l) {
@@ -560,7 +579,34 @@ public class LichPtService {
             ban.add(new LichPtViews.Khoang(String.valueOf(e), (String) r[1], isoMs(r[2]), isoMs(r[3]),
                     r[4] == null ? null : String.valueOf(lng(r[4])), (String) r[5]));
         }
-        return new LichPtViews.Lich(buoi, ca, ban);
+        return new LichPtViews.Lich(buoi, ca, ban, openingHours(n.tenantId, clb, tu, den));
+    }
+
+    /** Opening hours of each club for each day in [from, to] (club time zone); clubs without hours are left out. */
+    private List<LichPtViews.OpeningHours> openingHours(long tenantId, List<Long> clubs, LocalDate from, LocalDate to) {
+        Map<Long, Map<Integer, Object[]>> byClub = new LinkedHashMap<>();
+        for (Object row : em.createNativeQuery("""
+                        select branch_id, day_of_week, is_closed, cast(opens_at as varchar), cast(closes_at as varchar),
+                               closes_next_day
+                          from branch_operating_hours where tenant_id = :t and branch_id in (:clb)
+                        """)
+                .setParameter("t", tenantId).setParameter("clb", clubs).getResultList()) {
+            Object[] r = (Object[]) row;
+            byClub.computeIfAbsent(lng(r[0]), k -> new LinkedHashMap<>())
+                    .put(((Number) r[1]).intValue(), Arrays.copyOfRange(r, 1, r.length));
+        }
+        List<LichPtViews.OpeningHours> out = new ArrayList<>();
+        byClub.forEach((club, days) -> {
+            ZoneId z = zoneCua(tenantId, club);
+            for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+                long[] open = khungGioCua(days.get(d.getDayOfWeek().getValue()), d, z);
+                if (open == null) continue;
+                boolean closed = open[0] == 0L && open[1] == 0L;
+                out.add(new LichPtViews.OpeningHours(String.valueOf(club), d.toString(),
+                        closed ? null : isoMs(open[0]), closed ? null : isoMs(open[1]), closed));
+            }
+        });
+        return out;
     }
 
     private static final String SQL_CA = """

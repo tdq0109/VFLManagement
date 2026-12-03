@@ -1,14 +1,13 @@
 'use client';
 
-import { Award, GraduationCap } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
 import { Pill } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { money } from '@/lib/format';
 import type { ProSkill } from '../../nhanSuTypes';
 import { AnhHlv } from './AnhHlv';
 
 /* Thẻ một HLV trong lưới Pro Skill: ảnh, tên + biệt danh, hạng, loại HLV,
-   tối đa 4 thẻ chuyên sâu, số bằng cấp, đơn giá 60′ (nếu được xem). */
+   tối đa 4 thẻ chuyên sâu, số bằng cấp. Đơn giá dạy không còn ở Pro Skill (S-26). */
 
 export function TheHlv({ p, tenLoai, onMo }: { p: ProSkill; tenLoai: Map<string, string>; onMo: () => void }) {
   const t = useT();
@@ -55,12 +54,7 @@ export function TheHlv({ p, tenLoai, onMo }: { p: ProSkill; tenLoai: Map<string,
           <GraduationCap className="h-3.5 w-3.5" aria-hidden />
           {t('nhanSu.ps.soBangCap', { so: p.bangCap.length })}
         </span>
-        {p.donGiaLop !== undefined ? (
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <Award className="h-3.5 w-3.5" aria-hidden />
-            {t('nhanSu.ps.gia60', { gia: money(p.donGiaLop) })}
-          </span>
-        ) : null}
+        {p.gioiThieu?.namKinhNghiem ? <span>{t('nhanSu.ps.namKn', { so: p.gioiThieu.namKinhNghiem })}</span> : null}
       </div>
     </button>
   );

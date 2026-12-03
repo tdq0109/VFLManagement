@@ -107,6 +107,12 @@ public final class MaQuyenSrs {
     // ───────────────────────────── SRS Nhân sự v1.1 (UC-NS-25), danh mục và cấp mặc định: V68
     /** Xem danh sách, hồ sơ nhân viên trong phạm vi CLB. */
     public static final String HR_VIEW = "HR_VIEW";
+    /**
+     * Derived at sign-in, never granted to a role: the account's employee is the direct manager of at least one
+     * employee's primary position. Opens the employee screen limited to those direct reports (list, profile,
+     * their leave requests to approve). Holders of {@link #HR_VIEW} keep their club-wide scope.
+     */
+    public static final String HR_TEAM_VIEW = "HR_TEAM_VIEW";
     /** Thêm, sửa hồ sơ nhân viên (mã cũ HR_MANAGE vẫn tương đương STAFF_MANAGE). */
     public static final String HR_MANAGE = "HR_MANAGE";
     /** Sửa tham số nhân sự. */
@@ -143,7 +149,7 @@ public final class MaQuyenSrs {
             // V60 — máy khuôn mặt
             "FACE_DEVICE_MANAGE", "FACE_PERSON_MAP",
             // V68 — Nhân sự
-            "HR_VIEW", "HR_MANAGE", "HR_SETTINGS", "HR_PII_VIEW", "PAYROLL_VIEW", "PAYROLL_APPROVE", "PAYROLL_ISSUE",
+            "HR_VIEW", "HR_TEAM_VIEW", "HR_MANAGE", "HR_SETTINGS", "HR_PII_VIEW", "PAYROLL_VIEW", "PAYROLL_APPROVE", "PAYROLL_ISSUE",
             "ATTENDANCE_MANAGE");
 
     /** Mã cũ → các mã SRS thay thế nó (đã đóng bắc cầu). */

@@ -113,7 +113,15 @@ public final class LichPtViews {
             String locationId,
             String ghiChu) {}
 
-    public record Lich(List<BuoiPt> buoi, List<Khoang> ca, List<Khoang> ban) {}
+    /**
+     * {@code openingHours} (S-13B): club opening hours per day of the range, so the week grid can grey out
+     * "outside hours". Only days of clubs that declared hours (branch_operating_hours); none = no limit.
+     */
+    public record Lich(List<BuoiPt> buoi, List<Khoang> ca, List<Khoang> ban, List<OpeningHours> openingHours) {}
+
+    /** One club day: {@code closed} true = the club is closed that day (no {@code opensAt}/{@code closesAt}). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OpeningHours(String locationId, String date, String opensAt, String closesAt, boolean closed) {}
 
     /** Một khung đặt được (PTB-01): HLV rảnh trọn [batDau, ketThuc) trong ca làm và giờ CLB. */
     public record KhungTrong(String hlvId, String hlvTen, String ngay, String batDau, String ketThuc) {}
@@ -238,4 +246,21 @@ public final class LichPtViews {
      * {@code tru} (trừ một buổi nếu lượt này chưa trừ), {@code hoan} (đảo bút toán trừ của lượt này).
      */
     public record Override(String trangThai, String buoi, String lyDo) {}
+
+    /**
+     * Coach card shown while booking (S-26, GĐ-16): the Pro Skill profile without pay data. {@code coachTypes}
+     * are display names; {@code hasProfile} false = the coach has no Pro Skill profile yet (only name and code).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CoachCard(String id, String code, String fullName, String nickname, String photoUrl, String title,
+                            String rank, List<String> coachTypes, List<String> specialties,
+                            List<CoachCertificate> certificates, String yearsOfExperience,
+                            List<CoachExperience> experience, String philosophy, String languages,
+                            List<String> achievements, boolean hasProfile) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CoachCertificate(String name, String issuer, String year) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CoachExperience(String place, String role, String fromYear, String toYear) {}
 }

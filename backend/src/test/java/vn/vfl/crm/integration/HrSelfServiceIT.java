@@ -12,9 +12,11 @@ import vn.vfl.crm.dto.nhanvien.NhanSuViews;
 import vn.vfl.crm.dto.nhanvien.XepCaViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.service.auth.UserProfileService;
 import vn.vfl.crm.service.hr.HrParameterService;
 import vn.vfl.crm.service.hr.MyHrService;
 import vn.vfl.crm.service.hr.NghiPhepService;
+import vn.vfl.crm.service.hr.NhanVienService;
 import vn.vfl.crm.service.hr.XepCaService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
 import vn.vfl.crm.support.RequiresTestDatabase;
@@ -32,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * S-06 / S-08 on the real schema with RLS: HR parameters by effective date and club, leave rules read from them,
- * the direct manager approves leave, own leave without HR_VIEW ("Của tôi"), generated shift template codes.
+ * the direct manager approves leave, own leave without HR_VIEW ("Của tôi"), generated shift template codes,
+ * and a direct manager without HR_VIEW sees only their direct reports (HR_TEAM_VIEW).
  */
 @RequiresTestDatabase
 @DisplayName("HR parameters, direct-manager approval, own leave, generated shift codes")
@@ -46,6 +49,8 @@ class HrSelfServiceIT {
     @Autowired private NghiPhepService leave;
     @Autowired private MyHrService me;
     @Autowired private XepCaService shifts;
+    @Autowired private NhanVienService employees;
+    @Autowired private UserProfileService profiles;
 
     private CustomerScopeFixtures world;
     private long b1;
@@ -144,6 +149,42 @@ class HrSelfServiceIT {
         assertThat(leave.choDuyet()).extracting(NhanSuViews.DonNghi::id).containsExactly(request.id());
         assertThat(leave.quyetDinh(request.id(), new NhanSuViews.QuyetDinh("duyet", null)).trangThai())
                 .as("same level, but the direct manager").isEqualTo("approved");
+    }
+
+    @Test
+    @DisplayName("direct manager without HR_VIEW: sign-in grants HR_TEAM_VIEW; sees and decides only direct reports")
+    void directManagerSeesOnlyDirectReports() throws Exception {
+        long leader = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_LEADER);
+        assertThat(profiles.managesDirectReports(TENANT, world.userId(TENANT, CustomerScopeFixtures.ROLE_COACH))).isTrue();
+        assertThat(profiles.managesDirectReports(TENANT, world.userId(TENANT, CustomerScopeFixtures.ROLE_STAFF))).isFalse();
+
+        String from = today.plusDays(40).toString();
+        signIn(CustomerScopeFixtures.ROLE_STAFF);
+        var staffRequest = leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "unpaid", from, from, "việc nhà", null));
+        signIn(CustomerScopeFixtures.ROLE_LEADER);
+        var leaderRequest = leave.taoDonPhep(new NhanSuViews.DonPhepInput(null, "unpaid", from, from, "việc nhà", null));
+
+        signIn(CustomerScopeFixtures.ROLE_COACH, "HR_TEAM_VIEW");
+        assertThat(employees.list(1, 50, null, null, null, null, null).items())
+                .as("the direct report and the manager themself")
+                .extracting(vn.vfl.crm.dto.nhanvien.NhanVienViews.NhanVien::id)
+                .containsExactlyInAnyOrder(String.valueOf(staff), String.valueOf(coach));
+        assertThat(employees.detail(String.valueOf(staff)).id()).isEqualTo(String.valueOf(staff));
+        assertThatThrownBy(() -> employees.detail(String.valueOf(leader)))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(404);
+
+        assertThat(leave.danhSach(null, null, null, null, null)).extracting(NhanSuViews.DonNghi::id)
+                .containsExactly(staffRequest.id());
+        assertThat(leave.danhSach(String.valueOf(staff), null, null, null, null)).hasSize(1);
+        assertThat(leave.choDuyet()).extracting(NhanSuViews.DonNghi::id).containsExactly(staffRequest.id());
+        assertThatThrownBy(() -> leave.quyetDinh(leaderRequest.id(), new NhanSuViews.QuyetDinh("duyet", null)))
+                .as("not their report").isInstanceOf(ProblemException.class).extracting("status").isIn(403, 404);
+        assertThat(leave.quyetDinh(staffRequest.id(), new NhanSuViews.QuyetDinh("duyet", null)).trangThai())
+                .isEqualTo("approved");
+
+        signIn(CustomerScopeFixtures.ROLE_ACCOUNTANT);
+        assertThatThrownBy(() -> employees.list(1, 50, null, null, null, null, null))
+                .as("neither HR_VIEW nor a manager").isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
 
     @Test
