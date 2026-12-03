@@ -320,7 +320,12 @@ public class LeadHopDongService {
                 false,
                 soIdKm);
 
-        ContractPricing.KetQuaCongDon ketQua = ContractPricingCalculator.tinhCongDon(pricingReq, programs, null);
+        // duyetGiamTay is optional (field injection): without it keep the old fixed 30% cap.
+        var limits = duyetGiamTay == null ? null : duyetGiamTay.limits(actor.tenantId());
+        ContractPricing.KetQuaCongDon ketQua = limits == null
+                ? ContractPricingCalculator.tinhCongDon(pricingReq, programs, null)
+                : ContractPricingCalculator.tinhCongDon(pricingReq, programs, null,
+                        limits.tuApToiDa(), limits.tranTong());
         ContractPricing.Breakdown gia = ketQua.tong();
 
         /* Preview cũ thì không xác nhận bằng số cũ: tính lại rồi so dấu vân tay. */
