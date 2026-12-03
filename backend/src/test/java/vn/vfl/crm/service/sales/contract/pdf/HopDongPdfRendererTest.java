@@ -47,7 +47,7 @@ class HopDongPdfRendererTest {
                         "Chi nhánh Quận 1", "123 Nguyễn Huệ, Quận 1, TP.HCM", null),
                 new NoiDungHopDong.BenB("Nguyễn Văn Ấn", "KH-001", "0901234567", "20/05/1995", "Nam",
                         "an@example.com", "456 Lê Lợi, Quận 3", "Nguyễn Thị Bình - 0909876543",
-                        "Nguyễn Thị Bình", "0909876543"),
+                        "Nguyễn Thị Bình", "0909876543", "079095001234", "15/08/2021"),
                 List.of(new NoiDungHopDong.Dong(1, "Gói Hội viên Premium 12 tháng", "12 tháng (tặng 1 tháng)",
                         "01/10/2026", "01/11/2027", List.of("Lê Thị Hoa (Vợ)"), 1,
                         "14.000.000 đ", "- 2.000.000 đ", "12.000.000 đ", "12.000.000 đ",

@@ -109,6 +109,8 @@ public class HopDongPdfService {
     private final UserRepository userRepository;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final vn.vfl.crm.service.hr.PiiCipher pii;
+    private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager em;
 
@@ -285,7 +287,7 @@ public class HopDongPdfService {
         NoiDungHopDong.BenA benA = dungBenA(c);
 
         NoiDungHopDong.BenB benB = kh == null
-                ? new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null, null, null)
+                ? new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null, null, null, null, null)
                 : new NoiDungHopDong.BenB(
                         kh.getFullName(),
                         trim(kh.getCustomerCode()),
@@ -297,7 +299,9 @@ public class HopDongPdfService {
                         trim(kh.getAddress()),
                         lienHeKhanCap(kh),
                         trim(kh.getEmergencyContactName()),
-                        trim(kh.getEmergencyContactPhone()));
+                        trim(kh.getEmergencyContactPhone()),
+                        pii.giaiMa(kh.getIdentityNumberEncrypted()),
+                        hoSoKhach.ngayCapCccd(kh) == null ? null : hoSoKhach.ngayCapCccd(kh).format(NGAY));
 
         List<OrderItem> items = new ArrayList<>(orderItemRepository.findByOrderId(o.getId()));
         items.sort((a, b) -> Integer.compare(

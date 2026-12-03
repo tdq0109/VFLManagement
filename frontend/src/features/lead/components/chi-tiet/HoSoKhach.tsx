@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { Button, ChonNhieuThe, FormField, MoneyInput, toast } from '@/components/ui';
+import { Button, ChonNhieuThe, FormField, MoneyInput, NgayInput, toast } from '@/components/ui';
 import { useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
@@ -101,6 +101,10 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
   const [soDienThoai, setSoDienThoai] = useState(k.soDienThoai ?? '');
   const [email, setEmail] = useState(k.email ?? '');
   const [facebookUrl, setFacebookUrl] = useState(k.facebookUrl ?? '');
+  const [diaChi, setDiaChi] = useState(k.diaChi ?? '');
+  /* CCCD không hiện lại số đã lưu: ô trống = giữ nguyên, gõ số mới = thay. */
+  const [cccd, setCccd] = useState('');
+  const [ngayCapCccd, setNgayCapCccd] = useState(lead.ngayCapCccd ?? '');
   const [locationId, setLocationId] = useState(lead.locationId ?? '');
   const [quanTam, setQuanTam] = useState<string[]>(quanTamBanDau);
   const [mucTieu, setMucTieu] = useState<string[]>(mucTieuBanDau);
@@ -128,7 +132,9 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
   const canLyDo =
     hoTen.trim() !== k.hoTen ||
     (Boolean(k.soDienThoai) && chuanHoaSdt(soDienThoai) !== k.soDienThoai) ||
-    (Boolean(k.email) && email.trim().toLowerCase() !== (k.email ?? '').toLowerCase());
+    (Boolean(k.email) && email.trim().toLowerCase() !== (k.email ?? '').toLowerCase()) ||
+    (Boolean(k.diaChi) && diaChi.trim() !== (k.diaChi ?? '')) ||
+    (Boolean(lead.cccdCuoi4) && cccd.trim() !== '');
 
   const loiMay = luu.error instanceof ApiError ? luu.error : null;
   const hien = (f: string) => loi[f] ?? loiMay?.fieldError(f);
@@ -156,6 +162,9 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
       soDienThoai !== (k.soDienThoai ?? ''),
       email !== (k.email ?? ''),
       facebookUrl !== (k.facebookUrl ?? ''),
+      diaChi !== (k.diaChi ?? ''),
+      cccd.trim() !== '',
+      ngayCapCccd !== (lead.ngayCapCccd ?? ''),
       locationId !== (lead.locationId ?? ''),
       !cungTapHop(quanTam, quanTamBanDau),
       !cungTapHop(mucTieu, mucTieuBanDau),
@@ -223,6 +232,9 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
         soDienThoai: chuanHoaSdt(soDienThoai) || undefined,
         email: email.trim() || undefined,
         facebookUrl: facebookUrl.trim() || undefined,
+        diaChi: diaChi.trim(),
+        cccd: cccd.trim() || undefined,
+        ngayCapCccd,
         locationId: suaDuocClb ? locationId || undefined : undefined,
         quanTam,
         mucTieu,
@@ -295,6 +307,35 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
         </FormField>
         <FormField label={t('lead.truong.facebook')} htmlFor="hs-fb" error={hien('facebookUrl')}>
           <input id="hs-fb" className="field" value={facebookUrl} onChange={(e) => setFacebookUrl(e.target.value)} />
+        </FormField>
+        <div className="sm:col-span-2">
+          <FormField label={t('chung.diaChi')} htmlFor="hs-dc" error={hien('diaChi')} hint={t('lead.hoSo.diaChiGoiY')}>
+            <input id="hs-dc" className="field" value={diaChi} onChange={(e) => setDiaChi(e.target.value)} />
+          </FormField>
+        </div>
+        <FormField
+          label={t('chung.cccd')}
+          htmlFor="hs-cccd"
+          error={hien('cccd')}
+          hint={lead.cccdCuoi4 ? t('chung.cccdDangLuu', { so: lead.cccdCuoi4 }) : t('lead.hoSo.diaChiGoiY')}
+        >
+          <input
+            id="hs-cccd"
+            className="field tabular-nums"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={15}
+            value={cccd}
+            onChange={(e) => setCccd(e.target.value)}
+          />
+        </FormField>
+        <FormField label={t('chung.ngayCapCccd')} htmlFor="hs-ngay-cap" error={hien('ngayCapCccd')}>
+          <NgayInput
+            id="hs-ngay-cap"
+            className="field"
+            value={ngayCapCccd}
+            onChange={(e) => setNgayCapCccd(e.target.value)}
+          />
         </FormField>
         {canLyDo ? (
           <FormField

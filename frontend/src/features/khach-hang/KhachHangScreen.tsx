@@ -214,11 +214,15 @@ export function KhachHangScreen() {
                 gioiTinh: detail.data.gioiTinh ?? '',
                 ngaySinh: detail.data.ngaySinh ?? '',
                 diaChi: detail.data.diaChi ?? '',
+                lienHeKhanCap: detail.data.lienHeKhanCap ?? '',
+                sdtKhanCap: detail.data.sdtKhanCap ?? '',
+                ngayCapCccd: detail.data.ngayCapCccd ?? '',
                 ghiChu: detail.data.ghiChu ?? '',
               }}
               fieldErrors={fieldErrorsOf(updateMut.error)}
               submitting={updateMut.isPending}
               khoaTen={hoSoSrs.data?.khoaTen}
+              cccdCuoi4={detail.data.cccdCuoi4}
               onSubmit={luuSua}
               onCancel={() => setDangSua(false)}
               onChuaLuu={setFormChuaLuu}
