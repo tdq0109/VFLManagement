@@ -54,7 +54,8 @@ import java.util.stream.Collectors;
  * <p>S-06 (UC-NS-05, UC-NS-10/11, BR-NS-02): the numbers above are HR parameters (annual_leave_days,
  * long_leave_days, long_leave_notice_days, off_register_deadline) read at the employee's home club. The
  * approver is the direct manager of the employee's primary position; anyone with HR_MANAGE above the employee
- * may approve in their place. Own requests (no employee id) need only a signed-in account (S-08 "Của tôi");
+ * may approve in their place. A direct manager without HR_VIEW (HR_TEAM_VIEW) lists and decides only the
+ * requests of their own direct reports. Own requests (no employee id) need only a signed-in account (S-08 "Của tôi");
  * acting for someone else still needs HR_VIEW.
  *
  * <h3>Công bù</h3>
@@ -92,7 +93,7 @@ public class NghiPhepService {
 
     /** Đơn đang chờ mà người gọi duyệt được. */
     @Transactional(readOnly = true)
-    @PreAuthorize(NhanVienService.READ)
+    @PreAuthorize(NhanVienService.READ_OR_TEAM)
     public List<NhanSuViews.DonNghi> choDuyet() {
         NhanVienService.Ctx c = nv.ctx();
         Map<Long, NhanVienService.HoSo> ps = phamVi(c, null);
@@ -108,7 +109,7 @@ public class NghiPhepService {
 
     /** Đơn của những người trong phạm vi (hoặc một người), mới nhất trước. */
     @Transactional(readOnly = true)
-    @PreAuthorize(NhanVienService.READ)
+    @PreAuthorize(NhanVienService.READ_OR_TEAM)
     public List<NhanSuViews.DonNghi> danhSach(String nhanVienId, String tuNgay, String denNgay, String trangThai,
                                               String locationId) {
         NhanVienService.Ctx c = nv.ctx();
@@ -287,7 +288,7 @@ public class NghiPhepService {
     /* ═══════════════ Duyệt / huỷ ═══════════════ */
 
     @Transactional
-    @PreAuthorize(NhanVienService.READ)
+    @PreAuthorize(NhanVienService.READ_OR_TEAM)
     public NhanSuViews.DonNghi quyetDinh(String id, NhanSuViews.QuyetDinh in) {
         NhanVienService.Ctx c = nv.ctx();
         LeaveRequest r = don(c, id);
@@ -319,7 +320,7 @@ public class NghiPhepService {
         NhanVienService.Ctx c = nv.ctx();
         LeaveRequest r = don(c, id);
         NhanVienService.HoSo h = nv.tai(c, String.valueOf(r.getEmployee().getId()));
-        if (!h.laChinhMinh(c)) requireHrView(c);
+        if (!h.laChinhMinh(c) && c.team() == null) requireHrView(c);
         if (!huyDuoc(c, h, r, approver(c, List.of(h.e().getId())))) {
             throw new ProblemException(403, "Bạn không huỷ được đơn này.");
         }
@@ -444,7 +445,8 @@ public class NghiPhepService {
             return toi;
         }
         NhanVienService.HoSo h = nv.tai(c, nhanVienId);
-        if (!h.laChinhMinh(c)) requireHrView(c);
+        /* A direct manager without HR_VIEW reaches here only for their own direct reports (nv.tai filters the team). */
+        if (!h.laChinhMinh(c) && c.team() == null) requireHrView(c);
         return h;
     }
 

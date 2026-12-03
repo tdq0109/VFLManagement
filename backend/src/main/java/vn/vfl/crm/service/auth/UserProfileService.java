@@ -129,6 +129,20 @@ public class UserProfileService {
         return new java.util.LinkedHashSet<>(ma);
     }
 
+    /** True when the account's employee is the direct manager of someone's active primary position. */
+    public boolean managesDirectReports(Long tenantId, Long userId) {
+        if (tenantId == null || userId == null) return false;
+        datNgetCanh(tenantId, userId);
+        return !em.createNativeQuery("""
+                        select 1 from users u
+                          join employee_job_roles j on j.tenant_id = u.tenant_id and j.manager_employee_id = u.employee_id
+                          join employees e on e.tenant_id = j.tenant_id and e.id = j.employee_id
+                         where u.tenant_id = :t and u.id = :u and j.is_primary and j.valid_to is null
+                           and e.employment_status <> 'terminated'
+                         limit 1""")
+                .setParameter("t", tenantId).setParameter("u", userId).getResultList().isEmpty();
+    }
+
     /** V54 — màn ẩn và màn mở đầu của người dùng, gộp từ các vai trò đang giữ. */
     public record ManHinh(List<String> an, String moDau) {
     }

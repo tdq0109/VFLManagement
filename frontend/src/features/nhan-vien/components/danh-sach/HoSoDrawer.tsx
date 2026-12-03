@@ -7,6 +7,7 @@ import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { canManageStaff, roleKhoa } from '@/lib/auth/permissions';
+import { onlyDirectReports } from '@/lib/auth/capabilities';
 import { initials } from '@/lib/format';
 import { useNhanVienDetail } from '../../hooks/useNhanVienDetail';
 import type { BoPhan, NhanVien } from '../../types';
@@ -99,9 +100,12 @@ function NoiDung({ nv, locations, boPhan }: { nv: NhanVien; locations: Location[
   const laChinhMinh = nv.taiKhoanId !== undefined && nv.taiKhoanId === String(actor.id);
   const duocSua = !laChinhMinh && canManageStaff(actor, { role: nv.vaiTro, locationId: nv.locationId });
 
-  const tabs: Tab[] = nv.xemDuocBaoMat
-    ? ['ho-so', 'cong-viec', 'vi-tri', 'hlv', 'luong', 'nghi-phep']
-    : ['ho-so', 'cong-viec', 'vi-tri', 'hlv', 'nghi-phep'];
+  /* Direct manager without HR_VIEW: positions, coach profile and pay need HR_VIEW / PAYROLL_VIEW. */
+  const tabs: Tab[] = onlyDirectReports(actor)
+    ? ['ho-so', 'cong-viec', 'nghi-phep']
+    : nv.xemDuocBaoMat
+      ? ['ho-so', 'cong-viec', 'vi-tri', 'hlv', 'luong', 'nghi-phep']
+      : ['ho-so', 'cong-viec', 'vi-tri', 'hlv', 'nghi-phep'];
   const dang = tabs.includes(tab) ? tab : 'ho-so';
 
   return (

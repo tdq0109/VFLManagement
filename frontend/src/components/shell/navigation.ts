@@ -268,8 +268,9 @@ export const NAV: readonly NavItem[] = [
     labelConKey: 'nav.nhom.nhanSu.nhanVien',
     href: '/nhan-vien',
     nhom: 'nhanSu',
-    /* SRS Nhân sự v1.1 (S-03): theo mã quyền, V68 cấp HR_VIEW cho Quản lý tổ trở lên. */
-    permissionAny: ['HR_VIEW'],
+    /* SRS Nhân sự v1.1 (S-03): theo mã quyền, V68 cấp HR_VIEW cho Quản lý tổ trở lên.
+       HR_TEAM_VIEW: direct manager of someone (derived at sign-in) — sees only their direct reports. */
+    permissionAny: ['HR_VIEW', 'HR_TEAM_VIEW'],
   },
   /* Màn Tài khoản: cấp lối vào hệ thống và gán vai trò.
 
