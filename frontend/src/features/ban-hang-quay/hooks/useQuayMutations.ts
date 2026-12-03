@@ -182,6 +182,24 @@ export function useChuyenCa() {
   );
 }
 
+/** V73: confirm a day closing the system saved at closing time. */
+export function useReviewDayClosing() {
+  const qc = useQueryClient();
+  const t = useT();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: ({ closingId, note }: { closingId: string; note?: string }) =>
+        banHangQuayApi.reviewDayClosing(closingId, note),
+      onSuccess: async (ban: ChotNgay) => {
+        await qc.invalidateQueries({ queryKey: keys.banHangQuay.all });
+        toast.ok(t('quay.chotNgay.daDuyetToast', { ngay: fmtDate(ban.ngay) }));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
 /** Chốt ngày: khoá ngày làm việc sau khi nhân viên xác nhận bản tổng kết. */
 export function useChotNgay() {
   const qc = useQueryClient();

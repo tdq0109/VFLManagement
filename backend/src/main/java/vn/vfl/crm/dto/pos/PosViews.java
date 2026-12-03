@@ -54,7 +54,9 @@ public final class PosViews {
                             /* SRS v2.2 (sau demo): chốt ca tổng hợp cả tiền mặt, chuyển khoản, thẻ — thu − chi —
                                để cuối tháng kế toán đối chiếu (PAY-23). Chuyển khoản / thẻ không qua két nên tính
                                theo người thu + CLB + khung giờ của ca. */
-                            long tongTienMat, long tongChuyenKhoan, long tongThe) {}
+                            long tongTienMat, long tongChuyenKhoan, long tongThe,
+                            /* V73: opened by the system (no single holder) / closed by the system (cash not counted). */
+                            boolean automatic, boolean autoClosed) {}
 
     /** PAY-15: đối soát ca đã chốt. Ghi chú bắt buộc khi két lệch (xem service). */
     public record DoiSoatCa(String ghiChu) {}
@@ -65,7 +67,17 @@ public final class PosViews {
 
     public record ChotNgay(String id, String ngay, String locationId, String locationName, String chotLuc,
                            String nguoiChotId, String nguoiChotTen, String ghiChu, int soCa, long tienMat,
-                           long chuyenKhoan, long the, long tienMatKyVong, long tienMatDem, long chenhLech) {}
+                           long chuyenKhoan, long the, long tienMatKyVong, long tienMatDem, long chenhLech,
+                           /* V73: saved by the system; waits for a manager / accountant review (reviewedAt null). */
+                           boolean automatic, String reviewedAt, String reviewerName, String reviewNote) {}
+
+    /** V73: body of the review of an automatic day closing. */
+    public record ReviewDayClosing(String note) {}
+
+    /** V73: monthly cash summary of one club (saved by the job on the 1st of the next month). */
+    public record MonthSummary(String month, String locationId, long cashIn, long transferIn, long cardIn,
+                               long otherIn, long refundOut, long net, int paymentCount, int closedDayCount,
+                               int unreviewedDayCount, long expectedCash, long countedCash, String savedAt) {}
 
     public record NgayLamViecQuay(String ngay, String locationId, List<CaThuNgan> ca, ChotNgay chotNgay) {}
 
