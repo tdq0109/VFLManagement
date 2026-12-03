@@ -5,7 +5,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 import vn.vfl.crm.exception.ProblemException;
 
-import java.util.List;
+import java.time.ZonedDateTime;
 
 /**
  * Gắn phiếu thu / phiếu chi vào ca thu ngân (SRS PAY-15: "mọi phiếu thu gắn ca đang mở; chặn thu
@@ -13,8 +13,8 @@ import java.util.List;
  *
  * <p>Luật cho phiếu lập ở NGOÀI quầy (màn Hợp đồng, luồng Lead, API thanh toán):
  * <ul>
- *   <li>Phiếu thu TIỀN MẶT bắt buộc vào ca đang mở của két chính tại CLB của đơn. CLB chưa mở ca thì
- *       không thu tiền mặt được — tiền mặt phải vào két, và két phải có người giữ.</li>
+ *   <li>Phiếu thu TIỀN MẶT bắt buộc vào ca đang mở của két chính tại CLB của đơn. V73: trong giờ làm việc
+ *       hệ thống tự mở ca; ngoài giờ thì không thu tiền mặt được.</li>
  *   <li>Phiếu chi tiền mặt (hoàn) gắn vào ca nếu CLB đang có ca mở; chưa có ca thì để trống (luồng
  *       hoàn tiền có duyệt làm ở đợt C).</li>
  *   <li>Chuyển khoản / thẻ không qua két nên không gắn ca.</li>
@@ -31,23 +31,42 @@ public class GanCaThuNgan {
     @PersistenceContext
     private EntityManager em;
 
-    /** Gắn phiếu vừa lập ngoài quầy theo luật ở trên. Gọi sau khi phiếu đã được ghi (flush). */
+    private final CashSessionAutomation automation;
+
+    public GanCaThuNgan(CashSessionAutomation automation) {
+        this.automation = automation;
+    }
+
+    /**
+     * Gắn phiếu vừa lập ngoài quầy theo luật ở trên. Gọi sau khi phiếu đã được ghi (flush).
+     *
+     * <p>V73: the session must belong to today (club time). A session left open from an earlier day is closed
+     * automatically first, otherwise today's money would land on that old day in the reports. With no open
+     * session, today's automatic session is opened when inside the working hours.
+     */
     public void ganPhieuMoi(long tenantId, long branchId, long paymentId, String method, String direction) {
         if (!"cash".equals(method)) return;
-        List<?> ca = em.createNativeQuery("""
-                        select id from cash_sessions
-                         where tenant_id = :t and branch_id = :b and register_code = :k and status = 'open'
-                         for share
-                        """)
-                .setParameter("t", tenantId).setParameter("b", branchId)
-                .setParameter("k", CaThuNganService.KET_MAC_DINH)
-                .getResultList();
-        if (ca.isEmpty()) {
-            if ("refund".equals(direction)) return;
-            throw ProblemException.conflict("CLB chưa mở ca thu ngân. Thu tiền mặt phải vào két: mở ca ở màn "
-                    + "Bán vé ngày tại quầy trước, hoặc chọn chuyển khoản / thẻ.");
+        automation.lockBranch(tenantId, branchId);
+        CashSessionAutomation.Session ca = automation.openSession(tenantId, branchId);
+        ZonedDateTime now = ZonedDateTime.now(automation.zoneOf(tenantId, branchId));
+        if (ca != null && ca.businessDate().isBefore(now.toLocalDate())) {
+            automation.closeAutomatically(tenantId, ca, CashSessionAutomation.STALE_NOTE);
+            ca = null;
         }
-        ganVaoCa(tenantId, paymentId, ((Number) ca.getFirst()).longValue());
+        if (ca == null) {
+            if ("refund".equals(direction)) return;
+            if (!automation.withinHours(now.toLocalTime())) {
+                throw ProblemException.conflict("Ngoài giờ thu tiền mặt (" + automation.openAt() + "–"
+                        + automation.closeAt() + "): ca thu ngân đã đóng. Chọn chuyển khoản / thẻ, hoặc thu trong giờ.");
+            }
+            if (automation.dayClosed(tenantId, branchId, now.toLocalDate())) {
+                throw ProblemException.conflict("Ngày " + now.toLocalDate() + " của CLB đã chốt, không thu tiền mặt "
+                        + "được nữa. Chọn chuyển khoản / thẻ.");
+            }
+            ganVaoCa(tenantId, paymentId, automation.openAutomatically(tenantId, branchId, now.toLocalDate()));
+            return;
+        }
+        ganVaoCa(tenantId, paymentId, ca.id());
     }
 
     /** Gắn một phiếu vào một ca cụ thể. */

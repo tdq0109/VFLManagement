@@ -8,6 +8,7 @@ import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProv
 import { useT } from '@/components/shell/NgonNguProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { fmtDateTime, money } from '@/lib/format';
+import { useMonthSummary } from '@/features/ban-hang-quay';
 import { useBangThang, useChotThang, useDanhDau } from './hooks';
 import type { KhoanDoiSoat } from './types';
 
@@ -38,6 +39,9 @@ export function DoiSoatThangScreen() {
   const q = useBangThang(locationId, ky);
   const danhDau = useDanhDau(locationId);
   const chot = useChotThang(locationId);
+  /* V73: summary the system saved on the 1st of the next month; absent while the month is running. */
+  const tongThang = useMonthSummary(locationId, ky);
+  const tt = tongThang.data ?? null;
   const doiSoatDuoc = Boolean(locationId) && coQuyenTaiClb(user, 'PAYMENT_RECONCILE_MONTH', locationId);
 
   if (!locationId) return <Card className="text-center text-sm text-muted">{t('doiSoatThang.chonClb')}</Card>;
@@ -102,6 +106,35 @@ export function DoiSoatThangScreen() {
                 </Card>
               ))}
             </div>
+
+            {tt ? (
+              <Card className="space-y-1 text-sm">
+                <h3 className="font-semibold text-ink">
+                  {t('doiSoatThang.tongHopHeThong', { luc: fmtDateTime(tt.savedAt) })}
+                </h3>
+                <p className="text-muted">
+                  {t('doiSoatThang.tongHopTien', {
+                    thu: money(tt.cashIn + tt.transferIn + tt.cardIn + tt.otherIn),
+                    chi: money(tt.refundOut),
+                    thuan: money(tt.net),
+                    so: tt.paymentCount,
+                  })}
+                </p>
+                <p className="text-muted">
+                  {t('doiSoatThang.tongHopNgay', {
+                    ngay: tt.closedDayCount,
+                    kyVong: money(tt.expectedCash),
+                    dem: money(tt.countedCash),
+                  })}
+                </p>
+                {tt.unreviewedDayCount > 0 ? (
+                  <p className="flex items-center gap-1.5 text-warn">
+                    <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden />
+                    {t('doiSoatThang.tongHopChuaDuyet', { so: tt.unreviewedDayCount })}
+                  </p>
+                ) : null}
+              </Card>
+            ) : null}
 
             <Card className="overflow-x-auto p-0">
               <h3 className="px-3 pt-3 text-sm font-semibold text-ink">{t('doiSoatThang.caTrongThang')}</h3>

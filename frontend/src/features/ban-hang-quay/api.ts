@@ -11,6 +11,7 @@ import type {
   HangQuay,
   KetQuaChuyenCa,
   MoCaInput,
+  MonthSummary,
   NgayLamViecQuay,
   TrangThaiYeuCauHuy,
   YeuCauHuy,
@@ -120,5 +121,15 @@ export const banHangQuayApi = {
   /** Chốt ngày (quyền SHIFT_RECONCILE: kế toán / quản lý) — khoá ngày lại. */
   chotNgay(input: ChotNgayInput): Promise<ChotNgay> {
     return api.post<ChotNgay>(`${BASE}/close-day`, input);
+  },
+
+  /** V73: confirm a day closing saved by the system (SHIFT_RECONCILE); every session must be reconciled. */
+  reviewDayClosing(closingId: string, note?: string): Promise<ChotNgay> {
+    return api.post<ChotNgay>(`${BASE}/day-closings/${closingId}/review`, { note: note || null });
+  },
+
+  /** V73: monthly summary saved by the system; null until the 1st of the next month. */
+  monthSummary(locationId: string, month: string): Promise<MonthSummary | null> {
+    return api.get<MonthSummary | null>(`${BASE}/month-summary`, { query: { locationId, month } });
   },
 };

@@ -171,7 +171,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
 
         // PAY-15 (đợt B): tiền mặt phải vào ca thu ngân đang mở — CLB chưa mở ca thì bị chặn.
         assertThatThrownBy(() -> ves.thuTien(Long.parseLong(v.id()), "cash", null, "it-943-ve-cash-" + v.id()))
-                .isInstanceOf(ProblemException.class).hasMessageContaining("chưa mở ca");
+                .isInstanceOf(ProblemException.class).hasMessageContaining("ca thu ngân");
         VeTraiNghiemDtos.Ve sau = ves.thuTien(Long.parseLong(v.id()), "bank_transfer", "FT-VE", "it-943-ve-" + v.id());
         assertThat(sau.trangThai()).isEqualTo("con-hieu-luc");
         assertThat(sau.conPhaiThu()).isZero();

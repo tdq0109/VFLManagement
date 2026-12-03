@@ -160,6 +160,9 @@ export const keys = {
       ['ban-hang-quay', 'ngay', ngay, locationId] as const,
     /* Yêu cầu huỷ phiếu thu (PAY-13) theo CLB / trạng thái. */
     yeuCauHuy: (params: object) => ['ban-hang-quay', 'yeu-cau-huy', params] as const,
+    /* V73: monthly cash summary saved by the system. */
+    monthSummary: (locationId: string, month: string) =>
+      ['ban-hang-quay', 'month-summary', locationId, month] as const,
   },
   /* RPT-07 — gói sắp hết hạn & tái tục. */
   taiTuc: {
