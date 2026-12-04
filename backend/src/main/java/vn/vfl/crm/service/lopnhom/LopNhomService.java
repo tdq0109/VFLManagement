@@ -657,9 +657,9 @@ public class LopNhomService {
         if (!"scheduled".equals(s[4])) throw ProblemException.conflict("Chỉ sửa được buổi chưa diễn ra.");
         if (in == null) throw ProblemException.badRequest("Thiếu thông tin sửa.");
         ZoneId z = zone(n.t(), b);
-        OffsetDateTime bd = in.batDau() == null ? (OffsetDateTime) s[2] : LeadFlow.parseTime(in.batDau(), "batDau", z);
+        OffsetDateTime bd = in.batDau() == null ? toOffsetDateTime(s[2]) : LeadFlow.parseTime(in.batDau(), "batDau", z);
         int tl = in.thoiLuongPhut() != null ? in.thoiLuongPhut()
-                : (int) java.time.Duration.between((OffsetDateTime) s[2], (OffsetDateTime) s[3]).toMinutes();
+                : (int) java.time.Duration.between(toOffsetDateTime(s[2]), toOffsetDateTime(s[3])).toMinutes();
         if (tl < 15 || tl > 240) throw ProblemException.field(400, "Thời lượng không hợp lệ.", "thoiLuongPhut", "Từ 15 đến 240 phút.");
         if (bd.isBefore(OffsetDateTime.now())) throw ProblemException.field(400, "Giờ đã qua.", "batDau", "Chọn giờ trong tương lai.");
         Long hlv = in.hlvId() == null ? (s[5] == null ? null : ((Number) s[5]).longValue()) : LeadFlow.parseIdOrNull(in.hlvId());
@@ -715,6 +715,11 @@ public class LopNhomService {
                 .setParameter("ly", lyDo).setParameter("t", n.t()).setParameter("id", sid).executeUpdate();
         auditService.log("Session", sid, "CANCEL", null, Map.of("lyDo", lyDo), b);
         return motBuoi(n, sid);
+    }
+
+    /** Native queries return timestamptz as Instant (Hibernate 7) or OffsetDateTime depending on the driver path. */
+    private static OffsetDateTime toOffsetDateTime(Object value) {
+        return value instanceof java.time.Instant i ? i.atOffset(java.time.ZoneOffset.UTC) : (OffsetDateTime) value;
     }
 
     private Object[] khoaBuoi(Nguoi n, long sid) {
