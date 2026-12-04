@@ -10,38 +10,34 @@ Pager usage is off.
 SET
 
 ══════════════════════════════════════════════════════════
- PREFLIGHT V6→V10  ·  database=postgres  ·  2026-12-01 12:12:49.983594+07
+ PREFLIGHT V6→V10  ·  database=postgres  ·  2026-09-23 14:07:08.212881+07
 ══════════════════════════════════════════════════════════
 
 ── 0. Trạng thái Flyway ──────────────────────────────────
-[OK]    flyway_schema_history có, 66 bản ghi thành công.
-        Đã áp dụng: 0, 0.1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 27.1, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64
+[WARN]  KHÔNG có bảng flyway_schema_history.
+        baseline-on-migrate=true + baseline-version=0 ⇒ Flyway đánh dấu 0 là
+        mốc rồi áp dụng MỌI phiên bản > 0, tức là V0.1 CŨNG CHẠY.
+        Chuỗi thực tế: V0.1 → V10, không phải V6 → V10. Đọc kỹ mục 7.
 
 ── 1. Bảng mới đã tồn tại sẵn? ───────────────────────────
-[WARN]  Đã tồn tại: promotions, promotion_products, promotion_branches, contract_discounts, contract_addenda, operation_requests, vouchers
+[WARN]  Đã tồn tại: promotions, promotion_products, vouchers
         CREATE TABLE IF NOT EXISTS sẽ BỎ QUA chúng. Phải so cột bằng tay
         với định nghĩa trong migration trước khi chạy.
 
 ── 2. V6 · trùng customers.customer_code ─────────────────
 [OK]    Không có mã khách trùng trong cùng tenant.
-[WARN]  customers có 1878 dòng. Cột sinh has_phone (GENERATED … STORED)
+[WARN]  customers có 8 dòng. Cột sinh has_phone (GENERATED … STORED)
         buộc REWRITE toàn bảng và giữ ACCESS EXCLUSIVE LOCK trong suốt
         thời gian đó — bảng không đọc/ghi được. Chạy ngoài giờ.
 
 ── 3. V6 · leads.stage ngoài danh sách hợp nhất ──────────
-[BLOCK] 65 lead mang bước ngoài danh sách: assigned
-        V6 DROP ck_leads_1 rồi ADD ck_leads_stage — sẽ đổ ở bước ADD.
+[OK]    Mọi lead đều mang bước hợp lệ.
 
 ── 4. V9 · hợp đồng đã ký thiếu bằng chứng ký ────────────
-[WARN]  2605 hợp đồng status=signed sẽ lên workflow_status=signed và nằm
-        trong contracts_signature_gap cho tới khi đối soát xong chữ ký.
-        Migration KHÔNG đổ (ràng buộc là NOT VALID), nhưng ghi đè lên
-        chính các hợp đồng đó sẽ bị từ chối cho tới khi có đủ bằng chứng.
+[OK]    Không có hợp đồng nào đang ở status=signed.
 
 ── 5. V9 · gói nhiều người thiếu quota_policy ────────────
-[WARN]  383 gói có max_participants_snapshot > 1, sẽ nằm trong
-        memberships_quota_policy_gap. Phải điền shared/per_person theo
-        nghiệp vụ THẬT — không đoán, hai giá trị tính quyền lợi khác nhau.
+[OK]    Không có gói nhiều người nào đang tồn tại.
 
 ── 6. Vai trò runtime ────────────────────────────────────
 [WARN]  Đang kết nối bằng "postgres" — role này SUPERUSER hoặc BYPASSRLS.
@@ -49,7 +45,12 @@ SET
         này thì mọi policy RLS bị bỏ qua và không hề có cách ly ở tầng DB.
 
 ── 7. V0.1 trên dữ liệu đang có ──────────────────────────
-[OK]    Có lịch sử Flyway nên V0.1 đã được ghi nhận — mục này không áp dụng.
+        (chỉ kiểm khi thiếu flyway_schema_history)
+[OK]    uq_access_open_customer: không trùng.
+[OK]    uq_employee_open_attendance: không trùng.
+[OK]    uq_usage_initial_grant: không trùng.
+[WARN]  V0_1 dài 1065 dòng, thêm ràng buộc + RLS lên bảng đang có dữ liệu.
+        Phải diễn tập trên BẢN SAO production trước, không chạy thẳng.
 
 ══════════════════════════════════════════════════════════
  Còn một [BLOCK] nào thì KHÔNG chạy migration.
