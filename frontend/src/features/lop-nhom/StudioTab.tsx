@@ -124,7 +124,7 @@ function StudioForm({ locationId, studio, onClose }: { locationId: string; studi
             <Button variant="ghost" onClick={onClose}>
               {t('action.huy')}
             </Button>
-            <Button onClick={submit} disabled={save.isPending || !name.trim() || !(Number(capacity) > 0)}>
+            <Button data-nut-luu onClick={submit} disabled={save.isPending || !name.trim() || !(Number(capacity) > 0)}>
               {t('action.luu')}
             </Button>
           </div>
