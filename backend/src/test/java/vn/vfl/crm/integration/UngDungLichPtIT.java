@@ -235,7 +235,8 @@ class UngDungLichPtIT {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
         try {
-            var sau = lichPt.datCauHinh(new LichPtViews.DatCauHinh(null, true, 30, 15, null, tru, hanPhut));
+            var sau = lichPt.datCauHinh(new LichPtViews.DatCauHinh(null, true, 30, 15, null, tru, hanPhut,
+                    null, null, null, null, null));
             assertThat(sau.huyMuonTruBuoi()).isEqualTo(tru);
         } finally {
             SecurityContextHolder.clearContext();

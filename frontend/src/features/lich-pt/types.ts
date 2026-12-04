@@ -36,6 +36,14 @@ export interface CauHinhPt {
   hanDoiLichPhut?: number;
   /** Huỷ muộn có trừ buổi; undefined = theo thiết lập của từng gói. */
   huyMuonTruBuoi?: boolean;
+  maxAdvanceDays: number;
+  maxDailySessions: number;
+  /** 15 = no extra restriction. */
+  minSessionMinutes: number;
+  /** Break between two sessions of a coach; 0 = none. */
+  sessionGapMinutes: number;
+  /** false = only the assigned coach, unless the user may override. */
+  allowOtherCoach: boolean;
   /** Khi bật trừ: huỷ sát giờ hơn số phút này là huỷ muộn. */
   hanHuyPhut?: number;
 }
@@ -49,6 +57,11 @@ export interface DatCauHinhInput {
   hanDoiLichPhut: number | null;
   huyMuonTruBuoi: boolean;
   hanHuyPhut: number | null;
+  maxAdvanceDays: number;
+  maxDailySessions: number;
+  minSessionMinutes: number;
+  sessionGapMinutes: number;
+  allowOtherCoach: boolean;
 }
 
 /** Khung giờ trống (PTB-01): HLV rảnh trọn khung trong ca làm và giờ CLB. */
