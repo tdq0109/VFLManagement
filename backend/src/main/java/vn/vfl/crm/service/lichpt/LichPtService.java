@@ -265,6 +265,17 @@ public class LichPtService {
         }
     }
 
+    /** Clubs where the current user manages PT (may read customer reviews), and their own employee id. */
+    public record ReviewAccess(long tenantId, Set<Long> managedBranchIds, Long employeeId) {}
+
+    @Transactional(readOnly = true)
+    public ReviewAccess reviewAccess() {
+        Nguoi n = new Nguoi();
+        Set<Long> managed = n.clbXem.keySet().stream().filter(n::overrideDuoc)
+                .collect(java.util.stream.Collectors.toSet());
+        return new ReviewAccess(n.tenantId, managed, n.employeeId);
+    }
+
     /* ════════════════════════ Đọc ════════════════════════ */
 
     @Transactional(readOnly = true)
@@ -722,7 +733,7 @@ public class LichPtService {
                             : "tang".equals(r[26]) ? "tang" : "goi",
                     r[28] == null ? null : String.valueOf(lng(r[28])),
                     laTapThu ? (r[29] != null ? "hoi-vien" : r[28] != null ? "lead" : null) : null,
-                    (String) r[30]));
+                    (String) r[30], isoMs(r[31])));
         }
         return out;
     }
@@ -770,7 +781,9 @@ public class LichPtService {
                    cast(floor(extract(epoch from b.checked_in_at) * 1000) as bigint) as check_in_luc,
                    cast(floor(extract(epoch from b.completed_at) * 1000) as bigint) as xong_luc,
                    coalesce(m.cancel_cutoff_minutes_snapshot, 0) as cancel_cutoff,
-                   b.loai_buoi, b.trial_session_no, b.lead_id, b.trial_customer_type, b.trial_code
+                   b.loai_buoi, b.trial_session_no, b.lead_id, b.trial_customer_type, b.trial_code,
+                   (select cast(floor(extract(epoch from r.confirmed_at) * 1000) as bigint) from pt_session_reviews r
+                     where r.booking_id = b.id) as customer_confirmed_at
               from bookings b
               join sessions s on s.id = b.session_id
               join customers c on c.id = b.customer_id

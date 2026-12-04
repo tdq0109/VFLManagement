@@ -1,6 +1,8 @@
 /* Dữ liệu cụm Lịch PT — khớp từng field với VLF_CRM_Backend/.../dto/lichpt/LichPtViews.java
    (LichPtController, /api/v1/lich-pt). */
 
+import type { Paged } from '@/lib/api/types';
+
 export interface Clb {
   id: string;
   ten: string;
@@ -140,6 +142,8 @@ export interface BuoiPt {
   doiTuongThu?: 'lead' | 'hoi-vien';
   /** Mã buổi tập thử TRY-0001. */
   maThu?: string;
+  /** When the member confirmed the session in the A One app; only completed sessions can have it. */
+  customerConfirmedAt?: string;
 }
 
 /** 31/10 — đặt F0 / FA: hội viên (khachId) hoặc khách tiềm năng (leadId). */
@@ -323,4 +327,44 @@ export interface CoachCard {
   achievements: string[];
   /** false = the coach has no Pro Skill profile yet. */
   hasProfile: boolean;
+}
+
+/* Member confirmations and ratings of PT sessions (GET /lich-pt/ratings). */
+
+export interface RatingsParams {
+  locationId?: string;
+  coachId?: string;
+  /** YYYY-MM-DD, by session date; empty = the last 30 days. */
+  from?: string;
+  to?: string;
+  page: number;
+  pageSize: number;
+}
+
+export interface CoachRatingSummary {
+  coachId: string;
+  coachName: string;
+  confirmed: number;
+  /** Null when nobody gave that rating. */
+  averageSessionRating: number | null;
+  averageCoachRating: number | null;
+}
+
+export interface SessionReview {
+  bookingId: string;
+  startsAt: string;
+  coachName: string;
+  customerName: string;
+  locationName: string;
+  sessionRating: number | null;
+  coachRating: number | null;
+  comment: string | null;
+  confirmedAt: string;
+}
+
+export interface RatingsReport {
+  /** False = a coach seeing only their own averages; `reviews` is then empty. */
+  canReadReviews: boolean;
+  coaches: CoachRatingSummary[];
+  reviews: Paged<SessionReview>;
 }

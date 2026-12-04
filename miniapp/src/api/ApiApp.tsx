@@ -4,7 +4,8 @@ import { Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { DAY, MIN, fmtDate, fmtMinutes, fmtRange, fmtTime, relDay, sameDay, startOfDay } from '../lib/time'
 import { Button, Chip, DateStrip, Empty, Note, Page, Row, Section, Sheet, SlotGrid, StatusChip, nextDays } from '../ui/kit'
-import { ApiError, dangNhapThu, ngayIso, taoApi, type Api, type Buoi, type Goi, type GoiHlv, type Hlv, type HocVienChon, type LopBuoi, type Phien, type ThaoTac, type VaiTro } from './client'
+import { ApiError, dangNhapThu, ngayIso, taoApi, type Api, type Buoi, type Goi, type GoiHlv, type Hlv, type HocVienChon, type ConfirmAttendance, type LopBuoi, type Phien, type ThaoTac, type VaiTro } from './client'
+import { ConfirmSheet } from './ConfirmSheet'
 
 const DURATIONS = [60, 45, 30]
 const ms = (iso: string) => new Date(iso).getTime()
@@ -108,8 +109,14 @@ const HOI_LAI: Partial<Record<ThaoTac, string>> = {
 const HLV_HUY = 'HLV huỷ thì hội viên không bị trừ buổi.'
 
 /** Một buổi PT. Nút hiện đúng theo `thaoTac` máy chủ trả về. */
-function TheBuoi({ b, khach, lam }: { b: Buoi; khach?: boolean; lam: (viec: ThaoTac, b: Buoi) => Promise<void> }) {
+function TheBuoi({ b, khach, lam, onConfirm }: {
+  b: Buoi
+  khach?: boolean
+  lam: (viec: ThaoTac, b: Buoi) => Promise<void>
+  onConfirm?: (b: Buoi, input: ConfirmAttendance) => Promise<boolean>
+}) {
   const { now } = useStore()
+  const [confirming, setConfirming] = useState(false)
   const [hoi, setHoi] = useState<ThaoTac | null>(null)
   const [busy, setBusy] = useState(false)
   const ai = khach ? b.khachTen : b.hlvTen
@@ -134,6 +141,15 @@ function TheBuoi({ b, khach, lam }: { b: Buoi; khach?: boolean; lam: (viec: Thao
       </div>
       {b.trangThai === 'cancelled' && b.daTruBuoi && <p className="small" style={{ marginTop: 8, color: 'var(--bad)' }}>Đã bị trừ 1 buổi</p>}
       {quaHanDoi && <p className="muted small" style={{ marginTop: 8 }}>Đã quá hạn đổi lịch (hạn {fmtTime(ms(b.hanDoiLich!))} ngày {fmtDate(ms(b.hanDoiLich!))}). Cần đổi thì liên hệ HLV hoặc lễ tân.</p>}
+      {b.customerConfirmedAt && (
+        <p className="muted small" style={{ marginTop: 8 }}>{khach ? 'Hội viên đã xác nhận buổi tập' : 'Bạn đã xác nhận buổi tập'}</p>
+      )}
+      {b.canConfirm && onConfirm && (
+        <>
+          <div className="actions"><Button small onClick={() => setConfirming(true)}>Xác nhận đã tập</Button></div>
+          <ConfirmSheet open={confirming} coachName={b.hlvTen} onClose={() => setConfirming(false)} onSubmit={(input) => onConfirm(b, input)} />
+        </>
+      )}
       {b.thaoTac.length > 0 && (
         <div className="actions">
           {b.thaoTac.map((v) => (
@@ -163,7 +179,22 @@ function HoiVien({ api, ten, baoLoi, thoat }: Ctx) {
   const goi = data?.[0].goi ?? []
   const buoi = data?.[1] ?? []
   const sapToi = buoi.filter((b) => b.trangThai !== 'cancelled' && ms(b.ketThuc) >= now).sort((a, b) => ms(a.batDau) - ms(b.batDau))
-  const daQua = buoi.filter((b) => !sapToi.includes(b)).sort((a, b) => ms(b.batDau) - ms(a.batDau))
+  const toConfirm = buoi.filter((b) => b.canConfirm).sort((a, b) => ms(b.batDau) - ms(a.batDau))
+  const daQua = buoi.filter((b) => !sapToi.includes(b) && !b.canConfirm).sort((a, b) => ms(b.batDau) - ms(a.batDau))
+  // A session can be completed before its end time (manager override): list it once, under "to confirm".
+  const upcoming = sapToi.filter((b) => !b.canConfirm)
+
+  const confirm = async (b: Buoi, input: ConfirmAttendance) => {
+    try {
+      await api.confirmAttendance(b.id, input)
+      say('Cảm ơn bạn đã xác nhận buổi tập')
+      taiLai()
+      return true
+    } catch (e) {
+      baoLoi(e)
+      return false
+    }
+  }
 
   const lam = async (viec: ThaoTac, b: Buoi) => {
     if (viec === 'doi-lich') return nav(`/dat-pt?doi=${b.id}`)
@@ -195,8 +226,11 @@ function HoiVien({ api, ten, baoLoi, thoat }: Ctx) {
       </Section>
       <div style={{ marginTop: 14 }}><Button block disabled={!goi.some((g) => g.datDuoc)} onClick={() => nav('/dat-pt')}>Đặt lịch PT</Button></div>
       <div style={{ marginTop: 8 }}><Button block kind="ghost" onClick={() => nav('/lop')}>Lớp nhóm</Button></div>
+      {toConfirm.length > 0 && (
+        <Section title="Chờ bạn xác nhận"><div className="list">{toConfirm.map((b) => <TheBuoi key={b.id} b={b} lam={lam} onConfirm={confirm} />)}</div></Section>
+      )}
       <Section title="Sắp tới">
-        {sapToi.length === 0 ? <Empty title={dangTai ? 'Đang tải…' : 'Chưa có buổi nào sắp tới'} /> : <div className="list">{sapToi.map((b) => <TheBuoi key={b.id} b={b} lam={lam} />)}</div>}
+        {upcoming.length === 0 ? <Empty title={dangTai ? 'Đang tải…' : 'Chưa có buổi nào sắp tới'} /> : <div className="list">{upcoming.map((b) => <TheBuoi key={b.id} b={b} lam={lam} />)}</div>}
       </Section>
       {daQua.length > 0 && (
         <Section title="Đã qua và đã huỷ"><div className="list">{daQua.map((b) => <TheBuoi key={b.id} b={b} lam={lam} />)}</div></Section>

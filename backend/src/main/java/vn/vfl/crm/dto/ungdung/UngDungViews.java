@@ -63,7 +63,8 @@ public final class UngDungViews {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Buoi(String id, String goiId, String hlvId, String hlvTen, String khachTen, String locationId,
                        String locationTen, String batDau, String ketThuc, String trangThai, String loaiBuoi,
-                       boolean daTruBuoi, String hanDoiLich, List<String> thaoTac) {}
+                       boolean daTruBuoi, String hanDoiLich, List<String> thaoTac,
+                       String customerConfirmedAt, boolean canConfirm) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DatLich(String goiId, String participantId, String hlvId, String batDau,

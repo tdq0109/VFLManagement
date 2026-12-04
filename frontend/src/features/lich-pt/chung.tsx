@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, NhomChon, Pill, type PillProps, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -42,6 +42,7 @@ const TAB: readonly { href: string; khoa: string; icon: LucideIcon; canNhanVien?
   { href: `${LICH_PT_GOC}/lich`, khoa: 'lichPt.tab.lich', icon: CalendarDays },
   { href: `${LICH_PT_GOC}/goi`, khoa: 'lichPt.tab.goi', icon: Package },
   { href: `${LICH_PT_GOC}/tap-thu`, khoa: 'lichPt.tab.tapThu', icon: Sparkles },
+  { href: `${LICH_PT_GOC}/ratings`, khoa: 'lichPt.tab.ratings', icon: Star },
   { href: `${LICH_PT_GOC}/lich-lam`, khoa: 'lichPt.tab.lichLam', icon: CalendarClock, canNhanVien: true },
 ];
 
@@ -824,6 +825,14 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
             <TrangThaiPill b={b} />
             {b.daTruBuoi ? <span className="text-xs text-muted">{t('lichPt.daTruBuoi')}</span> : null}
           </dd>
+          {b.trangThai === 'completed' && !b.laTapThu ? (
+            <>
+              <dt className="text-muted">{t('lichPt.ratings.memberConfirm')}</dt>
+              <dd className={b.customerConfirmedAt ? 'tabular-nums' : 'text-muted'}>
+                {b.customerConfirmedAt ? fmtDateTime(b.customerConfirmedAt) : t('lichPt.ratings.notConfirmed')}
+              </dd>
+            </>
+          ) : null}
           {b.conLai !== undefined ? (
             <>
               <dt className="text-muted">{t('lichPt.cot.conLai')}</dt>

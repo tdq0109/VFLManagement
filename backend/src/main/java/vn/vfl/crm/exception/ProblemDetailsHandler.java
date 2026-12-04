@@ -68,6 +68,7 @@ public class ProblemDetailsHandler {
     /** Tên unique index/constraint của DB → thông điệp cho người dùng. */
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
+            Map.entry("uq_pt_session_reviews_booking", "Buổi này đã được xác nhận."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
             Map.entry("ck_leave_requests_day_part", "Nghỉ nửa buổi chỉ chọn cho đơn một ngày (không áp cho OFF tuần)."),

@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.vfl.crm.dto.lichpt.LichPtViews;
 import vn.vfl.crm.service.lichpt.LichPtService;
+import vn.vfl.crm.dto.lichpt.PtReviewViews;
+import vn.vfl.crm.service.lichpt.PtReviewService;
 
 import java.util.List;
 
@@ -23,13 +25,27 @@ public class LichPtController {
 
     private final LichPtService lichPt;
 
-    public LichPtController(LichPtService lichPt) {
+    private final PtReviewService reviews;
+
+    public LichPtController(LichPtService lichPt, PtReviewService reviews) {
+        this.reviews = reviews;
         this.lichPt = lichPt;
     }
 
     @GetMapping("/danh-muc")
     public LichPtViews.DanhMuc danhMuc(@RequestParam(required = false) String locationId) {
         return lichPt.danhMuc(locationId);
+    }
+
+    /** Customer ratings of PT sessions: managers see reviews, a coach only their own averages. */
+    @GetMapping("/ratings")
+    public PtReviewViews.Report ratings(@RequestParam(required = false) String locationId,
+                                        @RequestParam(required = false) String coachId,
+                                        @RequestParam(required = false) String from,
+                                        @RequestParam(required = false) String to,
+                                        @RequestParam(required = false) Integer page,
+                                        @RequestParam(required = false) Integer pageSize) {
+        return reviews.report(locationId, coachId, from, to, page, pageSize);
     }
 
     /** Coach card for the booking grid (S-26): Pro Skill profile without pay data. */

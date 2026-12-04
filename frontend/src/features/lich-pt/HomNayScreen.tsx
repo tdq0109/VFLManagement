@@ -153,6 +153,9 @@ export function HomNayScreen() {
                   {!locationId ? <Td className="whitespace-nowrap text-sm">{b.locationTen}</Td> : null}
                   <Td>
                     <TrangThaiPill b={b} />
+                    {b.customerConfirmedAt ? (
+                      <div className="mt-0.5 whitespace-nowrap text-xs text-muted">{t('lichPt.ratings.confirmedShort')}</div>
+                    ) : null}
                   </Td>
                   <Td align="right">
                     <NutNhanh b={b} onMo={() => setActiveId(b.id)} />

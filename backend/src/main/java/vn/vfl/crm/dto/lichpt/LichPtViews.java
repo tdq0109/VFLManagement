@@ -110,7 +110,9 @@ public final class LichPtViews {
             /* buổi tập thử: lead (khách tiềm năng) | hoi-vien */
             String doiTuongThu,
             /* mã buổi tập thử TRY-0001 */
-            String maThu) {}
+            String maThu,
+            /* when the customer confirmed this session in the app; null = not yet. Ratings are not here. */
+            String customerConfirmedAt) {}
 
     /** Khoảng thời gian trên lịch HLV: ca làm (trống) hoặc việc bận khác ngoài buổi PT. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
