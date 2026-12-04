@@ -30,6 +30,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -436,6 +437,43 @@ class SauDemoIT {
         assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, "dang-dien-ra", "Yoga sáng", 1, 20).total()).isEqualTo(1);
         assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, "ngung", "Yoga sáng", 1, 20).items()).isEmpty();
         assertThat(lopNhom.danhSachLop(String.valueOf(b1), null, null, "Yoga sáng", 2, 20).items()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Studio: class size cannot exceed capacity; capacity cannot drop below a running class; deactivate only when unused")
+    void studioCapacityAndDeactivate() throws Exception {
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var dm = lopNhom.luuDanhMuc(null, new LopNhomViews.LuuDanhMuc("Yoga 992", null));
+        var st = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S992", "Studio 992", 10));
+        long hlv = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        LocalDate today = LocalDate.now(VN);
+
+        assertThatThrownBy(() -> lopNhom.taoLop(new LopNhomViews.LuuLop("Too big", dm.id(), String.valueOf(b1),
+                String.valueOf(hlv), st.id(), 11, today.toString(), today.plusDays(13).toString(), "05:00", 60,
+                List.of(2), null))).hasMessageContaining("vượt sức chứa");
+        lopNhom.taoLop(new LopNhomViews.LuuLop("Fits", dm.id(), String.valueOf(b1), String.valueOf(hlv),
+                st.id(), 8, today.toString(), today.plusDays(13).toString(), "05:00", 60, List.of(2), null));
+
+        assertThatThrownBy(() -> lopNhom.updateStudio(st.id(), new LopNhomViews.UpdateStudio(null, 5, null)))
+                .hasMessageContaining("Sức chứa nhỏ hơn");
+        assertThat(lopNhom.updateStudio(st.id(), new LopNhomViews.UpdateStudio("Studio 992 A", 8, null)).sucChua()).isEqualTo(8);
+        assertThatThrownBy(() -> lopNhom.updateStudio(st.id(), new LopNhomViews.UpdateStudio(null, null, false)))
+                .hasMessageContaining("còn lớp");
+
+        var small = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S992C", "Studio 992 C", 3));
+        var session = lopNhom.buoi(String.valueOf(b1), today.toString(), today.plusDays(13).toString(), null).stream()
+                .filter(x -> st.id().equals(x.studioId()) && Instant.parse(x.batDau()).isAfter(Instant.now()))
+                .findFirst().orElseThrow();
+        assertThatThrownBy(() -> lopNhom.suaBuoi(session.id(), new LopNhomViews.SuaBuoi(null, null, null, small.id())))
+                .hasMessageContaining("vượt sức chứa");
+
+        var spare = lopNhom.taoStudio(new LopNhomViews.LuuStudio(String.valueOf(b1), "S992B", "Studio 992 B", 10));
+        assertThat(lopNhom.updateStudio(spare.id(), new LopNhomViews.UpdateStudio(null, null, false)).dangDung()).isFalse();
+        assertThat(lopNhom.studio(String.valueOf(b1), false)).extracting(LopNhomViews.Studio::id).doesNotContain(spare.id());
+        assertThat(lopNhom.studio(String.valueOf(b1), true)).extracting(LopNhomViews.Studio::id).contains(spare.id());
+        assertThatThrownBy(() -> lopNhom.suaBuoi(session.id(), new LopNhomViews.SuaBuoi(null, null, null, spare.id())))
+                .hasMessageContaining("đã ngừng");
+        assertThat(lopNhom.updateStudio(spare.id(), new LopNhomViews.UpdateStudio(null, null, true)).dangDung()).isTrue();
     }
 
     // ═══════════════════════════════ RPT-09, MEM-16 ═══════════════════════════════

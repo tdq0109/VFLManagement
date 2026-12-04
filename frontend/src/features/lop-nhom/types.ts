@@ -12,6 +12,7 @@ export interface Studio {
   ten: string;
   sucChua: number;
   locationId: string;
+  dangDung: boolean;
 }
 
 export interface HlvLop {
