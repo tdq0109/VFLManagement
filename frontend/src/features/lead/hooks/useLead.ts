@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { keys } from '@/lib/query/keys';
-import { hieuSuatApi, hoSoLeadApi, leadApi, nguonApi } from '../api';
+import { hieuSuatApi, hoSoLeadApi, leadApi, nguonApi, parqApi } from '../api';
 import type { HieuSuatParams, LeadListParams } from '../types';
 
 /* Các truy vấn đọc của màn Khách tiềm năng. Component không gọi leadApi trực tiếp.
@@ -151,5 +151,13 @@ export function useTimKhach(q: {
     queryFn: () => leadApi.timKhach(q),
     enabled,
     staleTime: 30_000,
+  });
+}
+
+/** Full PAR-Q form (health answers and signature), loaded only when the dialog is open. */
+export function useParq(leadId: string) {
+  return useQuery({
+    queryKey: keys.lead.parq(leadId),
+    queryFn: () => parqApi.get(leadId),
   });
 }

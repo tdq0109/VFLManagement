@@ -226,6 +226,7 @@ export const keys = {
     /* Danh mục nguồn để quản lý (cả nguồn đang ẩn) — ngoài tiền tố 'lead' như danhMuc. */
     nguon: ['lead-nguon'] as const,
     detail: (id: string) => ['lead', 'detail', id] as const,
+    parq: (id: string) => ['lead', 'parq', id] as const,
     /* Vé trải nghiệm (CRM-08) — dưới tiền tố 'lead' để leadThayDoi làm mới cùng lúc. */
     veTraiNghiem: (id: string) => ['lead', 've-trai-nghiem', id] as const,
     loaiVe: (params: object) => ['lead', 'loai-ve', params] as const,

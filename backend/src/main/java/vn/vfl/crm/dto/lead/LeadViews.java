@@ -178,7 +178,8 @@ public final class LeadViews {
 
     /** LeadChiTiet = LeadTomTat + suKien + hồ sơ mở rộng (JSON phẳng như `extends` bên TS). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LeadChiTiet(@JsonUnwrapped LeadTomTat lead, List<SuKienLead> suKien, HoSoMoRong hoSoMoRong) {}
+    public record LeadChiTiet(@JsonUnwrapped LeadTomTat lead, List<SuKienLead> suKien, HoSoMoRong hoSoMoRong,
+                              ParqViews.Summary parq) {}
 
     /** Một mục trong danh mục Quan tâm / Mục tiêu. */
     public record MucDanhMuc(String ma, String ten) {}

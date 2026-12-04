@@ -174,6 +174,9 @@ public class LichPtService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private TapThuF0Fa f0Fa;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.crm.lead.ParqGate parqGate;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
     private vn.vfl.crm.service.crm.lead.LeadCommandService leadLenh;
@@ -1144,6 +1147,7 @@ public class LichPtService {
                         + "của khách (chọn ở mục Khách tiềm năng).", null, "NOT_ACTIVE_MEMBER");
             }
             if (!leadMo) throw ProblemException.conflict("Lead đã đóng, không đặt buổi tập thử được nữa.");
+            parqGate.requireValid(n.tenantId, khach);
             Short s2 = f0Fa.kiemLead(n.tenantId, leadId, loai, 0L);
             so = s2 == null ? muon : s2;
         }
