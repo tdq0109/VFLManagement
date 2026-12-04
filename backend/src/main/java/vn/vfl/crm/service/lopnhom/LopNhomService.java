@@ -152,17 +152,17 @@ public class LopNhomService {
     /* ════════════════════════ Studio, HLV ════════════════════════ */
 
     @Transactional(readOnly = true)
-    public List<LopNhomViews.Studio> studio(String locationId) {
+    public List<LopNhomViews.Studio> studio(String locationId, boolean tatCa) {
         Nguoi n = Nguoi.hienTai();
         List<Long> clb = clbXem(n, locationId);
         if (clb.isEmpty()) return List.of();
         List<LopNhomViews.Studio> kq = new ArrayList<>();
         for (Object o : em.createNativeQuery("""
-                        select id, code, name, capacity, branch_id from spaces
-                         where tenant_id = :t and is_active and branch_id = any(cast(:ds as bigint[])) order by name""")
-                .setParameter("t", n.t()).setParameter("ds", clb.toArray(new Long[0])).getResultList()) {
+                        select id, code, name, capacity, branch_id, is_active from spaces
+                         where tenant_id = :t and (is_active or cast(:tatCa as boolean)) and branch_id = any(cast(:ds as bigint[])) order by name""")
+                .setParameter("t", n.t()).setParameter("tatCa", tatCa).setParameter("ds", clb.toArray(new Long[0])).getResultList()) {
             Object[] r = (Object[]) o;
-            kq.add(new LopNhomViews.Studio(str(r[0]), (String) r[1], (String) r[2], ((Number) r[3]).intValue(), str(r[4])));
+            kq.add(new LopNhomViews.Studio(str(r[0]), (String) r[1], (String) r[2], ((Number) r[3]).intValue(), str(r[4]), Boolean.TRUE.equals(r[5])));
         }
         return kq;
     }
@@ -190,7 +190,66 @@ public class LopNhomService {
                 .setParameter("t", n.t()).setParameter("b", b).setParameter("c", ma).setParameter("n", ten)
                 .setParameter("s", sucChua).getSingleResult()).longValue();
         auditService.log("Space", id, "CREATE", null, Map.of("ten", ten, "ma", ma), b);
-        return new LopNhomViews.Studio(String.valueOf(id), ma, ten, sucChua, String.valueOf(b));
+        return new LopNhomViews.Studio(String.valueOf(id), ma, ten, sucChua, String.valueOf(b), true);
+    }
+
+    /**
+     * Renames a studio, changes its capacity, deactivates or reactivates it. Capacity cannot drop below the
+     * max size of an active class or upcoming session in this studio; a studio with active classes or upcoming
+     * sessions cannot be deactivated.
+     */
+    @Transactional
+    public LopNhomViews.Studio updateStudio(String id, LopNhomViews.UpdateStudio in) {
+        Nguoi n = Nguoi.hienTai();
+        if (in == null) throw ProblemException.badRequest("Thiếu thông tin studio.");
+        long sid = CaThuNganService.idBatBuoc(id, "id");
+        List<?> ds = em.createNativeQuery("select branch_id, code, name, capacity, is_active from spaces where tenant_id = :t and id = :id for update")
+                .setParameter("t", n.t()).setParameter("id", sid).getResultList();
+        if (ds.isEmpty()) throw ProblemException.notFound("Không tìm thấy studio.");
+        Object[] cu = (Object[]) ds.getFirst();
+        long b = ((Number) cu[0]).longValue();
+        canQuanLy(n, b);
+        String ten = in.ten() == null ? (String) cu[2] : LeadFlow.trimToNull(in.ten());
+        if (ten == null) throw ProblemException.field(400, "Nhập tên studio.", "ten", "Nhập tên studio.");
+        if (ten.length() > 150) throw ProblemException.field(400, "Tên studio quá dài.", "ten", "Tối đa 150 ký tự.");
+        int sucChua = in.sucChua() == null ? ((Number) cu[3]).intValue() : in.sucChua();
+        if (sucChua <= 0) throw ProblemException.field(400, "Sức chứa phải lớn hơn 0.", "sucChua", "Sức chứa phải lớn hơn 0.");
+        boolean dangDung = in.dangDung() == null ? Boolean.TRUE.equals(cu[4]) : in.dangDung();
+
+        if (sucChua < ((Number) cu[3]).intValue()) {
+            int lonNhat = ((Number) em.createNativeQuery("""
+                            select coalesce(max(x.c), 0) from (
+                              select cs.capacity as c from class_series cs
+                               where cs.tenant_id = :t and cs.space_id = :id and cs.is_active
+                                 and (cs.effective_until is null or cs.effective_until >= current_date)
+                              union all
+                              select s.capacity from sessions s
+                               where s.tenant_id = :t and s.space_id = :id and s.status = 'scheduled' and s.starts_at > now()
+                            ) x""")
+                    .setParameter("t", n.t()).setParameter("id", sid).getSingleResult()).intValue();
+            if (sucChua < lonNhat) {
+                throw ProblemException.field(409, "Sức chứa nhỏ hơn sĩ số lớp đang dùng studio.", "sucChua",
+                        "Có lớp hoặc buổi sắp tới sĩ số " + lonNhat + " ở studio này — sức chứa không thể nhỏ hơn.");
+            }
+        }
+        if (!dangDung && Boolean.TRUE.equals(cu[4])) {
+            long dangDungLop = ((Number) em.createNativeQuery("""
+                            select (select count(*) from class_series cs
+                                     where cs.tenant_id = :t and cs.space_id = :id and cs.is_active
+                                       and (cs.effective_until is null or cs.effective_until >= current_date))
+                                 + (select count(*) from sessions s
+                                     where s.tenant_id = :t and s.space_id = :id and s.status = 'scheduled' and s.starts_at > now())""")
+                    .setParameter("t", n.t()).setParameter("id", sid).getSingleResult()).longValue();
+            if (dangDungLop > 0) {
+                throw new ProblemException(409, "Studio còn lớp hoặc buổi sắp tới — chuyển sang studio khác hoặc ngừng lớp trước khi ngừng studio.");
+            }
+        }
+        em.createNativeQuery("update spaces set name = :n, capacity = :s, is_active = :a, updated_at = now() where tenant_id = :t and id = :id")
+                .setParameter("n", ten).setParameter("s", sucChua).setParameter("a", dangDung)
+                .setParameter("t", n.t()).setParameter("id", sid).executeUpdate();
+        auditService.log("Space", sid, "UPDATE", Map.of("ten", String.valueOf(cu[2]), "sucChua", cu[3], "dangDung", cu[4]),
+                Map.of("ten", ten, "sucChua", sucChua, "dangDung", dangDung), b);
+        return new LopNhomViews.Studio(String.valueOf(sid), (String) cu[1], ten, sucChua, String.valueOf(b), dangDung);
     }
 
     /** HLV đứng lớp được: cùng định nghĩa với Lịch PT ({@link LichPtService#SQL_HLV}), không phải mọi nhân viên. */
@@ -362,6 +421,11 @@ public class LopNhomService {
         List<?> sp = em.createNativeQuery("select capacity from spaces where tenant_id = :t and id = :id and branch_id = :b and is_active")
                 .setParameter("t", n.t()).setParameter("id", studio).setParameter("b", b).getResultList();
         if (sp.isEmpty()) throw ProblemException.field(400, "Studio không thuộc CLB.", "studioId", "Chọn studio của CLB này.");
+        int sucChua = ((Number) sp.getFirst()).intValue();
+        if (siSo > sucChua) {
+            throw ProblemException.field(409, "Sĩ số vượt sức chứa studio.", "siSoToiDa",
+                    "Sĩ số tối đa " + siSo + " vượt sức chứa studio (" + sucChua + ").");
+        }
         kiemHlv(n, hlv, b);
         return new Lich(ten, dm, b, hlv, studio, siSo, bd, kt, gio, tl, thu, LeadFlow.trimToNull(in.ghiChu()), zone(n.t(), b), hanHuy);
     }
@@ -600,10 +664,7 @@ public class LopNhomService {
         if (bd.isBefore(OffsetDateTime.now())) throw ProblemException.field(400, "Giờ đã qua.", "batDau", "Chọn giờ trong tương lai.");
         Long hlv = in.hlvId() == null ? (s[5] == null ? null : ((Number) s[5]).longValue()) : LeadFlow.parseIdOrNull(in.hlvId());
         Long studio = in.studioId() == null ? (s[6] == null ? null : ((Number) s[6]).longValue()) : LeadFlow.parseIdOrNull(in.studioId());
-        if (studio != null && em.createNativeQuery("select 1 from spaces where tenant_id = :t and id = :id and branch_id = :b")
-                .setParameter("t", n.t()).setParameter("id", studio).setParameter("b", b).getResultList().isEmpty()) {
-            throw ProblemException.field(400, "Studio không thuộc CLB.", "studioId", "Chọn studio của CLB này.");
-        }
+        if (studio != null) checkSessionStudio(n, b, studio, s[6] == null ? null : ((Number) s[6]).longValue(), ((Number) s[7]).intValue());
         // Chỉ kiểm khi đổi HLV: form luôn gửi lại HLV hiện tại, buổi cũ của người không còn là HLV vẫn sửa giờ được.
         if (hlv != null && (s[5] == null || hlv != ((Number) s[5]).longValue())) kiemHlv(n, hlv, b);
         OffsetDateTime kt = bd.plusMinutes(tl);
@@ -617,6 +678,26 @@ public class LopNhomService {
         }
         auditService.log("Session", sid, "UPDATE", Map.of("batDau", String.valueOf(s[2])), Map.of("batDau", bd.toString()), b);
         return motBuoi(n, sid);
+    }
+
+    /**
+     * The studio of a single session must belong to the club. Moving to another studio also requires it to be
+     * active and large enough for the session's max size.
+     */
+    private void checkSessionStudio(Nguoi n, long branch, long studio, Long current, int size) {
+        List<?> r = em.createNativeQuery("select capacity, is_active from spaces where tenant_id = :t and id = :id and branch_id = :b")
+                .setParameter("t", n.t()).setParameter("id", studio).setParameter("b", branch).getResultList();
+        if (r.isEmpty()) throw ProblemException.field(400, "Studio không thuộc CLB.", "studioId", "Chọn studio của CLB này.");
+        if (current != null && current == studio) return;
+        Object[] x = (Object[]) r.getFirst();
+        if (!Boolean.TRUE.equals(x[1])) {
+            throw ProblemException.field(409, "Studio đã ngừng.", "studioId", "Chọn studio đang dùng.");
+        }
+        int capacity = ((Number) x[0]).intValue();
+        if (size > capacity) {
+            throw ProblemException.field(409, "Sĩ số vượt sức chứa studio.", "studioId",
+                    "Buổi có sĩ số tối đa " + size + ", studio này chỉ chứa " + capacity + ".");
+        }
     }
 
     /** CLS-05: huỷ một buổi, bắt buộc lý do. */
@@ -639,7 +720,7 @@ public class LopNhomService {
     private Object[] khoaBuoi(Nguoi n, long sid) {
         List<?> r = em.createNativeQuery("""
                         select s.id, s.branch_id, s.starts_at, s.ends_at, s.status,
-                               (select ss.employee_id from session_staff ss where ss.session_id = s.id order by ss.id limit 1), s.space_id
+                               (select ss.employee_id from session_staff ss where ss.session_id = s.id order by ss.id limit 1), s.space_id, s.capacity
                           from sessions s where s.tenant_id = :t and s.id = :id and s.session_kind = 'group_class' for update""")
                 .setParameter("t", n.t()).setParameter("id", sid).getResultList();
         if (r.isEmpty()) throw ProblemException.notFound("Không tìm thấy buổi lớp.");

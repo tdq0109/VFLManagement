@@ -19,10 +19,13 @@ public final class LopNhomViews {
     public record LuuDanhMuc(String ten, Boolean dangDung) {}
 
     /** Studio = phòng / khu vực của CLB ({@code spaces}). */
-    public record Studio(String id, String ma, String ten, int sucChua, String locationId) {}
+    public record Studio(String id, String ma, String ten, int sucChua, String locationId, boolean dangDung) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record LuuStudio(String locationId, String ma, String ten, Integer sucChua) {}
+
+    /** Studio update: name, capacity; {@code dangDung} false = deactivate, true = reactivate. Null fields keep the current value. */
+    public record UpdateStudio(String ten, Integer sucChua, Boolean dangDung) {}
 
     public record Hlv(String id, String hoTen) {}
 

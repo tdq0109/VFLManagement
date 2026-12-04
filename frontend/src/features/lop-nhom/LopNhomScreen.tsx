@@ -13,6 +13,7 @@ import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { addDays, fmtDate, fmtDateTime, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { lopNhomApi } from './api';
+import { StudioTab } from './StudioTab';
 import {
   useBuoiLop,
   useDangKyBuoi,
@@ -33,7 +34,7 @@ import type { BuoiLop, Lop, LuuLopInput, TrangThaiLop } from './types';
    riêng được. Đăng ký hội viên cả khoá (chi tiết lớp) hoặc từng buổi (lịch tuần): cần gói hội viên có lớp nhóm (Class / Gym + Class)
    đang hiệu lực tại CLB, không vượt sĩ số. */
 
-type Tab = 'lop' | 'lich' | 'danh-muc';
+type Tab = 'lop' | 'lich' | 'studio' | 'danh-muc';
 const THU = [1, 2, 3, 4, 5, 6, 7] as const;
 const TONE: Record<TrangThaiLop, 'ok' | 'warn' | 'bad' | 'default'> = {
   'sap-dien-ra': 'warn',
@@ -53,7 +54,7 @@ export function LopNhomScreen() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2" role="tablist">
-        {(['lop', 'lich', 'danh-muc'] as const).map((x) => (
+        {(['lop', 'lich', 'studio', 'danh-muc'] as const).map((x) => (
           <Button key={x} role="tab" aria-selected={tab === x} variant={tab === x ? 'primary' : 'ghost'} onClick={() => setTab(x)}>
             {t(`lopNhom.tab.${x}`)}
           </Button>
@@ -62,7 +63,8 @@ export function LopNhomScreen() {
       {!locationId ? <p className="text-xs text-muted">{t('lopNhom.chonClb')}</p> : null}
       {tab === 'lop' ? <TabLop locationId={locationId} quanLy={quanLy} /> : null}
       {tab === 'lich' ? <TabLich locationId={locationId} quanLy={quanLy} dangKy={quanLy || (Boolean(locationId) && coQuyenTaiClb(user, 'CLASS_BOOK', locationId))} /> : null}
-      {tab === 'danh-muc' ? <TabDanhMuc locationId={locationId} quanLy={quanLy} /> : null}
+      {tab === 'studio' ? <StudioTab locationId={locationId} canManage={quanLy} /> : null}
+      {tab === 'danh-muc' ? <TabDanhMuc quanLy={quanLy} /> : null}
     </div>
   );
 }
@@ -796,16 +798,12 @@ function HocVienBuoi({ buoi }: { buoi: BuoiLop }) {
 
 /* ════════════════════════ Tab Category & studio ════════════════════════ */
 
-function TabDanhMuc({ locationId, quanLy }: { locationId?: string; quanLy: boolean }) {
+function TabDanhMuc({ quanLy }: { quanLy: boolean }) {
   const t = useT();
   const dm = useDanhMucLop();
-  const studio = useStudio(locationId);
   const [tenDm, setTenDm] = useState('');
-  const [tenSt, setTenSt] = useState('');
-  const [sucChua, setSucChua] = useState(30);
   const taoDm = useLenhLop((ten: string) => lopNhomApi.taoDanhMuc(ten));
   const doiDm = useLenhLop((v: { id: string; ten: string; dangDung: boolean }) => lopNhomApi.suaDanhMuc(v.id, v.ten, v.dangDung));
-  const taoSt = useLenhLop(() => lopNhomApi.taoStudio({ locationId: locationId as string, ten: tenSt.trim(), sucChua }));
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -834,33 +832,6 @@ function TabDanhMuc({ locationId, quanLy }: { locationId?: string; quanLy: boole
                   {d.dangDung ? t('lopNhom.ngungDung') : t('lopNhom.dungLai')}
                 </Button>
               ) : null}
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <Card className="space-y-3">
-        <h3 className="font-semibold text-ink">{t('lopNhom.studioClb')}</h3>
-        {quanLy && locationId ? (
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (tenSt.trim()) taoSt.mutate(undefined, { onSuccess: () => setTenSt('') });
-            }}
-          >
-            <input className="field flex-1" value={tenSt} onChange={(e) => setTenSt(e.target.value)} placeholder={t('lopNhom.tenStudio')} aria-label={t('lopNhom.tenStudio')} />
-            <input type="number" min={1} className="field w-24" value={sucChua} onChange={(e) => setSucChua(Number(e.target.value))} aria-label={t('lopNhom.sucChuaNhan')} />
-            <Button type="submit" size="icon" className="max-xl:h-11 max-xl:w-11 h-10 w-10" aria-label={`${t('action.them')} · ${t('lopNhom.tenStudio')}`} disabled={taoSt.isPending}>
-              <Plus className="h-4 w-4" aria-hidden />
-            </Button>
-          </form>
-        ) : null}
-        <ul className="divide-y divide-line">
-          {(studio.data ?? []).map((s) => (
-            <li key={s.id} className="flex items-center gap-2 py-1.5 text-sm">
-              <span className="flex-1">{s.ten}</span>
-              <span className="font-mono text-xs text-muted">{s.ma}</span>
-              <span className="text-xs text-muted">{t('lopNhom.sucChua', { so: s.sucChua })}</span>
             </li>
           ))}
         </ul>
