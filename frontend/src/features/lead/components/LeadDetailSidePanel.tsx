@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   BadgeCheck,
   CalendarClock,
+  ClipboardCheck,
   Dumbbell,
   FileSignature,
   MapPin,
@@ -15,11 +16,11 @@ import {
 } from 'lucide-react';
 import { Button, Chip } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { fmtDateTime, money } from '@/lib/format';
+import { fmtDate, fmtDateTime, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dangMo } from '../flow';
 import { useDoVeMbs, useMoCoHoiMoi } from '../hooks/useLeadMutations';
-import { CO_FORM, keHoachThaoTac, type ThaoTac } from '../thaoTac';
+import { CO_FORM, NEEDS_PARQ, keHoachThaoTac, type ThaoTac } from '../thaoTac';
 import type { LeadChiTiet } from '../types';
 import { ICON_THAO_TAC, type ThaoTacDangMo } from './chi-tiet/ThaoTacLead';
 import { VeTraiNghiemLead, useVeCuaLead } from '@/features/ve-trai-nghiem';
@@ -52,6 +53,7 @@ export function LeadDetailSidePanel({ lead, onMo, onGiaoSale, onMoLead, onGhiCha
   const chip = phu.filter((p) => p.id !== 'giao-sale');
 
   function chay(tt: ThaoTac) {
+    if (NEEDS_PARQ.has(tt.id) && !lead.parq?.valid) return onMo({ id: 'parq' });
     if (CO_FORM.has(tt.id) && tt.id !== 'ghi-cham-soc') return onMo({ id: tt.id });
     if (tt.id === 'ghi-cham-soc') return onGhiChamSoc();
     if (tt.id === 'giao-sale') return onGiaoSale?.();
@@ -108,6 +110,8 @@ export function LeadDetailSidePanel({ lead, onMo, onGiaoSale, onMoLead, onGhiCha
           ) : null}
         </div>
       </section>
+
+      <ParqCard lead={lead} onOpen={() => onMo({ id: 'parq' })} />
 
       {/* Phụ trách */}
       <section className="rounded-card border border-line bg-surface p-3">
@@ -182,6 +186,36 @@ export function LeadDetailSidePanel({ lead, onMo, onGiaoSale, onMoLead, onGhiCha
         </TheBangChung>
       </section>
     </div>
+  );
+}
+
+/** PAR-Q status of the customer: missing, expired, or signed (with a health flag). */
+function ParqCard({ lead, onOpen }: { lead: LeadChiTiet; onOpen: () => void }) {
+  const t = useT();
+  const parq = lead.parq;
+  const valid = Boolean(parq?.valid);
+  const open = dangMo(lead.stage);
+  return (
+    <section className="rounded-card border border-line bg-surface p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-muted">{t('lead.parq.card')}</h3>
+        <Button size="sm" variant={!valid && open ? 'primary' : 'ghost'} onClick={onOpen}>
+          <ClipboardCheck className="h-3.5 w-3.5" aria-hidden />
+          {valid ? t('lead.parq.view') : t('lead.parq.fill')}
+        </Button>
+      </div>
+      {valid && parq ? (
+        <p className="mt-1 text-xs text-muted">{t('lead.parq.validUntil', { date: fmtDate(parq.expiresAt) })}</p>
+      ) : (
+        <p className="mt-1 text-xs font-semibold text-warn">{t(parq ? 'lead.parq.expired' : 'lead.parq.missing')}</p>
+      )}
+      {parq?.hasRisk ? (
+        <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-bad">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          {t('lead.parq.riskFlag')}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

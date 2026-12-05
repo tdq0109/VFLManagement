@@ -52,6 +52,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
     @Autowired private SanPhamCommandService sanPham;
     @Autowired private SanPhamQueryService sanPhamQuery;
     @Autowired private LeadCommandService leads;
+    @Autowired private vn.vfl.crm.service.crm.lead.ParqService parq;
     @Autowired private TrialPassService ves;
     @Autowired private vn.vfl.crm.service.trial.TrialPassJobService jobVe;
     @Autowired private DonPhiDichVuService donPhi;
@@ -104,6 +105,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
                     "DELETE FROM order_items WHERE tenant_id = " + TENANT,
                     "UPDATE leads SET won_order_id = NULL, won_payment_id = NULL WHERE tenant_id = " + TENANT,
                     "DELETE FROM orders WHERE tenant_id = " + TENANT,
+                    "DELETE FROM customer_parq_forms WHERE tenant_id = " + TENANT,
                     "DELETE FROM leads WHERE tenant_id = " + TENANT,
                     "UPDATE customers SET source_id = NULL, source_detail_id = NULL WHERE tenant_id = " + TENANT,
                     "DELETE FROM lead_sources WHERE tenant_id = " + TENANT,
@@ -127,6 +129,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
     @DisplayName("vé 0đ cấp được và vào cửa trừ buổi; cấp lần 2 cùng loại bị chặn; quét lại trong 30 phút bị chặn")
     void veMienPhi() {
         var lead = leads.create(taoLead("Khách Thử Gym", "0913943001")).lead();
+        signParq(lead.id());
         String gym = sanPham.create(ve("Vé gym 2 buổi", 0L, "mbs", "theo-buoi", 2, null, null)).id();
 
         leads.capVeTraiNghiem(lead.id(), new LeadCommands.CapVeTraiNghiem(gym, clb()));
@@ -161,6 +164,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
     @DisplayName("vé có phí: chờ thu tiền, chưa dùng được; thu đủ thì Còn hiệu lực")
     void veCoPhi() {
         var lead = leads.create(taoLead("Khách Thử PT", "0913943002")).lead();
+        signParq(lead.id());
         String pt = sanPham.create(ve("Vé PT 7 ngày", 150_000L, "pt", "theo-ngay", null, 7, "lan-dau")).id();
 
         leads.capVeTraiNghiem(lead.id(), new LeadCommands.CapVeTraiNghiem(pt, clb()));
@@ -248,6 +252,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
     @DisplayName("JOB-14: vé quá hạn chuyển Hết hạn, tạo một việc nhắc sale; chạy lại không nhắc lần hai")
     void job14() throws Exception {
         var lead = leads.create(taoLead("Khách Hết Hạn", "0913943003")).lead();
+        signParq(lead.id());
         String gym = sanPham.create(ve("Vé gym 3 ngày", 0L, "mbs", "theo-ngay", null, 3, "ngay-cap")).id();
         leads.capVeTraiNghiem(lead.id(), new LeadCommands.CapVeTraiNghiem(gym, clb()));
         String veId = leads.veTraiNghiem(lead.id()).get(0).id();
@@ -279,6 +284,48 @@ class DotEPhiDichVuVeTraiNghiemIT {
     }
 
     // ═══════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("PAR-Q gate: no valid form blocks the trial step and later ones; signing unlocks; 12 months expires")
+    void parqGate() throws Exception {
+        var lead = leads.create(taoLead("Khách PAR-Q", "0913943004")).lead();
+        var toConsulting = new LeadCommands.ChuyenGiaiDoan("consulting", null, null, null);
+        String gym = sanPham.create(ve("Vé gym PAR-Q", 0L, "mbs", "theo-buoi", 2, null, null)).id();
+        var issuePass = new LeadCommands.CapVeTraiNghiem(gym, clb());
+
+        assertParqRequired(() -> leads.capVeTraiNghiem(lead.id(), issuePass));
+        assertParqRequired(() -> leads.chuyenGiaiDoan(lead.id(), toConsulting));
+
+        List<Boolean> oneYes = List.of(false, true, false, false, false, false, false);
+        assertThatThrownBy(() -> parq.confirm(lead.id(),
+                new vn.vfl.crm.dto.lead.ParqViews.Confirm(oneYes, true, false, SIGNATURE)))
+                .as("a \"Có\" answer needs the customer's commitment")
+                .isInstanceOf(ProblemException.class);
+        var signed = parq.confirm(lead.id(), new vn.vfl.crm.dto.lead.ParqViews.Confirm(oneYes, true, true, SIGNATURE));
+        assertThat(signed.parq().valid()).isTrue();
+        assertThat(signed.parq().hasRisk()).isTrue();
+        assertThat(parq.get(lead.id()).answers()).isEqualTo(oneYes);
+        leads.capVeTraiNghiem(lead.id(), issuePass);
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            st.executeUpdate("UPDATE customer_parq_forms SET confirmed_at = now() - interval '13 month'"
+                    + " WHERE tenant_id = " + TENANT);
+        }
+        assertParqRequired(() -> leads.chuyenGiaiDoan(lead.id(), toConsulting));
+    }
+
+    private static final String SIGNATURE = "data:image/png;base64,iVBORw0KGgo=";
+
+    private void signParq(String leadId) {
+        parq.confirm(leadId, new vn.vfl.crm.dto.lead.ParqViews.Confirm(
+                java.util.Collections.nCopies(7, false), true, false, SIGNATURE));
+    }
+
+    private static void assertParqRequired(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getCode()).isEqualTo("PARQ_REQUIRED"));
+    }
 
     private String clb() {
         return String.valueOf(world.branch1(TENANT));

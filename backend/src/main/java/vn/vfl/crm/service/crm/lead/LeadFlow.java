@@ -32,6 +32,11 @@ import java.util.regex.Pattern;
  */
 public final class LeadFlow {
 
+    /** Trial and every open stage after it need a valid PAR-Q form. */
+    public static boolean requiresParq(String stage) {
+        return TRIAL.equals(stage) || CONSULTING.equals(stage);
+    }
+
     private LeadFlow() {}
 
     public static final String NEW = "new";

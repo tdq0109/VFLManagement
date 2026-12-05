@@ -42,7 +42,14 @@ export interface Buoi {
   daTruBuoi: boolean
   hanDoiLich?: string
   thaoTac: ThaoTac[]
+  /** When the member confirmed they did this session. */
+  customerConfirmedAt?: string
+  /** Completed, not yet confirmed, and the viewer is the member. */
+  canConfirm?: boolean
 }
+
+/** Ratings are 1–5; everything is optional. */
+export interface ConfirmAttendance { sessionRating?: number; coachRating?: number; comment?: string }
 
 export interface KhungTrong {
   khung: { batDau: string }[]
@@ -136,6 +143,7 @@ export function taoApi(token: string) {
       goi<Buoi>('/pt', token, in_),
     doiLich: (id: string, batDau: string) => goi<Buoi>(`/pt/${id}/doi-lich`, token, { batDau }),
     huy: (id: string) => goi<Buoi>(`/pt/${id}/huy`, token, {}),
+    confirmAttendance: (id: string, input: ConfirmAttendance) => goi<null>(`/pt/${id}/confirm-attendance`, token, input),
     lichHlv: (tuNgay: string, denNgay: string) => goi<Buoi[]>(`/hlv/lich?${q({ tuNgay, denNgay })}`, token),
     thaoTacHlv: (id: string, viec: 'xac-nhan' | 'hoan-thanh' | 'vang' | 'huy') => goi<Buoi>(`/hlv/pt/${id}/${viec}`, token, {}),
     goiHlv: () => goi<GoiHlv[]>('/hlv/goi', token),

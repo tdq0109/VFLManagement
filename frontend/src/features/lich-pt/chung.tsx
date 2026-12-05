@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, NhomChon, Pill, type PillProps, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -42,6 +42,7 @@ const TAB: readonly { href: string; khoa: string; icon: LucideIcon; canNhanVien?
   { href: `${LICH_PT_GOC}/lich`, khoa: 'lichPt.tab.lich', icon: CalendarDays },
   { href: `${LICH_PT_GOC}/goi`, khoa: 'lichPt.tab.goi', icon: Package },
   { href: `${LICH_PT_GOC}/tap-thu`, khoa: 'lichPt.tab.tapThu', icon: Sparkles },
+  { href: `${LICH_PT_GOC}/ratings`, khoa: 'lichPt.tab.ratings', icon: Star },
   { href: `${LICH_PT_GOC}/lich-lam`, khoa: 'lichPt.tab.lichLam', icon: CalendarClock, canNhanVien: true },
 ];
 
@@ -109,10 +110,17 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
   const [hanGio, setHanGio] = useState(ch.hanDoiLichPhut === undefined ? '12' : String(ch.hanDoiLichPhut / 60));
   const [truHuy, setTruHuy] = useState(ch.huyMuonTruBuoi === true);
   const [hanHuyGio, setHanHuyGio] = useState(ch.hanHuyPhut === undefined ? '12' : String(ch.hanHuyPhut / 60));
+  const [maxAdvance, setMaxAdvance] = useState(String(ch.maxAdvanceDays));
+  const [maxDaily, setMaxDaily] = useState(String(ch.maxDailySessions));
+  const [minSession, setMinSession] = useState(String(ch.minSessionMinutes));
+  const [gap, setGap] = useState(String(ch.sessionGapMinutes));
+  const [allowOtherCoach, setAllowOtherCoach] = useState(ch.allowOtherCoach);
   const luu = useDatCauHinhPt();
   const tenClb = locationId ? danhMuc.clb.find((c) => c.id === locationId)?.ten : undefined;
   const so = (v: string) => (v.trim() === '' ? NaN : Number(v));
-  const hopLe = Number.isInteger(so(mo)) && Number.isInteger(so(anHan)) && (theoGoi || so(hanGio) >= 0) && (!truHuy || (so(hanHuyGio) > 0 && so(hanHuyGio) <= 168));
+  const inRange = (v: string, min: number, max: number) => Number.isInteger(so(v)) && so(v) >= min && so(v) <= max;
+  const hopLe = Number.isInteger(so(mo)) && Number.isInteger(so(anHan)) && (theoGoi || so(hanGio) >= 0) && (!truHuy || (so(hanHuyGio) > 0 && so(hanHuyGio) <= 168)) &&
+    inRange(maxAdvance, 1, 365) && inRange(maxDaily, 1, 20) && inRange(minSession, 15, 240) && inRange(gap, 0, 240);
 
   return (
     <HopThoai open onOpenChange={(o) => (!o ? onClose() : undefined)} title={t('lichPt.cauHinh.tieuDe')} size="lg" focusODau>
@@ -130,6 +138,11 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
               hanDoiLichPhut: theoGoi ? null : Math.round(so(hanGio) * 60),
               huyMuonTruBuoi: truHuy,
               hanHuyPhut: truHuy ? Math.round(so(hanHuyGio) * 60) : null,
+              maxAdvanceDays: so(maxAdvance),
+              maxDailySessions: so(maxDaily),
+              minSessionMinutes: so(minSession),
+              sessionGapMinutes: so(gap),
+              allowOtherCoach,
             },
             { onSuccess: onClose },
           );
@@ -157,6 +170,29 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
             <input id="ch-an" type="number" min={0} max={240} step={5} className="field text-sm" value={anHan} onChange={(e) => setAnHan(e.target.value)} />
           </FormField>
         </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <FormField label={t('lichPt.cauHinh.maxAdvance')} htmlFor="ch-max-advance" hint={t('lichPt.cauHinh.maxAdvanceHint')}>
+            <input id="ch-max-advance" type="number" min={1} max={365} className="field text-sm" value={maxAdvance} onChange={(e) => setMaxAdvance(e.target.value)} />
+          </FormField>
+          <FormField label={t('lichPt.cauHinh.maxDaily')} htmlFor="ch-max-daily" hint={t('lichPt.cauHinh.maxDailyHint')}>
+            <input id="ch-max-daily" type="number" min={1} max={20} className="field text-sm" value={maxDaily} onChange={(e) => setMaxDaily(e.target.value)} />
+          </FormField>
+          <FormField label={t('lichPt.cauHinh.minSession')} htmlFor="ch-min-session" hint={t('lichPt.cauHinh.minSessionHint')}>
+            <input id="ch-min-session" type="number" min={15} max={240} className="field text-sm" value={minSession} onChange={(e) => setMinSession(e.target.value)} />
+          </FormField>
+          <FormField label={t('lichPt.cauHinh.gap')} htmlFor="ch-gap" hint={t('lichPt.cauHinh.gapHint')}>
+            <input id="ch-gap" type="number" min={0} max={240} className="field text-sm" value={gap} onChange={(e) => setGap(e.target.value)} />
+          </FormField>
+        </div>
+
+        <label className="flex items-start gap-2 text-sm text-ink">
+          <input type="checkbox" className="mt-0.5" checked={allowOtherCoach} onChange={(e) => setAllowOtherCoach(e.target.checked)} />
+          <span>
+            <span className="font-medium">{t('lichPt.cauHinh.allowOtherCoach')}</span>
+            <span className="block text-xs text-muted">{t('lichPt.cauHinh.allowOtherCoachHint')}</span>
+          </span>
+        </label>
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-ink">{t('lichPt.cauHinh.hanDoiLich')}</legend>
@@ -370,7 +406,10 @@ export function DatLichDialog({
   const [goiChon, setGoiChon] = useState<GoiPt | undefined>();
   const [hlvChon, setHlvId] = useState(macDinh.hlvId ?? macDinh.goi?.hlvPhuTrachId ?? '');
   const [batDau, setBatDau] = useState(oGio(macDinh.batDau ?? gioGoiY()));
-  const [thoiLuong, setThoiLuong] = useState(60);
+  const minSession = danhMuc?.cauHinh.minSessionMinutes ?? 15;
+  const [durationChosen, setThoiLuong] = useState(60);
+  const thoiLuong = Math.max(durationChosen, minSession);
+  const durations = [...new Set([45, 60, 90, 120, minSession])].filter((p) => p >= minSession).sort((a, b) => a - b);
   const [ghiChu, setGhiChu] = useState('');
   const dat = useDatLichPt();
   const datThu = useDatTapThuPt();
@@ -715,7 +754,7 @@ export function DatLichDialog({
           </FormField>
           <FormField label={t('lichPt.dat.thoiLuong')} htmlFor="pt-tl">
             <select id="pt-tl" className="field text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
-              {[45, 60, 90, 120].map((p) => (
+              {durations.map((p) => (
                 <option key={p} value={p}>
                   {t('lichPt.phut', { so: p })}
                 </option>
@@ -786,6 +825,14 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
             <TrangThaiPill b={b} />
             {b.daTruBuoi ? <span className="text-xs text-muted">{t('lichPt.daTruBuoi')}</span> : null}
           </dd>
+          {b.trangThai === 'completed' && !b.laTapThu ? (
+            <>
+              <dt className="text-muted">{t('lichPt.ratings.memberConfirm')}</dt>
+              <dd className={b.customerConfirmedAt ? 'tabular-nums' : 'text-muted'}>
+                {b.customerConfirmedAt ? fmtDateTime(b.customerConfirmedAt) : t('lichPt.ratings.notConfirmed')}
+              </dd>
+            </>
+          ) : null}
           {b.conLai !== undefined ? (
             <>
               <dt className="text-muted">{t('lichPt.cot.conLai')}</dt>

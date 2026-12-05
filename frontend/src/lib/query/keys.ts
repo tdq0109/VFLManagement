@@ -226,6 +226,7 @@ export const keys = {
     /* Danh mục nguồn để quản lý (cả nguồn đang ẩn) — ngoài tiền tố 'lead' như danhMuc. */
     nguon: ['lead-nguon'] as const,
     detail: (id: string) => ['lead', 'detail', id] as const,
+    parq: (id: string) => ['lead', 'parq', id] as const,
     /* Vé trải nghiệm (CRM-08) — dưới tiền tố 'lead' để leadThayDoi làm mới cùng lúc. */
     veTraiNghiem: (id: string) => ['lead', 've-trai-nghiem', id] as const,
     loaiVe: (params: object) => ['lead', 'loai-ve', params] as const,
@@ -271,6 +272,7 @@ export const keys = {
     lichSu: (entitlementId: string, participantId?: string) => ['lich-pt', 'lich-su', entitlementId, participantId ?? ''] as const,
     /* 31/10 — hội viên và suất F0 / FA chu kỳ 3 tháng (cảnh báo chưa dùng). */
     tapThu: (params: object) => ['lich-pt', 'tap-thu', params] as const,
+    ratings: (params: object) => ['lich-pt', 'ratings', params] as const,
   },
   hopDong: {
     all: ['hop-dong'] as const,

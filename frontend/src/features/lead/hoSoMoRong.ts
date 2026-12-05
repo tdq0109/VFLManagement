@@ -64,7 +64,6 @@ export const O_HO_SO: readonly OHoSo[] = [
   { khoa: 'benhLy', buoc: 3, nhom: 'tapThu', kieu: 'text', goiY: true },
   { khoa: 'nguoiLienHeKhanCap', buoc: 3, nhom: 'tapThu', kieu: 'text', goiY: true },
   { khoa: 'sdtKhanCap', buoc: 3, nhom: 'tapThu', kieu: 'text', goiY: true },
-  { khoa: 'parQ', buoc: 3, nhom: 'tapThu', kieu: 'consent' },
   { khoa: 'dongYDieuKhoan', buoc: 3, nhom: 'tapThu', kieu: 'consent' },
   { khoa: 'dongYDuLieu', buoc: 3, nhom: 'tapThu', kieu: 'consent' },
 ];
@@ -111,7 +110,7 @@ const O_CO_BAN: readonly OCoBan[] = [
   { khoa: 'nganSachThang', buoc: 2, co: (l) => Boolean(l.nganSachThang) },
 ];
 
-export const DONG_Y = ['parQ', 'dongYDieuKhoan', 'dongYDuLieu'] as const;
+export const DONG_Y = ['dongYDieuKhoan', 'dongYDuLieu'] as const;
 
 export interface MucThieu {
   khoa: string;

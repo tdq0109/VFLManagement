@@ -12,8 +12,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.vfl.crm.dto.lead.LeadCommands;
 import vn.vfl.crm.dto.lead.LeadViews;
+import vn.vfl.crm.dto.lead.ParqViews;
 import vn.vfl.crm.service.crm.lead.LeadHoSoService;
 import vn.vfl.crm.service.crm.lead.LeadViecService;
+import vn.vfl.crm.service.crm.lead.ParqService;
 
 import java.util.List;
 
@@ -29,7 +31,10 @@ public class LeadHoSoController {
     private final LeadHoSoService hoSo;
     private final LeadViecService viec;
 
-    public LeadHoSoController(LeadHoSoService hoSo, LeadViecService viec) {
+    private final ParqService parq;
+
+    public LeadHoSoController(LeadHoSoService hoSo, LeadViecService viec, ParqService parq) {
+        this.parq = parq;
         this.hoSo = hoSo;
         this.viec = viec;
     }
@@ -45,6 +50,18 @@ public class LeadHoSoController {
     @GetMapping("/{id}/lich-su-thay-doi")
     public List<LeadViews.ThayDoiTruong> lichSu(@PathVariable String id) {
         return hoSo.lichSu(id);
+    }
+
+    /* ───────────── PAR-Q ───────────── */
+
+    @GetMapping("/{id}/parq")
+    public ParqViews.Form getParq(@PathVariable String id) {
+        return parq.get(id);
+    }
+
+    @PostMapping("/{id}/parq")
+    public LeadViews.LeadChiTiet confirmParq(@PathVariable String id, @RequestBody ParqViews.Confirm body) {
+        return parq.confirm(id, body);
     }
 
     /* ───────────── Việc cần làm ───────────── */

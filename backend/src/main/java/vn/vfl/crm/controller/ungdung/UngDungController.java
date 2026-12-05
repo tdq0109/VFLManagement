@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.dto.lichpt.PtReviewViews;
 import vn.vfl.crm.dto.ungdung.UngDungViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.UngDungAuthFilter;
@@ -76,6 +77,12 @@ public class UngDungController {
     public UngDungViews.Buoi huy(HttpServletRequest req, @PathVariable String id,
                                  @RequestBody(required = false) UngDungViews.Huy body) {
         return service.huy(nguoi(req), id, body);
+    }
+
+    @PostMapping("/pt/{id}/confirm-attendance")
+    public void confirmAttendance(HttpServletRequest req, @PathVariable String id,
+                                  @RequestBody(required = false) PtReviewViews.Confirm body) {
+        service.confirmAttendance(nguoi(req), id, body);
     }
 
     @GetMapping("/hlv/lich")

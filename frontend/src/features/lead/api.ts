@@ -38,6 +38,8 @@ import type {
   ViecCuaToi,
   TaoViecInput,
   CapNhatViecInput,
+  ParqForm,
+  ParqInput,
   ThayDoiTruong,
 } from './types';
 
@@ -178,6 +180,12 @@ export const hoSoLeadApi = {
   capNhatViec: (viecId: string, input: CapNhatViecInput): Promise<ViecLead> =>
     api.patch(`${BASE}/viec/${viecId}`, input),
   viecCuaToi: (): Promise<ViecCuaToi> => api.get(`${BASE}/viec/cua-toi`),
+};
+
+/* PAR-Q (LeadHoSoController). */
+export const parqApi = {
+  get: (id: string): Promise<ParqForm> => api.get(`${BASE}/${id}/parq`),
+  confirm: (id: string, input: ParqInput): Promise<LeadChiTiet> => api.post(`${BASE}/${id}/parq`, input),
 };
 
 /* Danh mục nguồn — lệnh ghi trả lại cả danh mục để màn vẽ lại trong một lượt. */

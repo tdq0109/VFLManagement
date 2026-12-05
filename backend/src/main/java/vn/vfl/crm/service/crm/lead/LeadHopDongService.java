@@ -109,6 +109,8 @@ public class LeadHopDongService {
     /** Tích hợp đợt C: "còn thu được" theo PAY-12 (v_cong_no_don), một nguồn với màn công nợ. */
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.tien.CongNoService congNoService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ParqGate parqGate;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
     /** PAY-22 (SRS v2.2): mỗi lần khách trả = một phiếu thu BN-. */
@@ -236,6 +238,7 @@ public class LeadHopDongService {
         if (!dangMo(lead.getStage())) {
             throw ProblemException.conflict("Lead đã đóng, không lập hợp đồng được nữa.");
         }
+        parqGate.requireValid(actor.tenantId(), lead.getCustomer().getId());
 
         List<LeadCommands.DongHopDong> dong = in == null || in.dong() == null ? List.of() : in.dong();
         if (dong.isEmpty()) {

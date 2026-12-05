@@ -18,6 +18,8 @@ import type {
   LichPt,
   LichSuGoi,
   OverrideInput,
+  RatingsParams,
+  RatingsReport,
 } from './types';
 
 /* Nơi duy nhất biết endpoint của cụm Lịch PT (backend Spring: /api/v1/lich-pt). */
@@ -53,4 +55,8 @@ export const lichPtApi = {
   vang: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/vang`, { ghiChu }),
   override: (id: string, input: OverrideInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/override`, input),
   datCauHinh: (input: DatCauHinhInput): Promise<CauHinhPt> => api.put(`${BASE}/cau-hinh`, input),
+  ratings: (p: RatingsParams): Promise<RatingsReport> =>
+    api.get(`${BASE}/ratings`, {
+      query: { locationId: p.locationId, coachId: p.coachId, from: p.from, to: p.to, page: p.page, pageSize: p.pageSize },
+    }),
 };

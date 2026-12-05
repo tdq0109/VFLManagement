@@ -98,6 +98,7 @@ public class LichPtService {
 
     private static final int LICH_TOI_DA_NGAY = 42;
     private static final int THOI_LUONG_MAC_DINH = 60;
+    private static final int THOI_LUONG_TOI_THIEU = 15;
 
     /**
      * Luật thời gian của buổi PT tại một CLB (bảng {@code pt_booking_policies}).
@@ -111,9 +112,13 @@ public class LichPtService {
      * @param buoiMoiNgay  RV-T36: tối đa bao nhiêu buổi / ngày / khách (PTB-02), mặc định 5
      * @param truHuyMuon   huỷ muộn có trừ buổi không (V65); null = theo thiết lập của gói
      * @param hanHuy       khi bật trừ: huỷ sát giờ hơn số phút này là huỷ muộn
+     * @param minSession   shortest session, minutes (S-12)
+     * @param sessionGap   break between two sessions of a coach, minutes (S-12)
+     * @param allowOtherCoach false = only the assigned coach, unless the user may override (S-12)
      */
     record LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng,
-                  int datTruocNgay, int buoiMoiNgay, Boolean truHuyMuon, Integer hanHuy) {
+                  int datTruocNgay, int buoiMoiNgay, Boolean truHuyMuon, Integer hanHuy,
+                  int minSession, int sessionGap, boolean allowOtherCoach) {
         static final int DAT_TRUOC_MAC_DINH = 14;
         static final int BUOI_MOI_NGAY_MAC_DINH = 5;
 
@@ -122,7 +127,12 @@ public class LichPtService {
 
         LuatPt(boolean canXacNhan, int moCheckIn, int anHan, Integer hanDoiLich, boolean rieng) {
             this(canXacNhan, moCheckIn, anHan, hanDoiLich, rieng, DAT_TRUOC_MAC_DINH, BUOI_MOI_NGAY_MAC_DINH,
-                    null, null);
+                    null, null, THOI_LUONG_TOI_THIEU, 0, true);
+        }
+
+        /** Length used when the caller gives none: 60 minutes, or the club minimum if longer. */
+        int defaultMinutes() {
+            return Math.max(THOI_LUONG_MAC_DINH, minSession);
         }
 
         /** Hạn huỷ đang áp dụng (phút): của CLB khi đã bật trừ buổi, không thì của gói. */
@@ -163,6 +173,9 @@ public class LichPtService {
     /* 31/10 — F0 / FA: luật suất tập thử và đồng bộ lead. Field injection như tuDong. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private TapThuF0Fa f0Fa;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.crm.lead.ParqGate parqGate;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
@@ -252,6 +265,17 @@ public class LichPtService {
         }
     }
 
+    /** Clubs where the current user manages PT (may read customer reviews), and their own employee id. */
+    public record ReviewAccess(long tenantId, Set<Long> managedBranchIds, Long employeeId) {}
+
+    @Transactional(readOnly = true)
+    public ReviewAccess reviewAccess() {
+        Nguoi n = new Nguoi();
+        Set<Long> managed = n.clbXem.keySet().stream().filter(n::overrideDuoc)
+                .collect(java.util.stream.Collectors.toSet());
+        return new ReviewAccess(n.tenantId, managed, n.employeeId);
+    }
+
     /* ════════════════════════ Đọc ════════════════════════ */
 
     @Transactional(readOnly = true)
@@ -286,7 +310,8 @@ public class LichPtService {
 
     private static LichPtViews.CauHinh cauHinhView(String locationId, LuatPt l) {
         return new LichPtViews.CauHinh(locationId, locationId != null && l.rieng(), l.canXacNhan(),
-                l.moCheckIn(), l.anHan(), l.hanDoiLich(), l.truHuyMuon(), l.hanHuy());
+                l.moCheckIn(), l.anHan(), l.hanDoiLich(), l.truHuyMuon(), l.hanHuy(),
+                l.datTruocNgay(), l.buoiMoiNgay(), l.minSession(), l.sessionGap(), l.allowOtherCoach());
     }
 
     /**
@@ -310,7 +335,8 @@ public class LichPtService {
         for (Object row : em.createNativeQuery("""
                         select coalesce(branch_id, 0) as clb, require_confirmation, checkin_open_minutes, grace_minutes,
                                coalesce(reschedule_cutoff_minutes, -1) as han_doi, max_advance_days, max_daily_sessions,
-                               deduct_late_cancel, late_cancel_cutoff_minutes
+                               deduct_late_cancel, late_cancel_cutoff_minutes,
+                               coalesce(min_session_minutes, 15), session_gap_minutes, allow_other_coach
                           from pt_booking_policies
                          where tenant_id = :t
                         """)
@@ -320,7 +346,8 @@ public class LichPtService {
             int han = ((Number) r[4]).intValue();
             out.put(b, new LuatPt(Boolean.TRUE.equals(r[1]), ((Number) r[2]).intValue(), ((Number) r[3]).intValue(),
                     han < 0 ? null : han, b != 0, ((Number) r[5]).intValue(), ((Number) r[6]).intValue(),
-                    (Boolean) r[7], r[8] == null ? null : ((Number) r[8]).intValue()));
+                    (Boolean) r[7], r[8] == null ? null : ((Number) r[8]).intValue(),
+                    ((Number) r[9]).intValue(), ((Number) r[10]).intValue(), Boolean.TRUE.equals(r[11])));
         }
         return out;
     }
@@ -403,7 +430,8 @@ public class LichPtService {
         if (ChronoUnit.DAYS.between(tu, den) >= KHUNG_TOI_DA_NGAY) {
             throw ProblemException.field(400, "Khoảng ngày quá dài.", "denNgay", "Tìm tối đa " + KHUNG_TOI_DA_NGAY + " ngày một lần.");
         }
-        int tl = thoiLuong == null ? 60 : thoiLuong;
+        LuatPt luat = n.luat(b);
+        int tl = thoiLuong == null ? luat.defaultMinutes() : thoiLuong;
         if (tl < 15 || tl > 240) throw ProblemException.field(400, "Thời lượng không hợp lệ.", "thoiLuong", "Từ 15 đến 240 phút.");
         long tlMs = tl * 60_000L;
 
@@ -435,8 +463,8 @@ public class LichPtService {
         }
         Map<Long, List<long[]>> ban = new LinkedHashMap<>();
         for (Object row : em.createNativeQuery("""
-                        select ss.employee_id, cast(floor(extract(epoch from s.starts_at) * 1000) as bigint),
-                               cast(floor(extract(epoch from s.ends_at) * 1000) as bigint)
+                        select ss.employee_id, cast(floor(extract(epoch from s.starts_at) * 1000) as bigint) - :gapMs,
+                               cast(floor(extract(epoch from s.ends_at) * 1000) as bigint) + :gapMs
                           from session_staff ss join sessions s on s.id = ss.session_id
                          where ss.tenant_id = :t and s.status <> 'cancelled' and s.starts_at < :den and s.ends_at > :tu
                            and ss.employee_id in (:ids)
@@ -460,7 +488,7 @@ public class LichPtService {
                            and k.employee_id in (:ids)
                         """)
                 .setParameter("t", n.tenantId).setParameter("tu", tuLuc).setParameter("den", denLuc)
-                .setParameter("ids", ids).getResultList()) {
+                .setParameter("ids", ids).setParameter("gapMs", luat.sessionGap() * 60_000L).getResultList()) {
             Object[] r = (Object[]) row;
             ban.computeIfAbsent(lng(r[0]), k -> new ArrayList<>()).add(new long[]{lng(r[1]), lng(r[2])});
         }
@@ -705,7 +733,7 @@ public class LichPtService {
                             : "tang".equals(r[26]) ? "tang" : "goi",
                     r[28] == null ? null : String.valueOf(lng(r[28])),
                     laTapThu ? (r[29] != null ? "hoi-vien" : r[28] != null ? "lead" : null) : null,
-                    (String) r[30]));
+                    (String) r[30], isoMs(r[31])));
         }
         return out;
     }
@@ -753,7 +781,9 @@ public class LichPtService {
                    cast(floor(extract(epoch from b.checked_in_at) * 1000) as bigint) as check_in_luc,
                    cast(floor(extract(epoch from b.completed_at) * 1000) as bigint) as xong_luc,
                    coalesce(m.cancel_cutoff_minutes_snapshot, 0) as cancel_cutoff,
-                   b.loai_buoi, b.trial_session_no, b.lead_id, b.trial_customer_type, b.trial_code
+                   b.loai_buoi, b.trial_session_no, b.lead_id, b.trial_customer_type, b.trial_code,
+                   (select cast(floor(extract(epoch from r.confirmed_at) * 1000) as bigint) from pt_session_reviews r
+                     where r.booking_id = b.id) as customer_confirmed_at
               from bookings b
               join sessions s on s.id = b.session_id
               join customers c on c.id = b.customer_id
@@ -978,7 +1008,7 @@ public class LichPtService {
         ProblemException.Errors errors = new ProblemException.Errors();
         ZoneId zone = zoneCua(n.tenantId, branch);
         OffsetDateTime batDau = LeadFlow.parseTime(in.batDau(), "batDau", zone);
-        int thoiLuong = in.thoiLuongPhut() == null ? THOI_LUONG_MAC_DINH : in.thoiLuongPhut();
+        int thoiLuong = in.thoiLuongPhut() == null ? n.luat(branch).defaultMinutes() : in.thoiLuongPhut();
         if (batDau == null) errors.add("batDau", "Chọn giờ tập.");
         else if (batDau.isBefore(LeadFlow.now().minusMinutes(5))) errors.add("batDau", "Giờ tập đã qua.");
         if (thoiLuong < 15 || thoiLuong > 240) errors.add("thoiLuongPhut", "Thời lượng từ 15 đến 240 phút.");
@@ -1031,6 +1061,8 @@ public class LichPtService {
         kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
         kiemLuatDat(n, branch, khach, ent, batDau, zone, 0L);
+        checkSessionRules(n, branch, hlv, batDau, ketThuc, 0L);
+        checkAssignedCoach(n, branch, ent, hlv);
 
         /* PTB-02/03: luật CLB cần xác nhận thì buổi mới ở "Chờ xác nhận" (vẫn giữ chỗ và giữ buổi). */
         boolean canXacNhan = n.luat(branch).canXacNhan();
@@ -1104,7 +1136,7 @@ public class LichPtService {
         ProblemException.Errors errors = new ProblemException.Errors();
         ZoneId zone = zoneCua(n.tenantId, branch);
         OffsetDateTime batDau = LeadFlow.parseTime(in.batDau(), "batDau", zone);
-        int thoiLuong = in.thoiLuongPhut() == null ? THOI_LUONG_MAC_DINH : in.thoiLuongPhut();
+        int thoiLuong = in.thoiLuongPhut() == null ? n.luat(branch).defaultMinutes() : in.thoiLuongPhut();
         if (batDau == null) errors.add("batDau", "Chọn giờ tập.");
         else if (batDau.isBefore(LeadFlow.now().minusMinutes(5))) errors.add("batDau", "Giờ tập đã qua.");
         if (thoiLuong < 15 || thoiLuong > 240) errors.add("thoiLuongPhut", "Thời lượng từ 15 đến 240 phút.");
@@ -1128,6 +1160,7 @@ public class LichPtService {
                         + "của khách (chọn ở mục Khách tiềm năng).", null, "NOT_ACTIVE_MEMBER");
             }
             if (!leadMo) throw ProblemException.conflict("Lead đã đóng, không đặt buổi tập thử được nữa.");
+            parqGate.requireValid(n.tenantId, khach);
             Short s2 = f0Fa.kiemLead(n.tenantId, leadId, loai, 0L);
             so = s2 == null ? muon : s2;
         }
@@ -1136,6 +1169,7 @@ public class LichPtService {
         kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
         kiemLuatDat(n, branch, khach, 0L, batDau, zone, 0L);
+        checkSessionRules(n, branch, hlv, batDau, ketThuc, 0L);
 
         long leadDung = moc != null && !leadMo ? leadLenh.leadPtChoHoiVien(khach, branch, hlv).getId() : leadId;
         em.flush();
@@ -1330,6 +1364,8 @@ public class LichPtService {
         kiemGioMoCua(n.tenantId, b.branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, b.khach, b.branch, batDau, ketThuc, b.session, zone);
         kiemLuatDat(n, b.branch, b.khach, b.entitlement, batDau, zone, b.id);
+        checkSessionRules(n, b.branch, hlv, batDau, ketThuc, b.session);
+        if (hlv != b.hlv) checkAssignedCoach(n, b.branch, b.entitlement, hlv);
         /* F0 / FA của hội viên: giờ mới có thể rơi sang chu kỳ khác — kiểm lại suất (bỏ qua chính buổi này). */
         if (b.laThu && b.loaiKhach != null && b.soThu != null && f0Fa != null) {
             OffsetDateTime moc = f0Fa.mocHoiVien(n.tenantId, b.khach);
@@ -1646,9 +1682,25 @@ public class LichPtService {
         Integer hanHuy = in.hanHuyPhut();
         if (Boolean.TRUE.equals(truMuon) && hanHuy == null) errors.add("hanHuyPhut", "Nhập hạn huỷ.");
         else if (hanHuy != null && (hanHuy < 1 || hanHuy > 10080)) errors.add("hanHuyPhut", "Từ 1 đến 10080 phút (7 ngày).");
+        Integer maxAdvance = in.maxAdvanceDays();
+        Integer maxDaily = in.maxDailySessions();
+        Integer minSession = in.minSessionMinutes();
+        Integer gap = in.sessionGapMinutes();
+        if (maxAdvance != null && (maxAdvance < 1 || maxAdvance > 365)) errors.add("maxAdvanceDays", "Từ 1 đến 365 ngày.");
+        if (maxDaily != null && (maxDaily < 1 || maxDaily > 20)) errors.add("maxDailySessions", "Từ 1 đến 20 buổi.");
+        if (minSession != null && (minSession < THOI_LUONG_TOI_THIEU || minSession > 240)) {
+            errors.add("minSessionMinutes", "Từ 15 đến 240 phút.");
+        }
+        if (gap != null && (gap < 0 || gap > 240)) errors.add("sessionGapMinutes", "Từ 0 đến 240 phút.");
         errors.throwIfAny("Cấu hình chưa hợp lệ.");
 
         LuatPt truoc = branch == 0L ? n.luatChung() : n.luat(branch);
+        /* A field left out keeps the value in effect — for a new club row, the general one. */
+        int newMaxAdvance = maxAdvance != null ? maxAdvance : truoc.datTruocNgay();
+        int newMaxDaily = maxDaily != null ? maxDaily : truoc.buoiMoiNgay();
+        int newMinSession = minSession != null ? minSession : truoc.minSession();
+        int newGap = gap != null ? gap : truoc.sessionGap();
+        boolean newAllowOtherCoach = in.allowOtherCoach() != null ? in.allowOtherCoach() : truoc.allowOtherCoach();
         Object co = em.createNativeQuery("select id from pt_booking_policies where tenant_id = :t and coalesce(branch_id, 0) = :b")
                 .setParameter("t", n.tenantId).setParameter("b", branch)
                 .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
@@ -1658,32 +1710,45 @@ public class LichPtService {
                             insert into pt_booking_policies (id, tenant_id, branch_id, require_confirmation,
                                                              checkin_open_minutes, grace_minutes,
                                                              reschedule_cutoff_minutes, deduct_late_cancel,
-                                                             late_cancel_cutoff_minutes, updated_by)
+                                                             late_cancel_cutoff_minutes, updated_by,
+                                                             max_advance_days, max_daily_sessions,
+                                                             min_session_minutes, session_gap_minutes,
+                                                             allow_other_coach)
                             values (:id, :t, nullif(:b, 0), :xn, :mo, :an, nullif(:han, -1),
-                                    cast(nullif(:tru, '') as boolean), nullif(:hanHuy, -1), :u)
+                                    cast(nullif(:tru, '') as boolean), nullif(:hanHuy, -1), :u,
+                                    :maxAdvance, :maxDaily, :minSession, :gap, :otherCoach)
                             """)
                     .setParameter("id", id).setParameter("t", n.tenantId).setParameter("b", branch)
                     .setParameter("xn", in.canXacNhan()).setParameter("mo", mo).setParameter("an", anHan)
                     .setParameter("han", han == null ? -1 : han).setParameter("u", n.userId)
                     .setParameter("tru", truMuon == null ? "" : truMuon.toString())
-                    .setParameter("hanHuy", hanHuy == null ? -1 : hanHuy));
+                    .setParameter("hanHuy", hanHuy == null ? -1 : hanHuy)
+                    .setParameter("maxAdvance", newMaxAdvance).setParameter("maxDaily", newMaxDaily)
+                    .setParameter("minSession", newMinSession).setParameter("gap", newGap)
+                    .setParameter("otherCoach", newAllowOtherCoach));
         } else {
             chay(em.createNativeQuery("""
                             update pt_booking_policies
                                set require_confirmation = :xn, checkin_open_minutes = :mo, grace_minutes = :an,
                                    reschedule_cutoff_minutes = nullif(:han, -1),
                                    deduct_late_cancel = cast(nullif(:tru, '') as boolean),
-                                   late_cancel_cutoff_minutes = nullif(:hanHuy, -1), updated_by = :u, updated_at = now()
+                                   late_cancel_cutoff_minutes = nullif(:hanHuy, -1), updated_by = :u, updated_at = now(),
+                                   max_advance_days = :maxAdvance, max_daily_sessions = :maxDaily,
+                                   min_session_minutes = :minSession, session_gap_minutes = :gap,
+                                   allow_other_coach = :otherCoach
                              where tenant_id = :t and id = :id
                             """)
                     .setParameter("xn", in.canXacNhan()).setParameter("mo", mo).setParameter("an", anHan)
                     .setParameter("han", han == null ? -1 : han).setParameter("u", n.userId)
                     .setParameter("tru", truMuon == null ? "" : truMuon.toString())
                     .setParameter("hanHuy", hanHuy == null ? -1 : hanHuy)
-                    .setParameter("t", n.tenantId).setParameter("id", id));
+                    .setParameter("t", n.tenantId).setParameter("id", id)
+                    .setParameter("maxAdvance", newMaxAdvance).setParameter("maxDaily", newMaxDaily)
+                    .setParameter("minSession", newMinSession).setParameter("gap", newGap)
+                    .setParameter("otherCoach", newAllowOtherCoach));
         }
         LuatPt sau = new LuatPt(in.canXacNhan(), mo, anHan, han, branch != 0L,
-                truoc.datTruocNgay(), truoc.buoiMoiNgay(), truMuon, hanHuy);
+                newMaxAdvance, newMaxDaily, truMuon, hanHuy, newMinSession, newGap, newAllowOtherCoach);
         auditService.log("PtBookingPolicy", id, "UPDATE", luatMap(truoc), luatMap(sau), branch == 0L ? null : branch);
         return cauHinhView(branch == 0L ? null : String.valueOf(branch), sau);
     }
@@ -1696,6 +1761,11 @@ public class LichPtService {
         m.put("hanDoiLichPhut", l.hanDoiLich() == null ? "theo gói" : l.hanDoiLich());
         m.put("huyMuonTruBuoi", l.truHuyMuon() == null ? "theo gói" : l.truHuyMuon());
         m.put("hanHuyPhut", l.hanHuy());
+        m.put("maxAdvanceDays", l.datTruocNgay());
+        m.put("maxDailySessions", l.buoiMoiNgay());
+        m.put("minSessionMinutes", l.minSession());
+        m.put("sessionGapMinutes", l.sessionGap());
+        m.put("allowOtherCoach", l.allowOtherCoach());
         m.put("rieng", l.rieng());
         return m;
     }
@@ -1905,6 +1975,52 @@ public class LichPtService {
         if (Boolean.TRUE.equals(r[3])) throw ProblemException.conflict("Khách đã có lịch khác trùng giờ.");
         if (Boolean.TRUE.equals(r[4]) && !Boolean.TRUE.equals(r[5])) {
             throw ProblemException.conflict("Ngoài ca làm của HLV trong ngày này.");
+        }
+    }
+
+    /**
+     * S-12 — shortest session and the break between two sessions of a coach. Runs after the overlap check,
+     * so any session found here is closer than the break but not overlapping.
+     */
+    private void checkSessionRules(Nguoi n, long branch, long coach, OffsetDateTime start, OffsetDateTime end,
+                                   long excludedSession) {
+        LuatPt rule = n.luat(branch);
+        if (ChronoUnit.MINUTES.between(start, end) < rule.minSession()) {
+            throw ProblemException.field(400, "Buổi tập quá ngắn: CLB quy định tối thiểu " + rule.minSession() + " phút.",
+                    "thoiLuongPhut", "Tối thiểu " + rule.minSession() + " phút.");
+        }
+        if (rule.sessionGap() == 0) return;
+        long tooClose = ((Number) em.createNativeQuery("""
+                        select count(*) from session_staff ss join sessions s on s.id = ss.session_id
+                         where ss.tenant_id = :t and ss.employee_id = :coach and s.id <> :excluded
+                           and s.status <> 'cancelled' and s.starts_at < :until and s.ends_at > :since
+                        """)
+                .setParameter("t", n.tenantId).setParameter("coach", coach).setParameter("excluded", excludedSession)
+                .setParameter("since", start.minusMinutes(rule.sessionGap()))
+                .setParameter("until", end.plusMinutes(rule.sessionGap()))
+                .getSingleResult()).longValue();
+        if (tooClose > 0) {
+            throw ProblemException.field(409, "HLV cần nghỉ ít nhất " + rule.sessionGap() + " phút giữa hai buổi.",
+                    "batDau", "Chọn giờ cách buổi khác của HLV ít nhất " + rule.sessionGap() + " phút.");
+        }
+    }
+
+    /** S-12 — when the club forbids other coaches, only users who may override can pick someone else. */
+    private void checkAssignedCoach(Nguoi n, long branch, long entitlement, long coach) {
+        if (n.luat(branch).allowOtherCoach() || n.overrideDuoc(branch)) return;
+        Object assigned = em.createNativeQuery("""
+                        select a.employee_id from membership_staff_assignments a
+                          join membership_entitlements e on e.tenant_id = a.tenant_id and e.membership_id = a.membership_id
+                         where a.tenant_id = :t and e.id = :ent and a.assignment_role = 'trainer'
+                           and a.valid_from <= now() and (a.valid_until is null or a.valid_until > now())
+                         order by a.valid_from desc, a.id desc
+                         limit 1
+                        """)
+                .setParameter("t", n.tenantId).setParameter("ent", entitlement)
+                .getResultList().stream().findFirst().orElse(null);
+        if (assigned != null && ((Number) assigned).longValue() != coach) {
+            throw ProblemException.field(403, "CLB chỉ cho đặt với HLV phụ trách của gói.", "hlvId",
+                    "Chọn HLV phụ trách hoặc nhờ Quản lý đặt.");
         }
     }
 

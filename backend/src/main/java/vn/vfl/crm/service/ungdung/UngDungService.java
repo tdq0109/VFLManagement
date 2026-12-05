@@ -7,11 +7,13 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.nhanvien.XepCaViews;
 import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.dto.lichpt.PtReviewViews;
 import vn.vfl.crm.dto.ungdung.UngDungViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.service.crm.lead.LeadFlow;
 import vn.vfl.crm.service.hr.XepCaService;
 import vn.vfl.crm.service.lichpt.LichPtService;
+import vn.vfl.crm.service.lichpt.PtReviewService;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -39,7 +41,10 @@ public class UngDungService {
 
     private final XepCaService xepCa;
 
-    public UngDungService(LichPtService lichPt, XepCaService xepCa) {
+    private final PtReviewService reviews;
+
+    public UngDungService(LichPtService lichPt, XepCaService xepCa, PtReviewService reviews) {
+        this.reviews = reviews;
         this.lichPt = lichPt;
         this.xepCa = xepCa;
     }
@@ -108,6 +113,13 @@ public class UngDungService {
         String lyDo = in == null ? null : LeadFlow.trimToNull(in.lyDo());
         return buoiView(lichPt.huy(buoiId, new LichPtViews.GhiChu(
                 "Hội viên huỷ trên app" + (lyDo == null ? "" : ": " + lyDo))), false);
+    }
+
+    /** The member confirms they did a completed session, optionally rating it and the coach. */
+    @Transactional
+    public void confirmAttendance(UngDungDanhTinh.NguoiDung nd, String buoiId, PtReviewViews.Confirm in) {
+        hoiVien(nd);
+        reviews.confirm(nd.id(), buoiId, in);
     }
 
     /* ════════════════════════ HLV ════════════════════════ */
@@ -286,6 +298,7 @@ public class UngDungService {
         List<String> nut = choHlv ? NUT_HLV : NUT_HOI_VIEN;
         return new UngDungViews.Buoi(b.id(), b.entitlementId(), b.hlvId(), b.hlvTen(), choHlv ? b.khachTen() : null,
                 b.locationId(), b.locationTen(), b.batDau(), b.ketThuc(), b.trangThai(), b.loaiBuoi(), b.daTruBuoi(),
-                b.hanDoiLich(), b.thaoTac().stream().filter(nut::contains).toList());
+                b.hanDoiLich(), b.thaoTac().stream().filter(nut::contains).toList(), b.customerConfirmedAt(),
+                !choHlv && "completed".equals(b.trangThai()) && b.customerConfirmedAt() == null);
     }
 }

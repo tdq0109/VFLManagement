@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   CalendarX,
   CircleSlash,
+  ClipboardCheck,
   Dumbbell,
   FileSignature,
   Handshake,
@@ -35,6 +36,7 @@ import {
   TapThuForm,
 } from './HanhDong';
 import { HoSoKhach } from './HoSoKhach';
+import { ParqPanel } from './ParqPanel';
 import { CapVeForm } from '@/features/ve-trai-nghiem';
 
 /* Hộp thoại thao tác trên một lead. Nút mở nằm ở cột "Bước tiếp theo"
@@ -68,6 +70,7 @@ export const ICON_THAO_TAC: Record<LoaiThaoTac, LucideIcon> = {
   'do-mbs': RefreshCw,
   'co-hoi-moi': RotateCcw,
   'chuyen-giai-doan': MoveRight,
+  parq: ClipboardCheck,
 };
 
 /* ---------------- hộp thoại ---------------- */
@@ -91,7 +94,9 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
       ? t('lead.thaoTac.ghiChamSoc')
       : dangMo.id === 'sua-ho-so'
         ? t('lead.thaoTac.suaHoSo')
-        : theoBuoc
+        : dangMo.id === 'parq'
+          ? t('lead.parq.title')
+          : theoBuoc
           ? t(theoBuoc.nhanKhoa)
           : '';
 
@@ -106,6 +111,10 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
     case 'sua-ho-so':
       moTa = t('lead.thaoTac.suaHoSoMoTa');
       noiDung = <HoSoKhach lead={lead} danhMuc={danhMuc} onXong={onDong} oDau={dangMo.oDau} />;
+      break;
+    case 'parq':
+      moTa = t('lead.parq.description', { ten: lead.khachHang.hoTen });
+      noiDung = <ParqPanel lead={lead} onDone={onDong} />;
       break;
     case 'lich-hen':
       noiDung = <LichHenForm {...fp} />;
@@ -163,7 +172,13 @@ export function HopThaoTac({ lead, danhMuc, dangMo, onDong }: HopProps) {
       }}
       title={tieuDe}
       description={moTa ?? `${lead.khachHang.hoTen} · ${lead.khachHang.maKhach}`}
-      size={dangMo.id === 'sua-ho-so' || dangMo.id === 'chot' || dangMo.id === 'lap-hop-dong' ? 'xl' : 'md'}
+      size={
+        dangMo.id === 'sua-ho-so' || dangMo.id === 'chot' || dangMo.id === 'lap-hop-dong'
+          ? 'xl'
+          : dangMo.id === 'parq'
+            ? 'lg'
+            : 'md'
+      }
       focusODau
     >
       <VungNhap>{noiDung}</VungNhap>

@@ -125,6 +125,36 @@ class DatLichPtChonGoiIT {
                 .isInstanceOf(ProblemException.class).hasMessageContaining("bảo lưu");
     }
 
+    @Test
+    @DisplayName("S-12: minimum length and break between sessions apply; a partial update keeps the other values")
+    void clubBookingRules() throws Exception {
+        long[] pkg = goi("PT 10 buổi", "active", "now() + interval '30 day'", 10);
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        lichPt.datCauHinh(new LichPtViews.DatCauHinh(String.valueOf(b1), true, 30, 15, null, false, null,
+                30, 3, 60, 30, false));
+        var rules = lichPt.datCauHinh(new LichPtViews.DatCauHinh(String.valueOf(b1), true, 30, 15, null, false, null,
+                null, null, null, null, null));
+        assertThat(rules.maxAdvanceDays()).isEqualTo(30);
+        assertThat(rules.maxDailySessions()).isEqualTo(3);
+        assertThat(rules.minSessionMinutes()).isEqualTo(60);
+        assertThat(rules.sessionGapMinutes()).isEqualTo(30);
+        assertThat(rules.allowOtherCoach()).isFalse();
+
+        LocalDate day = LocalDate.now(VN).plusDays(1);
+        assertThatThrownBy(() -> lichPt.datLich(request(pkg, day, 9, 0, 45)))
+                .isInstanceOf(ProblemException.class).hasMessageContaining("quá ngắn");
+        lichPt.datLich(request(pkg, day, 9, 0, 60));
+        assertThatThrownBy(() -> lichPt.datLich(request(pkg, day, 10, 15, 60)))
+                .isInstanceOf(ProblemException.class).hasMessageContaining("giữa hai buổi");
+        assertThat(lichPt.datLich(request(pkg, day, 10, 30, 60))).isNotNull();
+    }
+
+    private LichPtViews.DatLich request(long[] pkg, LocalDate day, int hour, int minute, int length) {
+        return new LichPtViews.DatLich(String.valueOf(pkg[3]), String.valueOf(pkg[2]), String.valueOf(hlv),
+                day.atTime(hour, minute).atZone(VN).toOffsetDateTime().toString(), length, String.valueOf(b1),
+                null, "goi");
+    }
+
     // ═══════════════════════════════ Dựng dữ liệu ═══════════════════════════════
 
     private static int khaDung(List<LichPtViews.GoiPt> ds, long entitlementId) {
@@ -181,6 +211,7 @@ class DatLichPtChonGoiIT {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             for (String s : List.of(
                     "DELETE FROM booking_events WHERE tenant_id = " + TENANT,
+                    "DELETE FROM pt_booking_policies WHERE tenant_id = " + TENANT,
                     "DELETE FROM usage_ledger WHERE tenant_id = " + TENANT,
                     "DELETE FROM bookings WHERE tenant_id = " + TENANT,
                     "DELETE FROM session_staff WHERE tenant_id = " + TENANT,

@@ -52,7 +52,17 @@ public final class LichPtViews {
             /* V65: huỷ muộn có trừ buổi; null = theo thiết lập của từng gói */
             Boolean huyMuonTruBuoi,
             /* khi bật trừ: huỷ sát giờ hơn số phút này là huỷ muộn */
-            Integer hanHuyPhut) {}
+            Integer hanHuyPhut,
+            /* S-12: how many days ahead a PT session can be booked */
+            int maxAdvanceDays,
+            /* S-12: PT sessions per customer per day */
+            int maxDailySessions,
+            /* S-12: shortest session; 15 = no extra restriction */
+            int minSessionMinutes,
+            /* S-12: break between two sessions of a coach; 0 = none */
+            int sessionGapMinutes,
+            /* S-12: false = only the assigned coach, unless the user may override */
+            boolean allowOtherCoach) {}
 
     public record DanhMuc(List<Clb> clb, List<Hlv> hlv, Quyen quyen, CauHinh cauHinh) {}
 
@@ -100,7 +110,9 @@ public final class LichPtViews {
             /* buổi tập thử: lead (khách tiềm năng) | hoi-vien */
             String doiTuongThu,
             /* mã buổi tập thử TRY-0001 */
-            String maThu) {}
+            String maThu,
+            /* when the customer confirmed this session in the app; null = not yet. Ratings are not here. */
+            String customerConfirmedAt) {}
 
     /** Khoảng thời gian trên lịch HLV: ca làm (trống) hoặc việc bận khác ngoài buổi PT. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -239,7 +251,10 @@ public final class LichPtViews {
     /** Sửa luật thời gian; locationId trống = luật chung. hanDoiLichPhut null = theo hạn huỷ của gói. */
     public record DatCauHinh(String locationId, Boolean canXacNhan, Integer moCheckInTruocPhut,
                              Integer anHanPhut, Integer hanDoiLichPhut, Boolean huyMuonTruBuoi,
-                             Integer hanHuyPhut) {}
+                             Integer hanHuyPhut,
+                             /* S-12 fields: null = keep the value in effect */
+                             Integer maxAdvanceDays, Integer maxDailySessions, Integer minSessionMinutes,
+                             Integer sessionGapMinutes, Boolean allowOtherCoach) {}
 
     /**
      * Override: đặt thẳng trạng thái, có lý do. {@code buoi}: {@code giu} (không đụng sổ),
