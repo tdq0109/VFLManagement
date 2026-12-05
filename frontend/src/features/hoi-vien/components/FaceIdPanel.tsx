@@ -44,7 +44,11 @@ export function FaceIdPanel({ customerId, hoTen, maHoiVien, locationId }: Props)
       </div>
       {mo ? (
         <HopThoai open onOpenChange={setMo} title={t('khuonMat.dangKyMat')} description={t('khuonMat.hs.hopMoTa')} size="lg">
-          <FormDangKyKhuonMat nguoi={{ loai: 'khach', id: customerId, ten: hoTen, phu: maHoiVien }} locationId={locationId} />
+          <FormDangKyKhuonMat
+            nguoi={{ loai: 'khach', id: customerId, ten: hoTen, phu: maHoiVien }}
+            locationId={locationId}
+            onCaptured={() => setMo(false)}
+          />
         </HopThoai>
       ) : null}
     </div>
