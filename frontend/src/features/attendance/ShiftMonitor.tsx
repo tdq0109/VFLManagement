@@ -7,7 +7,9 @@ import type { PillProps } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { fmtTime, toIsoDate } from '@/lib/format';
+import { attendanceApi } from './api';
 import { useMonitor, usePunches } from './hooks';
+import { PunchPhotoButton } from './PunchPhotoButton';
 import type { MonitorRow, MonitorStatus } from './types';
 
 /* Shift monitor (UC-NS-27): the day's shifts at the club selected in the app shell — who is on time, late,
@@ -194,7 +196,11 @@ function PunchList({ locationId, employeeId, date }: { locationId: string; emplo
           <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
             <span className="font-medium">{fmtTime(p.punchedAt)}</span>
             <span className="text-muted">{t(`attendance.source.${p.source}`)}</span>
-            <span className="text-xs text-muted">{p.locationName ?? ''}</span>
+            <span className="text-xs text-muted">
+              {p.locationName ?? ''}
+              {p.distanceMeters != null ? ` · ${t('attendance.distance', { m: p.distanceMeters })}` : ''}
+            </span>
+            {p.hasPhoto ? <PunchPhotoButton punchId={p.id} load={attendanceApi.photo} /> : null}
           </li>
         ))}
       </ul>

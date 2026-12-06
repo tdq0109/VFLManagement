@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { DeskPunchInput, DeskPunchResult, Monitor, Punch } from './types';
+import type { DeskPunchInput, DeskPunchResult, Monitor, Punch, PunchPhoto } from './types';
 
 /* The only place that knows the attendance endpoints.
      AttendanceController  @RequestMapping("/api/v1/attendance") */
@@ -20,5 +20,10 @@ export const attendanceApi = {
   /** One employee's punches on a day, every club and source. */
   punches(locationId: string, employeeId: string, date?: string): Promise<Punch[]> {
     return api.get<Punch[]>(`${BASE}/punches`, { query: { locationId, employeeId, date } });
+  },
+
+  /** Selfie of a phone punch. Needs ATTENDANCE_MANAGE at the punch's club. */
+  photo(punchId: string): Promise<PunchPhoto> {
+    return api.get<PunchPhoto>(`${BASE}/punches/${encodeURIComponent(punchId)}/photo`);
   },
 };

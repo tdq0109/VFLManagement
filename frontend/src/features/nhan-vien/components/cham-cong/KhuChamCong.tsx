@@ -5,24 +5,28 @@ import { NhomChon } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { coQuyenBatKy } from '@/lib/auth/capabilities';
-import { ShiftMonitor } from '@/features/attendance';
+import { DeskPunch, ShiftMonitor } from '@/features/attendance';
 import { HoSoKhuonMatTab, NhatKyKhuonMat } from '@/features/thiet-bi-khuon-mat';
 
 /* Khu Chấm công của màn Nhân viên (chốt 17/11/2026): máy khuôn mặt phục vụ cả hội viên lẫn nhân viên —
    phần NHÂN VIÊN nằm ở đây: đăng ký khuôn mặt nhân viên (gửi xuống máy chấm công) và nhật ký chấm công
    (lần đầu trong ngày là giờ vào, lần sau là giờ ra). Cần FACE_PERSON_MAP hoặc FACE_DEVICE_MANAGE — backend
    kiểm lại theo CLB. Khai báo máy ở Cài đặt › Máy khuôn mặt.
-   Shift monitor (UC-NS-27, S-16): needs ATTENDANCE_MANAGE; shown first when the user has it. */
+   Shift monitor (UC-NS-27, S-16): needs ATTENDANCE_MANAGE; shown first when the user has it.
+   Desk punch (UC-NS-08): punch an employee in / out by QR card or code; CHECKIN_PERFORM or ATTENDANCE_MANAGE.
+   Employees punch themselves on their phone in "Của tôi" › Chấm công. */
 
-type Phan = 'giam-sat' | 'nhat-ky' | 'dang-ky-mat';
+type Phan = 'giam-sat' | 'tai-quay' | 'nhat-ky' | 'dang-ky-mat';
 
 export function KhuChamCong() {
   const t = useT();
   const actor = useSession();
   const canMonitor = coQuyenBatKy(actor, 'ATTENDANCE_MANAGE');
   const canFace = ['FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE'].some((q) => coQuyenBatKy(actor, q));
+  const canDesk = canMonitor || coQuyenBatKy(actor, 'CHECKIN_PERFORM');
   const options = [
     ...(canMonitor ? [{ value: 'giam-sat' as const, label: t('chamCong.tab.giam-sat') }] : []),
+    ...(canDesk ? [{ value: 'tai-quay' as const, label: t('chamCong.tab.tai-quay') }] : []),
     ...(canFace
       ? [
           { value: 'nhat-ky' as const, label: t('chamCong.tab.nhat-ky') },
@@ -37,6 +41,7 @@ export function KhuChamCong() {
         <NhomChon aria-label={t('chamCong.nhan')} value={phan} onChange={setPhan} options={options} />
       ) : null}
       {phan === 'giam-sat' && canMonitor ? <ShiftMonitor /> : null}
+      {phan === 'tai-quay' && canDesk ? <DeskPunch /> : null}
       {phan === 'nhat-ky' && canFace ? <NhatKyKhuonMat loai="nhan-vien" /> : null}
       {phan === 'dang-ky-mat' && canFace ? <HoSoKhuonMatTab doiTuong="nhan-vien" /> : null}
     </div>

@@ -3,6 +3,8 @@ package vn.vfl.crm.service.hr;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.query.TypedParameterValue;
+import org.hibernate.type.StandardBasicTypes;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
@@ -46,6 +48,11 @@ import java.util.Set;
 public class AttendanceService {
 
     public static final String SOURCE_FACE_DEVICE = "face_device";
+    static final String SOURCE_MOBILE = "mobile";
+    /** A phone fix less accurate than this is refused: the distance check would mean nothing. */
+    static final int MAX_PHONE_ACCURACY_METERS = 500;
+    static final int MAX_PHOTO_BYTES = 400 * 1024;
+    private static final double EARTH_RADIUS_METERS = 6_371_000;
     static final Set<String> DESK_SOURCES = Set.of("qr", "kiosk_face");
     /** A second scan of the same person at the desk within this many seconds counts as a duplicate. */
     static final int DUPLICATE_WINDOW_SECONDS = 60;
@@ -58,9 +65,23 @@ public class AttendanceService {
     private final PermissionEvaluator permissionEvaluator;
     private final HrParameterService hrParameters;
 
-    /** A punch to record. {@code idempotencyKey} is unique within the tenant. */
+    /**
+     * A punch to record. {@code idempotencyKey} is unique within the tenant. {@code phone}: position and selfie
+     * of a punch from the employee's own phone, null for the other sources.
+     */
     public record NewPunch(long tenantId, long employeeId, long branchId, String source, OffsetDateTime punchedAt,
-                           String idempotencyKey, Long faceDeviceEventId, String deviceRef, Long createdBy) {}
+                           String idempotencyKey, Long faceDeviceEventId, String deviceRef, Long createdBy,
+                           PhoneFix phone) {
+        public NewPunch(long tenantId, long employeeId, long branchId, String source, OffsetDateTime punchedAt,
+                        String idempotencyKey, Long faceDeviceEventId, String deviceRef, Long createdBy) {
+            this(tenantId, employeeId, branchId, source, punchedAt, idempotencyKey, faceDeviceEventId, deviceRef,
+                    createdBy, null);
+        }
+    }
+
+    /** Where a phone punch was taken: position, its accuracy, distance to the club, and the selfie (JPEG). */
+    public record PhoneFix(double latitude, double longitude, Integer accuracyMeters, int distanceMeters,
+                           byte[] photo) {}
 
     /**
      * @param duplicate the punch already existed (same key) — nothing recorded
@@ -91,7 +112,7 @@ public class AttendanceService {
             return duplicate(lng(r[0]), s);
         }
 
-        long punchId = lng(em.createNativeQuery("""
+        long punchId = punch.phone() == null ? lng(em.createNativeQuery("""
                         insert into attendance_punches (tenant_id, employee_id, branch_id, source, punched_at,
                                face_device_event_id, device_ref, idempotency_key, created_by)
                         values (:t, :e, :b, :src, :at, cast(:ev as bigint), cast(:dev as varchar), :k,
@@ -101,8 +122,27 @@ public class AttendanceService {
                 .setParameter("b", punch.branchId()).setParameter("src", punch.source())
                 .setParameter("at", punch.punchedAt()).setParameter("ev", punch.faceDeviceEventId())
                 .setParameter("dev", punch.deviceRef()).setParameter("k", punch.idempotencyKey())
-                .setParameter("u", punch.createdBy()).getSingleResult());
+                .setParameter("u", punch.createdBy()).getSingleResult())
+                : insertPhonePunch(punch);
         return foldIntoSession(punch, punchId, zone);
+    }
+
+    private long insertPhonePunch(NewPunch punch) {
+        PhoneFix f = punch.phone();
+        return lng(em.createNativeQuery("""
+                        insert into attendance_punches (tenant_id, employee_id, branch_id, source, punched_at,
+                               device_ref, idempotency_key, created_by, latitude, longitude, accuracy_m,
+                               distance_m, photo)
+                        values (:t, :e, :b, :src, :at, :dev, :k, :u, :lat, :lon, cast(:acc as integer), :dist, :photo)
+                        returning id""")
+                .setParameter("t", punch.tenantId()).setParameter("e", punch.employeeId())
+                .setParameter("b", punch.branchId()).setParameter("src", punch.source())
+                .setParameter("at", punch.punchedAt()).setParameter("dev", punch.deviceRef())
+                .setParameter("k", punch.idempotencyKey()).setParameter("u", punch.createdBy())
+                .setParameter("lat", java.math.BigDecimal.valueOf(f.latitude()).setScale(6, java.math.RoundingMode.HALF_UP))
+                .setParameter("lon", java.math.BigDecimal.valueOf(f.longitude()).setScale(6, java.math.RoundingMode.HALF_UP))
+                .setParameter("acc", new TypedParameterValue<>(StandardBasicTypes.INTEGER, f.accuracyMeters())).setParameter("dist", f.distanceMeters())
+                .setParameter("photo", f.photo()).getSingleResult());
     }
 
     private PunchResult foldIntoSession(NewPunch punch, long punchId, ZoneId zone) {
@@ -305,6 +345,144 @@ public class AttendanceService {
                 .setParameter("t", tenantId).setParameter("id", punchId).getSingleResult());
     }
 
+    /* ════════════════════════ Phone punch ("Của tôi", V78) ════════════════════════ */
+
+    /**
+     * The signed-in employee punches on their own phone: a selfie and the GPS position. Accepted at the nearest
+     * active club that has a position, when within its radius. No permission check: the caller passes the
+     * signed-in employee only.
+     */
+    @Transactional
+    AttendanceViews.PhonePunchResult punchFromPhone(long tenantId, long employeeId, long userId,
+                                                    AttendanceViews.PhonePunchInput in) {
+        if (in == null || in.latitude() == null || in.longitude() == null) {
+            throw ProblemException.field(400, "Chưa lấy được vị trí.", "location",
+                    "Cho phép trình duyệt dùng vị trí rồi thử lại.");
+        }
+        double lat = in.latitude(), lon = in.longitude();
+        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+            throw ProblemException.field(400, "Vị trí không hợp lệ.", "location", "Vị trí không hợp lệ.");
+        }
+        Integer accuracy = in.accuracy() == null ? null : (int) Math.round(in.accuracy());
+        if (accuracy != null && accuracy > MAX_PHONE_ACCURACY_METERS) {
+            throw ProblemException.field(400, "Vị trí chưa đủ chính xác.", "location",
+                    "Sai số ±" + accuracy + " m — bật GPS / định vị chính xác rồi thử lại.");
+        }
+        byte[] photo = phonePhoto(in.photo());
+
+        Object[] club = nearestClub(tenantId, lat, lon);
+        if (club == null) {
+            throw ProblemException.conflict("Chưa CLB nào được đặt vị trí — nhờ quản trị đặt vị trí ở màn CLB.");
+        }
+        long branchId = lng(club[0]);
+        String clubName = (String) club[1];
+        int distance = (int) Math.round((double) club[2]);
+        int radius = ((Number) club[3]).intValue();
+        if (distance > radius) {
+            throw ProblemException.field(400, "Bạn đang ở ngoài phạm vi CLB.", "location",
+                    "Cách " + clubName + " khoảng " + distance + " m — chỉ chấm công được trong " + radius + " m.");
+        }
+
+        String key = in.idempotencyKey() != null && !in.idempotencyKey().isBlank()
+                ? "phone:" + in.idempotencyKey().trim()
+                : null;
+        if (key != null && key.length() > 150) {
+            throw ProblemException.field(400, "Khoá chống lặp quá dài.", "idempotencyKey", "Tối đa 144 ký tự.");
+        }
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        PunchResult result;
+        Long recent = key != null && keyExists(tenantId, key) ? null : recentPunch(tenantId, employeeId, now);
+        if (recent != null) {
+            Session s = sessionOfDay(tenantId, employeeId, startOfDay(now, branchZone(tenantId, branchId)));
+            result = duplicate(recent, s);
+        } else {
+            if (key == null) key = "phone:" + employeeId + ":" + now.toEpochSecond();
+            result = recordPunch(new NewPunch(tenantId, employeeId, branchId, SOURCE_MOBILE, now, key, null, "phone",
+                    userId, new PhoneFix(lat, lon, accuracy, distance, photo)));
+        }
+        OffsetDateTime punchedAt = result.duplicate() ? punchTime(tenantId, result.punchId()) : now;
+        return new AttendanceViews.PhonePunchResult(punchedAt, String.valueOf(branchId), clubName, distance,
+                result.duplicate(), result.clockInAt(), result.clockOutAt());
+    }
+
+    /** Nearest active club with a position: {id, name, distance in metres, radius}, or null. */
+    private Object[] nearestClub(long tenantId, double lat, double lon) {
+        Object[] best = null;
+        for (Object o : em.createNativeQuery("""
+                        select id, name, latitude, longitude, punch_radius_m from branches
+                         where tenant_id = :t and is_active and latitude is not null""")
+                .setParameter("t", tenantId).getResultList()) {
+            Object[] r = (Object[]) o;
+            double d = distanceMeters(lat, lon, ((Number) r[2]).doubleValue(), ((Number) r[3]).doubleValue());
+            if (best == null || d < (double) best[2]) best = new Object[] {r[0], r[1], d, r[4]};
+        }
+        return best;
+    }
+
+    /** Great-circle distance (haversine), metres. */
+    static double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
+        double dLat = Math.toRadians(lat2 - lat1), dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(Math.toRadians(lat1))
+                * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    /** The selfie: a JPEG, base64 (a data URL is accepted), at most {@link #MAX_PHOTO_BYTES}. */
+    private static byte[] phonePhoto(String text) {
+        String b64 = text == null ? "" : text.trim();
+        int comma = b64.startsWith("data:") ? b64.indexOf(',') : -1;
+        if (comma >= 0) b64 = b64.substring(comma + 1);
+        if (b64.isEmpty()) {
+            throw ProblemException.field(400, "Chưa có ảnh chụp.", "photo", "Chụp ảnh bằng camera rồi chấm công.");
+        }
+        byte[] bytes;
+        try {
+            bytes = java.util.Base64.getDecoder().decode(b64);
+        } catch (IllegalArgumentException e) {
+            throw ProblemException.field(400, "Ảnh không hợp lệ.", "photo", "Chụp lại ảnh.");
+        }
+        if (bytes.length < 3 || (bytes[0] & 0xFF) != 0xFF || (bytes[1] & 0xFF) != 0xD8 || (bytes[2] & 0xFF) != 0xFF) {
+            throw ProblemException.field(400, "Ảnh không hợp lệ.", "photo", "Ảnh phải là JPEG — chụp lại ảnh.");
+        }
+        if (bytes.length > MAX_PHOTO_BYTES) {
+            throw ProblemException.field(400, "Ảnh quá lớn.", "photo", "Ảnh tối đa " + MAX_PHOTO_BYTES / 1024 + " KB.");
+        }
+        return bytes;
+    }
+
+    /** The selfie of a phone punch, as a data URL, for a manager of the punch's club. */
+    @Transactional(readOnly = true)
+    public AttendanceViews.PunchPhoto punchPhoto(String punchIdText) {
+        TenantUserPrincipal p = principal();
+        long punchId = parseId(punchIdText, "id", "Lượt chấm công không hợp lệ.");
+        Object[] r = photoRow(p.getActiveTenantId(), punchId, null);
+        requireMonitor(p, String.valueOf(lng(r[0])));
+        return new AttendanceViews.PunchPhoto(dataUrl((byte[]) r[1]));
+    }
+
+    /** The selfie of one of the employee's own punches. No permission check: the caller passes the employee. */
+    @Transactional(readOnly = true)
+    AttendanceViews.PunchPhoto ownPunchPhoto(long tenantId, long employeeId, String punchIdText) {
+        long punchId = parseId(punchIdText, "id", "Lượt chấm công không hợp lệ.");
+        return new AttendanceViews.PunchPhoto(dataUrl((byte[]) photoRow(tenantId, punchId, employeeId)[1]));
+    }
+
+    private Object[] photoRow(long tenantId, long punchId, Long employeeId) {
+        List<?> rows = em.createNativeQuery("""
+                        select branch_id, photo, employee_id from attendance_punches
+                         where tenant_id = :t and id = :id and photo is not null""")
+                .setParameter("t", tenantId).setParameter("id", punchId).getResultList();
+        Object[] r = rows.isEmpty() ? null : (Object[]) rows.getFirst();
+        if (r == null || (employeeId != null && lng(r[2]) != employeeId)) {
+            throw new ProblemException(404, "Lượt chấm công này không có ảnh.");
+        }
+        return r;
+    }
+
+    private static String dataUrl(byte[] jpeg) {
+        return "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(jpeg);
+    }
+
     /* ════════════════════════ Shift monitor (UC-NS-27) ════════════════════════ */
 
     @Transactional(readOnly = true)
@@ -411,7 +589,8 @@ public class AttendanceService {
 
     private List<AttendanceViews.Punch> punches(long tenantId, long employeeId, OffsetDateTime from) {
         List<?> rows = em.createNativeQuery("""
-                        select x.id, x.punched_at, x.source, x.device_ref, x.branch_id, b.name
+                        select x.id, x.punched_at, x.source, x.device_ref, x.branch_id, b.name, x.distance_m,
+                               x.photo is not null
                           from attendance_punches x
                           left join branches b on b.tenant_id = x.tenant_id and b.id = x.branch_id
                          where x.tenant_id = :t and x.employee_id = :e and x.punched_at >= :from and x.punched_at < :to
@@ -422,7 +601,8 @@ public class AttendanceService {
         for (Object o : rows) {
             Object[] r = (Object[]) o;
             out.add(new AttendanceViews.Punch(String.valueOf(lng(r[0])), odt(r[1]), (String) r[2], (String) r[3],
-                    String.valueOf(lng(r[4])), (String) r[5]));
+                    String.valueOf(lng(r[4])), (String) r[5], intOrNull(r[6]),
+                    Boolean.TRUE.equals(r[7]) ? Boolean.TRUE : null));
         }
         return out;
     }

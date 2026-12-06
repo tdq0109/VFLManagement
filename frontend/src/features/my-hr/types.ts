@@ -45,3 +45,26 @@ export interface MyAttendanceDay {
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   punches: Punch[];
 }
+
+/** A punch from my own phone: selfie + GPS position. */
+export interface PhonePunchInput {
+  latitude: number;
+  longitude: number;
+  /** Accuracy reported by the browser, metres. */
+  accuracy?: number;
+  /** JPEG data URL. */
+  photo: string;
+  idempotencyKey: string;
+}
+
+export interface PhonePunchResult {
+  punchedAt: string;
+  /** The nearest club with a position — where the punch was recorded. */
+  locationId: string;
+  locationName: string;
+  distanceMeters: number;
+  /** Already recorded (same tap, or a punch within 60 s). */
+  duplicate: boolean;
+  clockInAt?: string;
+  clockOutAt?: string;
+}

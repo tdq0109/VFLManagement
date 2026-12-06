@@ -1,6 +1,7 @@
 package vn.vfl.crm.controller.hr;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +21,7 @@ import java.util.List;
  *   <li>GET /monitor — the day's shifts at one club: on time, late, left early, missing (UC-NS-27). Needs
  *       ATTENDANCE_MANAGE at the club. Not paginated: one club's shifts on one day are bounded by its staff.</li>
  *   <li>GET /punches — one employee's punches on a day. Needs ATTENDANCE_MANAGE at the club.</li>
+ *   <li>GET /punches/{id}/photo — the selfie of a phone punch. Needs ATTENDANCE_MANAGE at the punch's club.</li>
  * </ul>
  */
 @RestController
@@ -47,5 +49,10 @@ public class AttendanceController {
     public List<AttendanceViews.Punch> punches(@RequestParam String locationId, @RequestParam String employeeId,
                                                @RequestParam(required = false) String date) {
         return attendance.punchesOfDay(locationId, employeeId, date);
+    }
+
+    @GetMapping("/punches/{id}/photo")
+    public AttendanceViews.PunchPhoto photo(@PathVariable String id) {
+        return attendance.punchPhoto(id);
     }
 }

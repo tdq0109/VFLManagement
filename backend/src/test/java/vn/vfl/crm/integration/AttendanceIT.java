@@ -7,10 +7,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import vn.vfl.crm.dto.admin.ClbViews;
 import vn.vfl.crm.dto.hr.AttendanceViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.service.admin.ClbService;
 import vn.vfl.crm.service.hr.AttendanceService;
+import vn.vfl.crm.service.hr.MyHrService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
 import vn.vfl.crm.support.RequiresTestDatabase;
 import vn.vfl.crm.support.TenantFixtures;
@@ -42,6 +45,8 @@ class AttendanceIT {
 
     @Autowired private TenantFixtures tenants;
     @Autowired private AttendanceService attendance;
+    @Autowired private MyHrService me;
+    @Autowired private ClbService clubs;
 
     private CustomerScopeFixtures world;
     private long adminId;
@@ -196,7 +201,64 @@ class AttendanceIT {
                 .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(403);
     }
 
+    @Test
+    @DisplayName("phone punch: selfie + GPS within the nearest club's radius; no club position, outside, bad photo; selfie for the manager")
+    void phonePunch() throws Exception {
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.0290, 105.8048, "tap-0")))
+                .as("no club has a position yet").isInstanceOf(ProblemException.class)
+                .extracting("status").isEqualTo(409);
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var club = clubs.sua(String.valueOf(b1), new ClbViews.SuaClb(null, null, null, null, null, null, null, null,
+                21.028511, 105.804817, 150));
+        assertThat(club.clb().latitude()).isEqualTo(21.028511);
+        assertThat(club.clb().punchRadiusMeters()).isEqualTo(150);
+        assertThatThrownBy(() -> clubs.sua(String.valueOf(b1), new ClbViews.SuaClb(null, null, null, null, null,
+                null, null, null, null, null, 5)))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        // ~300 m north of the club: outside the 150 m radius.
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.031211, 105.804817, "tap-1")))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+        assertThatThrownBy(() -> me.punchFromPhone(new AttendanceViews.PhonePunchInput(21.0290, 105.8048, 15.0,
+                "data:image/png;base64,iVBORw0KGgo=", "tap-2")))
+                .as("not a JPEG").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+        assertThat(number("SELECT count(*) FROM attendance_punches WHERE tenant_id = " + TENANT)).isZero();
+
+        // ~55 m from the club.
+        var ok = me.punchFromPhone(phone(21.0290, 105.8048, "tap-3"));
+        assertThat(ok.duplicate()).isFalse();
+        assertThat(ok.locationId()).isEqualTo(String.valueOf(b1));
+        assertThat(ok.distanceMeters()).isBetween(40, 70);
+        assertThat(ok.clockInAt()).isNotNull();
+        assertThat(me.punchFromPhone(phone(21.0290, 105.8048, "tap-3")).duplicate()).as("same key").isTrue();
+        assertThat(me.punchFromPhone(phone(21.0290, 105.8048, "tap-4")).duplicate()).as("within 60 s").isTrue();
+        assertThat(number("SELECT count(*) FROM attendance_punches WHERE tenant_id = " + TENANT)).isEqualTo(1);
+        assertThat(text("SELECT source || ':' || device_ref FROM attendance_punches WHERE tenant_id = " + TENANT))
+                .isEqualTo("mobile:phone");
+
+        var punch = me.myAttendance(null).punches().getFirst();
+        assertThat(punch.hasPhoto()).isTrue();
+        assertThat(punch.distanceMeters()).isEqualTo(ok.distanceMeters());
+        assertThat(me.myPunchPhoto(punch.id()).photo()).startsWith("data:image/jpeg;base64,");
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_COACH));
+        assertThatThrownBy(() -> me.myPunchPhoto(punch.id())).as("someone else's punch")
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(404);
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        assertThat(attendance.punchPhoto(punch.id()).photo()).startsWith("data:image/jpeg;base64,");
+    }
+
     /* ─────────────── helpers ─────────────── */
+
+    /** A phone punch with a tiny JPEG (only the header is checked). */
+    private static AttendanceViews.PhonePunchInput phone(double lat, double lon, String key) {
+        String jpeg = java.util.Base64.getEncoder().encodeToString(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF,
+                (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, (byte) 0xFF, (byte) 0xD9});
+        return new AttendanceViews.PhonePunchInput(lat, lon, 15.0, "data:image/jpeg;base64," + jpeg, key);
+    }
 
     private AttendanceService.PunchResult punch(long employeeId, String source, OffsetDateTime at, String key) {
         return attendance.recordPunch(new AttendanceService.NewPunch(TENANT, employeeId, b1, source, at, key, null,
