@@ -216,7 +216,7 @@ Dùng SQLAlchemy Core (`app/db.py`), bảng tự tạo khi khởi động. Mọi
 | Cột | Kiểu | Nguồn (`info.*`) / ý nghĩa |
 |---|---|---|
 | `id` | int PK | Tự tăng; dùng cho `since_id` |
-| `dedupe_key` | str UNIQUE | `<sn>:<operator>:<RecordID>`, nếu thiếu RecordID thì `<sn>:<operator>:<personId>:<time>` |
+| `dedupe_key` | str UNIQUE | `<sn>:<operator>:<RecordID>:<time>` (RecordID đếm lại từ đầu khi máy reset nên phải kèm giờ máy; bản ghi cũ có dạng `<sn>:<operator>:<RecordID>`), thiếu RecordID thì `<sn>:<operator>:<personId>:<time>` |
 | `device_sn` | str | `facesluiceId` |
 | `event_type` | str | `operator` (hiện có `RecPush`) |
 | `record_id` | str | `RecordID`: ID bản ghi trên máy, tăng dần |

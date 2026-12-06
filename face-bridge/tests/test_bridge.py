@@ -89,6 +89,25 @@ class T1Ingest(unittest.TestCase):
         self.assertEqual(r2.ack_id, "21463")
         self.assertEqual(r2.event_id, r1.event_id)
 
+    def test_record_id_reused_after_device_reset_is_kept(self):
+        """Device counter restarted: same RecordID at another time is a new scan, not a duplicate."""
+        old = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50001", "2026-11-20 07:00:00"))
+        new = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50001", "2026-12-06 07:30:00"))
+        self.assertFalse(new.duplicate)
+        self.assertNotEqual(new.event_id, old.event_id)
+        # the device re-sending the new record (Sendintime=0) is still a duplicate
+        again = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50001", "2026-12-06 07:30:00", 0))
+        self.assertTrue(again.duplicate)
+        self.assertEqual(again.event_id, new.event_id)
+
+    def test_row_saved_with_old_key_is_still_a_duplicate(self):
+        r = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50010", "2026-11-21 08:00:00"))
+        with engine.begin() as c:  # as stored before the device time joined the key
+            c.execute(update(events).where(events.c.id == r.event_id).values(dedupe_key=f"{SN}:RecPush:50010"))
+        again = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50010", "2026-11-21 08:00:00", 0))
+        self.assertTrue(again.duplicate)
+        self.assertEqual(again.event_id, r.event_id)
+
     def test_resend_flag_and_fallback_key(self):
         r = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("21470", "2026-11-12 08:00:00", 0))
         with engine.connect() as c:
