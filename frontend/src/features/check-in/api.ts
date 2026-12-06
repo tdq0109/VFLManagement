@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { HoSoVaoCua, KetQuaTim, KetQuaVaoCua, LocLuot, MaQrVaoCua, TrangLuot, TrangThaiMaQr } from './types';
+import type { HoSoVaoCua, KetQuaTim, KetQuaVaoCua, LocLuot, TrangLuot } from './types';
 
 /* Nơi duy nhất biết đường dẫn của màn check-in tại quầy.
      CheckInQuayController  @RequestMapping("/api/v1/check-in") */
@@ -19,20 +19,6 @@ export const checkInApi = {
 
   hoSo(khachId: string, locationId: string): Promise<HoSoVaoCua> {
     return api.get<HoSoVaoCua>(`${BASE}/khach/${khachId}`, { query: { locationId } });
-  },
-
-  /** Mã QR vào cửa: có mã còn dùng được không (không bao giờ trả chuỗi mã). */
-  trangThaiMaQr(khachId: string, locationId: string): Promise<TrangThaiMaQr> {
-    return api.get<TrangThaiMaQr>(`${BASE}/khach/${khachId}/ma-qr`, { query: { locationId } });
-  },
-
-  /** Cấp mã mới, thu hồi mã cũ. Chuỗi mã chỉ có trong response này. */
-  capMaQr(khachId: string, locationId: string): Promise<MaQrVaoCua> {
-    return api.post<MaQrVaoCua>(`${BASE}/khach/${khachId}/ma-qr`, undefined, { query: { locationId } });
-  },
-
-  thuHoiMaQr(khachId: string, locationId: string): Promise<void> {
-    return api.delete<void>(`${BASE}/khach/${khachId}/ma-qr`, { query: { locationId } });
   },
 
   vaoCua(input: { khachId: string; locationId: string; quyen?: string; idempotencyKey: string }): Promise<KetQuaVaoCua> {

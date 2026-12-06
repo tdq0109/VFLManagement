@@ -136,17 +136,3 @@ export interface TrangLuot {
   soTuChoi: number;
 }
 
-/** Mã QR vào cửa vừa cấp. `ma` chỉ có ở lần cấp này — backend chỉ giữ bản băm. */
-export interface MaQrVaoCua {
-  ma: string;
-  capLuc: string;
-  hetHanLuc: string;
-}
-
-/** Khách đang có mã QR còn dùng được không. `coGoi` = có gói đang dùng (chưa có thì chưa cấp được). */
-export interface TrangThaiMaQr {
-  coMa: boolean;
-  capLuc?: string | null;
-  hetHanLuc?: string | null;
-  coGoi: boolean;
-}
