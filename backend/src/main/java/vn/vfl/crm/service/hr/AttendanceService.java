@@ -8,6 +8,7 @@ import org.hibernate.type.StandardBasicTypes;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.common.Paged;
 import vn.vfl.crm.dto.hr.AttendanceViews;
 import vn.vfl.crm.dto.hr.MeViews;
 import vn.vfl.crm.exception.ProblemException;
@@ -537,6 +538,74 @@ public class AttendanceService {
 
     private static String dataUrl(byte[] jpeg) {
         return "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(jpeg);
+    }
+
+    /* ════════════════════════ Attendance log ════════════════════════ */
+
+    /**
+     * Attendance log of one club: per person per day (club time) only two lines — the first scan (in) and the last
+     * one (out), whatever the source; the scans in between are not listed. Newest first. Needs
+     * ATTENDANCE_MANAGE, FACE_PERSON_MAP or FACE_DEVICE_MANAGE at the club.
+     */
+    @Transactional(readOnly = true)
+    public Paged<AttendanceViews.LogRow> log(String locationId, String fromText, String toText, String search,
+                                            Integer page, Integer pageSize) {
+        TenantUserPrincipal p = principal();
+        long branchId = parseId(locationId, "locationId", "Chọn CLB.");
+        boolean allowed = permissionEvaluator.hasPermission(p, MaQuyenSrs.ATTENDANCE_MANAGE, branchId)
+                || permissionEvaluator.hasPermission(p, MaQuyenSrs.FACE_PERSON_MAP, branchId)
+                || permissionEvaluator.hasPermission(p, MaQuyenSrs.FACE_DEVICE_MANAGE, branchId);
+        if (!allowed) {
+            throw new ProblemException(403, "Bạn không có quyền xem chấm công tại CLB này.", null, "PERMISSION_DENIED");
+        }
+        long tenantId = p.getActiveTenantId();
+        ZoneId zone = branchZone(tenantId, branchId);
+        LocalDate fromDay = parseDate(fromText, zone);
+        LocalDate toDay = toText == null || toText.isBlank() ? fromDay : parseDate(toText, zone);
+        if (toDay.isBefore(fromDay)) {
+            throw ProblemException.field(400, "Khoảng ngày không hợp lệ.", "to", "Đến ngày phải sau từ ngày.");
+        }
+        OffsetDateTime from = fromDay.atStartOfDay(zone).toOffsetDateTime();
+        OffsetDateTime to = toDay.plusDays(1).atStartOfDay(zone).toOffsetDateTime();
+        String q = search == null || search.isBlank() ? null : "%" + search.trim().toLowerCase() + "%";
+        int pg = Paged.trang(page), size = Paged.co(pageSize);
+
+        // Two lines per session: its first punch (in) and its last punch (out, when it is another punch).
+        String tables = """
+                 from employee_attendance a
+                 join employees e on e.tenant_id = a.tenant_id and e.id = a.employee_id
+                 join lateral (
+                      select x.id, x.punched_at, x.source, x.device_ref, x.distance_m, x.photo is not null as photo,
+                             k.kind
+                        from (values (a.first_punch_id, 'in'), (a.last_punch_id, 'out')) k (punch_id, kind)
+                        join attendance_punches x on x.tenant_id = a.tenant_id and x.id = k.punch_id
+                       where k.kind = 'in' or a.last_punch_id <> a.first_punch_id) p on true
+                """;
+        String filter = """
+                where a.tenant_id = :t and a.branch_id = :b and a.clock_in_at >= :from and a.clock_in_at < :to
+                  and (cast(:q as varchar) is null or lower(e.full_name) like cast(:q as varchar)
+                       or lower(e.employee_code) like cast(:q as varchar))
+                """;
+        long total = ((Number) em.createNativeQuery("select count(*) " + tables + filter)
+                .setParameter("t", tenantId).setParameter("b", branchId).setParameter("from", from)
+                .setParameter("to", to).setParameter("q", q).getSingleResult()).longValue();
+        List<?> rows = em.createNativeQuery("""
+                        select p.id, p.kind, p.punched_at, p.source, p.device_ref, e.id, e.employee_code, e.full_name,
+                               a.clock_in_at, a.late_minutes, a.early_leave_minutes, p.distance_m, p.photo
+                        """ + tables + filter + " order by p.punched_at desc, p.id desc limit :lim offset :off")
+                .setParameter("t", tenantId).setParameter("b", branchId).setParameter("from", from)
+                .setParameter("to", to).setParameter("q", q).setParameter("lim", size)
+                .setParameter("off", Paged.boQua(pg, size)).getResultList();
+        List<AttendanceViews.LogRow> items = new ArrayList<>();
+        for (Object o : rows) {
+            Object[] r = (Object[]) o;
+            boolean in = "in".equals(r[1]);
+            items.add(new AttendanceViews.LogRow(String.valueOf(lng(r[0])), (String) r[1], odt(r[2]), (String) r[3],
+                    (String) r[4], String.valueOf(lng(r[5])), (String) r[6], (String) r[7],
+                    odt(r[8]).atZoneSameInstant(zone).toLocalDate().toString(), in ? intOrNull(r[9]) : null,
+                    in ? null : intOrNull(r[10]), intOrNull(r[11]), Boolean.TRUE.equals(r[12]) ? Boolean.TRUE : null));
+        }
+        return Paged.of(items, pg, size, total);
     }
 
     /* ════════════════════════ Shift monitor (UC-NS-27) ════════════════════════ */

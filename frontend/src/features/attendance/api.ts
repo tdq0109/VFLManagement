@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { DeskPunchInput, DeskPunchResult, Monitor, Punch, PunchPhoto } from './types';
+import type { DeskPunchInput, DeskPunchResult, LogPage, Monitor, Punch, PunchPhoto } from './types';
 
 /* The only place that knows the attendance endpoints.
      AttendanceController  @RequestMapping("/api/v1/attendance") */
@@ -20,6 +20,11 @@ export const attendanceApi = {
   /** One employee's punches on a day, every club and source. */
   punches(locationId: string, employeeId: string, date?: string): Promise<Punch[]> {
     return api.get<Punch[]>(`${BASE}/punches`, { query: { locationId, employeeId, date } });
+  },
+
+  /** Attendance log of a club: per person per day the first and the last scan only. Newest first, paginated. */
+  log(q: { locationId: string; from: string; to: string; search?: string; page: number; pageSize: number }): Promise<LogPage> {
+    return api.get<LogPage>(`${BASE}/log`, { query: q });
   },
 
   /** Selfie of a phone punch. Needs ATTENDANCE_MANAGE at the punch's club. */

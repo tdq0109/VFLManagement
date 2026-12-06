@@ -276,6 +276,42 @@ class AttendanceIT {
         assertThat(attendance.punchPhoto(punch.id()).photo()).startsWith("data:image/jpeg;base64,");
     }
 
+    @Test
+    @DisplayName("attendance log: per person per day only the first scan (in) and the last (out); search, paging, permission")
+    void logShowsFirstAndLastScanOnly() throws Exception {
+        long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+        long coach = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        punch(staff, "face_device", at(yesterday, 8, 10), "l-1");
+        punch(staff, "face_device", at(yesterday, 8, 11), "l-2");
+        punch(staff, "face_device", at(yesterday, 12, 0), "l-3");
+        punch(staff, "qr", at(yesterday, 17, 30), "l-4");
+        punch(coach, "face_device", at(yesterday, 9, 0), "l-5");
+        punch(staff, "face_device", at(yesterday.minusDays(1), 7, 0), "l-6");
+
+        var log = attendance.log(String.valueOf(b1), yesterday.toString(), yesterday.toString(), null, 1, 20);
+        assertThat(log.total()).as("staff: in + out; coach: one scan → in only").isEqualTo(3);
+        assertThat(log.items()).extracting(r -> r.employeeId() + ":" + r.kind() + ":" + r.source())
+                .containsExactly(staff + ":out:qr", coach + ":in:face_device", staff + ":in:face_device");
+        assertThat(log.items().get(2).punchedAt().toEpochSecond()).isEqualTo(at(yesterday, 8, 10).toEpochSecond());
+        assertThat(log.items().getFirst().punchedAt().toEpochSecond())
+                .isEqualTo(at(yesterday, 17, 30).toEpochSecond());
+        assertThat(log.items().getFirst().date()).isEqualTo(yesterday.toString());
+
+        var twoDays = attendance.log(String.valueOf(b1), yesterday.minusDays(1).toString(), yesterday.toString(),
+                null, 1, 2);
+        assertThat(twoDays.total()).isEqualTo(4);
+        assertThat(twoDays.items()).hasSize(2);
+        assertThat(twoDays.totalPages()).isEqualTo(2);
+        String code = text("SELECT employee_code FROM employees WHERE id = " + coach);
+        assertThat(attendance.log(String.valueOf(b1), yesterday.minusDays(1).toString(), yesterday.toString(),
+                code.toLowerCase(), 1, 20).items()).extracting(AttendanceViews.LogRow::employeeId)
+                .containsExactly(String.valueOf(coach));
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        assertThatThrownBy(() -> attendance.log(String.valueOf(b1), null, null, null, null, null))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(403);
+    }
+
     /* ─────────────── helpers ─────────────── */
 
     /** A phone punch with two tiny JPEG frames (only the header is checked; the face service is mocked). */

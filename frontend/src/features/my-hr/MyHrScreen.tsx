@@ -11,6 +11,7 @@ import { keys } from '@/lib/query/keys';
 import { DangKyOffThe, DonPhepThe, XepCaKhu } from '@/features/nhan-vien';
 import { useHuyDon } from '@/features/nhan-vien/hooks/useNhanSuMutations';
 import { PunchPhotoButton } from '@/features/attendance/PunchPhotoButton';
+import { firstAndLast } from '@/features/attendance/firstLast';
 import { myHrApi } from './api';
 import { PhonePunch } from './PhonePunch';
 import type { LeaveStatus } from './types';
@@ -183,8 +184,9 @@ function AttendanceTab() {
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t('attendance.col.punches')}</h3>
               {d.punches.length ? (
                 <ul className="divide-y divide-line rounded-card border border-line">
-                  {d.punches.map((p) => (
+                  {firstAndLast(d.punches).map(({ punch: p, kind }) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <Pill tone={kind === 'in' ? 'ok' : 'default'}>{t(`attendance.log.kind.${kind}`)}</Pill>
                       <span className="font-medium tabular-nums">{fmtTime(p.punchedAt)}</span>
                       <span className="text-muted">{t(`attendance.source.${p.source}`)}</span>
                       <span className="text-xs text-muted">

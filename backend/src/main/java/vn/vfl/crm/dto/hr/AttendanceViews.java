@@ -74,6 +74,19 @@ public final class AttendanceViews {
                                    int distanceMeters, boolean duplicate, OffsetDateTime clockInAt,
                                    OffsetDateTime clockOutAt) {}
 
+    /**
+     * One line of the attendance log. Per person per day only two lines: the first scan of the day
+     * ({@code kind} in) and the last one (out) — not every scan in between. A day with one scan has the in line only.
+     *
+     * @param source         face_device | kiosk_face | qr | teaching | mobile | other
+     * @param lateMinutes    in line: minutes late against the shift
+     * @param earlyLeaveMinutes out line: minutes left early against the shift
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record LogRow(String punchId, String kind, OffsetDateTime punchedAt, String source, String deviceRef,
+                         String employeeId, String employeeCode, String fullName, String date, Integer lateMinutes,
+                         Integer earlyLeaveMinutes, Integer distanceMeters, Boolean hasPhoto) {}
+
     /** @param photo data URL (image/jpeg) */
     public record PunchPhoto(String photo) {}
 }
