@@ -54,6 +54,8 @@ services:
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
       # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
       CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      # Chấm công bằng điện thoại: so khuôn mặt với hồ sơ đã đăng ký qua dịch vụ face (cùng FACE_URL với frontend).
+      FACE_URL: ${FACE_URL:-}
       # Frontend chuyển tiếp header Origin của trình duyệt; thiếu tên miền ở đây thì mọi
       # POST/PUT/DELETE bị 403 "Invalid CORS request".
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://erp.vfl.vn}

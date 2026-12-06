@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import vn.vfl.crm.dto.admin.ClbViews;
 import vn.vfl.crm.dto.hr.AttendanceViews;
 import vn.vfl.crm.exception.ProblemException;
@@ -14,6 +15,7 @@ import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.admin.ClbService;
 import vn.vfl.crm.service.hr.AttendanceService;
 import vn.vfl.crm.service.hr.MyHrService;
+import vn.vfl.crm.service.khuonmat.FaceMatchClient;
 import vn.vfl.crm.support.CustomerScopeFixtures;
 import vn.vfl.crm.support.RequiresTestDatabase;
 import vn.vfl.crm.support.TenantFixtures;
@@ -30,6 +32,11 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Attendance from the punch log (V69, UC-NS-08 / UC-NS-27) on the real schema with RLS: punches from every
@@ -47,6 +54,7 @@ class AttendanceIT {
     @Autowired private AttendanceService attendance;
     @Autowired private MyHrService me;
     @Autowired private ClbService clubs;
+    @MockitoBean private FaceMatchClient faceMatch;
 
     private CustomerScopeFixtures world;
     private long adminId;
@@ -202,8 +210,9 @@ class AttendanceIT {
     }
 
     @Test
-    @DisplayName("phone punch: selfie + GPS within the nearest club's radius; no club position, outside, bad photo; selfie for the manager")
+    @DisplayName("phone punch: GPS within the nearest club's radius and the face matching the registered profile; selfie for the manager")
     void phonePunch() throws Exception {
+        long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
         signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
         assertThatThrownBy(() -> me.punchFromPhone(phone(21.0290, 105.8048, "tap-0")))
                 .as("no club has a position yet").isInstanceOf(ProblemException.class)
@@ -223,9 +232,23 @@ class AttendanceIT {
         assertThatThrownBy(() -> me.punchFromPhone(phone(21.031211, 105.804817, "tap-1")))
                 .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
         assertThatThrownBy(() -> me.punchFromPhone(new AttendanceViews.PhonePunchInput(21.0290, 105.8048, 15.0,
-                "data:image/png;base64,iVBORw0KGgo=", "tap-2")))
+                java.util.List.of("data:image/png;base64,iVBORw0KGgo="), "tap-2")))
                 .as("not a JPEG").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.0290, 105.8048, "tap-2")))
+                .as("no registered face").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(409);
+        verify(faceMatch, never()).compare(anyList(), anyList());
+
+        admin("INSERT INTO face_profiles (tenant_id, employee_id, custom_id, person_name, consent_at,"
+                + " consent_recorded_by) VALUES (" + TENANT + ", " + staff + ", 'E" + staff + "', 'Staff', now(), "
+                + adminId + ")");
+        admin("INSERT INTO face_profile_photos (tenant_id, profile_id, seq, photo) SELECT tenant_id, id, 1,"
+                + " decode('ffd8ffd9', 'hex') FROM face_profiles WHERE employee_id = " + staff);
+        when(faceMatch.compare(any(), any())).thenReturn(new FaceMatchClient.Result(false, 0.12, "khong-khop"));
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.0290, 105.8048, "tap-2")))
+                .as("someone else's face").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
         assertThat(number("SELECT count(*) FROM attendance_punches WHERE tenant_id = " + TENANT)).isZero();
+
+        when(faceMatch.compare(any(), any())).thenReturn(new FaceMatchClient.Result(true, 0.71, null));
 
         // ~55 m from the club.
         var ok = me.punchFromPhone(phone(21.0290, 105.8048, "tap-3"));
@@ -253,11 +276,12 @@ class AttendanceIT {
 
     /* ─────────────── helpers ─────────────── */
 
-    /** A phone punch with a tiny JPEG (only the header is checked). */
+    /** A phone punch with two tiny JPEG frames (only the header is checked; the face service is mocked). */
     private static AttendanceViews.PhonePunchInput phone(double lat, double lon, String key) {
         String jpeg = java.util.Base64.getEncoder().encodeToString(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF,
                 (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, (byte) 0xFF, (byte) 0xD9});
-        return new AttendanceViews.PhonePunchInput(lat, lon, 15.0, "data:image/jpeg;base64," + jpeg, key);
+        return new AttendanceViews.PhonePunchInput(lat, lon, 15.0,
+                java.util.List.of("data:image/jpeg;base64," + jpeg, "data:image/jpeg;base64," + jpeg), key);
     }
 
     private AttendanceService.PunchResult punch(long employeeId, String source, OffsetDateTime at, String key) {

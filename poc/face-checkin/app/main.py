@@ -176,6 +176,55 @@ def dang_ky(dk: DangKy) -> dict:
     return {"ma": dk.ma.strip(), "soMau": len(vectors), "boQua": loi, "soDo": so_do}
 
 
+# ── So 1:1 (nhân viên tự chấm công trên điện thoại) ───────────────────────
+
+# Ảnh selfie trên điện thoại cầm tay: mặt thường to, nhưng camera trước một số máy cho khung nhỏ.
+CANH_MAT_SO_SANH = 60
+
+
+class SoSanh(BaseModel):
+    # Ảnh hồ sơ đã đăng ký trong ERP (face_profile_photos) và các khung vừa chụp. Không lưu lại gì.
+    mau: list[str] = Field(min_length=1, max_length=5)
+    anh: list[str] = Field(min_length=1, max_length=5)
+
+
+@app.post("/api/so-sanh")
+def so_sanh(ss: SoSanh) -> dict:
+    """Backend ERP gọi (không qua trình duyệt): các khung vừa chụp có cùng người với ảnh hồ sơ không.
+
+    Khớp khi ít nhất min(2, số khung) khung đạt NGUONG_KHOP với vector trung bình của ảnh hồ sơ.
+    lyDo (khi không khớp): khong-thay-mat | nhieu-nguoi | mat-qua-nho | nghi-gia | khong-khop.
+    """
+    mau = []
+    for a in ss.mau:
+        kq = bo.phan_tich(_anh(a), tinh_vector=True)
+        if kq.mat is not None:
+            mau.append(kq.mat.vector)
+    if not mau:
+        raise HTTPException(422, "Ảnh hồ sơ không thấy khuôn mặt — đăng ký lại khuôn mặt.")
+    tb = np.mean(mau, axis=0)
+    tb /= max(float(np.linalg.norm(tb)), 1e-9)
+
+    diem, ly_do = [], None
+    for a in ss.anh:
+        kq = bo.phan_tich(_anh(a), tinh_vector=True)
+        m = kq.mat
+        if m is None:
+            ly_do = "khong-thay-mat"
+        elif kq.co_mat_thu_hai:
+            ly_do = "nhieu-nguoi"
+        elif min(m.hop[2], m.hop[3]) < CANH_MAT_SO_SANH:
+            ly_do = "mat-qua-nho"
+        elif ch.NGUONG_THAT is not None and m.diem_that < ch.NGUONG_THAT:
+            ly_do = "nghi-gia"
+        else:
+            diem.append(float(m.vector @ tb))
+    dat = sum(d >= ch.NGUONG_KHOP for d in diem)
+    khop = dat >= min(2, len(ss.anh))
+    return {"khop": khop, "diem": round(max(diem), 3) if diem else None, "soKhungDat": dat,
+            "lyDo": None if khop else (ly_do if not diem else "khong-khop")}
+
+
 @app.get("/api/hoi-vien")
 def danh_sach() -> list[dict]:
     return [{"ma": h.ma, "hoTen": h.ho_ten, "khachIdErp": h.khach_id_erp, "soMau": h.so_mau,

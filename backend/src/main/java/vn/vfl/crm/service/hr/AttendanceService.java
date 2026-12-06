@@ -14,6 +14,7 @@ import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.security.authorization.PermissionEvaluator;
+import vn.vfl.crm.service.khuonmat.FaceMatchClient;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -52,6 +53,7 @@ public class AttendanceService {
     /** A phone fix less accurate than this is refused: the distance check would mean nothing. */
     static final int MAX_PHONE_ACCURACY_METERS = 500;
     static final int MAX_PHOTO_BYTES = 400 * 1024;
+    static final int MAX_PHONE_FRAMES = 5;
     private static final double EARTH_RADIUS_METERS = 6_371_000;
     static final Set<String> DESK_SOURCES = Set.of("qr", "kiosk_face");
     /** A second scan of the same person at the desk within this many seconds counts as a duplicate. */
@@ -64,6 +66,7 @@ public class AttendanceService {
 
     private final PermissionEvaluator permissionEvaluator;
     private final HrParameterService hrParameters;
+    private final FaceMatchClient faceMatch;
 
     /**
      * A punch to record. {@code idempotencyKey} is unique within the tenant. {@code phone}: position and selfie
@@ -348,9 +351,10 @@ public class AttendanceService {
     /* ════════════════════════ Phone punch ("Của tôi", V78) ════════════════════════ */
 
     /**
-     * The signed-in employee punches on their own phone: a selfie and the GPS position. Accepted at the nearest
-     * active club that has a position, when within its radius. No permission check: the caller passes the
-     * signed-in employee only.
+     * The signed-in employee punches on their own phone: camera frames and the GPS position. Accepted at the
+     * nearest active club that has a position, when within its radius, and only when the frames match the
+     * employee's registered face (face profile, V62) — checked 1:1 by the face service. No permission check: the
+     * caller passes the signed-in employee only.
      */
     @Transactional
     AttendanceViews.PhonePunchResult punchFromPhone(long tenantId, long employeeId, long userId,
@@ -368,7 +372,7 @@ public class AttendanceService {
             throw ProblemException.field(400, "Vị trí chưa đủ chính xác.", "location",
                     "Sai số ±" + accuracy + " m — bật GPS / định vị chính xác rồi thử lại.");
         }
-        byte[] photo = phonePhoto(in.photo());
+        List<byte[]> frames = phoneFrames(in.photos());
 
         Object[] club = nearestClub(tenantId, lat, lon);
         if (club == null) {
@@ -381,6 +385,16 @@ public class AttendanceService {
         if (distance > radius) {
             throw ProblemException.field(400, "Bạn đang ở ngoài phạm vi CLB.", "location",
                     "Cách " + clubName + " khoảng " + distance + " m — chỉ chấm công được trong " + radius + " m.");
+        }
+
+        List<byte[]> samples = registeredFace(tenantId, employeeId);
+        if (samples.isEmpty()) {
+            throw ProblemException.conflict("Bạn chưa đăng ký khuôn mặt — nhờ quản lý đăng ký ở Nhân viên › "
+                    + "Chấm công › Đăng ký khuôn mặt rồi chấm công lại.");
+        }
+        FaceMatchClient.Result face = faceMatch.compare(samples, frames);
+        if (!face.match()) {
+            throw ProblemException.field(400, "Khuôn mặt chưa được xác nhận.", "photos", faceMessage(face.reason()));
         }
 
         String key = in.idempotencyKey() != null && !in.idempotencyKey().isBlank()
@@ -398,7 +412,7 @@ public class AttendanceService {
         } else {
             if (key == null) key = "phone:" + employeeId + ":" + now.toEpochSecond();
             result = recordPunch(new NewPunch(tenantId, employeeId, branchId, SOURCE_MOBILE, now, key, null, "phone",
-                    userId, new PhoneFix(lat, lon, accuracy, distance, photo)));
+                    userId, new PhoneFix(lat, lon, accuracy, distance, frames.getFirst())));
         }
         OffsetDateTime punchedAt = result.duplicate() ? punchTime(tenantId, result.punchId()) : now;
         return new AttendanceViews.PhonePunchResult(punchedAt, String.valueOf(branchId), clubName, distance,
@@ -427,27 +441,57 @@ public class AttendanceService {
         return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)));
     }
 
-    /** The selfie: a JPEG, base64 (a data URL is accepted), at most {@link #MAX_PHOTO_BYTES}. */
-    private static byte[] phonePhoto(String text) {
-        String b64 = text == null ? "" : text.trim();
-        int comma = b64.startsWith("data:") ? b64.indexOf(',') : -1;
-        if (comma >= 0) b64 = b64.substring(comma + 1);
-        if (b64.isEmpty()) {
-            throw ProblemException.field(400, "Chưa có ảnh chụp.", "photo", "Chụp ảnh bằng camera rồi chấm công.");
+    /** The camera frames: 1–5 JPEGs, base64 (data URLs accepted), each at most {@link #MAX_PHOTO_BYTES}. */
+    private static List<byte[]> phoneFrames(List<String> texts) {
+        if (texts == null || texts.isEmpty()) {
+            throw ProblemException.field(400, "Chưa có ảnh chụp.", "photos", "Quét khuôn mặt bằng camera rồi chấm công.");
         }
-        byte[] bytes;
-        try {
-            bytes = java.util.Base64.getDecoder().decode(b64);
-        } catch (IllegalArgumentException e) {
-            throw ProblemException.field(400, "Ảnh không hợp lệ.", "photo", "Chụp lại ảnh.");
+        if (texts.size() > MAX_PHONE_FRAMES) {
+            throw ProblemException.field(400, "Quá nhiều ảnh.", "photos", "Tối đa " + MAX_PHONE_FRAMES + " ảnh.");
         }
-        if (bytes.length < 3 || (bytes[0] & 0xFF) != 0xFF || (bytes[1] & 0xFF) != 0xD8 || (bytes[2] & 0xFF) != 0xFF) {
-            throw ProblemException.field(400, "Ảnh không hợp lệ.", "photo", "Ảnh phải là JPEG — chụp lại ảnh.");
+        List<byte[]> out = new ArrayList<>();
+        for (String text : texts) {
+            String b64 = text == null ? "" : text.trim();
+            int comma = b64.startsWith("data:") ? b64.indexOf(',') : -1;
+            if (comma >= 0) b64 = b64.substring(comma + 1);
+            byte[] bytes;
+            try {
+                bytes = java.util.Base64.getDecoder().decode(b64);
+            } catch (IllegalArgumentException e) {
+                throw ProblemException.field(400, "Ảnh không hợp lệ.", "photos", "Chụp lại ảnh.");
+            }
+            if (bytes.length < 3 || (bytes[0] & 0xFF) != 0xFF || (bytes[1] & 0xFF) != 0xD8
+                    || (bytes[2] & 0xFF) != 0xFF) {
+                throw ProblemException.field(400, "Ảnh không hợp lệ.", "photos", "Ảnh phải là JPEG — chụp lại ảnh.");
+            }
+            if (bytes.length > MAX_PHOTO_BYTES) {
+                throw ProblemException.field(400, "Ảnh quá lớn.", "photos",
+                        "Mỗi ảnh tối đa " + MAX_PHOTO_BYTES / 1024 + " KB.");
+            }
+            out.add(bytes);
         }
-        if (bytes.length > MAX_PHOTO_BYTES) {
-            throw ProblemException.field(400, "Ảnh quá lớn.", "photo", "Ảnh tối đa " + MAX_PHOTO_BYTES / 1024 + " KB.");
-        }
-        return bytes;
+        return out;
+    }
+
+    /** Photos of the employee's active face profile (main photo first), at most 3. */
+    @SuppressWarnings("unchecked")
+    private List<byte[]> registeredFace(long tenantId, long employeeId) {
+        return (List<byte[]>) em.createNativeQuery("""
+                        select ph.photo from face_profiles f
+                          join face_profile_photos ph on ph.tenant_id = f.tenant_id and ph.profile_id = f.id
+                         where f.tenant_id = :t and f.employee_id = :e and f.status = 'active'
+                         order by (ph.seq = f.main_photo_seq) desc, ph.seq limit 3""")
+                .setParameter("t", tenantId).setParameter("e", employeeId).getResultList();
+    }
+
+    private static String faceMessage(String reason) {
+        return switch (reason == null ? "" : reason) {
+            case "khong-thay-mat" -> "Không thấy khuôn mặt — nhìn thẳng vào camera, đủ sáng rồi thử lại.";
+            case "nhieu-nguoi" -> "Có nhiều người trong khung hình — chỉ để một mình bạn.";
+            case "mat-qua-nho" -> "Mặt quá nhỏ — đưa camera lại gần hơn.";
+            case "nghi-gia" -> "Nghi dùng ảnh thay mặt thật — quét bằng khuôn mặt thật.";
+            default -> "Khuôn mặt không khớp với hồ sơ đã đăng ký — nhìn thẳng vào camera rồi thử lại.";
+        };
     }
 
     /** The selfie of a phone punch, as a data URL, for a manager of the punch's club. */

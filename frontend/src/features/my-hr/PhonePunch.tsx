@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, MapPin } from 'lucide-react';
+import { Camera, MapPin, ScanFace } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, HopThoai, Pill, toast } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -13,9 +13,13 @@ import { invalidateAffected } from '@/lib/query/keys';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { myHrApi } from './api';
 
-/* Punch in / out on my own phone ("Của tôi" › Chấm công): a selfie from the front camera plus the GPS position.
-   The backend records it at the nearest club that has a position (set on the club screen), only within that
-   club's radius; the first punch of the day is clock-in, the latest is clock-out. */
+/* Punch in / out on my own phone ("Của tôi" › Chấm công): scan my face with the front camera plus the GPS
+   position. The backend checks the frames against my registered face (Nhân viên › Chấm công › Đăng ký khuôn mặt)
+   and records the punch at the nearest club that has a position, only within that club's radius; the first
+   punch of the day is clock-in, the latest is clock-out. */
+
+const FRAMES = 3;
+const FRAME_GAP_MS = 300;
 
 function newKey(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -47,7 +51,6 @@ function PunchDialog({ onClose }: { onClose: () => void }) {
   const reportError = useBaoLoiGhi();
   const { video, sanSang, loi: cameraError } = useCamera(true);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const key = useRef(newKey());
   const [fix, setFix] = useState<Fix | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [locating, setLocating] = useState(true);
@@ -85,17 +88,26 @@ function PunchDialog({ onClose }: { onClose: () => void }) {
     onError: reportError,
   });
   const err = punch.error instanceof ApiError ? punch.error : null;
-  const fieldErr = err ? (err.fieldError('location') ?? err.fieldError('photo')) : undefined;
+  const fieldErr = err ? (err.fieldError('location') ?? err.fieldError('photos')) : undefined;
+  const [scanning, setScanning] = useState(false);
 
-  function submit() {
+  async function submit() {
     const v = video.current;
-    if (!v || !canvas.current || !fix) return;
+    const c = canvas.current;
+    if (!v || !c || !fix) return;
+    setScanning(true);
+    const photos: string[] = [];
+    for (let i = 0; i < FRAMES; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, FRAME_GAP_MS));
+      photos.push(chupKhung(v, c));
+    }
+    setScanning(false);
     punch.mutate({
       latitude: fix.latitude,
       longitude: fix.longitude,
       accuracy: fix.accuracy,
-      photo: chupKhung(v, canvas.current),
-      idempotencyKey: key.current,
+      photos,
+      idempotencyKey: newKey(),
     });
   }
 
@@ -110,6 +122,7 @@ function PunchDialog({ onClose }: { onClose: () => void }) {
         </div>
         <canvas ref={canvas} className="hidden" />
         {cameraError ? <p className="text-sm text-bad">{t(cameraError)}</p> : null}
+        <p className="text-xs text-muted">{t('myHr.punch.lookHint')}</p>
 
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <MapPin className="h-4 w-4 text-muted" aria-hidden />
@@ -137,9 +150,9 @@ function PunchDialog({ onClose }: { onClose: () => void }) {
           <Button variant="ghost" onClick={onClose}>
             {t('action.huy')}
           </Button>
-          <Button disabled={!sanSang || !fix || punch.isPending} onClick={submit}>
-            <Camera className="h-4 w-4" aria-hidden />
-            {punch.isPending ? t('myHr.punch.sending') : t('myHr.punch.submit')}
+          <Button disabled={!sanSang || !fix || scanning || punch.isPending} onClick={() => void submit()}>
+            <ScanFace className="h-4 w-4" aria-hidden />
+            {scanning ? t('myHr.punch.scanning') : punch.isPending ? t('myHr.punch.sending') : t('myHr.punch.submit')}
           </Button>
         </div>
       </div>

@@ -126,6 +126,10 @@ app:
   face-webhook:
     # V60: khoá HMAC chung với face-bridge (WEBHOOK_SECRET). Trống = từ chối mọi webhook máy khuôn mặt (401).
     secret: ${CRM_FACE_WEBHOOK_SECRET:}
+  face-match:
+    # Dịch vụ nhận diện khuôn mặt webcam (poc/face-checkin, POST /api/so-sanh) — nhân viên chấm công bằng điện thoại
+    # phải khớp khuôn mặt đã đăng ký. Trống = tắt (chấm công điện thoại báo "chưa bật nhận diện").
+    url: ${FACE_URL:}
   pii:
     # Khoá AES-256 (Base64, 32 byte) mã hoá CCCD. Môi trường thật đặt APP_PII_KEY; mất khoá = không giải mã được CCCD đã lưu.
     key: ${APP_PII_KEY:wwg5Pw6Sw6W742aMUxsf4oXZVyxp7eW6UIwAV8iSGnA=}

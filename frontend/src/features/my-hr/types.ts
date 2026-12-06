@@ -52,8 +52,8 @@ export interface PhonePunchInput {
   longitude: number;
   /** Accuracy reported by the browser, metres. */
   accuracy?: number;
-  /** JPEG data URL. */
-  photo: string;
+  /** 2–5 camera frames (JPEG data URLs), checked against my registered face; the first is kept. */
+  photos: string[];
   idempotencyKey: string;
 }
 
