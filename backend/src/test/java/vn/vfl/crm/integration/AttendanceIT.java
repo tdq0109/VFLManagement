@@ -210,7 +210,7 @@ class AttendanceIT {
     }
 
     @Test
-    @DisplayName("phone punch: GPS within the nearest club's radius and the face matching the registered profile; selfie for the manager")
+    @DisplayName("phone punch: GPS within the club radius and the face matching the registered profile; session auto-approved; selfie for the manager")
     void phonePunch() throws Exception {
         long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
         signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
@@ -256,6 +256,8 @@ class AttendanceIT {
         assertThat(ok.locationId()).isEqualTo(String.valueOf(b1));
         assertThat(ok.distanceMeters()).isBetween(40, 70);
         assertThat(ok.clockInAt()).isNotNull();
+        assertThat(me.myAttendance(null).approvalStatus())
+                .as("face-verified phone punch approves the day without a shift or clock-out").isEqualTo("approved");
         assertThat(me.punchFromPhone(phone(21.0290, 105.8048, "tap-3")).duplicate()).as("same key").isTrue();
         assertThat(me.punchFromPhone(phone(21.0290, 105.8048, "tap-4")).duplicate()).as("within 60 s").isTrue();
         assertThat(number("SELECT count(*) FROM attendance_punches WHERE tenant_id = " + TENANT)).isEqualTo(1);

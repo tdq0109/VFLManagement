@@ -40,8 +40,8 @@ import java.util.Set;
  *   <li>The session is matched with the day's shifts: minutes late against the first shift start, minutes left
  *       early against the last shift end. With a shift, clock-in inside the window
  *       ({@code attendance_early_minutes} / {@code attendance_late_minutes}) and a clock-out, the session is
- *       approved automatically; otherwise it stays pending. A session a manager already decided keeps its
- *       status. Lateness is only recorded [GĐ-06].</li>
+ *       approved automatically; so is a session with a face-verified phone punch (V78). Otherwise it stays
+ *       pending. A session a manager already decided keeps its status. Lateness is only recorded [GĐ-06].</li>
  * </ol>
  */
 @Service
@@ -238,6 +238,9 @@ public class AttendanceService {
             valid = clockOut != null && !clockIn.isBefore(start.minusMinutes(before))
                     && !clockIn.isAfter(start.plusMinutes(after));
         }
+        // A phone punch is recorded only after the face matched the registered profile (V78): the session of that
+        // day is approved automatically, shift or not. Late / early-leave minutes are still recorded.
+        if (!valid) valid = hasPhonePunch(tenantId, employeeId, dayStart);
         em.createNativeQuery("""
                         update employee_attendance
                            set employee_shift_id = cast(:shift as bigint), late_minutes = cast(:late as integer),
@@ -250,6 +253,15 @@ public class AttendanceService {
                 .setParameter("shift", shiftId).setParameter("late", late).setParameter("early", early)
                 .setParameter("valid", valid).setParameter("t", tenantId).setParameter("id", sessionId)
                 .executeUpdate();
+    }
+
+    private boolean hasPhonePunch(long tenantId, long employeeId, OffsetDateTime dayStart) {
+        return !em.createNativeQuery("""
+                        select 1 from attendance_punches
+                         where tenant_id = :t and employee_id = :e and source = :src
+                           and punched_at >= :from and punched_at < :to limit 1""")
+                .setParameter("t", tenantId).setParameter("e", employeeId).setParameter("src", SOURCE_MOBILE)
+                .setParameter("from", dayStart).setParameter("to", dayStart.plusDays(1)).getResultList().isEmpty();
     }
 
     private static PunchResult duplicate(long punchId, Session s) {
