@@ -120,7 +120,7 @@ public class LenhKhuonMatBridge {
         byte[] photo = null;
         if (capture && ok) {
             try {
-                photo = ThietBiKhuonMatService.docAnh(photoBase64);
+                photo = ThietBiKhuonMatService.readDevicePhoto(photoBase64);
             } catch (ProblemException e) {
                 ok = false;
                 ma = "photo";

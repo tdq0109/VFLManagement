@@ -124,7 +124,8 @@ export function FormDangKyKhuonMat({
   const [dongY, setDongY] = useState(false);
   const [ketQua, setKetQua] = useState<DongKetQua[]>([]);
   const [dangGui, setDangGui] = useState(false);
-  /* Photo source: browser camera / files, or the door device takes the photo itself (Hikvision over ISUP). */
+  /* Photo source: browser camera / files, or the door device takes the photo itself (Hikvision over ISUP; Dahahi
+     sends its own snapshot of an unknown face). */
   const [source, setSource] = useState<'photos' | 'device'>('photos');
   const [captureDevice, setCaptureDevice] = useState('');
   /* Capture sent to a door device: which device, and the timestamp of that device's previous command, so the list

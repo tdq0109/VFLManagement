@@ -4629,7 +4629,7 @@
   "khuonMat.hs.nguonAnh": "Ảnh / camera máy tính",
   "khuonMat.hs.nguonMay": "Chụp bằng máy cửa",
   "khuonMat.hs.mayChup": "Máy chụp",
-  "khuonMat.hs.mayChupGoiY": "Bấm Lưu, rồi mời người đứng trước máy và nhìn vào camera (máy chờ khoảng 1 phút). Ảnh máy chụp được lưu vào hồ sơ. Chỉ máy Hikvision hỗ trợ.",
+  "khuonMat.hs.mayChupGoiY": "Bấm Lưu, rồi mời người đứng trước máy và nhìn vào camera (máy chờ khoảng 1 phút). Ảnh máy chụp được lưu vào hồ sơ. Máy Dahahi lấy ảnh khi thấy gương mặt lạ, nên chỉ để một người đứng trước máy.",
   "khuonMat.hs.daGuiLenhChup": "Đã lưu hồ sơ và gửi lệnh chụp tới máy {ten} — mời người đứng trước máy.",
   "khuonMat.hs.choChupTrenMay": "chờ chụp trên máy",
   "khuonMat.hs.dangChoChup": "Đang chờ máy {ten} chụp — mời người đứng trước máy và nhìn vào camera (tối đa khoảng 1 phút).",

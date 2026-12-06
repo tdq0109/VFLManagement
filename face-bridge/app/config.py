@@ -52,6 +52,8 @@ class Settings:
     command_poll_seconds: float = float(os.getenv("COMMAND_POLL_SECONDS", "5"))
     command_gap_seconds: float = float(os.getenv("COMMAND_GAP_SECONDS", "2"))
     command_ack_timeout: float = float(os.getenv("COMMAND_ACK_TIMEOUT", "20"))
+    # CaptureFace on MQTT devices: how long to wait for the device to send a picture of the person's face.
+    capture_seconds: int = int(os.getenv("CAPTURE_SECONDS", "60"))
 
     offline_alert_seconds: int = int(os.getenv("OFFLINE_ALERT_SECONDS", "180"))
     monitor_interval: int = int(os.getenv("MONITOR_INTERVAL", "20"))

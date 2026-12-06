@@ -421,7 +421,7 @@ class ThietBiKhuonMatIT {
             assertThat(x.info()).containsEntry("customId", ma).doesNotContainKey("pic");
         });
         long id = Long.parseLong(lay.getFirst().id());
-        String photo = jpeg(352, 432);
+        String photo = jpeg(120, 160); // Dahahi: the device's own 120×160 face crop (Hikvision sends more)
         assertThat(lenh.ketQua(may, id, true, "200", "ok", "CUS7413", photo)).isEqualTo("done");
 
         assertThat(so("SELECT count(*) FROM face_profile_photos WHERE tenant_id = " + TENANT
@@ -442,6 +442,16 @@ class ThietBiKhuonMatIT {
         long id2 = Long.parseLong(lenh.lay(may, 3).getFirst().id());
         assertThat(lenh.ketQua(may, id2, false, "timeout", "Khong chup duoc", null, null)).isEqualTo("failed");
         assertThat(so("SELECT count(*) FROM face_profile_photos WHERE profile_id = " + h2.id())).isZero();
+
+        // Device photo below the 100 px minimum: the command fails, nothing is stored.
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        long c = khach("Chụp Ảnh Bé", "0909976032");
+        KhuonMatViews.HoSoKhuonMat h3 = hoSo.luu(new KhuonMatViews.DangKyHoSo(String.valueOf(c), null, List.of(), null,
+                true, List.of(), may1));
+        SecurityContextHolder.clearContext();
+        long id3 = Long.parseLong(lenh.lay(may, 3).getFirst().id());
+        assertThat(lenh.ketQua(may, id3, true, "200", "ok", "CUS7414", jpeg(60, 80))).isEqualTo("failed");
+        assertThat(so("SELECT count(*) FROM face_profile_photos WHERE profile_id = " + h3.id())).isZero();
     }
 
     @Test
