@@ -48,6 +48,8 @@ public class ThietBiKhuonMatService {
     static final String VAI_TRO_MAY = "THIET_BI";
     static final String TEN_VAI_TRO_MAY = "Thiết bị (tài khoản máy chấm công)";
     static final Set<String> MUC_DICH = Set.of("member_checkin", "staff_attendance", "both");
+    /** Supported device models: Dahahi (MQTT) and Hikvision (ISUP). */
+    static final Set<String> MODELS = Set.of("DAH1017", "DS-K1T670");
     static final Set<String> TRANG_THAI = Set.of("received", "processed", "denied", "duplicate", "unmapped", "stale",
             "ignored", "error");
     /** Ghép tay xong thì xử lý lại sự kiện chưa ghép của người đó trong khoảng này. */
@@ -133,7 +135,7 @@ public class ThietBiKhuonMatService {
                         values (:t, :b, :sn, :model, cast(:ten as varchar), :md, :u, cast(:ng as numeric), :cu, :on, :nguoi)
                         returning id""")
                 .setParameter("t", n.tenantId).setParameter("b", clb).setParameter("sn", sn)
-                .setParameter("model", LeadFlow.trimToNull(in.model()) == null ? "DAH1017" : in.model().trim())
+                .setParameter("model", model(in.model(), "DAH1017"))
                 .setParameter("ten", LeadFlow.trimToNull(in.ten())).setParameter("md", mucDich)
                 .setParameter("u", userId).setParameter("ng", nguong(in.nguongTuongDong()))
                 .setParameter("cu", giayCu(in.giayCu(), 600))
@@ -169,7 +171,7 @@ public class ThietBiKhuonMatService {
                          where tenant_id = :t and id = :id""")
                 .setParameter("b", clb).setParameter("ten", LeadFlow.trimToNull(in.ten()) != null ? in.ten().trim() : (String) cu[3])
                 .setParameter("md", mucDich(in.mucDich(), (String) cu[4]))
-                .setParameter("model", LeadFlow.trimToNull(in.model()) != null ? in.model().trim() : (String) cu[5])
+                .setParameter("model", model(in.model(), (String) cu[5]))
                 .setParameter("ng", nguong(in.nguongTuongDong()))
                 .setParameter("cu", giayCu(in.giayCu(), ((Number) cu[6]).intValue()))
                 .setParameter("on", in.hoatDong() == null ? Boolean.TRUE.equals(cu[7]) : in.hoatDong())
@@ -695,6 +697,16 @@ public class ThietBiKhuonMatService {
         return new KhuonMatViews.NguoiTrenMay(str(r[0]), (String) r[1], (String) r[2], (String) r[3], (String) r[4],
                 ((Number) r[5]).longValue(), iso(r[6]), ((Number) r[7]).longValue(), loai, str(r[8]), (String) r[9],
                 (String) r[10], str(r[11]), (String) r[12], (String) r[13], (String) r[14]);
+    }
+
+    private static String model(String v, String fallback) {
+        String s = LeadFlow.trimToNull(v);
+        if (s == null) return fallback;
+        if (!MODELS.contains(s)) {
+            throw ProblemException.field(400, "Loại máy không hợp lệ.", "model",
+                    "Chọn Dahahi DAH1017 hoặc Hikvision DS-K1T670.");
+        }
+        return s;
     }
 
     private static String mucDich(String v, String macDinh) {
