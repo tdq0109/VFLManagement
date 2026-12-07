@@ -61,6 +61,12 @@ public final class LeadFlow {
     /** Mã lỗi CRM-10. */
     public static final String LOI_CHUYEN = "INVALID_STAGE_CHANGE";
     public static final String LOI_WON = "WON_SET_BY_SYSTEM_ONLY";
+    /** S-30B: the lead is at a step it cannot return from. */
+    public static final String LOI_QUAY_LAI = "CANNOT_GO_BACK";
+    /** S-30B: a confirmed receipt or an issued contract exists. */
+    public static final String LOI_QUAY_LAI_DA_THU = "ROLLBACK_BLOCKED_BY_PAYMENT";
+    /** S-30B: prefix of lead_stage_history.idempotency_key on manual return rows; the return report counts these. */
+    public static final String KHOA_QUAY_LAI = "quay-lai:";
 
     public static final Map<String, Integer> THU_TU = Map.of(
             NEW, 0, ASSIGNED, 1, CONTACTED, 2, APPOINTMENT, 3, VISITED, 4,
@@ -103,6 +109,15 @@ public final class LeadFlow {
         Integer a = THU_TU.get(tu);
         Integer b = THU_TU.get(den);
         return a != null && b != null && MO.contains(den) && b > a;
+    }
+
+    /**
+     * The step a lead returns to (S-30B): the open step just before the current one, but never back to
+     * {@code new} — a lead with an owner is {@code assigned} at the earliest. Null when there is none.
+     */
+    public static String buocTruoc(String stage) {
+        int i = MO.indexOf(stage);
+        return i >= 2 ? MO.get(i - 1) : null;
     }
 
     /**

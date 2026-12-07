@@ -85,4 +85,17 @@ class LeadFlowTest {
         assertThat(LeadFlow.stagesCuaBuoc(null)).isNull();
         assertThatThrownBy(() -> LeadFlow.stagesCuaBuoc("caring")).isInstanceOf(ProblemException.class);
     }
+
+    @Test
+    @DisplayName("S-30B: quay lại đúng một bước; Mới và Đã giao không có bước trước; lead đóng thì không")
+    void buocTruoc() {
+        assertThat(LeadFlow.buocTruoc("contacted")).isEqualTo("assigned");
+        assertThat(LeadFlow.buocTruoc("appointment")).isEqualTo("contacted");
+        assertThat(LeadFlow.buocTruoc("consulting")).isEqualTo("trial");
+        assertThat(LeadFlow.buocTruoc("assigned")).isNull();
+        assertThat(LeadFlow.buocTruoc("new")).isNull();
+        assertThat(LeadFlow.buocTruoc("won")).isNull();
+        assertThat(LeadFlow.buocTruoc("lost")).isNull();
+        assertThat(LeadFlow.buocTruoc(null)).isNull();
+    }
 }

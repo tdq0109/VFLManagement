@@ -6,6 +6,8 @@ import type {
   DanhMucLead,
   DenClbInput,
   ChuyenGiaiDoanInput,
+  QuayLaiInput,
+  BaoCaoQuayLai,
   DongLeadInput,
   GiaoSaleInput,
   HoSoInput,
@@ -81,6 +83,8 @@ export interface LeadApi {
   dongLead(id: string, input: DongLeadInput): Promise<LeadChiTiet>;
   /** CRM-10: chuyển tới giai đoạn phía sau. */
   chuyenGiaiDoan(id: string, input: ChuyenGiaiDoanInput): Promise<LeadChiTiet>;
+  /** S-30B: quay lại bước trước, bắt buộc lý do. */
+  quayLai(id: string, input: QuayLaiInput): Promise<LeadChiTiet>;
   doVeMbs(id: string): Promise<LeadChiTiet>;
   moCoHoiMoi(id: string): Promise<LeadChiTiet>;
 }
@@ -138,6 +142,7 @@ const leadDotnetApi: LeadApi = {
   chotDangKy: (id, input) => api.post(`${BASE}/${id}/chot`, input),
   dongLead: (id, input) => api.post(`${BASE}/${id}/dong`, input),
   chuyenGiaiDoan: (id, input) => api.post(`${BASE}/${id}/giai-doan`, input),
+  quayLai: (id, input) => api.post(`${BASE}/${id}/quay-lai`, input),
   doVeMbs: (id) => api.post(`${BASE}/${id}/do-mbs`),
   moCoHoiMoi: (id) => api.post(`${BASE}/${id}/co-hoi-moi`),
 };
@@ -163,6 +168,11 @@ export const hieuSuatApi = {
   /** Lead tạo trong kỳ theo nguồn → nguồn chi tiết. */
   theoNguon(p: Omit<HieuSuatParams, 'vaiTro'>): Promise<HieuSuatTheoNguon> {
     return api.get(`${BASE}/hieu-suat/theo-nguon`, { query: { ky: p.ky, locationId: p.locationId } });
+  },
+
+  /** S-30B: số lần quay lại bước trước theo người (Quản lý trở lên). */
+  quayLai(p: Omit<HieuSuatParams, 'vaiTro'>): Promise<BaoCaoQuayLai> {
+    return api.get(`${BASE}/hieu-suat/quay-lai`, { query: { ky: p.ky, locationId: p.locationId } });
   },
 
   datChiTieu(input: DatChiTieuInput): Promise<void> {

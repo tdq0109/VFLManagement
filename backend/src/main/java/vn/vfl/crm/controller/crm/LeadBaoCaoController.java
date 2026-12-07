@@ -21,6 +21,7 @@ import vn.vfl.crm.service.crm.lead.LeadNguonService;
  * <ul>
  *   <li>{@code GET  /lead/hieu-suat}              hiệu suất bán hàng của đội (Quản lý trở lên)</li>
  *   <li>{@code GET  /lead/hieu-suat/cua-toi}      số của chính người gọi (Sale/PT)</li>
+ *   <li>{@code GET  /lead/hieu-suat/quay-lai}     số lần quay lại bước trước theo người (Quản lý trở lên)</li>
  *   <li>{@code GET  /lead/hieu-suat/theo-nguon}   lead tạo trong kỳ theo nguồn → nguồn chi tiết</li>
  *   <li>{@code PUT  /lead/hieu-suat/chi-tieu}     đặt / xoá chỉ tiêu doanh số tháng của một người</li>
  *   <li>{@code GET  /lead/nguon}                  danh mục nguồn (cả nguồn đang ẩn)</li>
@@ -56,6 +57,13 @@ public class LeadBaoCaoController {
             @RequestParam(required = false) String ky,
             @RequestParam(required = false) String locationId) {
         return hieuSuat.cuaToi(ky, locationId);
+    }
+
+    @GetMapping("/hieu-suat/quay-lai")
+    public HieuSuatViews.BaoCaoQuayLai quayLai(
+            @RequestParam(required = false) String ky,
+            @RequestParam(required = false) String locationId) {
+        return hieuSuat.quayLaiTheoNguoi(ky, locationId);
     }
 
     @GetMapping("/hieu-suat/theo-nguon")

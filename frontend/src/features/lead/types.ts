@@ -55,6 +55,11 @@ export interface NhanVienRutGon {
   locationId: string;
 }
 
+/** Who can own a lead: a Sale or a PT coach. One row per employee and club. */
+export interface NguoiPhuTrach extends NhanVienRutGon {
+  nhom: 'sale' | 'pt';
+}
+
 export interface DichVu {
   id: string;
   ten: string;
@@ -570,6 +575,8 @@ export interface DanhMucLead {
   nguonChiTiet: NguonChiTiet[];
   sale: NhanVienRutGon[];
   hlv: NhanVienRutGon[];
+  /** Sale + PT coaches in one list for the owner picker. Older servers and mock data omit it. */
+  phuTrach?: NguoiPhuTrach[];
   dichVu: DichVu[];
   lyDoKhongDangKy: string[];
   /** Danh mục Quan tâm / Mục tiêu của hồ sơ (tenant ghi đè được qua
@@ -757,6 +764,18 @@ export interface ChotDangKyInput {
 
 export interface DongLeadInput {
   lyDo: string;
+}
+
+/** S-30B: quay lại bước trước; lý do bắt buộc. Lỗi 409 ROLLBACK_BLOCKED_BY_PAYMENT khi đã có phiếu thu / hợp đồng phát hành. */
+export interface QuayLaiInput {
+  lyDo: string;
+}
+
+/** S-30B: số lần quay lại bước trước, theo người thực hiện (Quản lý trở lên). */
+export interface BaoCaoQuayLai {
+  ky: string;
+  tong: number;
+  nguoi: { nguoiId: string; hoTen: string; soLan: number; lanCuoi: string }[];
 }
 
 /** CRM-10: sale chuyển giai đoạn (chỉ tiến, không gồm Thành công / Không thành công). */

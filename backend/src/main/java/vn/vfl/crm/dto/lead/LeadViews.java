@@ -225,11 +225,15 @@ public final class LeadViews {
             List<NguonDem> theoNguon,
             Map<String, Long> locNhanh) {}
 
+    /** Lead owner choice: {@code nhom} is {@code sale} or {@code pt}. One row per employee and club. */
+    public record NguoiPhuTrach(String id, String hoTen, String vaiTro, String locationId, String nhom) {}
+
     public record DanhMucLead(
             List<NguonLead> nguon,
             List<NguonChiTiet> nguonChiTiet,
             List<NhanVienRutGon> sale,
             List<NhanVienRutGon> hlv,
+            List<NguoiPhuTrach> phuTrach,
             List<DichVu> dichVu,
             List<String> lyDoKhongDangKy,
             List<MucDanhMuc> quanTam,
