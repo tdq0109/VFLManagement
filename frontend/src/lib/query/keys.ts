@@ -191,6 +191,8 @@ export const keys = {
     monitor: (locationId: string, date: string) => ['attendance', 'monitor', locationId, date] as const,
     punches: (locationId: string, employeeId: string, date: string) =>
       ['attendance', 'punches', locationId, employeeId, date] as const,
+    log: (locationId: string, from: string, to: string, search: string, page: number, pageSize: number) =>
+      ['attendance', 'log', locationId, from, to, search, page, pageSize] as const,
   },
   /* Máy chấm công khuôn mặt (V60) — máy, nhật ký sự kiện, người trên máy. */
   thietBiKhuonMat: {

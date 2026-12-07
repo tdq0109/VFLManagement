@@ -10,13 +10,17 @@ import { fmtDate, fmtTime, toIsoDate } from '@/lib/format';
 import { keys } from '@/lib/query/keys';
 import { DangKyOffThe, DonPhepThe, XepCaKhu } from '@/features/nhan-vien';
 import { useHuyDon } from '@/features/nhan-vien/hooks/useNhanSuMutations';
+import { PunchPhotoButton } from '@/features/attendance/PunchPhotoButton';
+import { firstAndLast } from '@/features/attendance/firstLast';
 import { myHrApi } from './api';
+import { PhonePunch } from './PhonePunch';
 import type { LeaveStatus } from './types';
 
 /* "Của tôi" (S-08): for every account linked to an employee, no HR permission needed.
      Xin nghỉ & OFF   register next week's day off, request leave, see own requests and the annual balance;
                       the request goes to the direct manager of the primary position (BR-NS-02)
-     Chấm công        own attendance of a day: shift, session folded from every punch source, punches
+     Chấm công        punch in / out on my phone (selfie + GPS, within the club radius); own attendance of a
+                      day: shift, session folded from every punch source, punches
      Lịch làm         own work schedule (same view as Lịch PT › Lịch làm của tôi)
    The tab is on the URL (?tab=). */
 
@@ -139,59 +143,67 @@ function AttendanceTab() {
   const q = useQuery({ queryKey: keys.my.attendance(date), queryFn: () => myHrApi.attendance(date) });
   const d = q.data;
   return (
-    <Card className="space-y-3">
-      <label className="text-xs text-muted">
-        {t('attendance.date')}
-        <NgayInput
-          className="field mt-1 h-9 w-36 max-xl:h-10"
-          value={date}
-          onChange={(e) => setDate(e.target.value || toIsoDate(new Date()))}
-        />
-      </label>
-      <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
-        {d ? (
-          <div className="space-y-3">
-            <dl className="grid gap-3 text-sm sm:grid-cols-4">
-              <div>
-                <dt className="text-xs text-muted">{t('attendance.col.shift')}</dt>
-                <dd>{d.shiftStartAt ? `${fmtTime(d.shiftStartAt)}–${fmtTime(d.shiftEndAt)}` : t('myHr.attendance.noShift')}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">{t('attendance.col.clockIn')}</dt>
-                <dd>{d.clockInAt ? fmtTime(d.clockInAt) : '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">{t('attendance.col.clockOut')}</dt>
-                <dd>{d.clockOutAt ? fmtTime(d.clockOutAt) : '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">{t('attendance.col.status')}</dt>
-                <dd className="flex flex-wrap gap-1">
-                  {d.lateMinutes ? <Pill tone="warn">{t('attendance.status.lateBy', { n: d.lateMinutes })}</Pill> : null}
-                  {d.earlyLeaveMinutes ? (
-                    <Pill tone="warn">{t('attendance.status.leftEarlyBy', { n: d.earlyLeaveMinutes })}</Pill>
-                  ) : null}
-                  {d.approvalStatus ? <Pill>{t(`myHr.approval.${d.approvalStatus}`)}</Pill> : '—'}
-                </dd>
-              </div>
-            </dl>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t('attendance.col.punches')}</h3>
-            {d.punches.length ? (
-              <ul className="divide-y divide-line rounded-card border border-line">
-                {d.punches.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                    <span className="font-medium tabular-nums">{fmtTime(p.punchedAt)}</span>
-                    <span className="text-muted">{t(`attendance.source.${p.source}`)}</span>
-                    <span className="text-xs text-muted">{p.locationName ?? ''}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted">{t('myHr.attendance.noPunches')}</p>
-            )}
-          </div>
-        ) : null}
-      </QueryState>
-    </Card>
+    <div className="space-y-4">
+      <PhonePunch />
+      <Card className="space-y-3">
+        <label className="text-xs text-muted">
+          {t('attendance.date')}
+          <NgayInput
+            className="field mt-1 h-9 w-36 max-xl:h-10"
+            value={date}
+            onChange={(e) => setDate(e.target.value || toIsoDate(new Date()))}
+          />
+        </label>
+        <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => void q.refetch()}>
+          {d ? (
+            <div className="space-y-3">
+              <dl className="grid gap-3 text-sm sm:grid-cols-4">
+                <div>
+                  <dt className="text-xs text-muted">{t('attendance.col.shift')}</dt>
+                  <dd>{d.shiftStartAt ? `${fmtTime(d.shiftStartAt)}–${fmtTime(d.shiftEndAt)}` : t('myHr.attendance.noShift')}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">{t('attendance.col.clockIn')}</dt>
+                  <dd>{d.clockInAt ? fmtTime(d.clockInAt) : '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">{t('attendance.col.clockOut')}</dt>
+                  <dd>{d.clockOutAt ? fmtTime(d.clockOutAt) : '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">{t('attendance.col.status')}</dt>
+                  <dd className="flex flex-wrap gap-1">
+                    {d.lateMinutes ? <Pill tone="warn">{t('attendance.status.lateBy', { n: d.lateMinutes })}</Pill> : null}
+                    {d.earlyLeaveMinutes ? (
+                      <Pill tone="warn">{t('attendance.status.leftEarlyBy', { n: d.earlyLeaveMinutes })}</Pill>
+                    ) : null}
+                    {d.approvalStatus ? <Pill>{t(`myHr.approval.${d.approvalStatus}`)}</Pill> : '—'}
+                  </dd>
+                </div>
+              </dl>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t('attendance.col.punches')}</h3>
+              {d.punches.length ? (
+                <ul className="divide-y divide-line rounded-card border border-line">
+                  {firstAndLast(d.punches).map(({ punch: p, kind }) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <Pill tone={kind === 'in' ? 'ok' : 'default'}>{t(`attendance.log.kind.${kind}`)}</Pill>
+                      <span className="font-medium tabular-nums">{fmtTime(p.punchedAt)}</span>
+                      <span className="text-muted">{t(`attendance.source.${p.source}`)}</span>
+                      <span className="text-xs text-muted">
+                        {p.locationName ?? ''}
+                        {p.distanceMeters != null ? ` · ${t('attendance.distance', { m: p.distanceMeters })}` : ''}
+                      </span>
+                      {p.hasPhoto ? <PunchPhotoButton punchId={p.id} load={myHrApi.photo} /> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">{t('myHr.attendance.noPunches')}</p>
+              )}
+            </div>
+          ) : null}
+        </QueryState>
+      </Card>
+    </div>
   );
 }

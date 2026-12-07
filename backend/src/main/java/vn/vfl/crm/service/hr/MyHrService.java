@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.hr.AttendanceViews;
 import vn.vfl.crm.dto.hr.MeViews;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
 import vn.vfl.crm.entity.hr.LeaveRequest;
@@ -58,6 +59,23 @@ public class MyHrService {
         NhanVienService.Ctx c = employees.ctx();
         NhanVienService.HoSo me = self(c);
         return attendance.dayOf(c.tenantId(), me.e().getId(), me.e().getHomeBranch().getId(), date);
+    }
+
+    /** Punch in / out on my own phone: selfie + GPS position, within the radius of the nearest club (V78). */
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    public AttendanceViews.PhonePunchResult punchFromPhone(AttendanceViews.PhonePunchInput in) {
+        NhanVienService.Ctx c = employees.ctx();
+        NhanVienService.HoSo me = self(c);
+        return attendance.punchFromPhone(c.tenantId(), me.e().getId(), c.userId(), in);
+    }
+
+    /** The selfie of one of my phone punches. */
+    @Transactional(readOnly = true)
+    @PreAuthorize("isAuthenticated()")
+    public AttendanceViews.PunchPhoto myPunchPhoto(String punchId) {
+        NhanVienService.Ctx c = employees.ctx();
+        return attendance.ownPunchPhoto(c.tenantId(), self(c).e().getId(), punchId);
     }
 
     private NhanVienService.HoSo self(NhanVienService.Ctx c) {

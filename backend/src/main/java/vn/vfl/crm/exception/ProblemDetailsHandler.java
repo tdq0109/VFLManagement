@@ -71,6 +71,7 @@ public class ProblemDetailsHandler {
             Map.entry("uq_pt_session_reviews_booking", "Buổi này đã được xác nhận."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
+            Map.entry("ck_branches_position", "Vị trí CLB không hợp lệ hoặc bán kính chấm công ngoài 20–5000 m."),
             Map.entry("ck_leave_requests_day_part", "Nghỉ nửa buổi chỉ chọn cho đơn một ngày (không áp cho OFF tuần)."),
             Map.entry("ux_class_registrations_buoi", "Hội viên đã đăng ký buổi này."),
             Map.entry("ck_class_series_cancel_cutoff", "Hạn tự huỷ từ 0 đến 168 giờ."),

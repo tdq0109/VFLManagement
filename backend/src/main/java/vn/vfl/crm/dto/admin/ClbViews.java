@@ -27,7 +27,11 @@ public final class ClbViews {
                        int soNgayKhaiGio,
                        /* số phiên bản gói đang bán được ở CLB (plan_branch_access) */
                        int soGoiKhaDung,
-                       boolean coTaiKhoanNhan) {}
+                       boolean coTaiKhoanNhan,
+                       /* club position for phone punches (V78); null = not set */
+                       Double latitude, Double longitude,
+                       /* phone punches are accepted within this distance, metres */
+                       int punchRadiusMeters) {}
 
     /** Tài khoản nhận chuyển khoản của CLB (VietQR). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -53,5 +57,9 @@ public final class ClbViews {
      * giữ nguyên.
      */
     public record SuaClb(String ten, String diaChi, String dienThoai, String muiGio, Boolean hoatDong,
-                         String nganHangBin, String soTaiKhoan, String tenTaiKhoan) {}
+                         String nganHangBin, String soTaiKhoan, String tenTaiKhoan,
+                         /* position: send both to set it (from the phone / laptop GPS); null = keep */
+                         Double latitude, Double longitude,
+                         /* null = keep; 20–5000 m */
+                         Integer punchRadiusMeters) {}
 }

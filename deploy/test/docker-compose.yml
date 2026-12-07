@@ -78,6 +78,8 @@ services:
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
       # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
       CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      # Chấm công bằng điện thoại: so khuôn mặt với hồ sơ đã đăng ký qua dịch vụ face (cùng FACE_URL với frontend).
+      FACE_URL: ${FACE_URL:-}
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://test.vfl.vn}
       # Mini App A One (chỉ bản test). Trống = tắt. MA_DANG_NHAP_THU >= 24 ký tự mới bật đăng nhập thử.
       # Production cố ý KHÔNG có ba biến này.
