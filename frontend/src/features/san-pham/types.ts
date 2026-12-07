@@ -172,6 +172,8 @@ export interface SanPham {
   gioiHanMoiNguoi?: number;
   /** 03/11 — đặt cọc / trả góp: % tối thiểu phải thu để phát hành, ký, kích hoạt gói (100 = thu đủ). */
   thuToiThieuPhanTram?: number;
+  /** S-15: minimum amount to collect before activation; when set it replaces thuToiThieuPhanTram. */
+  activationMinAmount?: Vnd | null;
 
   /* PHẠM VI CLB LÀ MỘT DANH SÁCH, không phải một CLB.
 
@@ -262,6 +264,10 @@ export interface SanPhamInput {
   gioiHanMoiNguoi?: number;
   /** 03/11 — % thu tối thiểu để phát hành / kích hoạt (0–100). Bỏ trống = giữ nguyên (gói mới 100). */
   thuToiThieuPhanTram?: number;
+  /** S-15: which threshold applies; empty = keep the product's current threshold. */
+  activationMode?: ActivationMode;
+  /** S-15: minimum amount (VND) when activationMode is 'amount'. */
+  activationMinAmount?: Vnd | null;
   locationIds?: string[];
   canHopDong?: boolean;
   phiDung?: PhiDung;
@@ -393,4 +399,21 @@ export interface GiaTheoKhuyenMai {
 export interface DongBangGia {
   sanPham: SanPham;
   ap: GiaTheoKhuyenMai[];
+}
+
+/* S-15: activation threshold — a minimum amount (giá sàn) or a percentage of the line total. */
+export type ActivationMode = 'amount' | 'percent';
+
+/** PUT /san-pham/activation-threshold: the same threshold for many products. */
+export interface ActivationThresholdInput {
+  productIds: string[];
+  mode: ActivationMode;
+  amount?: Vnd;
+  percent?: number;
+}
+
+export interface ActivationThresholdResult {
+  updated: number;
+  /** Products left unchanged, with the reason (e.g. the amount is above their price). */
+  skipped: { productId: string; name: string | null; reason: string }[];
 }

@@ -108,6 +108,13 @@ public class SanPhamController {
         return commands.update(id, input);
     }
 
+    /** S-15: set the activation threshold (minimum amount or percentage) of many products at once. */
+    @PutMapping("/activation-threshold")
+    public SanPhamViews.ActivationThresholdResult setActivationThreshold(
+            @RequestBody SanPhamCommands.ActivationThresholdInput input) {
+        return commands.setActivationThreshold(input);
+    }
+
     /**
      * Bổ sung hạn dùng (tháng) cho phiên bản giá CHƯA khai thời hạn của một gói đang vướng DURATION_DEFINED
      * (thẻ "Gói chưa kích hoạt được" ở màn Hội viên). Xem SanPhamCommandService.boSungThoiHanChoGoi.
