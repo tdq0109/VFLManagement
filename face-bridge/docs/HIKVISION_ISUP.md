@@ -32,7 +32,10 @@ Mở TCP các cổng trên ở firewall của nhà cung cấp VPS. `ufw` không 
    (mặc định `/opt/vfl/isup-sdk`). Gói SDK có thể kèm `libcrypto.so`/`libssl.so` bản OpenSSL 1.0.2; khi khởi động,
    container tự dùng bản 1.1 (`scripts/docker-entrypoint.sh`), không cần sửa thư mục SDK.
 2. `.env`: `COMPOSE_PROFILES` thêm `face-isup`; `DEPLOY_SERVICES` thêm `face-isup` (bản test: `vfl-test-face-isup`);
-   điền `FACE_ISUP_PUBLIC_HOST` (IP public VPS), `FACE_ISUP_KEY` (8–16 ký tự). Cần `CRM_FACE_WEBHOOK_SECRET`.
+   điền `FACE_ISUP_PUBLIC_HOST` (tên miền trỏ về VPS, vd `erp.vfl.vn` / `test.vfl.vn`, hoặc IP public),
+   `FACE_ISUP_KEY` (8–16 ký tự). Cần `CRM_FACE_WEBHOOK_SECRET`.
+   SDK chỉ nhận IP cho địa chỉ báo động / ảnh gửi xuống máy, nên gateway tự phân giải tên miền ra IPv4 **một lần
+   lúc khởi động** (log: `dia chi bao may erp.vfl.vn (14.225.198.70)`). Đổi bản ghi DNS thì restart `face-isup`.
 3. Deploy lại. Kiểm tra: `curl -s http://127.0.0.1:8091/health` (bản test `8191`) → `"mqtt_connected": true`.
 
 ## Cấu hình trên máy Hikvision
@@ -43,12 +46,16 @@ Trang web của máy → **Mạng → Truy cập nền tảng (Platform Access) 
 |---|---|
 | Bật | ✓ |
 | Phiên bản | 5.0 |
-| Địa chỉ máy chủ | `FACE_ISUP_PUBLIC_HOST` |
+| Kiểu địa chỉ | Tên miền (hoặc IP) |
+| Địa chỉ máy chủ | `FACE_ISUP_PUBLIC_HOST`, vd `erp.vfl.vn` |
 | Cổng | 7660 (test: 17660) |
 | Device ID | S/N khai báo trong CRM, vd `VFLHIK01` |
 | Khoá (ISUP key) | `FACE_ISUP_KEY` |
 
 Sau ~10 giây: `curl -s http://127.0.0.1:8091/devices/status` thấy máy `online`, màn Thiết bị trong CRM "Đang kết nối".
+
+Mục **Giám sát ISUP** (trung tâm báo động: IP, URL `/`, cổng 7663 / test 17663) do gateway gửi xuống lúc máy đăng ký,
+không cần điền tay; ô này luôn hiện **IP** đã phân giải từ `FACE_ISUP_PUBLIC_HOST`, sửa tay sẽ bị ghi đè.
 
 ## Lưu ý đã gặp khi thử trên máy thật (01/12/2026, firmware V3.18.0)
 

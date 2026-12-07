@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image
-from sqlalchemy import insert, select, update
+from sqlalchemy import and_, insert, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -144,10 +144,18 @@ def ingest_event(engine: Engine, topic: str, payload: dict) -> IngestResult:
     local_str = ts.strftime("%Y-%m-%d %H:%M:%S")
     date_str = ts.strftime("%Y-%m-%d")
 
-    dedupe = f"{sn}:{op}:{rid}" if rid else f"{sn}:{op}:{person_id}:{local_str}"
+    # RecordID is a plain counter that restarts after the device is reset or its log is cleared, so the device
+    # time is part of the key: same RecordID + same time = the device re-sending one record; same RecordID at
+    # another time = a new scan that must not be dropped.
+    dedupe = f"{sn}:{op}:{rid}:{local_str}" if rid else f"{sn}:{op}:{person_id}:{local_str}"
+    if rid:
+        same = and_(events.c.device_sn == sn, events.c.event_type == op, events.c.record_id == rid,
+                    events.c.event_time_local == local_str)  # also matches rows saved with the old key
+    else:
+        same = events.c.dedupe_key == dedupe
 
     with engine.connect() as c:
-        dup = c.execute(select(events.c.id).where(events.c.dedupe_key == dedupe)).first()
+        dup = c.execute(select(events.c.id).where(same).limit(1)).first()
     if dup:
         log.info("Trung %s (event #%s) -> chi ACK lai", dedupe, dup.id)
         return IngestResult(rid, dup.id, True)

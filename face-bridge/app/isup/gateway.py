@@ -95,6 +95,7 @@ class IsupGateway:
         self._stop = threading.Event()
         self.photos = PhotoServer(settings.isup_photo_port)
         self.sdk: S.IsupSdk | None = None
+        self.public_ip = ""  # ISUP_PUBLIC_HOST resolved to IPv4 (it may be a domain name)
         # ctypes callbacks must stay referenced for the lifetime of the listeners.
         self._reg_cb = S.DEVICE_REGISTER_CB(self._on_register)
         self._msg_cb = S.EHOME_MSG_CB(self._on_alarm)
@@ -109,9 +110,13 @@ class IsupGateway:
     def start(self) -> None:
         if not settings.isup_key:
             log.error("ISUP_KEY trong -> may ISUP 5.0 khong dang ky duoc. Dat ISUP_KEY (8-16 ky tu) trung voi may.")
+        try:
+            self.public_ip = S.resolve_ipv4(settings.isup_public_host)
+        except OSError as e:
+            raise RuntimeError(f"Khong phan giai duoc ISUP_PUBLIC_HOST={settings.isup_public_host}: {e}") from e
         self.sdk = S.IsupSdk(settings.isup_sdk_dir)
         self.sdk.init(str(settings.image_dir.parent / "isup-sdk-log"))
-        self.sdk.init_ss(settings.isup_public_host, settings.isup_ss_port, str(settings.image_dir.parent / "isup-ss"))
+        self.sdk.init_ss(self.public_ip, settings.isup_ss_port, str(settings.image_dir.parent / "isup-ss"))
         ss = S.NET_EHOME_SS_LISTEN_PARAM()
         ss.struAddress = S.ip_address(settings.isup_listen_ip, settings.isup_ss_port)
         ss.szKMS_UserName, ss.szKMS_Password = self._ss_key, self._ss_secret
@@ -135,9 +140,9 @@ class IsupGateway:
         self.photos.start()
         threading.Thread(target=self._keepalive, name="isup-keepalive", daemon=True).start()
         self.connected = True
-        log.info("ISUP gateway: CMS %s:%s, AMS %s:%s, anh :%s, dia chi bao may %s", settings.isup_listen_ip,
+        log.info("ISUP gateway: CMS %s:%s, AMS %s:%s, anh :%s, dia chi bao may %s (%s)", settings.isup_listen_ip,
                  settings.isup_cms_port, settings.isup_listen_ip, settings.isup_alarm_port,
-                 settings.isup_photo_port, settings.isup_public_host)
+                 settings.isup_photo_port, settings.isup_public_host, self.public_ip)
 
     def stop(self) -> None:
         self._stop.set()
@@ -168,16 +173,16 @@ class IsupGateway:
                     log.error("Khong dat duoc session key cho may %s (loi %s / %s)", dev_id, self.sdk.cms_error(),
                               self.sdk.alarm_error())
             elif data_type == S.ENUM_DEV_DAS_REQ:
-                das = json.dumps({"Type": "DAS", "DasInfo": {"Address": settings.isup_public_host, "Domain": "",
+                das = json.dumps({"Type": "DAS", "DasInfo": {"Address": self.public_ip, "Domain": "",
                                                              "ServerID": "", "Port": settings.isup_cms_port}})
                 C.memmove(in_buf, das.encode(), len(das))
             elif data_type == S.ENUM_DEV_ON:
                 info = S.NET_EHOME_SERVER_INFO_V50()
                 info.dwSize = C.sizeof(info)
-                info.struTCPAlarmSever = S.ip_address(settings.isup_public_host, settings.isup_alarm_port)
-                info.struUDPAlarmSever = S.ip_address(settings.isup_public_host, settings.isup_alarm_port)
+                info.struTCPAlarmSever = S.ip_address(self.public_ip, settings.isup_alarm_port)
+                info.struUDPAlarmSever = S.ip_address(self.public_ip, settings.isup_alarm_port)
                 info.dwAlarmServerType = S.ALARM_SERVER_TYPE_MQTT
-                info.struPictureSever = S.ip_address(settings.isup_public_host, settings.isup_ss_port)
+                info.struPictureSever = S.ip_address(self.public_ip, settings.isup_ss_port)
                 info.dwPicServerType = S.PIC_SERVER_TYPE_CLOUD
                 info.byClouldAccessKey, info.byClouldSecretKey = self._ss_key, self._ss_secret
                 info.dwClouldPoolId = 1

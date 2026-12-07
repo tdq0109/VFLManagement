@@ -11,6 +11,8 @@ HCAapSDKCom/).
 from __future__ import annotations
 
 import ctypes as C
+import ipaddress
+import socket
 import logging
 from pathlib import Path
 
@@ -141,6 +143,18 @@ class NET_EHOME_SS_LISTEN_PARAM(C.Structure):
         ("byHttps", BYTE), ("byRes1", BYTE * 3), ("fnSSRWCb", C.c_void_p), ("fnSSRWCbEx", C.c_void_p),
         ("bySecurityMode", BYTE), ("byRes", BYTE * 51),
     ]
+
+
+def resolve_ipv4(host: str) -> str:
+    """ISUP_PUBLIC_HOST may be a domain name, but the SDK address fields (alarm / picture server handed to the terminal,
+    SS public address) take an IPv4 only. Resolved once at start: after a DNS change, restart the gateway."""
+    host = host.strip()
+    if not host:
+        return ""
+    try:
+        return str(ipaddress.IPv4Address(host))
+    except ValueError:
+        return socket.gethostbyname(host)
 
 
 def ip_address(ip: str, port: int) -> NET_EHOME_IPADDRESS:

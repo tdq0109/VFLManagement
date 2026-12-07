@@ -1,7 +1,7 @@
 """Nap lai su kien tu file JSONL tho (sniffer: data/raw/*.jsonl) vao DB. KHONG gui ACK.
 
 Dung khi co ban ghi da duoc ACK nhung chua vao DB (vd luc chay sniffer khao sat).
-An toan khi chay nhieu lan: ban ghi trung se bi bo qua (chong trung theo RecordID).
+An toan khi chay nhieu lan: ban ghi trung se bi bo qua (chong trung theo RecordID + gio may).
 
   docker compose exec face-bridge python -m app.import_raw /app/data/raw/2026-11-12.jsonl
 """
