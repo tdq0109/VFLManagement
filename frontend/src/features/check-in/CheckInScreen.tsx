@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, QrCode, Search, ShieldAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, Search, ShieldAlert, XCircle } from 'lucide-react';
 import { Button, Card, HopThoai, Pagination, Pill, QueryState, Table, Td, Th, toast } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -9,16 +9,15 @@ import { fmtDate, fmtDateTime, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { khoaChongLap } from './api';
 import { QuetKhuonMat } from './components/QuetKhuonMat';
-import { QuetQr } from './components/QuetQr';
 import { useKhuonMatBat } from './khuonMat';
 import { useHoSoVaoCua, useLuotHomNay, useNgoaiLe, useTimKhach, useVaoCua } from './hooks';
 import type { GoiKhach, HoSoVaoCua, KetQuaVaoCua, KhachTim, LocLuot, Luot, QuyenVaoCua } from './types';
 
 /* Check-in tại quầy (đợt D — SRS v2.1 L06: CHK-01…07, CHK-10, PTB-06).
 
-   Một vòng ở quầy: tìm khách (SĐT / mã / quét QR) → xem gói, hạn, CLB, số buổi còn lại và các
-   quyền vào cửa theo thứ tự CHK-02. Sau demo 24/10 (SRS v2.2): không còn nút "Cho vào" — quét QR
-   hoặc tìm ra đúng một người là tự ghi lượt theo quyền đề xuất. Backend quyết định đạt hay không và
+   Một vòng ở quầy: tìm khách (SĐT / mã) → xem gói, hạn, CLB, số buổi còn lại và các
+   quyền vào cửa theo thứ tự CHK-02. Sau demo 24/10 (SRS v2.2): không còn nút "Cho vào" — tìm ra
+   đúng một người là tự ghi lượt theo quyền đề xuất. 06/12: bỏ quét QR ở quầy (khách vào bằng FaceID). Backend quyết định đạt hay không và
    ghi lượt (vào hoặc bị từ chối, có mã lý do); bị từ chối thì báo ngay bằng thông báo nổi và Quản lý
    CLB cho vào ngoại lệ, bắt buộc lý do. Mở hồ sơ từ danh sách lượt hôm nay chỉ để xem, không tự vào.
 
@@ -48,7 +47,6 @@ function Quay({ locationId }: { locationId: string }) {
   /* Mỗi lần nhận diện (quét / tìm / chọn người) là một lượt tự vào; đếm để dựng lại hồ sơ kể cả khi
      quét lại đúng người vừa vào. null = mở để xem, không tự vào. */
   const [luotTuVao, setLuotTuVao] = useState<number | null>(null);
-  const [moQr, setMoQr] = useState(false);
   const o = useRef<HTMLInputElement>(null);
   const tim = useTimKhach();
   const khuonMatBat = useKhuonMatBat();
@@ -104,10 +102,6 @@ function Quay({ locationId }: { locationId: string }) {
             <Button type="submit" disabled={tim.isPending || !q.trim()}>
               <Search className="h-4 w-4" aria-hidden />
               {t('checkIn.tim')}
-            </Button>
-            <Button variant="ghost" onClick={() => setMoQr(true)}>
-              <QrCode className="h-4 w-4" aria-hidden />
-              {t('checkIn.quetQr')}
             </Button>
           </form>
 
@@ -183,17 +177,6 @@ function Quay({ locationId }: { locationId: string }) {
           <Card className="text-center text-sm text-muted">{t('checkIn.chuaChonKhach')}</Card>
         )}
       </div>
-
-      <HopThoai open={moQr} onOpenChange={setMoQr} title={t('checkIn.quetQr')} description={t('checkIn.qr.moTa')}>
-        {moQr ? (
-          <QuetQr
-            onKetQua={(ma) => {
-              setMoQr(false);
-              timKhach(ma, true);
-            }}
-          />
-        ) : null}
-      </HopThoai>
     </div>
   );
 }

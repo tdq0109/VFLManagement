@@ -4,7 +4,6 @@ import { Button, ConfirmDialog, FormField, Pill, ThanhTab } from '@/components/u
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useSession } from '@/components/auth/SessionProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
-import { MaQrVaoCua } from '@/features/check-in';
 import { fmtDate } from '@/lib/format';
 import {
   GIOI_TINH_KHOA,
@@ -98,9 +97,6 @@ export function HoiVienDetail({
   const [reason, setReason] = useState('');
   const reasonRequired = pendingStatus?.status === 'bi-khoa' || pendingStatus?.status === 'luu-tru';
   const user = useSession();
-  /* Cùng điều kiện với backend (MaQrVaoCuaService): lễ tân hoặc quản lý hội viên tại CLB của hồ sơ. */
-  const coTheCapMaQr = coQuyenTaiClb(user, 'CHECKIN_PERFORM', hoiVien.locationId)
-    || coQuyenTaiClb(user, 'MEMBER_MANAGE', hoiVien.locationId);
   /* Cùng điều kiện với backend (ThietBiKhuonMatService.clbHoiVien): quyền check-in hoặc quyền máy khuôn mặt tại CLB. */
   const coTheDangKyMat = coQuyenTaiClb(user, 'CHECKIN_PERFORM', hoiVien.locationId)
     || coQuyenTaiClb(user, 'FACE_PERSON_MAP', hoiVien.locationId)
@@ -169,10 +165,6 @@ export function HoiVienDetail({
             <Row label={t('hoiVien.ngayHetHan')}>{hoiVien.ngayHetHan ? fmtDate(hoiVien.ngayHetHan) : '—'}</Row>
             <Row label={t('chung.ghiChu')}>{hoiVien.ghiChu ?? '—'}</Row>
           </div>
-
-          {hoiVien.customerId && coTheCapMaQr ? (
-            <MaQrVaoCua khachId={hoiVien.customerId} locationId={hoiVien.locationId} />
-          ) : null}
 
           {hoiVien.customerId && coTheDangKyMat ? (
             <FaceIdPanel

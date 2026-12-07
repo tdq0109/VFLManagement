@@ -120,6 +120,7 @@ Khi chạy trong Docker, `docker-compose.yml` ghi đè `MQTT_HOST`, `DATABASE_UR
 | `COMMAND_POLL_SECONDS` | `5` | Chu kỳ hỏi lệnh mới |
 | `COMMAND_GAP_SECONDS` | `2` | Khoảng cách giữa hai lệnh gửi máy (máy bỏ lệnh nếu gửi quá nhanh) |
 | `COMMAND_ACK_TIMEOUT` | `20` | Giây chờ máy trả `<op>-Ack`; quá thì báo CRM `timeout` |
+| `CAPTURE_SECONDS` | `60` | Lệnh *Chụp bằng máy cửa*: giây chờ máy gửi ảnh gương mặt lạ (`StrSnapPush`) để đăng ký |
 | `OFFLINE_ALERT_SECONDS` | `180` | Cảnh báo khi máy im lặng quá số giây này |
 | `MONITOR_INTERVAL` | `20` | Chu kỳ kiểm tra (giây) |
 | `DEVICE_SEEN_SECONDS` | `300` | Gửi `device.online` theo heartbeat tối đa 1 lần / số giây này (`0` = tắt) |

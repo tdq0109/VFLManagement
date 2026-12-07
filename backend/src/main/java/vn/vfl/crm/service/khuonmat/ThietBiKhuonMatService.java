@@ -453,6 +453,8 @@ public class ThietBiKhuonMatService {
     /** Ảnh hồ sơ khuôn mặt (V62): JPEG, tối đa ~400 KB, cạnh ngắn ≥ 200 px (frontend đã thu về ≤ 640 px). */
     static final int ANH_TOI_DA = 400 * 1024;
     static final int CANH_TOI_THIEU = 200;
+    /** Photo the device took itself (capture_face): Dahahi sends its own 120×160 face crop, the size it recognises. */
+    static final int DEVICE_PHOTO_MIN_EDGE = 100;
 
     /** Lệnh đăng ký mặt gần đây (50 dòng) của các CLB người dùng xem được; {@code lenhId} thì chỉ lệnh đó. */
     @Transactional(readOnly = true)
@@ -506,6 +508,15 @@ public class ThietBiKhuonMatService {
 
     /** Ảnh JPEG từ data URL / base64; kiểm kích thước và cạnh tối thiểu (đọc khung SOF, không cần ImageIO). */
     static byte[] docAnh(String s) {
+        return readPhoto(s, CANH_TOI_THIEU);
+    }
+
+    /** Photo sent back by a device for a capture_face command: same checks as {@link #docAnh}, smaller minimum. */
+    static byte[] readDevicePhoto(String s) {
+        return readPhoto(s, DEVICE_PHOTO_MIN_EDGE);
+    }
+
+    private static byte[] readPhoto(String s, int minEdge) {
         String b64 = LeadFlow.trimToNull(s);
         if (b64 == null) throw ProblemException.field(400, "Thiếu ảnh khuôn mặt.", "anh", "Chọn hoặc chụp ảnh.");
         int phay = b64.indexOf(',');
@@ -521,8 +532,8 @@ public class ThietBiKhuonMatService {
         }
         int[] wh = kichThuocJpeg(b);
         if (wh == null) throw ProblemException.field(400, "Ảnh phải là JPEG.", "anh", "Chỉ nhận ảnh JPEG.");
-        if (Math.min(wh[0], wh[1]) < CANH_TOI_THIEU) {
-            throw ProblemException.field(400, "Ảnh quá nhỏ.", "anh", "Cạnh ngắn tối thiểu " + CANH_TOI_THIEU + " px.");
+        if (Math.min(wh[0], wh[1]) < minEdge) {
+            throw ProblemException.field(400, "Ảnh quá nhỏ.", "anh", "Cạnh ngắn tối thiểu " + minEdge + " px.");
         }
         return b;
     }

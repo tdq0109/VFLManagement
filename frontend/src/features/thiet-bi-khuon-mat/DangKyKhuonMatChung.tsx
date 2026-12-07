@@ -124,8 +124,10 @@ export function FormDangKyKhuonMat({
   const [dongY, setDongY] = useState(false);
   const [ketQua, setKetQua] = useState<DongKetQua[]>([]);
   const [dangGui, setDangGui] = useState(false);
-  /* Photo source: browser camera / files, or the door device takes the photo itself (Hikvision over ISUP). */
-  const [source, setSource] = useState<'photos' | 'device'>('photos');
+  /* Photo source: browser camera / files, or the door device takes the photo itself (Hikvision over ISUP; Dahahi
+     sends its own snapshot of an unknown face). FaceID comes first and is the default once a device is listed;
+     null = the user has not picked yet. */
+  const [pickedSource, setSource] = useState<'photos' | 'device' | null>(null);
   const [captureDevice, setCaptureDevice] = useState('');
   /* Capture sent to a door device: which device, and the timestamp of that device's previous command, so the list
      (refetched every 3 s while a command is open) is not mistaken for the result until the new command shows up. */
@@ -137,6 +139,7 @@ export function FormDangKyKhuonMat({
   const coWebcam = webcamBat && nguoi.loai === 'khach';
   const guiWebcam = coWebcam && !boWebcam && anh.length >= TOI_THIEU_WEBCAM;
   const mayChon = dsMay.filter((m) => !boMay.has(m.id));
+  const source = pickedSource ?? (dsMay.length ? 'device' : 'photos');
   const onDevice = source === 'device';
   const captureOn = dsMay.find((m) => m.id === captureDevice) ?? dsMay[0];
   const captureCmd = capture ? hienCo?.trenMay.find((m) => m.thietBiId === capture.deviceId) : undefined;
@@ -329,8 +332,8 @@ export function FormDangKyKhuonMat({
           disabled={dangGui || waiting}
           aria-label={t('khuonMat.anhKhuonMat')}
           options={[
-            { value: 'photos', label: t('khuonMat.hs.nguonAnh'), icon: Camera },
             { value: 'device', label: t('khuonMat.hs.nguonMay'), icon: ScanFace },
+            { value: 'photos', label: t('khuonMat.hs.nguonAnh'), icon: Camera },
           ]}
         />
       ) : null}

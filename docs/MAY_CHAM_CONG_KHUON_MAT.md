@@ -87,6 +87,13 @@ form ─▶ CRM: hồ sơ ───┤   (một lệnh / máy)       ──▶ P
 - Ảnh: frontend thu về JPEG ≤ 640 px; backend nhận JPEG ≤ 400 KB, cạnh ngắn ≥ 200 px. Lệnh bridge đã lấy mà quá
   2 phút chưa báo kết quả được trả lại; sau 3 lần → `failed / timeout`. Tên ghi lên máy bỏ dấu, ≤ 32 ký tự.
 - Người đăng ký từ V61 (trước khi có hồ sơ) không có hồ sơ: đăng ký lại một lần để có ảnh + đồng ý trong CRM.
+- **Chụp bằng máy cửa** (lệnh `capture_face`): máy Dahahi không có lệnh chụp từ xa, nên bridge lấy ảnh máy **tự
+  chụp** khi thấy gương mặt lạ (`StrSnapPush`, mặt cắt sẵn 120×160) — hoặc lượt nhận diện (`RecPush`) của chính người
+  đó nếu đã có trên máy — đến trong `CAPTURE_SECONDS` (60 s), tính cả ảnh tới trước lệnh tối đa 10 s, rồi `EditPerson`
+  bằng ảnh đó. Máy không nhận ảnh (464) thì thử ảnh kế tiếp. Ảnh gửi về CRM thành ảnh hồ sơ (ảnh do máy chụp chỉ cần
+  cạnh ngắn ≥ 100 px). Cần bật *MQTT → Người lạ: Tải lên* trên web máy, và chỉ để **một người** đứng trước máy: ai
+  đi ngang trong lúc chờ có thể bị lấy nhầm ảnh. Đã thử trên máy thật 06/12/2026: ảnh về sau ~1 s, đăng ký được,
+  nhận diện lại 95%.
 
 ## Chạy trên VPS — máy chấm công vẫn nhận lệnh?
 
