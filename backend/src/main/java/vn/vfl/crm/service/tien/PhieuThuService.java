@@ -401,7 +401,7 @@ public class PhieuThuService {
                      and (:loaiTT = '' or ph.loai_thanh_toan = :loaiTT)
                      and (:nguoiThu = 0 or ph.collected_by = :nguoiThu)
                      and ph.tong_tien >= :tienTu and ph.tong_tien <= :tienDen
-                     and (:q = '' or ph.so_phieu ilike :tim or ph.payer_name ilike :tim or coalesce(ph.payer_phone, '') ilike :tim
+                     and (:q = '' or ph.so_phieu ilike :tim or vfl_fold(ph.payer_name) like vfl_fold(:tim) or coalesce(ph.payer_phone, '') ilike :tim
                           or exists (select 1 from payments x join contracts k on k.tenant_id = x.tenant_id and k.order_id = x.order_id
                                       where x.tenant_id = ph.tenant_id and x.phieu_thu_id = ph.id and k.contract_no ilike :tim))
                 )
@@ -479,7 +479,7 @@ public class PhieuThuService {
                                (select string_agg(oi.description_snapshot, ', ' order by oi.line_no) from order_items oi
                                  where oi.tenant_id = :t and oi.order_id = tg.order_id)
                           from tong tg left join customers c on c.tenant_id = :t and c.id = tg.customer_id
-                         where (:q = '' or tg.contract_no ilike :tim or c.full_name ilike :tim or coalesce(c.phone, '') ilike :tim)
+                         where (:q = '' or tg.contract_no ilike :tim or vfl_fold(c.full_name) like vfl_fold(:tim) or coalesce(c.phone, '') ilike :tim)
                          order by tg.hd desc
                          limit 100
                         """)

@@ -809,7 +809,7 @@ public class LichPtService {
         String q = LeadFlow.trimToNull(search);
         return goi(n, " and (:hlv = 0 or tr.employee_id = :hlv)"
                         + " and (:tatCa = 1 or m.status in ('active', 'frozen', 'scheduled'))"
-                        + " and (:q = '' or lower(c.full_name) like :qa or c.phone like :qa"
+                        + " and (:q = '' or vfl_fold(c.full_name) like vfl_fold(:qa) or c.phone like :qa"
                         + "      or lower(c.customer_code) like :qa or lower(m.membership_no) like :qa)"
                         + " and (o.branch_id in (:clb) or exists (select 1 from membership_branch_access mba"
                         + "      where mba.membership_id = m.id and mba.branch_id in (:clb)))",
@@ -1228,7 +1228,7 @@ public class LichPtService {
                            and (p.valid_until is null or p.valid_until > now())
                            and c.archived_at is null
                            and coalesce(mb.home_branch_id, o.branch_id) in (:clb)
-                           and (cast(:q as text) = '' or c.full_name ilike :like or c.phone like :like
+                           and (cast(:q as text) = '' or vfl_fold(c.full_name) like vfl_fold(:like) or c.phone like :like
                                 or c.customer_code ilike :like or mb.member_code ilike :like)
                          order by c.id, m.valid_from
                         """)

@@ -66,7 +66,7 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
               AND (:branchId IS NULL OR o.branch.id = :branchId)
               AND (CAST(:q AS String) IS NULL
                    OR LOWER(c.contractNo) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
-                   OR LOWER(COALESCE(o.customer.fullName, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%')))
+                   OR vfl_fold(COALESCE(o.customer.fullName, '')) LIKE vfl_fold(CONCAT('%', CAST(:q AS String), '%')))
             ORDER BY c.createdAt DESC
             """,
             countQuery = """
@@ -78,7 +78,7 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
               AND (:branchId IS NULL OR o.branch.id = :branchId)
               AND (CAST(:q AS String) IS NULL
                    OR LOWER(c.contractNo) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
-                   OR LOWER(COALESCE(o.customer.fullName, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%')))
+                   OR vfl_fold(COALESCE(o.customer.fullName, '')) LIKE vfl_fold(CONCAT('%', CAST(:q AS String), '%')))
             """)
     Page<Contract> search(@Param("tenantId") Long tenantId,
                           @Param("tenantWide") boolean tenantWide,
@@ -123,7 +123,7 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
                AND (CAST(:branchId AS bigint) = 0 OR o.branch_id = CAST(:branchId AS bigint))
                AND (CAST(:q AS text) = ''
                     OR c.contract_no ILIKE CAST(:qLike AS text)
-                    OR coalesce(cu.full_name, '') ILIKE CAST(:qLike AS text)
+                    OR vfl_fold(coalesce(cu.full_name, '')) LIKE vfl_fold(CAST(:qLike AS text))
                     OR coalesce(cu.phone, '') ILIKE CAST(:qLike AS text))
                AND (NOT CAST(:locThoiGian AS boolean)
                     OR (mc.luc IS NOT NULL

@@ -106,7 +106,7 @@ public class EmployeePositionService {
         List<?> rows = em.createNativeQuery("""
                         select id, employee_code, full_name from employees
                          where tenant_id = :t and id <> :e and employment_status <> 'terminated'
-                           and (:q = '' or lower(full_name) like :like or lower(employee_code) like :like)
+                           and (:q = '' or vfl_fold(full_name) like vfl_fold(:like) or lower(employee_code) like :like)
                          order by full_name, id limit 300""")
                 .setParameter("t", c.tenantId()).setParameter("e", h.e().getId()).setParameter("q", q)
                 .setParameter("like", "%" + q + "%").getResultList();

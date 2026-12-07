@@ -583,7 +583,7 @@ public class AttendanceService {
                 """;
         String filter = """
                 where a.tenant_id = :t and a.branch_id = :b and a.clock_in_at >= :from and a.clock_in_at < :to
-                  and (cast(:q as varchar) is null or lower(e.full_name) like cast(:q as varchar)
+                  and (cast(:q as varchar) is null or vfl_fold(e.full_name) like vfl_fold(cast(:q as varchar))
                        or lower(e.employee_code) like cast(:q as varchar))
                 """;
         long total = ((Number) em.createNativeQuery("select count(*) " + tables + filter)

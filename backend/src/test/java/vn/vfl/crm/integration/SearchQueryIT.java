@@ -12,6 +12,7 @@ import vn.vfl.crm.support.RequiresTestDatabase;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
@@ -45,6 +46,34 @@ class SearchQueryIT {
 
     @Autowired
     private ContractRepository contractRepository;
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
+    // ── Accent-insensitive search (V79 vfl_fold) ──────────────────────────
+
+    @Test
+    @DisplayName("vfl_fold strips Vietnamese marks in upper, lower and decomposed form")
+    void foldStripsVietnameseMarks() {
+        Object[] row = (Object[]) em.createNativeQuery("""
+                select vfl_fold('Nguyễn Văn Ấn'), vfl_fold('ĐẶNG THỊ HƯƠNG'),
+                       vfl_fold(normalize('Lê Thùy', NFD)), vfl_fold(null) is null
+                """).getSingleResult();
+        assertThat(row[0]).isEqualTo("nguyen van an");
+        assertThat(row[1]).isEqualTo("dang thi huong");
+        assertThat(row[2]).isEqualTo("le thuy");
+        assertThat(row[3]).isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("vfl_fold is callable from JPQL and matches a plain-letter search term")
+    void foldWorksInJpql() {
+        Boolean matched = em.createQuery(
+                        "select vfl_fold('Trần Đức Mạnh') like vfl_fold(concat('%', :q, '%'))", Boolean.class)
+                .setParameter("q", "duc manh")
+                .getSingleResult();
+        assertThat(matched).isTrue();
+    }
 
     @Test
     @DisplayName("member search with no search term (the 500 in production)")

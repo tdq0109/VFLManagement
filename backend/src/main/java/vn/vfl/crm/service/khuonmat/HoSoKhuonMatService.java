@@ -263,7 +263,7 @@ public class HoSoKhuonMatService {
                                 or (cast(:loai as text) = 'nhan-vien' and p.employee_id is not null))
                            and (cast(:k as bigint) is null or p.customer_id = cast(:k as bigint))
                            and (cast(:e as bigint) is null or p.employee_id = cast(:e as bigint))
-                           and (cast(:q as text) is null or lower(p.person_name) like lower('%' || cast(:q as text) || '%')
+                           and (cast(:q as text) is null or vfl_fold(p.person_name) like vfl_fold('%' || cast(:q as text) || '%')
                                 or upper(p.custom_id) = upper(cast(:q as text)))
                          order by p.updated_at desc, p.id desc limit 100""")
                 .setParameter("t", n.tenantId()).setParameter("q", tu).setParameter("k", khachId)

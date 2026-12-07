@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { Button, Pill, QueryState } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { normalize } from '@/lib/format';
 import { useQuyenRiengTaiKhoan } from '../hooks/useTaiKhoan';
 import { useDoiQuyenRieng } from '../hooks/useTaiKhoanMutations';
 import type { QuyenRiengTaiKhoan } from '../types';
@@ -63,12 +64,12 @@ function BangQuyenRieng({
   const doi = chon.slice().sort().join(',') !== data.daCap.slice().sort().join(',');
 
   const ungVien = useMemo(() => {
-    const k = tim.trim().toLowerCase();
+    const k = normalize(tim);
     return data.khaDung.filter(
       (m) =>
         !chon.includes(m.ma) &&
         !quaVaiTro.has(m.ma) &&
-        (k === '' || m.ma.toLowerCase().includes(k) || (m.moTa ?? '').toLowerCase().includes(k)),
+        (k === '' || normalize(m.ma).includes(k) || normalize(m.moTa ?? '').includes(k)),
     );
   }, [data.khaDung, chon, quaVaiTro, tim]);
 

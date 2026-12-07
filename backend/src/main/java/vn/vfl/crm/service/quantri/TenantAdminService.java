@@ -88,7 +88,7 @@ public class TenantAdminService {
         if (dkLoc == null) throw ProblemException.field(400, "Bộ lọc không hợp lệ.", "loc",
                 "Chọn tat-ca, dung-thu, hoat-dong hoặc dung.");
         String tim = trim(q);
-        String dk = " where " + dkLoc + " and (:q = '' or t.name ilike :tim or t.code ilike :tim)";
+        String dk = " where " + dkLoc + " and (:q = '' or vfl_fold(t.name) like vfl_fold(:tim) or t.code ilike :tim)";
         long total = ((Number) em.createNativeQuery("select count(*) from tenants t" + dk)
                 .setParameter("q", tim == null ? "" : tim).setParameter("tim", "%" + (tim == null ? "" : tim) + "%")
                 .getSingleResult()).longValue();
