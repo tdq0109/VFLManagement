@@ -443,6 +443,11 @@ public class AuthService {
            trong phiên để PermissionEvaluator cho qua tại các CLB tài khoản làm việc. */
         Set<String> quyenRieng = MaQuyenSrs.moRong(userProfileService.quyenRieng(tenantId, activeUser.getId()));
         permissionCodes.addAll(quyenRieng);
+        /* Direct manager of someone: sees only those direct reports on the employee screen (MaQuyenSrs.HR_TEAM_VIEW).
+           Assigning / removing a manager takes effect at the next session refresh. */
+        if (userProfileService.managesDirectReports(tenantId, activeUser.getId())) {
+            permissionCodes.add(MaQuyenSrs.HR_TEAM_VIEW);
+        }
 
         // Build tenant list
         List<TenantUserPrincipal.TenantInfo> tenantList = allTenantUsers.stream()

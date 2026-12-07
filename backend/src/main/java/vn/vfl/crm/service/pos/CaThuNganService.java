@@ -54,6 +54,8 @@ import java.util.UUID;
  *   <li>Ngày làm việc của ca = ngày mở ca theo múi giờ CLB (ca qua đêm thuộc ngày mở).</li>
  *   <li>Chỉ người giữ ca mới bán vào ca. Người khác thấy ca đang mở ({@code cuaToi = false}) và chỉ
  *       có thể nhận ca bằng "Chuyển ca".</li>
+ *   <li>V73: ca tự động ({@code cashier_user_id} NULL, xem {@link CashSessionAutomation}) không có người
+ *       giữ riêng — ai có {@code SHIFT_OPEN_CLOSE} tại CLB đều bán / đóng / chuyển được.</li>
  *   <li>Tiền mặt kỳ vọng = tiền đầu ca + tiền mặt thu − tiền mặt chi, chỉ tính phiếu
  *       {@code pending}/{@code confirmed}; phiếu {@code void} không tính.</li>
  *   <li>Đóng ca lệch két bắt buộc ghi lý do. Còn yêu cầu huỷ đang chờ thì chưa đóng được ca.</li>
@@ -96,16 +98,19 @@ public class CaThuNganService {
     private final AuditService auditService;
     private final PhanBoThanhToan phanBoThanhToan;
     private final GanCaThuNgan ganCa;
+    private final CashSessionAutomation automation;
     /** ĐIỂM MÓC ĐỢT C — sự kiện "khoản thu đã xác nhận" (biên nhận PAY-08). Trường, không qua constructor. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien suKienTien;
 
     public CaThuNganService(PermissionEvaluator permissionEvaluator, AuditService auditService,
-                            PhanBoThanhToan phanBoThanhToan, GanCaThuNgan ganCa) {
+                            PhanBoThanhToan phanBoThanhToan, GanCaThuNgan ganCa,
+                            CashSessionAutomation automation) {
         this.permissionEvaluator = permissionEvaluator;
         this.auditService = auditService;
         this.phanBoThanhToan = phanBoThanhToan;
         this.ganCa = ganCa;
+        this.automation = automation;
     }
 
     /* ════════════════════════ Người đang thao tác ════════════════════════ */
@@ -165,8 +170,18 @@ public class CaThuNganService {
     }
 
     /** Một dòng cash_sessions đã khoá để ghi. */
-    record Ca(long id, long branchId, String code, long cashierId, String status, long openingCash,
-              LocalDate businessDate) {}
+    record Ca(long id, long branchId, String code, Long cashierId, String status, long openingCash,
+              LocalDate businessDate) {
+        /** V73: automatic session — no single holder, anyone with SHIFT_OPEN_CLOSE at the club works in it. */
+        boolean automatic() {
+            return cashierId == null;
+        }
+
+        /** The user holds this session: their own, or the club's automatic session. */
+        boolean heldBy(Nguoi n) {
+            return (automatic() || cashierId == n.userId) && n.lamCa(branchId);
+        }
+    }
 
     /* ════════════════════════ Đọc ════════════════════════ */
 
@@ -249,7 +264,7 @@ public class CaThuNganService {
                         select c.id from cash_sessions c
                          where c.tenant_id = :t and c.business_date between :tu and :den
                            and (c.branch_id in (:dsDoiSoat)
-                                or (c.branch_id in (:dsCuaMinh) and c.cashier_user_id = :u))
+                                or (c.branch_id in (:dsCuaMinh) and (c.cashier_user_id = :u or c.cashier_user_id is null)))
                            and (:tt = '' or c.status = :tt
                                 or (:tt = 'closed-unreconciled' and c.status = 'closed' and c.reconciled_at is null)
                                 or (:tt = 'reconciled' and c.reconciled_at is not null))
@@ -272,7 +287,7 @@ public class CaThuNganService {
                         "select id, branch_id, cashier_user_id from cash_sessions where tenant_id = :t and id = :c")
                 .setParameter("t", n.tenantId).setParameter("c", idBatBuoc(caId, "caId")), "Không tìm thấy ca.");
         long branch = ((Number) r[1]).longValue();
-        boolean cuaMinh = ((Number) r[2]).longValue() == n.userId;
+        boolean cuaMinh = r[2] == null || ((Number) r[2]).longValue() == n.userId;
         if (!n.doiSoat(branch) && !(cuaMinh && n.lamCa(branch))) throw ProblemException.notFound("Không tìm thấy ca.");
         return docCa(n, List.of(((Number) r[0]).longValue())).getFirst();
     }
@@ -332,63 +347,15 @@ public class CaThuNganService {
     }
 
     private long taoCa(Nguoi n, long branch, long tienDau, long tuCa) {
-        ZoneId zone = zoneCua(n.tenantId, branch);
-        LocalDate ngay = LocalDate.now(zone);
-        /* Một khoá cho cả việc đặt mã ca lẫn kiểm "đang có ca mở": hai người bấm Mở ca cùng lúc thì
-           người sau thấy ca của người trước thay vì va unique index. */
-        em.createNativeQuery("select pg_advisory_xact_lock(cast(:a as int), cast(:b as int))")
-                .setParameter("a", (int) n.tenantId).setParameter("b", ("cash_sessions:" + branch).hashCode())
-                .getSingleResult();
-
-        List<?> dangMo = em.createNativeQuery("""
-                        select c.session_code, coalesce(e.full_name, u.login)
-                          from cash_sessions c
-                          join users u on u.tenant_id = c.tenant_id and u.id = c.cashier_user_id
-                          left join employees e on e.tenant_id = u.tenant_id and e.id = u.employee_id
-                         where c.tenant_id = :t and c.branch_id = :b and c.register_code = :k and c.status = 'open'
-                        """)
-                .setParameter("t", n.tenantId).setParameter("b", branch).setParameter("k", KET_MAC_DINH)
-                .getResultList();
-        if (!dangMo.isEmpty()) {
-            Object[] r = (Object[]) dangMo.getFirst();
-            throw ProblemException.conflict("CLB đang có ca " + r[0] + " của " + r[1]
-                    + " chưa đóng. Đóng ca đó, hoặc bấm Chuyển ca để nhận ca.");
-        }
-        if (daChot(n.tenantId, branch, ngay)) {
-            throw ProblemException.conflict("Ngày " + ngay + " của CLB đã chốt, không mở thêm ca.");
-        }
-
-        String maClb = (String) em.createNativeQuery("select code from branches where tenant_id = :t and id = :b")
-                .setParameter("t", n.tenantId).setParameter("b", branch).getSingleResult();
-        long soCa = ((Number) em.createNativeQuery("""
-                        select count(*) from cash_sessions where tenant_id = :t and branch_id = :b and business_date = :d
-                        """)
-                .setParameter("t", n.tenantId).setParameter("b", branch).setParameter("d", ngay)
-                .getSingleResult()).longValue();
-        String ma = "CA-" + maClb + "-" + ngay.format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + (soCa + 1);
-
-        long id = soMoi("cash_sessions");
-        try {
-            em.createNativeQuery("""
-                            insert into cash_sessions (id, tenant_id, branch_id, register_code, session_code, business_date,
-                                                       cashier_user_id, status, opened_at, opening_cash, handover_from_id)
-                            values (:id, :t, :b, :k, :ma, :d, :u, 'open', now(), :tien, cast(nullif(:tu, 0) as bigint))
-                            """)
-                    .setParameter("id", id).setParameter("t", n.tenantId).setParameter("b", branch)
-                    .setParameter("k", KET_MAC_DINH).setParameter("ma", ma).setParameter("d", ngay)
-                    .setParameter("u", n.userId).setParameter("tien", BigDecimal.valueOf(tienDau))
-                    .setParameter("tu", tuCa)
-                    .executeUpdate();
-        } catch (RuntimeException e) {
-            throw doiLoiDb(e);
-        }
-        return id;
+        /* Một khoá cho cả việc đặt mã ca lẫn kiểm "đang có ca mở" — cùng khoá với job tự mở / đóng ca (V73). */
+        automation.lockBranch(n.tenantId, branch);
+        return automation.insertSession(n.tenantId, branch, LocalDate.now(zoneCua(n.tenantId, branch)), n.userId, tienDau, tuCa);
     }
 
     /** Đóng ca đã khoá. Trả tiền đếm được. */
     private long dong(Nguoi n, Ca ca, PosViews.DongCa in, boolean chuyenCa) {
         if (!"open".equals(ca.status())) throw ProblemException.conflict("Ca " + ca.code() + " đã đóng.");
-        boolean cuaMinh = ca.cashierId() == n.userId && n.lamCa(ca.branchId());
+        boolean cuaMinh = ca.heldBy(n);
         if (!cuaMinh && !n.doiSoat(ca.branchId()) && !(chuyenCa && n.lamCa(ca.branchId()))) {
             throw new ProblemException(403, "Chỉ người giữ ca hoặc người đối soát mới đóng được ca này.");
         }
@@ -442,7 +409,7 @@ public class CaThuNganService {
         if (!n.doiSoat(ca.branchId())) {
             throw new ProblemException(403, "Đối soát ca cần quyền SHIFT_RECONCILE tại CLB này.", null, "PERMISSION_DENIED");
         }
-        if (ca.cashierId() == n.userId) {
+        if (ca.cashierId() != null && ca.cashierId() == n.userId) {
             throw new ProblemException(403, "Người thu không tự đối soát ca của mình — nhờ Quản lý CLB hoặc Kế toán.",
                     null, "SELF_RECONCILE_NOT_ALLOWED");
         }
@@ -457,7 +424,8 @@ public class CaThuNganService {
         if (Boolean.TRUE.equals(r[0])) {
             return docCa(n, List.of(ca.id())).getFirst();
         }
-        if (daChot(n.tenantId, ca.branchId(), ca.businessDate())) {
+        /* V73: a day closed by the system still waits for review — its sessions can be reconciled until then. */
+        if (daChot(n.tenantId, ca.branchId(), ca.businessDate()) && !choDuyet(n.tenantId, ca.branchId(), ca.businessDate())) {
             throw ProblemException.conflict("Ngày " + ca.businessDate() + " đã chốt.");
         }
         long chenh = vnd(r[1]) - vnd(r[2]);
@@ -498,7 +466,7 @@ public class CaThuNganService {
         Ca ca = khoaCa(n, caId);
         if (!"open".equals(ca.status())) throw ProblemException.conflict("Ca " + ca.code() + " đã đóng.");
         if (!n.lamCa(ca.branchId())) throw new ProblemException(403, "Bạn không có quyền bán tại quầy ở CLB này.");
-        if (ca.cashierId() != n.userId) {
+        if (!ca.heldBy(n)) {
             throw ProblemException.conflict("Ca " + ca.code() + " đang do người khác giữ. Bấm Chuyển ca để nhận ca "
                     + "trước khi bán.");
         }
@@ -748,6 +716,81 @@ public class CaThuNganService {
         return docChotNgay(n, branch, d);
     }
 
+    /**
+     * V73: a manager / accountant ({@code SHIFT_RECONCILE}) confirms a day closing saved by the system. Like the
+     * manual "Chốt ngày" (PAY-15), every session of the day must be reconciled by a second person first.
+     */
+    @Transactional
+    public PosViews.ChotNgay reviewDayClosing(String closingId, PosViews.ReviewDayClosing in) {
+        Nguoi n = new Nguoi();
+        Object[] r = motDong(em.createNativeQuery("""
+                        select id, branch_id, business_date, is_auto, reviewed_at is not null
+                          from cash_day_closings where tenant_id = :t and id = :k for update
+                        """)
+                .setParameter("t", n.tenantId).setParameter("k", idBatBuoc(closingId, "closingId")),
+                "Không tìm thấy bản chốt ngày.");
+        long branch = ((Number) r[1]).longValue();
+        LocalDate day = CashSessionAutomation.toDate(r[2]);
+        if (!n.doiSoat(branch)) {
+            throw new ProblemException(403, "Duyệt chốt ngày cần quyền SHIFT_RECONCILE tại CLB này.", null,
+                    "PERMISSION_DENIED");
+        }
+        if (!Boolean.TRUE.equals(r[3])) throw ProblemException.conflict("Ngày " + day + " do người chốt tay, không cần duyệt.");
+        if (Boolean.TRUE.equals(r[4])) return docChotNgay(n, branch, day);
+        List<?> notReconciled = em.createNativeQuery("""
+                        select session_code from cash_sessions
+                         where tenant_id = :t and branch_id = :b and business_date = :d and reconciled_at is null
+                         order by session_code
+                        """)
+                .setParameter("t", n.tenantId).setParameter("b", branch).setParameter("d", day).getResultList();
+        if (!notReconciled.isEmpty()) {
+            throw new ProblemException(409, "Còn ca chưa đối soát: "
+                    + String.join(", ", notReconciled.stream().map(String::valueOf).toList())
+                    + ". Đếm két và đối soát từng ca trước khi duyệt chốt ngày.", null, "SHIFT_NOT_RECONCILED");
+        }
+        String note = in == null ? null : LeadFlow.trimToNull(in.note());
+        em.createNativeQuery("""
+                        update cash_day_closings set reviewed_at = now(), reviewed_by = :u, review_note = nullif(:n, '')
+                         where tenant_id = :t and id = :k and reviewed_at is null
+                        """)
+                .setParameter("u", n.userId).setParameter("n", note == null ? "" : catNgan(note, 1000))
+                .setParameter("t", n.tenantId).setParameter("k", ((Number) r[0]).longValue())
+                .executeUpdate();
+        auditService.log("CashDayClosing", ((Number) r[0]).longValue(), "REVIEW_DAY", null,
+                Map.of("ngay", day.toString()), branch);
+        return docChotNgay(n, branch, day);
+    }
+
+    /** V73: saved monthly summary of a club ({@code month} = yyyy-MM); null when the job has not saved it yet. */
+    @Transactional(readOnly = true)
+    public PosViews.MonthSummary monthSummary(String locationId, String month) {
+        Nguoi n = new Nguoi();
+        long branch = idBatBuoc(locationId, "locationId");
+        /* Same readers as the monthly reconciliation screen (DoiSoatThangService) plus shift reconcilers. */
+        if (!n.co(branch, "PAYMENT_RECONCILE_MONTH") && !n.co(branch, "REPORT_FINANCE") && !n.doiSoat(branch)) {
+            throw new ProblemException(403, "Bạn không có quyền xem tổng hợp tháng ở CLB này.");
+        }
+        java.time.YearMonth ym;
+        try {
+            ym = java.time.YearMonth.parse(LeadFlow.trimToNull(month) == null ? "" : month.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw ProblemException.field(400, "Tháng không hợp lệ.", "month", "Chọn tháng dạng yyyy-MM.");
+        }
+        List<?> rows = em.createNativeQuery("""
+                        select cash_in, transfer_in, card_in, other_in, refund_out, payment_count, closed_day_count,
+                               unreviewed_day_count, expected_cash, counted_cash,
+                               cast(extract(epoch from created_at) * 1000 as bigint)
+                          from cash_month_summaries where tenant_id = :t and branch_id = :b and month_start = :m
+                        """)
+                .setParameter("t", n.tenantId).setParameter("b", branch).setParameter("m", ym.atDay(1)).getResultList();
+        if (rows.isEmpty()) return null;
+        Object[] r = (Object[]) rows.getFirst();
+        long in = vnd(r[0]) + vnd(r[1]) + vnd(r[2]) + vnd(r[3]);
+        return new PosViews.MonthSummary(ym.toString(), String.valueOf(branch), vnd(r[0]), vnd(r[1]), vnd(r[2]),
+                vnd(r[3]), vnd(r[4]), in - vnd(r[4]), ((Number) r[5]).intValue(), ((Number) r[6]).intValue(),
+                ((Number) r[7]).intValue(), vnd(r[8]), vnd(r[9]), isoMs(r[10]));
+    }
+
     /* ════════════════════════ Đọc chi tiết ════════════════════════ */
 
     private static final String SQL_CA = """
@@ -756,10 +799,10 @@ public class CaThuNganService {
                    cast(extract(epoch from c.closed_at) * 1000 as bigint), c.opening_cash, c.counted_cash,
                    c.close_note, c.status, c.handover_from_id, c.closed_by, coalesce(e2.full_name, u2.login),
                    cast(extract(epoch from c.reconciled_at) * 1000 as bigint), coalesce(e3.full_name, u3.login),
-                   c.reconcile_note
+                   c.reconcile_note, c.auto_opened, c.auto_closed
               from cash_sessions c
               join branches b on b.tenant_id = c.tenant_id and b.id = c.branch_id
-              join users u on u.tenant_id = c.tenant_id and u.id = c.cashier_user_id
+              left join users u on u.tenant_id = c.tenant_id and u.id = c.cashier_user_id
               left join employees e on e.tenant_id = u.tenant_id and e.id = u.employee_id
               left join users u2 on u2.tenant_id = c.tenant_id and u2.id = c.closed_by
               left join employees e2 on e2.tenant_id = u2.tenant_id and e2.id = u2.employee_id
@@ -784,13 +827,15 @@ public class CaThuNganService {
                                coalesce((select sum(case p.direction when 'refund' then -p.amount else p.amount end)
                                            from payments p join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id
                                           where p.tenant_id = c.tenant_id and o.branch_id = c.branch_id
-                                            and p.received_by = c.cashier_user_id and p.method = 'bank_transfer'
+                                            and (c.cashier_user_id is null or p.received_by = c.cashier_user_id)
+                                            and p.method = 'bank_transfer'
                                             and p.status in ('pending', 'confirmed') and p.cash_session_id is null
                                             and p.paid_at >= c.opened_at and p.paid_at < coalesce(c.closed_at, now())), 0),
                                coalesce((select sum(case p.direction when 'refund' then -p.amount else p.amount end)
                                            from payments p join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id
                                           where p.tenant_id = c.tenant_id and o.branch_id = c.branch_id
-                                            and p.received_by = c.cashier_user_id and p.method = 'card'
+                                            and (c.cashier_user_id is null or p.received_by = c.cashier_user_id)
+                                            and p.method = 'card'
                                             and p.status in ('pending', 'confirmed') and p.cash_session_id is null
                                             and p.paid_at >= c.opened_at and p.paid_at < coalesce(c.closed_at, now())), 0)
                           from cash_sessions c
@@ -817,19 +862,24 @@ public class CaThuNganService {
             long dau = vnd(r[9]);
             long kyVong = dau + ds.stream().filter(g -> !g.daHuy() && "tien-mat".equals(g.phuongThuc()))
                     .mapToLong(PosViews.GiaoDich::tongTien).sum();
-            long thuNgan = ((Number) r[2]).longValue();
+            Long thuNgan = r[2] == null ? null : ((Number) r[2]).longValue();
+            long clbCa = ((Number) r[4]).longValue();
+            boolean tuDongDong = Boolean.TRUE.equals(r[20]);
             theoId.put(id, new PosViews.CaThuNgan(
-                    String.valueOf(id), (String) r[1], String.valueOf(thuNgan), (String) r[3],
+                    String.valueOf(id), (String) r[1], thuNgan == null ? null : String.valueOf(thuNgan),
+                    thuNgan == null ? "Ca tự động" : (String) r[3],
                     String.valueOf(((Number) r[4]).longValue()), (String) r[5], String.valueOf(r[6]),
                     isoMs(r[7]), isoMs(r[8]), dau, r[10] == null ? null : vnd(r[10]), (String) r[11],
                     "open".equals(r[12]) ? "dang-mo" : "da-dong", /* đã đối soát: doiSoatLuc != null */
-                    thuNgan == n.userId,
+                    thuNgan == null ? n.lamCa(clbCa) : thuNgan == n.userId,
                     r[13] == null ? null : String.valueOf(((Number) r[13]).longValue()),
-                    r[14] == null ? null : String.valueOf(((Number) r[14]).longValue()), (String) r[15],
+                    r[14] == null ? null : String.valueOf(((Number) r[14]).longValue()),
+                    tuDongDong ? "Hệ thống" : (String) r[15],
                     kyVong, cho.getOrDefault(id, 0), ds,
                     r[16] == null ? null : isoMs(r[16]), (String) r[17], (String) r[18],
                     theoPt.getOrDefault(id, new long[3])[0], theoPt.getOrDefault(id, new long[3])[1],
-                    theoPt.getOrDefault(id, new long[3])[2]));
+                    theoPt.getOrDefault(id, new long[3])[2],
+                    Boolean.TRUE.equals(r[19]), tuDongDong));
         }
         return ids.stream().map(theoId::get).filter(Objects::nonNull).toList();
     }
@@ -930,11 +980,15 @@ public class CaThuNganService {
         List<?> rows = em.createNativeQuery("""
                         select k.id, k.business_date, k.branch_id, b.name, cast(extract(epoch from k.closed_at) * 1000 as bigint),
                                k.closed_by, coalesce(e.full_name, u.login), k.note, k.session_count, k.cash_total,
-                               k.transfer_total, k.card_total, k.expected_cash, k.counted_cash
+                               k.transfer_total, k.card_total, k.expected_cash, k.counted_cash, k.is_auto,
+                               cast(extract(epoch from k.reviewed_at) * 1000 as bigint), coalesce(e4.full_name, u4.login),
+                               k.review_note
                           from cash_day_closings k
                           join branches b on b.tenant_id = k.tenant_id and b.id = k.branch_id
-                          join users u on u.tenant_id = k.tenant_id and u.id = k.closed_by
+                          left join users u on u.tenant_id = k.tenant_id and u.id = k.closed_by
                           left join employees e on e.tenant_id = u.tenant_id and e.id = u.employee_id
+                          left join users u4 on u4.tenant_id = k.tenant_id and u4.id = k.reviewed_by
+                          left join employees e4 on e4.tenant_id = u4.tenant_id and e4.id = u4.employee_id
                          where k.tenant_id = :t and k.branch_id = :b and k.business_date = :d
                         """)
                 .setParameter("t", n.tenantId).setParameter("b", branch).setParameter("d", d).getResultList();
@@ -944,8 +998,10 @@ public class CaThuNganService {
         long dem = vnd(r[13]);
         return new PosViews.ChotNgay(String.valueOf(((Number) r[0]).longValue()), String.valueOf(r[1]),
                 String.valueOf(((Number) r[2]).longValue()), (String) r[3], isoMs(r[4]),
-                String.valueOf(((Number) r[5]).longValue()), (String) r[6], (String) r[7], ((Number) r[8]).intValue(),
-                vnd(r[9]), vnd(r[10]), vnd(r[11]), kv, dem, dem - kv);
+                r[5] == null ? null : String.valueOf(((Number) r[5]).longValue()),
+                r[5] == null ? "Hệ thống" : (String) r[6], (String) r[7], ((Number) r[8]).intValue(),
+                vnd(r[9]), vnd(r[10]), vnd(r[11]), kv, dem, dem - kv,
+                Boolean.TRUE.equals(r[14]), r[15] == null ? null : isoMs(r[15]), (String) r[16], (String) r[17]);
     }
 
     /* ════════════════════════ Tiện ích ════════════════════════ */
@@ -961,7 +1017,8 @@ public class CaThuNganService {
         Object bd = r[6];
         LocalDate ngay = bd instanceof java.sql.Date sd ? sd.toLocalDate()
                 : bd instanceof LocalDate ld ? ld : LocalDate.parse(String.valueOf(bd));
-        return new Ca(((Number) r[0]).longValue(), branch, (String) r[2], ((Number) r[3]).longValue(),
+        return new Ca(((Number) r[0]).longValue(), branch, (String) r[2],
+                r[3] == null ? null : ((Number) r[3]).longValue(),
                 (String) r[4], vnd(r[5]), ngay);
     }
 
@@ -998,6 +1055,16 @@ public class CaThuNganService {
             ra.put(((Number) r[0]).longValue(), ((Number) r[1]).intValue());
         }
         return ra;
+    }
+
+    /** V73: the day was closed by the system and nobody has reviewed it yet. */
+    private boolean choDuyet(long tenantId, long branch, LocalDate d) {
+        return !em.createNativeQuery("""
+                        select 1 from cash_day_closings where tenant_id = :t and branch_id = :b and business_date = :d
+                           and is_auto and reviewed_at is null
+                        """)
+                .setParameter("t", tenantId).setParameter("b", branch).setParameter("d", d)
+                .getResultList().isEmpty();
     }
 
     private boolean daChot(long tenantId, long branch, LocalDate d) {

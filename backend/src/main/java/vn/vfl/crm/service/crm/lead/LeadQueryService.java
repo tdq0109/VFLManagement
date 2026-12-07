@@ -78,6 +78,9 @@ public class LeadQueryService {
 
     private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private ParqGate parqGate;
+
     public LeadQueryService(LeadActorResolver actors, LeadEventLog eventLog, ObjectMapper objectMapper,
                             LeadDanhMucHoSo danhMucHoSo, LeadHoSoMoRong hoSoMoRong,
                             vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach) {
@@ -561,7 +564,8 @@ public class LeadQueryService {
         Customer khach = em.find(Customer.class, Long.valueOf(view.khachHang().id()));
         LeadHoSoMoRong.Doc hs = hoSoMoRong.doc(khach);
         return new LeadViews.LeadChiTiet(view, suKien(actor.tenantId(), leadId),
-                new LeadViews.HoSoMoRong(hs.giaTri(), hs.khongApDung()), hoSoKhach.cccdCuoi4(khach),
+                new LeadViews.HoSoMoRong(hs.giaTri(), hs.khongApDung()),
+                parqGate.summary(actor.tenantId(), khach.getId()), hoSoKhach.cccdCuoi4(khach),
                 hoSoKhach.ngayCapCccd(khach) == null ? null : hoSoKhach.ngayCapCccd(khach).toString());
     }
 

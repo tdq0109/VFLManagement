@@ -71,6 +71,8 @@ public class NhanVienService {
     static final String READ = "hasAuthority('HR_VIEW')";
     /* STAFF_MANAGE (SRS v1.0) vẫn được nhận: vai trò giữ mã cũ EMPLOYEE_MANAGE / HR_MANAGE được MaQuyenSrs suy ra nó. */
     static final String WRITE = "hasAuthority('HR_MANAGE') or hasAuthority('STAFF_MANAGE')";
+    /** Employee list / profile / leave approval: HR_VIEW (club scope) or a direct manager (own direct reports only). */
+    static final String READ_OR_TEAM = "hasAuthority('HR_VIEW') or hasAuthority('HR_TEAM_VIEW')";
 
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -118,7 +120,15 @@ public class NhanVienService {
      * {@link #rank()} chỉ còn dùng cho chiều "cao hơn hẳn người bị thao tác" (chống leo thang); ngưỡng tuyệt đối
      * (xem lương, CCCD, duyệt phiếu, cài đặt) đi theo mã quyền.
      */
-    record Ctx(Long tenantId, Long userId, String role, Set<Long> scope, Set<String> quyen) {
+    record Ctx(Long tenantId, Long userId, String role, Set<Long> scope, Set<String> quyen, Set<Long> team) {
+        /**
+         * Who this caller may see: club scope, and for a direct manager without HR_VIEW ({@code team} not null)
+         * only their direct reports and themselves.
+         */
+        boolean sees(HoSo h, Long loc) {
+            return h.trongPhamVi(scope, loc) && (team == null || team.contains(h.e().getId()));
+        }
+
         int rank() {
             return RANK.getOrDefault(role, 0);
         }
@@ -138,7 +148,25 @@ public class NhanVienService {
         Set<String> quyen = new HashSet<>();
         p.getAuthorities().forEach(a -> quyen.add(a.getAuthority()));
         return new Ctx(p.getActiveTenantId(), p.getUserId(), UserProfileService.feRole(p.getRoles()),
-                all ? null : Set.copyOf(p.getBranchRoles().keySet()), Set.copyOf(quyen));
+                all ? null : Set.copyOf(p.getBranchRoles().keySet()), Set.copyOf(quyen),
+                /* Team scope only for a direct manager without HR_VIEW; everyone else keeps the club scope. */
+                quyen.contains(MaQuyenSrs.HR_TEAM_VIEW) && !quyen.contains(MaQuyenSrs.HR_VIEW)
+                        ? team(p.getActiveTenantId(), p.getUserId()) : null);
+    }
+
+    /** The caller's own employee id plus the employees whose active primary position they directly manage. */
+    private Set<Long> team(Long tenantId, Long userId) {
+        Set<Long> ids = new HashSet<>();
+        for (Object o : em.createNativeQuery("""
+                        select u.employee_id from users u where u.tenant_id = :t and u.id = :u and u.employee_id is not null
+                        union
+                        select j.employee_id from users u
+                          join employee_job_roles j on j.tenant_id = u.tenant_id and j.manager_employee_id = u.employee_id
+                         where u.tenant_id = :t and u.id = :u and j.is_primary and j.valid_to is null""")
+                .setParameter("t", tenantId).setParameter("u", userId).getResultList()) {
+            ids.add(((Number) o).longValue());
+        }
+        return Set.copyOf(ids);
     }
 
     /** Một nhân viên kèm tài khoản, chức vụ, CLB của chức vụ và các vị trí đang giữ. */
@@ -169,7 +197,7 @@ public class NhanVienService {
     /* ════════════════════════ Đọc ════════════════════════ */
 
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(READ_OR_TEAM)
     public NhanVienViews.Paged<NhanVienViews.NhanVien> list(int page, int pageSize, String search, String vaiTro,
                                                             String trangThai, String locationId, String boPhanId) {
         Ctx c = ctx();
@@ -189,7 +217,7 @@ public class NhanVienService {
                         + "left join fetch e.department where e.tenant.id = :t order by e.employeeCode, e.id", Employee.class)
                 .setParameter("t", c.tenantId()).getResultList();
         List<HoSo> ds = hoSo(c.tenantId(), all).stream()
-                .filter(h -> h.trongPhamVi(c.scope(), loc))
+                .filter(h -> c.sees(h, loc))
                 .filter(h -> vt == null || vt.equals(h.vaiTro()))
                 .filter(h -> tt == null || tt.equals(trangThaiFe(h.e().getEmploymentStatus())))
                 .filter(h -> q == null || khopTim(h, q, qSo))
@@ -205,14 +233,14 @@ public class NhanVienService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(READ_OR_TEAM)
     public NhanVienViews.NhanVien detail(String id) {
         Ctx c = ctx();
         return view(c, tai(c, id));
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(READ_OR_TEAM)
     public NhanVienViews.DanhMuc danhMuc() {
         Ctx c = ctx();
         List<NhanVienViews.LuaChon> viTri = em.createQuery(
@@ -391,7 +419,7 @@ public class NhanVienService {
         List<Employee> all = em.createQuery("select e from Employee e join fetch e.homeBranch "
                         + "left join fetch e.department where e.tenant.id = :t order by e.employeeCode, e.id", Employee.class)
                 .setParameter("t", c.tenantId()).getResultList();
-        return hoSo(c.tenantId(), all).stream().filter(h -> h.trongPhamVi(c.scope(), loc)).toList();
+        return hoSo(c.tenantId(), all).stream().filter(h -> c.sees(h, loc)).toList();
     }
 
     static vn.vfl.crm.dto.nhanvien.NhanSuViews.NguoiRutGon rutGon(HoSo h) {
@@ -678,7 +706,7 @@ public class NhanVienService {
                 .getResultStream().findFirst().orElse(null);
         if (e == null) throw ProblemException.notFound("Không tìm thấy nhân viên.");
         HoSo h = hoSo(c.tenantId(), List.of(e)).getFirst();
-        if (!h.trongPhamVi(c.scope(), null)) throw ProblemException.notFound("Không tìm thấy nhân viên.");
+        if (!c.sees(h, null)) throw ProblemException.notFound("Không tìm thấy nhân viên.");
         return h;
     }
 

@@ -103,6 +103,9 @@ public class LeadCommandService {
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.lichpt.TapThuF0Fa f0Fa;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private ParqGate parqGate;
+
     public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
                               LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu,
                               LeadHoSoMoRong hoSoMoRong,
@@ -676,6 +679,7 @@ public class LeadCommandService {
         LeadActorResolver.Actor actor = actors.current();
         Lead lead = khoaLead(actor, id);
         yeuCauDangMo(lead);
+        parqGate.requireValid(actor.tenantId(), lead.getCustomer().getId());
 
         String loai = trimToNull(in.loai());
         if (!"club".equals(loai) && !"pt".equals(loai)) {
@@ -796,6 +800,8 @@ public class LeadCommandService {
         if (!"completed".equals(trangThai) && !"no_show".equals(trangThai)) {
             throw ProblemException.field(400, "Trạng thái không hợp lệ.", "trangThai", "Chọn kết quả buổi tập.");
         }
+        // Sessions booked before the PAR-Q rule: attendance cannot be recorded without a form.
+        if ("completed".equals(trangThai)) parqGate.requireValid(actor.tenantId(), lead.getCustomer().getId());
         String ketQua = trimToNull(in.ketQua());
         if (ketQua != null && !LeadFlow.KET_QUA_TAP_THU.contains(ketQua)) {
             throw ProblemException.field(400, "Kết quả tập thử không hợp lệ.", "ketQua", "Kết quả không hợp lệ.");
@@ -838,6 +844,7 @@ public class LeadCommandService {
         LeadActorResolver.Actor actor = actors.current();
         Lead lead = khoaLead(actor, id);
         yeuCauDangMo(lead);
+        parqGate.requireValid(actor.tenantId(), lead.getCustomer().getId());
         Long sanPhamId = LeadFlow.parseIdOrNull(in == null ? null : in.sanPhamId());
         if (sanPhamId == null) {
             throw ProblemException.field(400, "Chọn loại vé.", "sanPhamId", "Chọn loại vé trải nghiệm.");
@@ -873,6 +880,7 @@ public class LeadCommandService {
         LeadActorResolver.Actor actor = actors.current();
         Lead lead = khoaLead(actor, id);
         yeuCauDangMo(lead);
+        parqGate.requireValid(actor.tenantId(), lead.getCustomer().getId());
         // SRS 6.4: Thành công từ mọi giai đoạn chưa đóng, khi khoản thu đầu tiên đã xác nhận (kiểm bên dưới).
 
         Long orderId = LeadFlow.parseIdOrNull(in.hopDongId());
@@ -967,6 +975,7 @@ public class LeadCommandService {
         if (loi != null) {
             throw new ProblemException(409, "Chỉ chuyển được tới giai đoạn phía sau.", null, loi);
         }
+        if (LeadFlow.requiresParq(den)) parqGate.requireValid(actor.tenantId(), lead.getCustomer().getId());
 
         ProblemException.Errors errors = new ProblemException.Errors();
         Long giaTri = in.giaTriDuKien();

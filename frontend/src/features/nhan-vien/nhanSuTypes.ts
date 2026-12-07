@@ -341,6 +341,14 @@ export interface BangCap {
   fileUrl?: string;
 }
 
+/** One past workplace (S-26). Empty `toYear` = still there. */
+export interface Experience {
+  place?: string;
+  role?: string;
+  fromYear?: string;
+  toYear?: string;
+}
+
 export interface GioiThieu {
   chucDanh?: string;
   namKinhNghiem?: string;
@@ -348,6 +356,7 @@ export interface GioiThieu {
   soThich?: string;
   trietLy?: string;
   thanhTich?: string[];
+  experience?: Experience[];
 }
 
 export interface ProSkill {
@@ -358,8 +367,6 @@ export interface ProSkill {
   bangCap: BangCap[];
   gioiThieu?: GioiThieu;
   hang?: HangHlv;
-  donGiaLop?: number;
-  donGiaSgt?: number;
   capNhatLuc?: string;
   suaDuoc: boolean;
   xepHangDuoc: boolean;

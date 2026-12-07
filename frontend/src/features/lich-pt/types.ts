@@ -1,6 +1,8 @@
 /* Dữ liệu cụm Lịch PT — khớp từng field với VLF_CRM_Backend/.../dto/lichpt/LichPtViews.java
    (LichPtController, /api/v1/lich-pt). */
 
+import type { Paged } from '@/lib/api/types';
+
 export interface Clb {
   id: string;
   ten: string;
@@ -36,6 +38,14 @@ export interface CauHinhPt {
   hanDoiLichPhut?: number;
   /** Huỷ muộn có trừ buổi; undefined = theo thiết lập của từng gói. */
   huyMuonTruBuoi?: boolean;
+  maxAdvanceDays: number;
+  maxDailySessions: number;
+  /** 15 = no extra restriction. */
+  minSessionMinutes: number;
+  /** Break between two sessions of a coach; 0 = none. */
+  sessionGapMinutes: number;
+  /** false = only the assigned coach, unless the user may override. */
+  allowOtherCoach: boolean;
   /** Khi bật trừ: huỷ sát giờ hơn số phút này là huỷ muộn. */
   hanHuyPhut?: number;
 }
@@ -49,6 +59,11 @@ export interface DatCauHinhInput {
   hanDoiLichPhut: number | null;
   huyMuonTruBuoi: boolean;
   hanHuyPhut: number | null;
+  maxAdvanceDays: number;
+  maxDailySessions: number;
+  minSessionMinutes: number;
+  sessionGapMinutes: number;
+  allowOtherCoach: boolean;
 }
 
 /** Khung giờ trống (PTB-01): HLV rảnh trọn khung trong ca làm và giờ CLB. */
@@ -127,6 +142,8 @@ export interface BuoiPt {
   doiTuongThu?: 'lead' | 'hoi-vien';
   /** Mã buổi tập thử TRY-0001. */
   maThu?: string;
+  /** When the member confirmed the session in the A One app; only completed sessions can have it. */
+  customerConfirmedAt?: string;
 }
 
 /** 31/10 — đặt F0 / FA: hội viên (khachId) hoặc khách tiềm năng (leadId). */
@@ -183,10 +200,21 @@ export interface Khoang {
   ghiChu?: string;
 }
 
+/** Club opening hours of one day (S-13B); only clubs that declared hours. */
+export interface OpeningHours {
+  locationId: string;
+  /** yyyy-MM-dd */
+  date: string;
+  opensAt?: string;
+  closesAt?: string;
+  closed: boolean;
+}
+
 export interface LichPt {
   buoi: BuoiPt[];
   ca: Khoang[];
   ban: Khoang[];
+  openingHours?: OpeningHours[];
 }
 
 export interface LichParams {
@@ -277,4 +305,66 @@ export interface OverrideInput {
   /** giu: không đụng sổ; tru: trừ một buổi; hoan: hoàn buổi đã trừ. */
   buoi: 'giu' | 'tru' | 'hoan';
   lyDo: string;
+}
+
+/** Coach card while booking (S-26, GET /lich-pt/coaches/{id}/card): Pro Skill profile without pay data. */
+export interface CoachCard {
+  id: string;
+  code?: string;
+  fullName: string;
+  nickname?: string;
+  photoUrl?: string;
+  title?: string;
+  rank?: string;
+  /** Display names. */
+  coachTypes: string[];
+  specialties: string[];
+  certificates: { name: string; issuer?: string; year?: string }[];
+  yearsOfExperience?: string;
+  experience: { place?: string; role?: string; fromYear?: string; toYear?: string }[];
+  philosophy?: string;
+  languages?: string;
+  achievements: string[];
+  /** false = the coach has no Pro Skill profile yet. */
+  hasProfile: boolean;
+}
+
+/* Member confirmations and ratings of PT sessions (GET /lich-pt/ratings). */
+
+export interface RatingsParams {
+  locationId?: string;
+  coachId?: string;
+  /** YYYY-MM-DD, by session date; empty = the last 30 days. */
+  from?: string;
+  to?: string;
+  page: number;
+  pageSize: number;
+}
+
+export interface CoachRatingSummary {
+  coachId: string;
+  coachName: string;
+  confirmed: number;
+  /** Null when nobody gave that rating. */
+  averageSessionRating: number | null;
+  averageCoachRating: number | null;
+}
+
+export interface SessionReview {
+  bookingId: string;
+  startsAt: string;
+  coachName: string;
+  customerName: string;
+  locationName: string;
+  sessionRating: number | null;
+  coachRating: number | null;
+  comment: string | null;
+  confirmedAt: string;
+}
+
+export interface RatingsReport {
+  /** False = a coach seeing only their own averages; `reviews` is then empty. */
+  canReadReviews: boolean;
+  coaches: CoachRatingSummary[];
+  reviews: Paged<SessionReview>;
 }

@@ -25,6 +25,15 @@ describe('client API', () => {
     await expect(taoApi('tk').buoiCuaToi()).rejects.toEqual(new ApiError('HLV đã có lịch.', 409))
   })
 
+  it('confirms a session with the ratings given', async () => {
+    const f = traVe(200, null)
+    await taoApi('tk').confirmAttendance('7', { coachRating: 5 })
+    const [url, init] = f.mock.calls[0]
+    expect(url).toBe('/api/v1/ung-dung/pt/7/confirm-attendance')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ coachRating: 5 })
+  })
+
   it('ưu tiên lỗi gắn vào ô', () => {
     expect(cauBaoLoi({ title: 'Chưa hợp lệ', errors: { batDau: ['Hãy chọn ngày khác.'] } }, 409)).toBe('Hãy chọn ngày khác.')
     expect(cauBaoLoi(null, 502)).toBe('Máy chủ báo lỗi 502')

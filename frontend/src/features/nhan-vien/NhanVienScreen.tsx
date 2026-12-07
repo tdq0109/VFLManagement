@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { coQuyenBatKy } from '@/lib/auth/capabilities';
+import { coQuyenBatKy, onlyDirectReports } from '@/lib/auth/capabilities';
 import { hasMinRole, type Role } from '@/lib/auth/permissions';
 import { BangLuongKhu } from './components/khu/BangLuongKhu';
 import { CaiDatKhu } from './components/khu/CaiDatKhu';
@@ -32,7 +32,7 @@ import { ThanhTab } from '@/components/ui';
 
      Danh sách      danh bạ + thao tác hàng loạt; bấm một người mở hồ sơ nhiều tab
                     (Hồ sơ · Công việc & quyền · Lương & BH · Nghỉ phép)
-     Nghỉ & OFF     Chờ duyệt (đầu tiên, có số đếm) · Đơn nghỉ · Đăng ký · Công bù
+     Nghỉ & OFF     Chờ duyệt (đầu tiên, có số đếm) · Đơn nghỉ · Công bù (tự xin nghỉ ở trang "Của tôi")
      Xếp ca         lưới nhân viên × tuần, mẫu ca, giờ hoạt động CLB (Lịch PT đọc ca này)
      Bảng lương     BHXH · Lương cơ bản · Hoa hồng & lương tổng · Lương dạy lớp · Phiếu lương
      Pro Skill HLV  thẻ hồ sơ chuyên môn của HLV
@@ -41,14 +41,16 @@ import { ThanhTab } from '@/components/ui';
      Cài đặt        bộ phận, mức đóng BH, % hoa hồng, giá theo hạng, danh mục HLV
 
    Khu hiện theo mã quyền (backend vẫn chặn thật): Bảng lương cần PAYROLL_VIEW,
-   Cài đặt cần PAYROLL_VIEW hoặc HR_SETTINGS (V68 cấp cho Quản lý CLB trở lên). CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
+   Cài đặt cần PAYROLL_VIEW hoặc HR_SETTINGS (V68 cấp cho Quản lý CLB trở lên). Quản lý trực tiếp không có HR_VIEW
+   (HR_TEAM_VIEW) chỉ thấy Danh sách và Nghỉ & OFF, với cấp dưới trực tiếp của mình. CLB đang xem lấy từ ô chọn CLB chung của khung ứng dụng. */
 
 type Khu = 'danh-sach' | 'nghi-phep' | 'xep-ca' | 'cham-cong' | 'bang-luong' | 'pro-skill' | 'cai-dat';
 
-/** `quyenAny`: hiện khu khi có ít nhất một mã ở tenant hoặc một CLB (backend kiểm lại theo CLB). */
-const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role; quyenAny?: readonly string[] }[] = [
-  { id: 'danh-sach', icon: Users },
-  { id: 'nghi-phep', icon: CalendarOff },
+/** `quyenAny`: hiện khu khi có ít nhất một mã ở tenant hoặc một CLB (backend kiểm lại theo CLB).
+    `team`: also shown to a direct manager without HR_VIEW (only their direct reports). */
+const KHU: readonly { id: Khu; icon: LucideIcon; minRole?: Role; quyenAny?: readonly string[]; team?: boolean }[] = [
+  { id: 'danh-sach', icon: Users, team: true },
+  { id: 'nghi-phep', icon: CalendarOff, team: true },
   { id: 'xep-ca', icon: CalendarClock, minRole: 'leader' },
   { id: 'cham-cong', icon: ScanFace, quyenAny: ['ATTENDANCE_MANAGE', 'FACE_PERSON_MAP', 'FACE_DEVICE_MANAGE'] },
   { id: 'bang-luong', icon: Wallet, quyenAny: ['PAYROLL_VIEW'] },
@@ -70,8 +72,10 @@ export function NhanVienScreen() {
   const choDuyet = useChoDuyet();
   const soChoDuyet = choDuyet.data?.length ?? 0;
 
+  const chiCapDuoi = onlyDirectReports(actor);
   const ds = KHU.filter(
     (k) =>
+      (!chiCapDuoi || k.team) &&
       (!k.minRole || hasMinRole(actor, k.minRole)) &&
       (!k.quyenAny || k.quyenAny.some((q) => coQuyenBatKy(actor, q))),
   );
@@ -94,9 +98,9 @@ export function NhanVienScreen() {
       {khu === 'nghi-phep' ? <NghiPhepKhu /> : null}
       {khu === 'xep-ca' && ds.some((k) => k.id === 'xep-ca') ? <XepCaKhu /> : null}
       {khu === 'cham-cong' && ds.some((k) => k.id === 'cham-cong') ? <KhuChamCong /> : null}
-      {khu === 'bang-luong' ? <BangLuongKhu /> : null}
-      {khu === 'pro-skill' ? <ProSkillKhu /> : null}
-      {khu === 'cai-dat' ? <CaiDatKhu /> : null}
+      {khu === 'bang-luong' && ds.some((k) => k.id === 'bang-luong') ? <BangLuongKhu /> : null}
+      {khu === 'pro-skill' && ds.some((k) => k.id === 'pro-skill') ? <ProSkillKhu /> : null}
+      {khu === 'cai-dat' && ds.some((k) => k.id === 'cai-dat') ? <CaiDatKhu /> : null}
     </div>
   );
 }

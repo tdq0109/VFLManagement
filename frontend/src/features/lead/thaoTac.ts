@@ -34,7 +34,8 @@ export type LoaiThaoTac =
   | 'sua-ho-so'
   | 'do-mbs'
   | 'co-hoi-moi'
-  | 'chuyen-giai-doan';
+  | 'chuyen-giai-doan'
+  | 'parq';
 
 export interface ThaoTac {
   id: LoaiThaoTac;
@@ -66,6 +67,16 @@ export const CO_FORM: ReadonlySet<LoaiThaoTac> = new Set<LoaiThaoTac>([
   'ghi-cham-soc',
   'sua-ho-so',
   'chuyen-giai-doan',
+  'parq',
+]);
+
+/** Actions the server rejects without a valid PAR-Q; the screen opens the form first. */
+export const NEEDS_PARQ: ReadonlySet<LoaiThaoTac> = new Set<LoaiThaoTac>([
+  'tap-thu',
+  'tap-thu-pt',
+  've-trai-nghiem',
+  'chot',
+  'lap-hop-dong',
 ]);
 
 const tt = (id: LoaiThaoTac, nhanKhoa: string, nguyHiem?: boolean): ThaoTac => ({ id, nhanKhoa, nguyHiem });

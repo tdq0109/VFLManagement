@@ -101,5 +101,21 @@ class TStructs(unittest.TestCase):
         self.assertEqual({k: C.sizeof(getattr(S, k)) for k in expect}, expect)
 
 
+
+class TPublicHost(unittest.TestCase):
+    def test_ip_kept(self):
+        self.assertEqual(S.resolve_ipv4(" 14.225.198.70 "), "14.225.198.70")
+
+    def test_domain_resolved(self):
+        self.assertEqual(S.resolve_ipv4("localhost"), "127.0.0.1")
+
+    def test_empty(self):
+        self.assertEqual(S.resolve_ipv4(""), "")
+
+    def test_unknown_domain_raises(self):
+        with self.assertRaises(OSError):
+            S.resolve_ipv4("khong-ton-tai.invalid")
+
+
 if __name__ == "__main__":
     unittest.main()

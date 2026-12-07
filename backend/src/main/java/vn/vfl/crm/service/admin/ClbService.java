@@ -3,6 +3,8 @@ package vn.vfl.crm.service.admin;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
+import org.hibernate.query.TypedParameterValue;
+import org.hibernate.type.StandardBasicTypes;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,14 +84,16 @@ public class ClbService {
                       join products p on p.id = v.product_id
                      where a.tenant_id = b.tenant_id and a.branch_id = b.id and p.is_active
                        and v.valid_from <= now() and (v.valid_to is null or v.valid_to > now())) as so_goi,
-                   b.bank_bin is not null as co_tk_nhan
+                   b.bank_bin is not null as co_tk_nhan, b.latitude, b.longitude, b.punch_radius_m
               from branches b
              where b.tenant_id = :t
             """;
 
     private static ClbViews.Dong dong(Object[] r) {
         return new ClbViews.Dong(String.valueOf(lng(r[0])), (String) r[1], (String) r[2], (String) r[3], (String) r[4],
-                (String) r[5], Boolean.TRUE.equals(r[6]), num(r[7]), num(r[8]), num(r[9]), num(r[10]), Boolean.TRUE.equals(r[11]));
+                (String) r[5], Boolean.TRUE.equals(r[6]), num(r[7]), num(r[8]), num(r[9]), num(r[10]), Boolean.TRUE.equals(r[11]),
+                r[12] == null ? null : ((Number) r[12]).doubleValue(), r[13] == null ? null : ((Number) r[13]).doubleValue(),
+                num(r[14]));
     }
 
     @Transactional(readOnly = true)
@@ -205,7 +209,8 @@ public class ClbService {
         long t = tenant();
         long id = idClb(idStr);
         Object row = em.createNativeQuery("""
-                        select name, address, phone, timezone, is_active, bank_bin, bank_account_no, bank_account_name
+                        select name, address, phone, timezone, is_active, bank_bin, bank_account_no, bank_account_name,
+                               latitude, longitude, punch_radius_m
                           from branches where tenant_id = :t and id = :b for update
                         """)
                 .setParameter("t", t).setParameter("b", id)
@@ -237,6 +242,24 @@ public class ClbService {
                 tenTk = b3 == null ? null : b3.toUpperCase();
             }
         }
+        /* Position for phone punches (V78): both coordinates to set, null = keep. */
+        Object lat = cu[8], lon = cu[9];
+        if (in.latitude() != null || in.longitude() != null) {
+            if (in.latitude() == null || in.longitude() == null || in.latitude() < -90 || in.latitude() > 90
+                    || in.longitude() < -180 || in.longitude() > 180) {
+                errors.add("location", "Vị trí không hợp lệ — lấy lại bằng GPS.");
+            } else {
+                lat = java.math.BigDecimal.valueOf(in.latitude()).setScale(6, java.math.RoundingMode.HALF_UP);
+                lon = java.math.BigDecimal.valueOf(in.longitude()).setScale(6, java.math.RoundingMode.HALF_UP);
+            }
+        }
+        int radius = num(cu[10]);
+        if (in.punchRadiusMeters() != null) {
+            if (in.punchRadiusMeters() < 20 || in.punchRadiusMeters() > 5000) {
+                errors.add("punchRadiusMeters", "Bán kính chấm công từ 20 đến 5000 m.");
+            }
+            radius = in.punchRadiusMeters();
+        }
         errors.throwIfAny("Thông tin CLB chưa hợp lệ.");
 
         if (!hoatDong && Boolean.TRUE.equals(cu[4])) kiemTat(t, id);
@@ -245,24 +268,29 @@ public class ClbService {
                         update branches
                            set name = :ten, address = nullif(:dc, ''), phone = nullif(:dt, ''), timezone = :tz,
                                is_active = :hd, bank_bin = nullif(:bin, ''), bank_account_no = nullif(:so, ''),
-                               bank_account_name = nullif(:tenTk, ''), updated_at = now()
+                               bank_account_name = nullif(:tenTk, ''), latitude = cast(:lat as numeric),
+                               longitude = cast(:lon as numeric), punch_radius_m = :r, updated_at = now()
                          where tenant_id = :t and id = :b
                         """)
                 .setParameter("ten", ten).setParameter("dc", diaChi == null ? "" : diaChi)
                 .setParameter("dt", dienThoai == null ? "" : dienThoai).setParameter("tz", muiGio)
                 .setParameter("hd", hoatDong).setParameter("bin", bin == null ? "" : bin)
                 .setParameter("so", soTk == null ? "" : soTk).setParameter("tenTk", tenTk == null ? "" : tenTk)
+                .setParameter("lat", new TypedParameterValue<>(StandardBasicTypes.BIG_DECIMAL, (java.math.BigDecimal) lat))
+                .setParameter("lon", new TypedParameterValue<>(StandardBasicTypes.BIG_DECIMAL, (java.math.BigDecimal) lon)).setParameter("r", radius)
                 .setParameter("t", t).setParameter("b", id));
         Map<String, Object> truoc = new LinkedHashMap<>();
         truoc.put("ten", cu[0]);
         truoc.put("muiGio", cu[3]);
         truoc.put("hoatDong", cu[4]);
         truoc.put("nganHang", cu[5] == null ? "" : cu[5] + "/" + cu[6]);
+        truoc.put("viTri", cu[8] == null ? "" : cu[8] + "," + cu[9] + " r" + cu[10]);
         Map<String, Object> sau = new LinkedHashMap<>();
         sau.put("ten", ten);
         sau.put("muiGio", muiGio);
         sau.put("hoatDong", hoatDong);
         sau.put("nganHang", bin == null ? "" : bin + "/" + soTk);
+        sau.put("viTri", lat == null ? "" : lat + "," + lon + " r" + radius);
         audit.log("Branch", id, "SUA_CLB", truoc, sau, id);
         return chiTiet(String.valueOf(id));
     }

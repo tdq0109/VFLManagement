@@ -4,7 +4,7 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { useMotLuot } from '@/lib/query/motLuot';
 import { invalidateAffected, keys, type DomainEvent } from '@/lib/query/keys';
-import { hoSoLeadApi, leadApi } from '../api';
+import { hoSoLeadApi, leadApi, parqApi } from '../api';
 import type {
   CapNhatLichHenInput,
   CapNhatViecInput,
@@ -26,6 +26,7 @@ import type {
   LichHenInput,
   TaoLeadInput,
   TapThuInput,
+  ParqInput,
 } from '../types';
 
 /* Toàn bộ lệnh ghi của màn Khách tiềm năng. Mỗi bước của Lead Flow là một hook
@@ -74,6 +75,10 @@ export function useCapNhatHoSoMoRong() {
     (v: { id: string; input: HoSoMoRongInput }) => hoSoLeadApi.capNhatHoSoMoRong(v.id, v.input),
     'lead.tb.daLuuHoSoMoRong',
   );
+}
+
+export function useConfirmParq() {
+  return useLenhLead((v: { id: string; input: ParqInput }) => parqApi.confirm(v.id, v.input), 'lead.parq.saved');
 }
 
 /** Tạo / sửa việc cần làm. Việc lên dòng thời gian nên làm mới cả chi tiết lead

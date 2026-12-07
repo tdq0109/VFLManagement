@@ -31,6 +31,7 @@ public class LeadService {
     private final LeadStageHistoryRepository stageHistoryRepository;
     private final LeadOwnerHistoryRepository ownerHistoryRepository;
     private final AuditService auditService;
+    private final vn.vfl.crm.service.crm.lead.ParqGate parqGate;
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('CRM_WRITE')")
@@ -113,6 +114,7 @@ public class LeadService {
                         ? "Won stage is set automatically on payment confirmation"
                         : "Only a later open stage is allowed", null, loi);
             }
+            if (LeadFlow.requiresParq(toStage)) parqGate.requireValid(tenantId, lead.getCustomer().getId());
         }
 
         lead.setStage(toStage);

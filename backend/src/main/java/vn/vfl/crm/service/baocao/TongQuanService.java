@@ -35,10 +35,9 @@ import java.util.Objects;
  * tính phiếu {@code pending} / {@code failed} / {@code void}. Số lấy THẲNG từ {@code payments.amount} —
  * không tính lại từ giá (giá niêm yết đang coi là đã gồm VAT, QĐ1 chưa chốt).
  *
- * <p>Ngày của một phiếu = ngày làm việc của ca nó gắn vào ({@code cash_sessions.business_date}); phiếu
- * không gắn ca (chuyển khoản, thẻ) lấy ngày của {@code paid_at} theo giờ CLB. Nhờ vậy tiền mặt của một
- * ngày đã chốt khớp đúng {@code cash_day_closings.cash_total} (chốt ngày đòi hết phiếu chờ xác minh, nên
- * lúc đó "pending + confirmed" của ca = "confirmed" ở đây). CLB của phiếu = CLB của đơn.
+ * <p>Day of a payment = day of {@code paid_at} in club time, for every method (rule of 03/12/2026). It no
+ * longer follows the cash session's business date: a session left open across days must not move money
+ * collected today onto the day the session was opened. CLB của phiếu = CLB của đơn.
  *
  * <h2>Còn lại</h2>
  * <ul>
@@ -166,16 +165,15 @@ public class TongQuanService {
     /* ════════════════════════ RPT-01 Tiền ════════════════════════ */
 
     private TongQuanViews.Tien tien(long t, List<Long> clb, Ky ky) {
-        /* Lọc thô theo paid_at (nới một ngày mỗi đầu cho ca qua đêm / lệch múi), rồi xếp ngày chính xác
-           bằng ngày làm việc của ca hoặc ngày paid_at theo giờ CLB. */
+        /* Coarse filter on paid_at (one extra day at each end for time-zone offsets), then the exact day
+           = paid_at in club time. */
         List<?> rows = em.createNativeQuery("""
                         select x.ngay, x.method, x.direction, sum(x.amount), count(*)
-                          from (select coalesce(c.business_date, cast(p.paid_at at time zone b.timezone as date)) as ngay,
+                          from (select cast(p.paid_at at time zone b.timezone as date) as ngay,
                                        p.method, p.direction, p.amount
                                   from payments p
                                   join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id
                                   join branches b on b.tenant_id = o.tenant_id and b.id = o.branch_id
-                                  left join cash_sessions c on c.tenant_id = p.tenant_id and c.id = p.cash_session_id
                                  where p.tenant_id = :t and p.status = 'confirmed' and o.branch_id in (:clb)
                                    and p.paid_at >= :tuRong and p.paid_at < :denRong) x
                          where x.ngay between :dau and :cuoi

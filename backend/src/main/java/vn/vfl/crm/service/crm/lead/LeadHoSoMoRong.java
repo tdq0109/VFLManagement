@@ -64,13 +64,12 @@ public class LeadHoSoMoRong {
         TRUONG.put("nguoiLienHeKhanCap", Kieu.TEXT);
         TRUONG.put("sdtKhanCap", Kieu.TEXT);
         TRUONG.put("benhLy", Kieu.TEXT);
-        TRUONG.put("parQ", Kieu.CONSENT);
         TRUONG.put("dongYDieuKhoan", Kieu.CONSENT);
         TRUONG.put("dongYDuLieu", Kieu.CONSENT);
     }
 
     /** Ô bắt buộc — không đánh dấu "Không áp dụng" được. */
-    static final Set<String> KHONG_NA = Set.of("parQ", "dongYDieuKhoan", "dongYDuLieu");
+    static final Set<String> KHONG_NA = Set.of("dongYDieuKhoan", "dongYDuLieu");
 
     private static final Set<String> GIOI_TINH = Set.of("nam", "nu", "khac");
     private static final int TOI_DA_TEXT = 1000;

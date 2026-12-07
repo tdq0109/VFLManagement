@@ -11,7 +11,10 @@ export const lopNhomApi = {
   taoDanhMuc: (ten: string): Promise<DanhMucLop> => api.post<DanhMucLop>(`${BASE}/danh-muc`, { ten }),
   suaDanhMuc: (id: string, ten: string, dangDung: boolean): Promise<DanhMucLop> =>
     api.patch<DanhMucLop>(`${BASE}/danh-muc/${id}`, { ten, dangDung }),
-  studio: (locationId: string): Promise<Studio[]> => api.get<Studio[]>(`${BASE}/studio`, { query: { locationId } }),
+  studio: (locationId: string, tatCa = false): Promise<Studio[]> =>
+    api.get<Studio[]>(`${BASE}/studio`, { query: { locationId, ...(tatCa ? { tatCa: true } : {}) } }),
+  updateStudio: (id: string, input: { ten?: string; sucChua?: number; dangDung?: boolean }): Promise<Studio> =>
+    api.patch<Studio>(`${BASE}/studio/${id}`, input),
   taoStudio: (input: { locationId: string; ten: string; ma?: string; sucChua?: number }): Promise<Studio> =>
     api.post<Studio>(`${BASE}/studio`, input),
   hlv: (locationId: string): Promise<HlvLop[]> => api.get<HlvLop[]>(`${BASE}/hlv`, { query: { locationId } }),

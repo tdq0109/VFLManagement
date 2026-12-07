@@ -220,6 +220,7 @@ public class CustomerScopeFixtures {
                     "DELETE FROM phieu_thu WHERE tenant_id = " + tenantId,
                     "DELETE FROM phieu_thu_counters WHERE tenant_id = " + tenantId,
                     "DELETE FROM doi_soat_thang WHERE tenant_id = " + tenantId,
+                    "DELETE FROM cash_month_summaries WHERE tenant_id = " + tenantId,
                     "DELETE FROM cash_day_closings WHERE tenant_id = " + tenantId,
                     "DELETE FROM cash_sessions WHERE tenant_id = " + tenantId,
                     "DELETE FROM receipt_counters WHERE tenant_id = " + tenantId,

@@ -7,10 +7,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import vn.vfl.crm.dto.admin.ClbViews;
 import vn.vfl.crm.dto.hr.AttendanceViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.service.admin.ClbService;
 import vn.vfl.crm.service.hr.AttendanceService;
+import vn.vfl.crm.service.hr.MyHrService;
+import vn.vfl.crm.service.khuonmat.FaceMatchClient;
 import vn.vfl.crm.support.CustomerScopeFixtures;
 import vn.vfl.crm.support.RequiresTestDatabase;
 import vn.vfl.crm.support.TenantFixtures;
@@ -27,6 +32,11 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Attendance from the punch log (V69, UC-NS-08 / UC-NS-27) on the real schema with RLS: punches from every
@@ -42,6 +52,9 @@ class AttendanceIT {
 
     @Autowired private TenantFixtures tenants;
     @Autowired private AttendanceService attendance;
+    @Autowired private MyHrService me;
+    @Autowired private ClbService clubs;
+    @MockitoBean private FaceMatchClient faceMatch;
 
     private CustomerScopeFixtures world;
     private long adminId;
@@ -196,7 +209,118 @@ class AttendanceIT {
                 .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(403);
     }
 
+    @Test
+    @DisplayName("phone punch: GPS within the club radius and the face matching the registered profile; session auto-approved; selfie for the manager")
+    void phonePunch() throws Exception {
+        long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.0290, 105.8048, "tap-0")))
+                .as("no club has a position yet").isInstanceOf(ProblemException.class)
+                .extracting("status").isEqualTo(409);
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var club = clubs.sua(String.valueOf(b1), new ClbViews.SuaClb(null, null, null, null, null, null, null, null,
+                21.028511, 105.804817, 150));
+        assertThat(club.clb().latitude()).isEqualTo(21.028511);
+        assertThat(club.clb().punchRadiusMeters()).isEqualTo(150);
+        assertThatThrownBy(() -> clubs.sua(String.valueOf(b1), new ClbViews.SuaClb(null, null, null, null, null,
+                null, null, null, null, null, 5)))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        // ~300 m north of the club: outside the 150 m radius.
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.031211, 105.804817, "tap-1")))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+        assertThatThrownBy(() -> me.punchFromPhone(new AttendanceViews.PhonePunchInput(21.0290, 105.8048, 15.0,
+                java.util.List.of("data:image/png;base64,iVBORw0KGgo="), "tap-2")))
+                .as("not a JPEG").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.0290, 105.8048, "tap-2")))
+                .as("no registered face").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(409);
+        verify(faceMatch, never()).compare(anyList(), anyList());
+
+        admin("INSERT INTO face_profiles (tenant_id, employee_id, custom_id, person_name, consent_at,"
+                + " consent_recorded_by) VALUES (" + TENANT + ", " + staff + ", 'E" + staff + "', 'Staff', now(), "
+                + adminId + ")");
+        admin("INSERT INTO face_profile_photos (tenant_id, profile_id, seq, photo) SELECT tenant_id, id, 1,"
+                + " decode('ffd8ffd9', 'hex') FROM face_profiles WHERE employee_id = " + staff);
+        when(faceMatch.compare(any(), any())).thenReturn(new FaceMatchClient.Result(false, 0.12, "khong-khop"));
+        assertThatThrownBy(() -> me.punchFromPhone(phone(21.0290, 105.8048, "tap-2")))
+                .as("someone else's face").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+        assertThat(number("SELECT count(*) FROM attendance_punches WHERE tenant_id = " + TENANT)).isZero();
+
+        when(faceMatch.compare(any(), any())).thenReturn(new FaceMatchClient.Result(true, 0.71, null));
+
+        // ~55 m from the club.
+        var ok = me.punchFromPhone(phone(21.0290, 105.8048, "tap-3"));
+        assertThat(ok.duplicate()).isFalse();
+        assertThat(ok.locationId()).isEqualTo(String.valueOf(b1));
+        assertThat(ok.distanceMeters()).isBetween(40, 70);
+        assertThat(ok.clockInAt()).isNotNull();
+        assertThat(me.myAttendance(null).approvalStatus())
+                .as("face-verified phone punch approves the day without a shift or clock-out").isEqualTo("approved");
+        assertThat(me.punchFromPhone(phone(21.0290, 105.8048, "tap-3")).duplicate()).as("same key").isTrue();
+        assertThat(me.punchFromPhone(phone(21.0290, 105.8048, "tap-4")).duplicate()).as("within 60 s").isTrue();
+        assertThat(number("SELECT count(*) FROM attendance_punches WHERE tenant_id = " + TENANT)).isEqualTo(1);
+        assertThat(text("SELECT source || ':' || device_ref FROM attendance_punches WHERE tenant_id = " + TENANT))
+                .isEqualTo("mobile:phone");
+
+        var punch = me.myAttendance(null).punches().getFirst();
+        assertThat(punch.hasPhoto()).isTrue();
+        assertThat(punch.distanceMeters()).isEqualTo(ok.distanceMeters());
+        assertThat(me.myPunchPhoto(punch.id()).photo()).startsWith("data:image/jpeg;base64,");
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_COACH));
+        assertThatThrownBy(() -> me.myPunchPhoto(punch.id())).as("someone else's punch")
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(404);
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        assertThat(attendance.punchPhoto(punch.id()).photo()).startsWith("data:image/jpeg;base64,");
+    }
+
+    @Test
+    @DisplayName("attendance log: per person per day only the first scan (in) and the last (out); search, paging, permission")
+    void logShowsFirstAndLastScanOnly() throws Exception {
+        long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+        long coach = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_COACH);
+        punch(staff, "face_device", at(yesterday, 8, 10), "l-1");
+        punch(staff, "face_device", at(yesterday, 8, 11), "l-2");
+        punch(staff, "face_device", at(yesterday, 12, 0), "l-3");
+        punch(staff, "qr", at(yesterday, 17, 30), "l-4");
+        punch(coach, "face_device", at(yesterday, 9, 0), "l-5");
+        punch(staff, "face_device", at(yesterday.minusDays(1), 7, 0), "l-6");
+
+        var log = attendance.log(String.valueOf(b1), yesterday.toString(), yesterday.toString(), null, 1, 20);
+        assertThat(log.total()).as("staff: in + out; coach: one scan → in only").isEqualTo(3);
+        assertThat(log.items()).extracting(r -> r.employeeId() + ":" + r.kind() + ":" + r.source())
+                .containsExactly(staff + ":out:qr", coach + ":in:face_device", staff + ":in:face_device");
+        assertThat(log.items().get(2).punchedAt().toEpochSecond()).isEqualTo(at(yesterday, 8, 10).toEpochSecond());
+        assertThat(log.items().getFirst().punchedAt().toEpochSecond())
+                .isEqualTo(at(yesterday, 17, 30).toEpochSecond());
+        assertThat(log.items().getFirst().date()).isEqualTo(yesterday.toString());
+
+        var twoDays = attendance.log(String.valueOf(b1), yesterday.minusDays(1).toString(), yesterday.toString(),
+                null, 1, 2);
+        assertThat(twoDays.total()).isEqualTo(4);
+        assertThat(twoDays.items()).hasSize(2);
+        assertThat(twoDays.totalPages()).isEqualTo(2);
+        String code = text("SELECT employee_code FROM employees WHERE id = " + coach);
+        assertThat(attendance.log(String.valueOf(b1), yesterday.minusDays(1).toString(), yesterday.toString(),
+                code.toLowerCase(), 1, 20).items()).extracting(AttendanceViews.LogRow::employeeId)
+                .containsExactly(String.valueOf(coach));
+
+        signIn(world.principal(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        assertThatThrownBy(() -> attendance.log(String.valueOf(b1), null, null, null, null, null))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(403);
+    }
+
     /* ─────────────── helpers ─────────────── */
+
+    /** A phone punch with two tiny JPEG frames (only the header is checked; the face service is mocked). */
+    private static AttendanceViews.PhonePunchInput phone(double lat, double lon, String key) {
+        String jpeg = java.util.Base64.getEncoder().encodeToString(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF,
+                (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, (byte) 0xFF, (byte) 0xD9});
+        return new AttendanceViews.PhonePunchInput(lat, lon, 15.0,
+                java.util.List.of("data:image/jpeg;base64," + jpeg, "data:image/jpeg;base64," + jpeg), key);
+    }
 
     private AttendanceService.PunchResult punch(long employeeId, String source, OffsetDateTime at, String key) {
         return attendance.recordPunch(new AttendanceService.NewPunch(TENANT, employeeId, b1, source, at, key, null,

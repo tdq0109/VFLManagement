@@ -83,6 +83,14 @@ export function coQuyenBatKy(
   return Object.values(user.branchPermissions ?? {}).some((ds) => ds.includes(code));
 }
 
+/**
+ * Direct manager without HR_VIEW: the backend grants HR_TEAM_VIEW at sign-in when the account manages someone's
+ * primary position. The employee screen then shows only their direct reports (list, profile, leave to approve).
+ */
+export function onlyDirectReports(user: Pick<UserProfile, 'permissions' | 'branchPermissions'>): boolean {
+  return !coQuyenBatKy(user, 'HR_VIEW') && coQuyenBatKy(user, 'HR_TEAM_VIEW');
+}
+
 /** V55 — sửa danh mục nguồn lead: bật / tắt bằng LEAD_SOURCE_MANAGE (Vai trò & quyền hoặc quyền riêng). */
 export function duocSuaNguonLead(user: Pick<UserProfile, 'role' | 'permissions' | 'branchPermissions'>): boolean {
   return hasMinRole(user, 'ceo') || coQuyenBatKy(user, 'LEAD_SOURCE_MANAGE');

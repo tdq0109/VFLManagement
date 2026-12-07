@@ -120,6 +120,7 @@ Khi chạy trong Docker, `docker-compose.yml` ghi đè `MQTT_HOST`, `DATABASE_UR
 | `COMMAND_POLL_SECONDS` | `5` | Chu kỳ hỏi lệnh mới |
 | `COMMAND_GAP_SECONDS` | `2` | Khoảng cách giữa hai lệnh gửi máy (máy bỏ lệnh nếu gửi quá nhanh) |
 | `COMMAND_ACK_TIMEOUT` | `20` | Giây chờ máy trả `<op>-Ack`; quá thì báo CRM `timeout` |
+| `CAPTURE_SECONDS` | `60` | Lệnh *Chụp bằng máy cửa*: giây chờ máy gửi ảnh gương mặt lạ (`StrSnapPush`) để đăng ký |
 | `OFFLINE_ALERT_SECONDS` | `180` | Cảnh báo khi máy im lặng quá số giây này |
 | `MONITOR_INTERVAL` | `20` | Chu kỳ kiểm tra (giây) |
 | `DEVICE_SEEN_SECONDS` | `300` | Gửi `device.online` theo heartbeat tối đa 1 lần / số giây này (`0` = tắt) |
@@ -216,7 +217,7 @@ Dùng SQLAlchemy Core (`app/db.py`), bảng tự tạo khi khởi động. Mọi
 | Cột | Kiểu | Nguồn (`info.*`) / ý nghĩa |
 |---|---|---|
 | `id` | int PK | Tự tăng; dùng cho `since_id` |
-| `dedupe_key` | str UNIQUE | `<sn>:<operator>:<RecordID>`, nếu thiếu RecordID thì `<sn>:<operator>:<personId>:<time>` |
+| `dedupe_key` | str UNIQUE | `<sn>:<operator>:<RecordID>:<time>` (RecordID đếm lại từ đầu khi máy reset nên phải kèm giờ máy; bản ghi cũ có dạng `<sn>:<operator>:<RecordID>`), thiếu RecordID thì `<sn>:<operator>:<personId>:<time>` |
 | `device_sn` | str | `facesluiceId` |
 | `event_type` | str | `operator` (hiện có `RecPush`) |
 | `record_id` | str | `RecordID`: ID bản ghi trên máy, tăng dần |

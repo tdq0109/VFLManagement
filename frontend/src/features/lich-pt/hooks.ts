@@ -6,7 +6,7 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { keys } from '@/lib/query/keys';
 import { lichPtApi } from './api';
 import { invalidateAffected } from '@/lib/query/keys';
-import type { BuoiPt, DatCauHinhInput, GoiParams, HoiVienTapThuParams, KhungTrongParams, LichParams } from './types';
+import type { BuoiPt, DatCauHinhInput, GoiParams, HoiVienTapThuParams, KhungTrongParams, LichParams, RatingsParams } from './types';
 
 /* Truy vấn + lệnh ghi của cụm Lịch PT. Lệnh ghi xong làm mới cả tiền tố 'lich-pt' (lịch, buổi
    hôm nay, gói PT, lịch sử) và nhánh hội viên (số buổi còn lại hiện ở màn Hội viên). */
@@ -56,6 +56,15 @@ export function useHoiVienTapThu(params: HoiVienTapThuParams, enabled = true) {
     queryFn: () => lichPtApi.hoiVienTapThu(params),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** Member ratings of PT sessions: managers get reviews, a coach only their own averages. */
+export function useRatings(params: RatingsParams) {
+  return useQuery({
+    queryKey: keys.lichPt.ratings(params),
+    queryFn: () => lichPtApi.ratings(params),
+    placeholderData: keepPreviousData,
   });
 }
 

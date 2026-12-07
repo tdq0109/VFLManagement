@@ -56,7 +56,7 @@ export interface Monitor {
   offShift: MonitorRow[];
 }
 
-export type PunchSource = 'face_device' | 'kiosk_face' | 'qr' | 'teaching' | 'other';
+export type PunchSource = 'face_device' | 'kiosk_face' | 'qr' | 'teaching' | 'mobile' | 'other';
 
 export interface Punch {
   id: string;
@@ -65,4 +65,38 @@ export interface Punch {
   deviceRef?: string;
   locationId: string;
   locationName?: string;
+  /** Phone punch: distance from the club when punching, metres. */
+  distanceMeters?: number;
+  /** Phone punch with a selfie. */
+  hasPhoto?: boolean;
+}
+
+/** One line of the attendance log: per person per day only the first scan (in) and the last (out). */
+export interface LogRow {
+  punchId: string;
+  kind: 'in' | 'out';
+  punchedAt: string;
+  source: PunchSource;
+  deviceRef?: string;
+  employeeId: string;
+  employeeCode?: string;
+  fullName: string;
+  date: string;
+  lateMinutes?: number;
+  earlyLeaveMinutes?: number;
+  distanceMeters?: number;
+  hasPhoto?: boolean;
+}
+
+export interface LogPage {
+  items: LogRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+/** Selfie of a phone punch, as a data URL. */
+export interface PunchPhoto {
+  photo: string;
 }

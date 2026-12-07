@@ -83,10 +83,17 @@ class OrderProductReadinessTest {
     /* SYS-01/08: kiểm người trả tiền / người dùng gói khi bán theo hợp đồng (SRS v1.0). */
     @Mock private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
 
+    /* Company discount limits: fixed 30% like before. */
+
+    @Mock private vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
+
+
     @InjectMocks private OrderService service;
 
     @BeforeEach
     void setUp() {
+        given(duyetGiamTay.limits(any())).willReturn(new vn.vfl.crm.service.thamso.ThamSoTien.HanMucGiam(
+                new BigDecimal("0.30"), new BigDecimal("0.30")));
         TenantUserPrincipal principal = new TenantUserPrincipal(
                 USER, "sale@vfl.vn", "x", true,
                 List.of(new TenantUserPrincipal.TenantInfo(TENANT, "VFL", "VFL")),

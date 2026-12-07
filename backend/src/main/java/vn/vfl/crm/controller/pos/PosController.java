@@ -126,6 +126,24 @@ public class PosController {
         return ca.chotNgay(body);
     }
 
+    /** V73: confirm a day closing saved by the system. */
+    @PostMapping("/pos/day-closings/{id}/review")
+    public PosViews.ChotNgay reviewDayClosing(@PathVariable String id,
+                                              @RequestBody(required = false) PosViews.ReviewDayClosing body) {
+        return ca.reviewDayClosing(id, body);
+    }
+
+    /** V73: monthly cash summary saved by the system; JSON null until it is saved. */
+    @GetMapping("/pos/month-summary")
+    public ResponseEntity<?> monthSummary(@RequestParam(required = false) String locationId,
+                                          @RequestParam(required = false) String month) {
+        PosViews.MonthSummary summary = ca.monthSummary(locationId, month);
+        if (summary == null) {
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body("null");
+        }
+        return ResponseEntity.ok(summary);
+    }
+
     @GetMapping("/pos/void-requests")
     public List<PosViews.YeuCauHuy> yeuCauHuy(@RequestParam(required = false) String locationId,
                                              @RequestParam(required = false) String status) {

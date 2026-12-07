@@ -240,6 +240,33 @@ export interface LeadChiTiet extends LeadTomTat {
   cccdCuoi4?: string | null;
   /** Ngày cấp CCCD, yyyy-MM-dd. */
   ngayCapCccd?: string | null;
+  /** Latest PAR-Q form of the customer; absent / null when never signed. */
+  parq?: ParqSummary | null;
+}
+
+/* ---------- PAR-Q ---------- */
+
+export interface ParqSummary {
+  valid: boolean;
+  hasRisk: boolean;
+  confirmedAt: string;
+  expiresAt: string;
+}
+
+/** All fields null when the customer has never signed a form. */
+export interface ParqForm {
+  summary?: ParqSummary | null;
+  /** Seven items in question order, true = "Có". */
+  answers?: boolean[] | null;
+  signature?: string | null;
+  recordedByName?: string | null;
+}
+
+export interface ParqInput {
+  answers: boolean[];
+  confirmed: boolean;
+  riskAcknowledged: boolean;
+  signature: string;
 }
 
 /* ---------- Hồ sơ mở rộng, việc cần làm, lịch sử (theo CRM v14) ---------- */

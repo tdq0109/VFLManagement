@@ -26,6 +26,8 @@ os.environ.update({
     "WEBHOOK_URL": f"http://127.0.0.1:{_hook_port}/hook",
     "WEBHOOK_SECRET": "s3cret",
     "OFFLINE_ALERT_SECONDS": "180",
+    "CAPTURE_SECONDS": "3",
+    "COMMAND_GAP_SECONDS": "0",
 })
 
 from PIL import Image  # noqa: E402
@@ -34,6 +36,7 @@ from sqlalchemy import select, update  # noqa: E402
 from app import ingest  # noqa: E402
 from app.db import devices, events, outbox, utcnow  # noqa: E402
 from app.main import app, engine  # noqa: E402
+from app.commands import AckWaiter, CommandPoller, find_capture_photo  # noqa: E402
 from app.mqtt_worker import build_ack  # noqa: E402
 from app.workers import DeviceMonitor, WebhookDispatcher  # noqa: E402
 
@@ -88,6 +91,25 @@ class T1Ingest(unittest.TestCase):
         self.assertTrue(r2.duplicate)
         self.assertEqual(r2.ack_id, "21463")
         self.assertEqual(r2.event_id, r1.event_id)
+
+    def test_record_id_reused_after_device_reset_is_kept(self):
+        """Device counter restarted: same RecordID at another time is a new scan, not a duplicate."""
+        old = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50001", "2026-11-20 07:00:00"))
+        new = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50001", "2026-12-06 07:30:00"))
+        self.assertFalse(new.duplicate)
+        self.assertNotEqual(new.event_id, old.event_id)
+        # the device re-sending the new record (Sendintime=0) is still a duplicate
+        again = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50001", "2026-12-06 07:30:00", 0))
+        self.assertTrue(again.duplicate)
+        self.assertEqual(again.event_id, new.event_id)
+
+    def test_row_saved_with_old_key_is_still_a_duplicate(self):
+        r = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50010", "2026-11-21 08:00:00"))
+        with engine.begin() as c:  # as stored before the device time joined the key
+            c.execute(update(events).where(events.c.id == r.event_id).values(dedupe_key=f"{SN}:RecPush:50010"))
+        again = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("50010", "2026-11-21 08:00:00", 0))
+        self.assertTrue(again.duplicate)
+        self.assertEqual(again.event_id, r.event_id)
 
     def test_resend_flag_and_fallback_key(self):
         r = ingest.ingest_event(engine, f"mqtt/face/{SN}/Rec", recpush("21470", "2026-11-12 08:00:00", 0))
@@ -249,6 +271,82 @@ class T4Api(unittest.TestCase):
         self.assertEqual(img.headers["content-type"], "image/jpeg")
         st = self.c.get("/devices/status", headers=self.h).json()
         self.assertIn(SN, [d["sn"] for d in st["devices"]])
+
+
+SN_CAP = "2568014"
+
+
+def jpeg_data_uri(color) -> str:
+    buf = io.BytesIO()
+    Image.new("RGB", (120, 160), color).save(buf, "JPEG")
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def snap(snap_id, color=(10, 20, 30)):
+    return {"operator": "StrSnapPush", "info": {"SnapID": snap_id, "facesluiceId": SN_CAP, "direction": "entr",
+                                                "time": "2026-12-06 19:19:37", "pic": jpeg_data_uri(color)}}
+
+
+class _FakeDevice:
+    """MqttWorker stand-in: answers each published command from a queue of (code, info) replies."""
+
+    def __init__(self, replies):
+        self.connected, self.acks, self.replies, self.sent = True, AckWaiter(), list(replies), []
+        self.client = self
+
+    def publish(self, topic, payload, qos=0):
+        msg = json.loads(payload)
+        self.sent.append(msg)
+        code, info = self.replies.pop(0)
+        self.acks.deliver({"messageId": msg["messageId"], "operator": msg["operator"] + "-Ack", "code": code,
+                           "info": info})
+
+
+class T5CaptureOnDevice(unittest.TestCase):
+    """CaptureFace on an MQTT device: the photo is the device's own stranger snapshot."""
+
+    def test_find_photo_snapshot_or_own_recognition(self):
+        since = utcnow()  # events of the other tests on this device are older
+        sid =ingest.ingest_event(engine, f"mqtt/face/{SN_CAP}/Snap", snap("50001")).event_id
+        other = recpush("50002", person="901")
+        other["info"].update(facesluiceId=SN_CAP, customId="CUS-OTHER")
+        ingest.ingest_event(engine, f"mqtt/face/{SN_CAP}/Rec", other)
+        found = find_capture_photo(engine, SN_CAP, "CUS-1", since)
+        self.assertEqual(found[0], sid)
+        self.assertEqual(found[1][:3], b"\xff\xd8\xff")
+        self.assertIsNone(find_capture_photo(engine, SN_CAP, "CUS-1", since, sid))  # someone else's recognition
+        own = recpush("50003", person="902")
+        own["info"].update(facesluiceId=SN_CAP, customId="CUS-1")
+        rid = ingest.ingest_event(engine, f"mqtt/face/{SN_CAP}/Rec", own).event_id
+        found = find_capture_photo(engine, SN_CAP, "CUS-1", since, sid)
+        self.assertEqual(found[0], rid)
+        self.assertEqual(found[1][:3], b"\xff\xd8\xff")  # the BMP of the record is converted to JPEG
+        self.assertIsNone(find_capture_photo(engine, SN_CAP, "CUS-1", utcnow() + timedelta(seconds=1)))
+
+    def test_capture_skips_rejected_photo_and_returns_the_registered_one(self):
+        ingest.ingest_event(engine, f"mqtt/face/{SN_CAP}/Snap", snap("51001", (1, 1, 1)))
+        ingest.ingest_event(engine, f"mqtt/face/{SN_CAP}/Snap", snap("51002", (250, 250, 250)))
+        dev = _FakeDevice([("464", {"result": "fail", "detail": "Get pic Person Feature err"}),
+                           ("200", {"result": "ok", "personId": "0", "customId": "CUS-2"}),
+                           ("200", {"result": "ok", "personId": "631", "customId": "CUS-2"})])
+        poller = CommandPoller(engine, dev)
+        poller._capture_used[SN_CAP] = 0
+        ok, code, _detail, pid, extra = poller._capture(SN_CAP, {"customId": "CUS-2", "name": "Do Hoi Vien"})
+        self.assertTrue(ok)
+        self.assertEqual((code, pid), ("200", "631"))
+        self.assertEqual([m["operator"] for m in dev.sent], ["EditPerson", "EditPerson", "SearchPerson"])
+        self.assertEqual(dev.sent[1]["info"]["pic"], "data:image/jpeg;base64," + extra["photo"])
+        self.assertNotEqual(dev.sent[0]["info"]["pic"], dev.sent[1]["info"]["pic"])
+        # the same snapshot is not used again for the next capture on this device
+        self.assertIsNone(find_capture_photo(engine, SN_CAP, None, utcnow() - timedelta(seconds=10),
+                                             poller._capture_used[SN_CAP]))
+
+    def test_capture_times_out_without_a_face(self):
+        poller = CommandPoller(engine, _FakeDevice([]))
+        poller._capture_used["2568099"] = 0
+        ok, code, detail, pid = poller._capture("2568099", {"customId": "CUS-3", "name": "X"})
+        self.assertEqual((ok, code, pid), (False, "timeout", None))
+        self.assertIn("3s", detail)
 
 
 if __name__ == "__main__":

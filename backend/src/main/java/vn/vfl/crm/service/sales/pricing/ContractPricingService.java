@@ -218,9 +218,11 @@ public class ContractPricingService {
                 false,
                 PromotionEligibilityService.soId(idKm));
 
+        var limits = duyetGiamTay.limits(tenantId);
         Breakdown bd = ContractPricingCalculator
-                .tinhCongDon(pricingReq, programs, voucherDaTieu(tenantId, req.hopDongId())).tong();
-        return dich(bd, versions, ghiChuSanPham);
+                .tinhCongDon(pricingReq, programs, voucherDaTieu(tenantId, req.hopDongId()),
+                        limits.tuApToiDa(), limits.tranTong()).tong();
+        return dich(bd, versions, ghiChuSanPham, limits.tranTong());
     }
 
     /**
@@ -242,11 +244,15 @@ public class ContractPricingService {
         BigDecimal voucher = voucherDaTieu(tenantId, req.hopDongId()).setScale(2, RoundingMode.HALF_UP);
         BigDecimal chiuTran = new BigDecimal(goc.discountAmount()).add(voucher);
 
-        var hm = duyetGiamTay.hanMucCuaToi(branchId);
-        var pl = vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.phanLoai(base, giamTay, hm);
+        var hm = duyetGiamTay.limits(tenantId);
+        // Approval looks at the total discount; with no manual discount the calculator already kept it in the limit.
+        var pl = giamTay.signum() > 0
+                ? vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.phanLoai(base, chiuTran, hm)
+                : new vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.PhanLoai(BigDecimal.ZERO, false, null);
         return new vn.vfl.crm.dto.sales.ContractPricingDtos.PreviewDayDu(
                 goc, money(giamKm), money(voucher), money(giamTay), money(chiuTran),
-                hm.view(), pl.tyLe().toPlainString(), pl.canDuyet(), pl.cap());
+                vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.view(hm),
+                pl.tyLe().toPlainString(), pl.canDuyet(), pl.cap());
     }
 
     /**
@@ -278,7 +284,7 @@ public class ContractPricingService {
     // ════════════════════════════════════════════════════════════════════
 
     private PreviewResponse dich(Breakdown bd, List<ProductVersion> versions,
-                                 List<String> ghiChuSanPham) {
+                                 List<String> ghiChuSanPham, BigDecimal capRate) {
         List<LineBreakdownResponse> lines = new ArrayList<>(bd.lines().size());
         for (LineBreakdown l : bd.lines()) {
             ProductVersion v = versions.get(l.lineNo() - 1);
@@ -324,7 +330,7 @@ public class ContractPricingService {
                 money(bd.capAmount()),
                 money(conLai),
                 bd.effectiveRate().toPlainString(),
-                ContractPricingCalculator.CAP_RATE.toPlainString(),
+                capRate.toPlainString(),
                 money(bd.totalGross()),
                 money(bd.totalTax()),
                 money(bd.totalNet()),

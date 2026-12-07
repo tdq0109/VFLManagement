@@ -132,6 +132,39 @@ class UngDungLichPtIT {
     }
 
     @Test
+    @DisplayName("Customer confirms a completed session once and rates it; the coach sees no rating")
+    void confirmAttendance() throws Exception {
+        long[] g = goi("PT 10 buổi", "active", "now() + interval '30 day'", 10);
+        LocalDate tomorrow = LocalDate.now(VN).plusDays(1);
+        xepCa(tomorrow);
+        String member = dangNhap("0901234567", "hoi-vien");
+        String id = lay(goiApi(post("/api/v1/ung-dung/pt"), member, datLich(g, tomorrow, "09:00")), "id");
+        String url = "/api/v1/ung-dung/pt/" + id + "/confirm-attendance";
+        String body = "{\"sessionRating\":4,\"coachRating\":5,\"comment\":\"Tốt\"}";
+
+        assertThat(goiApi(post(url), member, body)).as("not completed yet").startsWith("409");
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("UPDATE bookings SET status = 'completed', reserved_units = 0,"
+                    + " checked_in_at = now(), completed_at = now() WHERE id = " + id);
+        }
+        assertThat(goiApi(get("/api/v1/ung-dung/pt"), member, null)).contains("\"canConfirm\":true");
+
+        String coach = dangNhap("0911111111", "hlv");
+        assertThat(goiApi(post(url), coach, body)).as("a coach cannot confirm for the member").startsWith("403");
+        assertThat(goiApi(post(url), member, "{\"coachRating\":6}")).startsWith("400");
+        assertThat(goiApi(post(url), member, body)).startsWith("200");
+        assertThat(goiApi(post(url), member, body)).as("only once").startsWith("409");
+
+        assertThat(goiApi(get("/api/v1/ung-dung/pt"), member, null))
+                .contains("customerConfirmedAt").contains("\"canConfirm\":false");
+        assertThat(goiApi(get("/api/v1/ung-dung/hlv/lich?tuNgay=" + tomorrow + "&denNgay=" + tomorrow), coach, null))
+                .contains("customerConfirmedAt").doesNotContain("Rating").doesNotContain("Tốt");
+        assertThat(so("SELECT count(*) FROM pt_session_reviews WHERE booking_id = " + id
+                + " AND session_rating = 4 AND coach_rating = 5")).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Không đụng được gói / buổi của người khác; sai vai trò và sai token bị chặn")
     void chanNguoiKhac() throws Exception {
         long[] g = goi("PT 10 buổi", "active", "now() + interval '30 day'", 10);
@@ -235,7 +268,8 @@ class UngDungLichPtIT {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(p, null, p.getAuthorities()));
         try {
-            var sau = lichPt.datCauHinh(new LichPtViews.DatCauHinh(null, true, 30, 15, null, tru, hanPhut));
+            var sau = lichPt.datCauHinh(new LichPtViews.DatCauHinh(null, true, 30, 15, null, tru, hanPhut,
+                    null, null, null, null, null));
             assertThat(sau.huyMuonTruBuoi()).isEqualTo(tru);
         } finally {
             SecurityContextHolder.clearContext();
@@ -403,6 +437,7 @@ class UngDungLichPtIT {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             for (String s : List.of(
                     "DELETE FROM class_registrations WHERE tenant_id = " + T,
+                    "DELETE FROM pt_session_reviews WHERE tenant_id = " + T,
                     "DELETE FROM booking_events WHERE tenant_id = " + T,
                     "DELETE FROM employee_busy_blocks WHERE tenant_id = " + T,
                     "DELETE FROM pt_booking_policies WHERE tenant_id = " + T,

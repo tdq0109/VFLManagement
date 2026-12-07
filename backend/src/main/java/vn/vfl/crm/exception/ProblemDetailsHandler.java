@@ -41,6 +41,7 @@ import java.util.Map;
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {
+        vn.vfl.crm.controller.sales.DiscountLimitController.class,
         LeadFlowController.class,
         LeadBaoCaoController.class,
         LeadHoSoController.class,
@@ -67,13 +68,22 @@ public class ProblemDetailsHandler {
     /** Tên unique index/constraint của DB → thông điệp cho người dùng. */
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
+            Map.entry("uq_pt_session_reviews_booking", "Buổi này đã được xác nhận."),
             Map.entry("ix_v2_035", "CCCD này đã thuộc hồ sơ khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
+            Map.entry("ck_branches_position", "Vị trí CLB không hợp lệ hoặc bán kính chấm công ngoài 20–5000 m."),
             Map.entry("ck_leave_requests_day_part", "Nghỉ nửa buổi chỉ chọn cho đơn một ngày (không áp cho OFF tuần)."),
             Map.entry("ux_class_registrations_buoi", "Hội viên đã đăng ký buổi này."),
             Map.entry("ck_class_series_cancel_cutoff", "Hạn tự huỷ từ 0 đến 168 giờ."),
             Map.entry("ck_ptbp_huy_muon", "Bật trừ buổi thì nhập hạn huỷ từ 1 phút đến 7 ngày."),
+            Map.entry("ck_ptbp_session_rules", "Buổi ngắn nhất từ 15 đến 240 phút; khoảng nghỉ từ 0 đến 240 phút."),
+            Map.entry("uq_class_booking_policies", "Cấu hình lớp nhóm của CLB này đã có."),
+            Map.entry("ck_class_booking_policies", "Cấu hình lớp nhóm có giá trị ngoài khoảng cho phép."),
+            Map.entry("ck_product_versions_activation_min", "Số tiền tối thiểu để kích hoạt từ 0 đến giá niêm yết."),
+            Map.entry("ck_mcr_target_branch", "Phiếu chuyển chi nhánh phải chọn CLB đến."),
+            Map.entry("ck_mcr_downgrade_target", "Phiếu hạ cấp phải chọn gói đến."),
+            Map.entry("uq_kiosk_devices_code", "Mã thiết bị kiosk này đã có."),
             Map.entry("ukaye4nalvpsbxpjq0vt2ulaiqi", "Mã doanh nghiệp này đã có."),
             Map.entry("ck_tenants_code", "Mã doanh nghiệp chỉ gồm chữ in hoa, số, - hoặc _."),
             Map.entry("ux_staff_pro_skills", "Người này đã có hồ sơ Pro Skill."),
