@@ -372,9 +372,12 @@ public class SanPhamCommandService {
             updated.add(p.getId());
         }
         em.flush();
-        if (auditService != null && !updated.isEmpty()) {
-            auditService.log("Product", null, "ACTIVATION_THRESHOLD_BULK", null, java.util.Map.of(
-                    "mode", mode, "value", amount != null ? amount : in.percent(), "productIds", updated));
+        /* audit_logs.entity_id is NOT NULL: one row per product, never a single row without an id. */
+        if (auditService != null) {
+            for (Long productId : updated) {
+                auditService.log("Product", productId, "ACTIVATION_THRESHOLD_BULK", null, java.util.Map.of(
+                        "mode", mode, "value", amount != null ? amount : in.percent()));
+            }
         }
         return new SanPhamViews.ActivationThresholdResult(updated.size(), skipped);
     }
