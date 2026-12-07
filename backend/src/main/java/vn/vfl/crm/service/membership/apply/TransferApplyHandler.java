@@ -61,6 +61,7 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
     private final TransferPolicyProvider transferPolicyProvider;
     private final vn.vfl.crm.service.membership.transfer.NguoiNhanChuyenNhuong nguoiNhan;
     private final ObjectMapper objectMapper;
+    private final vn.vfl.crm.repository.MembershipEntitlementRepository entitlementRepository;
 
     /**
      * Ghép phí đã nhập vào lý do của bản ghi lịch sử.
@@ -131,6 +132,15 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
 
         assertRecipientEligible(tenantId, membership, recipient, policy);
         List<String> followUps = handleFutureBookings(tenantId, outgoing, policy, at);
+        /* Quyền gắn riêng người chuyển (per_person, gói PT nạp từ dữ liệu cũ) phải theo sang người
+           nhận. Lịch đã đặt đang giữ buổi của quỹ này nên không thể để lại cho người chuyển. */
+        var quyenRieng = entitlementRepository.findByTenantIdAndMembershipId(tenantId, membership.getId()).stream()
+                .filter(e -> e.getParticipant() != null && e.getParticipant().getId().equals(outgoing.getId()))
+                .toList();
+        if (!quyenRieng.isEmpty() && bookingRepository.countFutureForParticipant(tenantId, outgoing.getId(), at) > 0) {
+            throw new PolicyViolationException("TRANSFER_HAS_FUTURE_BOOKINGS",
+                    "Người chuyển còn lịch đã đặt trên quyền lợi riêng. Huỷ lịch trước khi chuyển nhượng.");
+        }
 
         // 1. Close the outgoing relationship AT the transfer moment. ck_membership_participants_2
         //    requires valid_until > valid_from, so a seat opened and closed in the same instant
@@ -153,6 +163,9 @@ public class TransferApplyHandler implements ChangeRequestApplyHandler {
                 .validFrom(at)
                 .relationshipLabel(outgoing.getRelationshipLabel())
                 .build());
+
+        quyenRieng.forEach(e -> e.setParticipant(incoming));
+        entitlementRepository.saveAll(quyenRieng);
 
         // 3. The recipient needs a member profile; reuse theirs if they already have one.
         memberProvisioningService.ensureMemberForCustomer(

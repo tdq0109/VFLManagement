@@ -102,6 +102,8 @@ class ChangeRequestServiceTest {
 
         authenticate(REQUESTER);
         given(permissionEvaluator.hasPermission(any(), anyString(), any())).willReturn(true);
+        given(permissionEvaluator.hasPermission(any(), eq(ChangeRequestService.PERM_SELF_APPROVE), any()))
+                .willReturn(false);
         given(permissionEvaluator.resolveEffectiveGrants(any())).willReturn(List.of(
                 new EffectiveGrant("PACKAGE_CHANGE_REQUEST", ScopeLevel.BRANCH, BRANCH, "LEADER")));
         given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP))
@@ -544,6 +546,20 @@ class ChangeRequestServiceTest {
                     assertThat(((ProblemException) e).getCode()).isEqualTo("SELF_APPROVAL_NOT_ALLOWED");
                 });
         verify(changeRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("V67: có quyền tự duyệt thì người gửi duyệt được yêu cầu của mình")
+    void selfApprovalAllowedWithPermission() {
+        MembershipChangeRequest cr = request("requested", REQUESTER);
+        given(changeRequestRepository.findByTenantIdAndId(TENANT, REQUEST)).willReturn(Optional.of(cr));
+        given(permissionEvaluator.hasPermission(any(), eq(ChangeRequestService.PERM_SELF_APPROVE), any()))
+                .willReturn(true);
+        authenticate(REQUESTER);
+
+        service.approve(REQUEST, ChangeRequestDecisionCommand.builder().reason("Tu duyet").build());
+
+        assertThat(cr.getStatus()).isEqualTo("approved");
     }
 
     // ── MEM-09 (v2.1 · QĐ11): lý do gia hạn và hạn mức tự duyệt RV-T27 ──────────────

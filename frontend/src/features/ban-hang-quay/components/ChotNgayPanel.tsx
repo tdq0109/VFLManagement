@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Lock } from 'lucide-react';
 import { Button, Card, Pill } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime, money } from '@/lib/format';
@@ -29,6 +29,13 @@ interface Props {
   daChot: ChotNgay | null;
   submitting?: boolean;
   onChotNgay: (ghiChu: string) => void;
+  /** V73: pick another business day (the system closes past days by itself; they wait for review). */
+  onNgayChange?: (ngay: string) => void;
+  /** Latest day that can be picked ('YYYY-MM-DD'). */
+  maxNgay?: string;
+  /** V73: confirm a day closing saved by the system. */
+  onReview?: (closingId: string, note: string) => void;
+  reviewing?: boolean;
 }
 
 function Hang({
@@ -66,6 +73,10 @@ export function ChotNgayPanel({
   daChot,
   submitting,
   onChotNgay,
+  onNgayChange,
+  maxNgay,
+  onReview,
+  reviewing,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -118,7 +129,61 @@ export function ChotNgayPanel({
         <p className="mt-0.5 text-sm text-muted">
           {fmtDate(ngay)} · {locationName}
         </p>
+        {onNgayChange ? (
+          <div className="mt-2">
+            <label htmlFor={`${uid}-ngay`} className="text-sm font-medium text-ink">
+              {t('quay.chotNgay.chonNgay')}
+            </label>
+            <input
+              id={`${uid}-ngay`}
+              type="date"
+              className="field mt-1"
+              value={ngay}
+              max={maxNgay}
+              onChange={(e) => {
+                if (e.target.value) onNgayChange(e.target.value);
+              }}
+            />
+          </div>
+        ) : null}
       </div>
+
+      {daChot?.automatic && !daChot.reviewedAt ? (
+        <div className="space-y-3 rounded-control border border-warn/40 bg-pill-warn-bg/30 p-3 text-sm">
+          <div className="flex items-start gap-2 text-warn">
+            <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <div className="font-semibold">
+                {t('quay.chotNgay.tuChotChoDuyet', { luc: fmtDateTime(daChot.chotLuc) })}
+              </div>
+              <div className="mt-0.5 text-muted">{t('quay.chotNgay.tuChotHuongDan')}</div>
+            </div>
+          </div>
+          {onReview ? (
+            <>
+              <div>
+                <label htmlFor={`${uid}-duyet`} className="text-sm font-medium text-ink">
+                  {t('chung.ghiChu')}
+                </label>
+                <textarea
+                  id={`${uid}-duyet`}
+                  className="field mt-1 min-h-16"
+                  value={ghiChu}
+                  onChange={(e) => setGhiChu(e.target.value)}
+                  placeholder={t('quay.chotNgay.viDuGhiChuDuyet')}
+                />
+              </div>
+              <Button
+                className="w-full"
+                disabled={reviewing}
+                onClick={() => onReview(daChot.id, ghiChu.trim())}
+              >
+                {reviewing ? t('quay.chotNgay.dangDuyet') : t('quay.chotNgay.nutDuyet')}
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {daChot ? (
         <div className="flex items-start gap-2 rounded-control bg-pill-ok-bg px-3 py-2 text-sm text-pill-ok-fg">
@@ -131,6 +196,15 @@ export function ChotNgayPanel({
               })}
             </div>
             {daChot.ghiChu ? <div className="mt-0.5">{daChot.ghiChu}</div> : null}
+            {daChot.reviewedAt ? (
+              <div className="mt-0.5">
+                {t('quay.chotNgay.daDuyetBoi', {
+                  nguoi: daChot.reviewerName ?? '',
+                  luc: fmtDateTime(daChot.reviewedAt),
+                })}
+                {daChot.reviewNote ? ` — ${daChot.reviewNote}` : ''}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -250,6 +324,7 @@ export function ChotNgayPanel({
                 {' · '}
                 {m.ca.thuNganTen}
               </span>
+              {m.ca.autoClosed ? <Pill tone="warn">{t('quay.caTuDongDong')}</Pill> : null}
               {m.ca.trangThai === 'dang-mo' ? (
                 <Pill tone="warn">{t('quay.trangThaiCa.dang-mo')}</Pill>
               ) : null}

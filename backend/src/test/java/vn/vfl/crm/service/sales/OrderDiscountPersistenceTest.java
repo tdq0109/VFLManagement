@@ -83,6 +83,9 @@ class OrderDiscountPersistenceTest {
     /* SYS-01/08: kiểm người trả tiền / người dùng gói khi bán theo hợp đồng (SRS v1.0). */
     @Mock private vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
 
+    /* Company discount limits: these cases check the fixed 30% cap, so self-apply = ceiling = 30%. */
+    @Mock private vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService duyetGiamTay;
+
     @InjectMocks private OrderService service;
 
     @BeforeEach
@@ -124,6 +127,8 @@ class OrderDiscountPersistenceTest {
             return o;
         });
         given(orderItemRepository.save(any())).willAnswer(i -> i.getArgument(0));
+        given(duyetGiamTay.limits(any())).willReturn(new vn.vfl.crm.service.thamso.ThamSoTien.HanMucGiam(
+                new BigDecimal("0.30"), new BigDecimal("0.30")));
         given(orderRepository.findMaxOrderNoSequence(TENANT)).willReturn(null);
         given(permissionEvaluator.hasPermission(any(), eq("CONTRACT_DISCOUNT_MANUAL"), anyLong()))
                 .willReturn(true);

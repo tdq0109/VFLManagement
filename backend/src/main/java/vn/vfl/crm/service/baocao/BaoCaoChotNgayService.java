@@ -34,8 +34,8 @@ import java.util.List;
  *   <li>Tổng show PT: buổi PT (không phải buổi thử) trong ngày khách đã vào tập (đã check-in / hoàn thành).</li>
  *   <li>Doanh số = tiền thu ĐÃ XÁC NHẬN trong ngày (khách đã chọn — không phải giá trị hợp đồng ký), chia theo
  *       nhóm sản phẩm qua phân bổ khoản thu xuống dòng đơn: Sale (gói hội viên / lớp / vé ngày / vé trải nghiệm /
- *       phí dịch vụ), PT, Bán lẻ, Bơi. Ngày của khoản thu = ngày làm việc của ca (tiền mặt) hoặc ngày thu theo
- *       giờ CLB — cùng luật màn Tổng quan. Tổng doanh số ngày = thu − hoàn đã chi trong ngày.</li>
+ *       phí dịch vụ), PT, Bán lẻ, Bơi. Ngày của khoản thu = ngày thu ({@code paid_at}) theo giờ CLB, mọi
+ *       phương thức — cùng luật màn Tổng quan. Tổng doanh số ngày = thu − hoàn đã chi trong ngày.</li>
  * </ul>
  * Quyền: một trong REPORT_OPERATION / REPORT_FINANCE / REPORT_SALES tại CLB. Phần doanh số chỉ hiện khi có
  * REPORT_FINANCE hoặc REPORT_SALES.
@@ -44,7 +44,7 @@ import java.util.List;
 public class BaoCaoChotNgayService {
 
     /** Có khoảng trắng đầu: text block cắt khoảng trắng cuối dòng của đoạn đứng trước ("and "). */
-    private static final String SQL_NGAY_PHIEU = " coalesce(cs.business_date, (p.paid_at at time zone b.timezone)::date)";
+    private static final String SQL_NGAY_PHIEU = " (p.paid_at at time zone b.timezone)::date";
 
     @PersistenceContext
     private EntityManager em;
@@ -168,7 +168,6 @@ public class BaoCaoChotNgayService {
                     with thu as (
                       select p.id, p.amount, p.method from payments p
                         join orders o on o.id = p.order_id join branches b on b.id = o.branch_id
-                        left join cash_sessions cs on cs.id = p.cash_session_id
                        where p.tenant_id = :t and o.branch_id = :b and p.status = 'confirmed' and p.direction = 'receipt'
                          and """ + SQL_NGAY_PHIEU + """
                      = :d
@@ -195,7 +194,6 @@ public class BaoCaoChotNgayService {
             long hoan = vnd(mot("""
                     select coalesce(sum(p.amount), 0) from payments p
                       join orders o on o.id = p.order_id join branches b on b.id = o.branch_id
-                      left join cash_sessions cs on cs.id = p.cash_session_id
                      where p.tenant_id = :t and o.branch_id = :b and p.status = 'confirmed' and p.direction = 'refund'
                        and """ + SQL_NGAY_PHIEU + " = :d", t, b, d)[0]);
             long sale = vnd(nhom[0]), pt = vnd(nhom[1]), banLe = vnd(nhom[2]), boi = vnd(nhom[3]),

@@ -21,6 +21,7 @@ import type { MembershipChangeRequest, MembershipPackage } from './types';
 import { ChangeRequestDetail } from './components/ChangeRequestDetail';
 import { MembershipAssignmentsPanel } from './components/MembershipAssignmentsPanel';
 import { MembershipStatusPill } from './components/MembershipStatusPill';
+import { CaiDatGoiNut } from './components/CaiDatGoiNut';
 
 type Tab = 'queue' | 'unassigned' | 'expiring' | 'finance';
 
@@ -90,7 +91,10 @@ export function MembershipManagementScreen() {
 
   return (
     <div className="space-y-4">
-      <Button size="sm" variant="ghost" onClick={() => router.push('/hoi-vien')}><ArrowLeft className="h-4 w-4" />{t('membership.management.back')}</Button>
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button size="sm" variant="ghost" onClick={() => router.push('/hoi-vien')}><ArrowLeft className="h-4 w-4" />{t('membership.management.back')}</Button>
+        <CaiDatGoiNut scope={permissions.queryScope} />
+      </div>
       <ThanhTab
         aria-label={t('membership.management.title')}
         value={tab}

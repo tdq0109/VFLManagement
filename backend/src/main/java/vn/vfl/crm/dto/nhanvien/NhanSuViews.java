@@ -67,7 +67,8 @@ public final class NhanSuViews {
             String loai,
             String tuNgay,
             String denNgay,
-            int soNgay,
+            /* 0.5 for a half day (V71) */
+            double soNgay,
             boolean coLuong,
             /* requested | approved | rejected | cancelled */
             String trangThai,
@@ -78,7 +79,9 @@ public final class NhanSuViews {
             String duyetLuc,
             String ghiChuDuyet,
             boolean duyetDuoc,
-            boolean huyDuoc) {}
+            boolean huyDuoc,
+            /* full | morning | afternoon (V71) */
+            String dayPart) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DangKyOff(String nhanVienId, List<String> ngay) {}
@@ -88,7 +91,9 @@ public final class NhanSuViews {
     public record KetQuaDangKyOff(List<DonNghi> daGui, List<LoiNgay> loi) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record DonPhepInput(String nhanVienId, String loai, String tuNgay, String denNgay, String lyDo) {}
+    public record DonPhepInput(String nhanVienId, String loai, String tuNgay, String denNgay, String lyDo,
+                               /* full (default) | morning | afternoon — half day on a one-day request (V71) */
+                               String dayPart) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record QuyetDinh(String quyetDinh, String ghiChu) {}
@@ -173,14 +178,20 @@ public final class NhanSuViews {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BangCap(String ten, String toChuc, String nam, String fileUrl) {}
 
+    /** One past job of a coach (S-26). {@code toYear} empty = still there. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Experience(String place, String role, String fromYear, String toYear) {}
+
+    /** Stored as staff_pro_skills.bio. {@code experience} added by S-26 (stays inside bio, no new column). */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GioiThieu(String chucDanh, String namKinhNghiem, String ngonNgu, String soThich,
-                            String trietLy, List<String> thanhTich) {}
+                            String trietLy, List<String> thanhTich, List<Experience> experience) {}
 
+    /** HR SRS v1.1 / S-26: no teaching rates here any more — they live in pay terms and the class-pay tab. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ProSkill(NguoiRutGon nhanVien, String anhUrl, List<String> loaiHlv, List<String> chuyenSau,
-                           List<BangCap> bangCap, GioiThieu gioiThieu, String hang, Long donGiaLop,
-                           Long donGiaSgt, String capNhatLuc, boolean suaDuoc, boolean xepHangDuoc) {}
+                           List<BangCap> bangCap, GioiThieu gioiThieu, String hang, String capNhatLuc,
+                           boolean suaDuoc, boolean xepHangDuoc) {}
 
     public record DanhSachProSkill(List<LoaiHlv> loaiHlv, List<ProSkill> hoSo, List<NguoiRutGon> chuaCo,
                                    boolean themDuoc) {}

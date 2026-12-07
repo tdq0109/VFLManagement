@@ -58,12 +58,11 @@ export interface PreviewGiaInput {
   hopDongId?: string;
 }
 
-/** Hạn mức giảm tay của người đang lập tại CLB (RV-T25). Tỷ lệ 0..1. */
+/** Company discount limits, same for every role. Ratios 0..1 of the list-price total. */
 export interface HanMucGiamTay {
+  /** Total discount applied without approval. */
   tyLe: number;
-  vaiTro: 'sale' | 'quan-ly' | 'ban-dieu-hanh';
-  saleToiDa: number;
-  quanLyToiDa: number;
+  /** Hard ceiling of the total discount, even with approval. */
   tranTong: number;
 }
 

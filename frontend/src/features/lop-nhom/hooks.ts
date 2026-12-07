@@ -10,10 +10,11 @@ export function useDanhMucLop() {
   return useQuery({ queryKey: keys.lopNhom.danhMuc, queryFn: lopNhomApi.danhMuc });
 }
 
-export function useStudio(locationId: string | undefined) {
+/** `tatCa` = cả studio đã ngừng (tab Studio); ô chọn studio ở lớp / buổi chỉ lấy studio đang dùng. */
+export function useStudio(locationId: string | undefined, tatCa = false) {
   return useQuery({
-    queryKey: keys.lopNhom.studio(locationId ?? ''),
-    queryFn: () => lopNhomApi.studio(locationId as string),
+    queryKey: [...keys.lopNhom.studio(locationId ?? ''), tatCa] as const,
+    queryFn: () => lopNhomApi.studio(locationId as string, tatCa),
     enabled: Boolean(locationId),
   });
 }
@@ -59,4 +60,8 @@ export function useLenhLop<TVars, TData>(fn: (v: TVars) => Promise<TData>) {
     onSuccess: () => invalidateAffected(qc, 'lopNhomThayDoi'),
     onError: baoLoi,
   });
+}
+
+export function useDangKyBuoi(buoiId: string) {
+  return useQuery({ queryKey: keys.lopNhom.dangKyBuoi(buoiId), queryFn: () => lopNhomApi.dangKyBuoi(buoiId) });
 }

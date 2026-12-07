@@ -73,6 +73,14 @@ crm:
     # IT gọi thẳng service của job khi cần.
     dot-f:
       enabled: false
+    # V73: tự mở / đóng ca thu ngân cho MỌI CLB đang hoạt động — giữa bộ IT nó mở ca ở CLB của fixture khác.
+    # IT gọi thẳng CashSessionAutomation khi cần.
+    cash-session:
+      enabled: false
+      # Giờ mở = giờ đóng: không có khung "trong giờ", để IT không phụ thuộc giờ chạy (thu tiền mặt khi
+      # chưa có ca luôn bị chặn). IT của job truyền giờ giả lập.
+      open-time: "00:00"
+      close-time: "00:00"
 
 app:
   jwt:

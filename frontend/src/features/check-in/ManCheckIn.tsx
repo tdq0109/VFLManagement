@@ -11,7 +11,7 @@ import { CheckInScreen } from './CheckInScreen';
      Tại quầy           tìm / quét QR / webcam, ghi lượt vào cửa (màn cũ)
      Đăng ký khuôn mặt  hồ sơ khuôn mặt của hội viên, gửi xuống máy dành cho hội viên
      Nhật ký vào cửa    sự kiện máy của hội viên (vào được, bị từ chối, lỗi)
-   Phần nhân viên ở Nhân viên › Chấm công; khai báo máy ở Cài đặt › Máy khuôn mặt.
+   Phần nhân viên (kể cả chấm công tại quầy) ở Nhân viên › Chấm công; nhân viên tự chấm ở Của tôi › Chấm công; khai báo máy ở Cài đặt › Máy khuôn mặt.
    Tab đang mở nằm trên URL (?tab=) — gửi đường dẫn / F5 không mất. */
 
 const TABS = ['quay', 'dang-ky-mat', 'nhat-ky'] as const;

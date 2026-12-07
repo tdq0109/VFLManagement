@@ -4,6 +4,7 @@ export {
   toIsoDate,
   fmtDate,
   fmtDateTime,
+  fmtTime,
   vnDateToIso,
   mondayOf,
   monthBounds,

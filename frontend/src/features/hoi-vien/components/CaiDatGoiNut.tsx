@@ -1,0 +1,92 @@
+'use client';
+
+import { useState } from 'react';
+import { Settings2 } from 'lucide-react';
+import { Button, FormField, HopThoai, VungNhap } from '@/components/ui';
+import { useT } from '@/components/shell/NgonNguProvider';
+import { ApiError } from '@/lib/api';
+import { usePackageSettings } from '../hooks/useMembershipQueries';
+import { useSavePackageSettings } from '../hooks/useMembershipMutations';
+import type { CaiDatGoi } from '../types';
+
+/** Cài đặt chuyển nhượng và gia hạn gói đã hết hạn — nút chỉ hiện cho Quản trị. */
+export function CaiDatGoiNut({ scope }: { scope: object }) {
+  const t = useT();
+  const [mo, setMo] = useState(false);
+  const caiDat = usePackageSettings(scope);
+  if (!caiDat.data?.duocSua) return null;
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setMo(true)}>
+        <Settings2 className="h-4 w-4" aria-hidden />
+        {t('membership.caiDat.nut')}
+      </Button>
+      {mo ? <Hop banDau={caiDat.data} onClose={() => setMo(false)} /> : null}
+    </>
+  );
+}
+
+function Hop({ banDau, onClose }: { banDau: CaiDatGoi; onClose: () => void }) {
+  const t = useT();
+  const [cn, setCn] = useState(banDau.chuyenNhuong);
+  const [choHetHan, setChoHetHan] = useState(banDau.giaHan.choGiaHanHetHan);
+  const [ngay, setNgay] = useState(String(banDau.giaHan.hetHanTrongNgay));
+  const luu = useSavePackageSettings();
+  const so = ngay.trim() === '' ? NaN : Number(ngay);
+  const hopLe = Number.isInteger(so) && so >= 0 && so <= 3650;
+  const o = (id: keyof Pick<typeof cn, 'bat' | 'coPhi' | 'nguoiNhanCungClb'>, nhan: string) => (
+    <label className="flex items-center gap-2 text-sm text-ink">
+      <input type="checkbox" checked={cn[id]} onChange={(e) => setCn({ ...cn, [id]: e.target.checked })} />
+      {t(nhan)}
+    </label>
+  );
+
+  return (
+    <HopThoai open onOpenChange={(m) => (!m ? onClose() : undefined)} title={t('membership.caiDat.tieuDe')} size="lg" focusODau>
+      <VungNhap>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!hopLe) return;
+            luu.mutate({ chuyenNhuong: cn, giaHan: { choGiaHanHetHan: choHetHan, hetHanTrongNgay: so }, duocSua: true }, { onSuccess: onClose });
+          }}
+        >
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-ink">{t('membership.caiDat.chuyenNhuong')}</legend>
+            {o('bat', 'membership.caiDat.bat')}
+            {cn.bat ? (
+              <>
+                {o('coPhi', 'membership.caiDat.coPhi')}
+                {o('nguoiNhanCungClb', 'membership.caiDat.cungClb')}
+                <FormField label={t('membership.caiDat.lichDaDat')} htmlFor="cd-lich">
+                  <select id="cd-lich" className="field" value={cn.lichDaDat} onChange={(e) => setCn({ ...cn, lichDaDat: e.target.value as typeof cn.lichDaDat })}>
+                    <option value="BLOCK_TRANSFER">{t('membership.caiDat.lich.chan')}</option>
+                    <option value="LEAVE_WITH_OUTGOING">{t('membership.caiDat.lich.giu')}</option>
+                  </select>
+                </FormField>
+              </>
+            ) : null}
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-ink">{t('membership.caiDat.giaHan')}</legend>
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input type="checkbox" checked={choHetHan} onChange={(e) => setChoHetHan(e.target.checked)} />
+              {t('membership.caiDat.choHetHan')}
+            </label>
+            {choHetHan ? (
+              <FormField label={t('membership.caiDat.trongNgay')} htmlFor="cd-ngay" required>
+                <input id="cd-ngay" type="number" min={0} max={3650} step={1} className="field" value={ngay} onChange={(e) => setNgay(e.target.value)} />
+              </FormField>
+            ) : null}
+          </fieldset>
+          {luu.error ? <p className="text-sm text-bad">{luu.error instanceof ApiError ? luu.error.message : String(luu.error)}</p> : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>{t('action.huy')}</Button>
+            <Button type="submit" data-nut-luu disabled={!hopLe || luu.isPending}>{t('membership.caiDat.luu')}</Button>
+          </div>
+        </form>
+      </VungNhap>
+    </HopThoai>
+  );
+}

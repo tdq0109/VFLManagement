@@ -87,6 +87,13 @@ form ─▶ CRM: hồ sơ ───┤   (một lệnh / máy)       ──▶ P
 - Ảnh: frontend thu về JPEG ≤ 640 px; backend nhận JPEG ≤ 400 KB, cạnh ngắn ≥ 200 px. Lệnh bridge đã lấy mà quá
   2 phút chưa báo kết quả được trả lại; sau 3 lần → `failed / timeout`. Tên ghi lên máy bỏ dấu, ≤ 32 ký tự.
 - Người đăng ký từ V61 (trước khi có hồ sơ) không có hồ sơ: đăng ký lại một lần để có ảnh + đồng ý trong CRM.
+- **Chụp bằng máy cửa** (lệnh `capture_face`): máy Dahahi không có lệnh chụp từ xa, nên bridge lấy ảnh máy **tự
+  chụp** khi thấy gương mặt lạ (`StrSnapPush`, mặt cắt sẵn 120×160) — hoặc lượt nhận diện (`RecPush`) của chính người
+  đó nếu đã có trên máy — đến trong `CAPTURE_SECONDS` (60 s), tính cả ảnh tới trước lệnh tối đa 10 s, rồi `EditPerson`
+  bằng ảnh đó. Máy không nhận ảnh (464) thì thử ảnh kế tiếp. Ảnh gửi về CRM thành ảnh hồ sơ (ảnh do máy chụp chỉ cần
+  cạnh ngắn ≥ 100 px). Cần bật *MQTT → Người lạ: Tải lên* trên web máy, và chỉ để **một người** đứng trước máy: ai
+  đi ngang trong lúc chờ có thể bị lấy nhầm ảnh. Đã thử trên máy thật 06/12/2026: ảnh về sau ~1 s, đăng ký được,
+  nhận diện lại 95%.
 
 ## Chạy trên VPS — máy chấm công vẫn nhận lệnh?
 
@@ -104,6 +111,40 @@ kết quả), nên không cần mở cổng / NAT / IP tĩnh phía CLB. Điều 
 4. Mất mạng: lệnh nằm chờ trong CRM, sự kiện nằm trong outbox của bridge; có mạng lại thì tự chạy tiếp.
 5. Webcam quầy: bản test có dịch vụ `vfl-test-face` (profile `face`); **docker-compose production chưa có** dịch vụ
    này → trên production form chỉ hiện máy cửa cho tới khi thêm dịch vụ + `FACE_URL`.
+
+## Máy đã quét nhưng CRM không có dữ liệu — đối soát và gửi lại
+
+Máy Dahahi giữ **toàn bộ** bản ghi nhận diện trong bộ nhớ (vài chục nghìn bản), kể cả bản đã gửi xong. Khi nghi
+thiếu dữ liệu, cho máy gửi lại bản ghi của khoảng thời gian đó: bridge và CRM bỏ qua bản đã có, chỉ bản thiếu được
+ghi thêm. Không cần nhập tay, không sinh trùng.
+
+**Trước tiên xem nhật ký trong CRM** (Cài đặt › Máy khuôn mặt): nhiều lượt "mất" thực ra đã vào CRM nhưng đang
+"Chưa ghép người", "Gửi bù — chờ duyệt" hoặc "Lỗi" — xử lý theo bảng trạng thái ở trên, không cần gửi lại.
+
+**Gửi lại từ máy** (cần đứng trong LAN của máy, đăng nhập web máy bằng tài khoản quản trị):
+
+1. Mở `http://<IP máy>/` → đăng nhập → **Nhật ký kiểm soát**. Cột *Trạng thái tải lên → MQTT* có dấu ✓ là máy
+   đã gửi và đã được bridge xác nhận.
+2. Khung bên phải **Ghi lại việc truyền lại**: tick **MQTT** (chỉ MQTT, không tick "Tất cả").
+3. Hoặc tick chọn từng dòng trong bảng, hoặc tick **Truyền lại theo thời gian** rồi chọn giờ bắt đầu / kết thúc.
+4. Bấm gửi → máy báo "Thành công" rồi gửi lần lượt khoảng 1 bản / giây (một ngày vài trăm lượt mất vài phút).
+5. Kiểm tra: log bridge có dòng `Luu event …` cho bản mới, `Trung … -> chi ACK lai` cho bản đã có; nhật ký CRM có
+   thêm các lượt còn thiếu.
+
+Lưu ý:
+
+- Lượt **vào cửa** gửi lại trễ hơn ngưỡng của máy (mặc định 10 phút) vào CRM ở trạng thái "Gửi bù — chờ duyệt",
+  không tự trừ lượt; quản lý xác minh rồi ghi lượt. Lượt **chấm công** nhân viên được ghi theo giờ máy.
+- Máy phải đang trỏ MQTT về đúng bridge của CRM; gửi lại khi máy trỏ nơi khác thì dữ liệu đi nơi đó.
+- Chỉ đối soát được trên bridge đã có bản sửa chống trùng theo **RecordID + giờ máy** (12/2026). Bản cũ chống trùng
+  chỉ theo RecordID: máy bị reset / xoá nhật ký thì RecordID đếm lại từ đầu, lượt mới trùng số với lượt cũ bị coi là
+  trùng và bỏ mất (đây là nguyên nhân hay gặp của "máy đã quét nhưng CRM không có").
+- Web máy cho đọc danh sách bản ghi qua `GET /webs/getControl?action=list&group=CONTROL&begintime=…&endtime=…&beginno=…&reqcount=…`
+  (có RecordID `uid`, giờ `utime`, tên, trạng thái tải lên) và gửi lại qua
+  `POST /webs/SetReupload?action=uploadPlat&group=CFGUPLOADPlLAT&RecordID=[…]&RecordType=2` (2 = MQTT) — dùng được
+  nếu sau này cần công cụ so lệch tự động chạy trong LAN. Bản ghi trên máy không có mã người nên không nạp thẳng vào
+  CRM được; luôn đi đường gửi lại qua MQTT.
+- Đổi mật khẩu web máy khỏi mặc định của hãng: ai trong LAN cũng gọi được hai lệnh trên.
 
 ## Chưa làm
 

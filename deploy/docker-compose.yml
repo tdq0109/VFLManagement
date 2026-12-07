@@ -54,6 +54,8 @@ services:
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
       # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
       CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      # Chấm công bằng điện thoại: so khuôn mặt với hồ sơ đã đăng ký qua dịch vụ face (cùng FACE_URL với frontend).
+      FACE_URL: ${FACE_URL:-}
       # Frontend chuyển tiếp header Origin của trình duyệt; thiếu tên miền ở đây thì mọi
       # POST/PUT/DELETE bị 403 "Invalid CORS request".
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://erp.vfl.vn}
@@ -185,6 +187,44 @@ services:
     mem_limit: 256m
     logging: *logging
 
+  # ── Máy Hikvision (DS-K1T670…) nối THẲNG vào máy này qua ISUP 5.0 — bật bằng COMPOSE_PROFILES=face-isup ──
+  # Máy chỉ nối được MỘT server: bản test dùng cổng khác (17660…).
+  # Cùng ảnh face-bridge, chế độ DEVICE_PROTOCOL=isup. SDK ISUP của Hikvision KHÔNG có trong ảnh: đặt bộ SDK Linux 64
+  # chính thức vào FACE_ISUP_SDK_DIR trên máy (mount chỉ đọc). Firewall mở TCP 7660, 7663, 6120, 7680.
+  # Hướng dẫn: face-bridge/docs/HIKVISION_ISUP.md.
+  face-isup:
+    image: ${FACE_BRIDGE_IMAGE:-ghcr.io/tdq0109/vflmanagement-face-bridge}:${FACE_BRIDGE_TAG:-main}
+    profiles: ["face-isup"]
+    restart: unless-stopped
+    environment:
+      DEVICE_PROTOCOL: isup
+      ISUP_KEY: ${FACE_ISUP_KEY:-}
+      ISUP_PUBLIC_HOST: ${FACE_ISUP_PUBLIC_HOST:-}
+      ISUP_CMS_PORT: "7660"
+      ISUP_ALARM_PORT: "7663"
+      ISUP_SS_PORT: "6120"
+      ISUP_PHOTO_PORT: "7680"
+      ISUP_PHOTO_BASE_URL: http://${FACE_ISUP_PUBLIC_HOST:-}:7680
+      DEVICE_TZ: ${FACE_DEVICE_TZ:-+07:00}
+      WEBHOOK_URL: http://backend:8080/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien
+      WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      DATABASE_URL: sqlite:////app/data/face_bridge.db
+      IMAGE_DIR: /app/data/images
+      RAW_LOG_DIR: ""
+      API_TOKEN: ${FACE_BRIDGE_API_TOKEN:-}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:${FACE_ISUP_API_PORT:-8091}:8080"
+      - "7660:7660"
+      - "7663:7663"
+      - "6120:6120"
+      - "7680:7680"
+    volumes:
+      - face-isup-data:/app/data
+      - ${FACE_ISUP_SDK_DIR:-./isup-sdk}:/opt/isup-sdk:ro
+    mem_limit: 384m
+    logging: *logging
+
 volumes:
   redis-data:
   caddy-data:
@@ -192,3 +232,4 @@ volumes:
   face-data:
   face-mqtt-data:
   face-bridge-data:
+  face-isup-data:

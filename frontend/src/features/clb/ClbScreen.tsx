@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Building2, CalendarClock, Plus } from 'lucide-react';
+import { Building2, CalendarClock, Crosshair, MapPin, Plus } from 'lucide-react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { Button, Card, ConfirmDialog, Drawer, FormField, HopThoai, PageHeader, Pill, QueryState, Table, Td, Th, toast, VungNhap } from '@/components/ui';
 import { GioMoCuaDialog } from '@/features/nhan-vien';
 import { ApiError } from '@/lib/api';
+import { currentPosition, mapLink } from '@/lib/geo';
 import { keys } from '@/lib/query/keys';
 import { useMotLuot } from '@/lib/query/motLuot';
 import { clbApi, type ClbChiTiet, type SuaClbInput, type TaoClbInput } from './clb';
@@ -17,7 +18,8 @@ import { clbApi, type ClbChiTiet, type SuaClbInput, type TaoClbInput } from './c
    Danh mục CLB: mã (không đổi sau khi tạo), tên, địa chỉ, điện thoại, múi giờ, bật / tắt; tài khoản
    nhận chuyển khoản (VietQR); giờ hoạt động (dùng chung hộp thoại với Xếp ca, Lịch PT chặn đặt ngoài
    giờ); gói / dịch vụ đang bán được ở CLB (sửa ở màn Sản phẩm); phạm vi truy cập — tài khoản có vai
-   trò ở CLB (sửa ở màn Tài khoản). Backend chặn tắt CLB còn lịch sắp tới hoặc CLB hoạt động cuối cùng. */
+   trò ở CLB (sửa ở màn Tài khoản). Backend chặn tắt CLB còn lịch sắp tới hoặc CLB hoạt động cuối cùng.
+   Position for phone punches: taken from the GPS of the device used at the club, plus the punch radius. */
 
 const MUI_GIO = ['Asia/Ho_Chi_Minh', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'UTC'];
 
@@ -206,7 +208,26 @@ function NoiDung({ d }: { d: ClbChiTiet }) {
   const [nh, setNh] = useState({ bin: d.nganHang?.bin ?? '', so: d.nganHang?.soTaiKhoan ?? '', ten: d.nganHang?.tenTaiKhoan ?? '' });
   const [hoiTat, setHoiTat] = useState(false);
   const [moGio, setMoGio] = useState(false);
+  const [banKinh, setBanKinh] = useState(String(c.punchRadiusMeters));
+  const [hoiGps, setHoiGps] = useState(false);
+  const [dangLay, setDangLay] = useState(false);
+  const [doChinhXac, setDoChinhXac] = useState<number | null>(null);
+  const coViTri = c.latitude != null && c.longitude != null;
   const loi = loiCua(sua.error, t);
+
+  async function layGps() {
+    setHoiGps(false);
+    setDangLay(true);
+    try {
+      const f = await currentPosition();
+      setDoChinhXac(Math.round(f.accuracy));
+      sua.mutate({ latitude: f.latitude, longitude: f.longitude });
+    } catch (e) {
+      toast.error(t((e as Error).message));
+    } finally {
+      setDangLay(false);
+    }
+  }
   const muiGio = MUI_GIO.includes(c.muiGio) ? MUI_GIO : [c.muiGio, ...MUI_GIO];
 
   return (
@@ -277,6 +298,57 @@ function NoiDung({ d }: { d: ClbChiTiet }) {
           <Button data-nut-luu size="sm" disabled={sua.isPending} onClick={() => sua.mutate({ nganHangBin: nh.bin, soTaiKhoan: nh.so, tenTaiKhoan: nh.ten })}>
             {t('clb.luuTk')}
           </Button>
+        </div>
+      </VungNhap>
+
+      <VungNhap className="space-y-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <MapPin className="h-4 w-4" aria-hidden />
+          {t('clb.viTri.tieuDe')}
+        </h3>
+        <p className="text-xs text-muted">{t('clb.viTri.moTa')}</p>
+        <p className="text-sm">
+          {coViTri ? (
+            <>
+              <span className="tabular-nums text-ink">
+                {c.latitude?.toFixed(6)}, {c.longitude?.toFixed(6)}
+              </span>{' '}
+              <a href={mapLink(c.latitude as number, c.longitude as number)} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">
+                {t('clb.viTri.xemBanDo')}
+              </a>
+            </>
+          ) : (
+            <span className="text-warn">{t('clb.viTri.chuaDat')}</span>
+          )}
+          {doChinhXac != null ? <span className="ml-2 text-xs text-muted">{t('clb.viTri.doChinhXac', { m: doChinhXac })}</span> : null}
+        </p>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <FormField label={t('clb.viTri.banKinh')} htmlFor="cd-bk" hint={t('clb.viTri.banKinhGoiY')}>
+            <input
+              id="cd-bk"
+              type="number"
+              inputMode="numeric"
+              min={20}
+              max={5000}
+              className="field w-32 text-sm tabular-nums"
+              value={banKinh}
+              onChange={(e) => setBanKinh(e.target.value)}
+            />
+          </FormField>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="subtle" size="sm" disabled={sua.isPending || dangLay} onClick={() => (coViTri ? setHoiGps(true) : void layGps())}>
+              <Crosshair className="h-4 w-4" aria-hidden />
+              {t(dangLay ? 'clb.viTri.dangLay' : 'clb.viTri.layGps')}
+            </Button>
+            <Button
+              data-nut-luu
+              size="sm"
+              disabled={sua.isPending || !banKinh || Number(banKinh) === c.punchRadiusMeters}
+              onClick={() => sua.mutate({ punchRadiusMeters: Number(banKinh) })}
+            >
+              {t('clb.viTri.luuBanKinh')}
+            </Button>
+          </div>
         </div>
       </VungNhap>
 
@@ -360,6 +432,13 @@ function NoiDung({ d }: { d: ClbChiTiet }) {
         danger={c.hoatDong}
         pending={sua.isPending}
         onConfirm={() => sua.mutate({ hoatDong: !c.hoatDong }, { onSettled: () => setHoiTat(false) })}
+      />
+      <ConfirmDialog
+        open={hoiGps}
+        onOpenChange={setHoiGps}
+        title={t('clb.viTri.layGps')}
+        description={t('clb.viTri.ghiDe')}
+        onConfirm={() => void layGps()}
       />
       {moGio ? <GioMoCuaDialog clb={{ id: c.id, ten: c.ten }} gio={d.gioMoCua} suaDuoc onClose={() => setMoGio(false)} /> : null}
     </div>

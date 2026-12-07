@@ -65,11 +65,11 @@ public final class GiamTayViews {
     }
 
     /**
-     * Hạn mức giảm tay của một người tại một CLB (RV-T25) — kèm preview giá.
+     * The company's discount limits, sent with the price preview. Same for every role.
      *
-     * @param tyLe   tỷ lệ tối đa người này tự áp (0..1)
-     * @param vaiTro {@code sale | quan-ly | ban-dieu-hanh}
+     * @param tyLe     total discount rate applied without approval (0..1)
+     * @param tranTong hard ceiling of the total discount rate, even with approval (0..1)
      */
-    public record HanMuc(double tyLe, String vaiTro, double saleToiDa, double quanLyToiDa, double tranTong) {
+    public record HanMuc(double tyLe, double tranTong) {
     }
 }

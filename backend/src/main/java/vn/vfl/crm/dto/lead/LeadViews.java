@@ -181,6 +181,7 @@ public final class LeadViews {
     /** LeadChiTiet = LeadTomTat + suKien + hồ sơ mở rộng (JSON phẳng như `extends` bên TS). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record LeadChiTiet(@JsonUnwrapped LeadTomTat lead, List<SuKienLead> suKien, HoSoMoRong hoSoMoRong,
+                              ParqViews.Summary parq,
                               /* last 4 digits of the customer's ID number (CCCD); null = none on file */
                               String cccdCuoi4,
                               /* ID card issue date, yyyy-MM-dd */

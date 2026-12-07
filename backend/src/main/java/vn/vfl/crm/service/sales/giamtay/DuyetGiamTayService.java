@@ -32,7 +32,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * ORD-01 — giảm tay vượt hạn mức phải được duyệt trước khi chốt bán. ĐIỂM MÓC đợt C: thân lớp do
@@ -43,14 +42,14 @@ import java.util.Set;
  * kèm vân tay của cả báo giá). Yêu cầu duyệt ({@code discount_approval_requests}, V35) chỉ có giá trị
  * cho ĐÚNG vân tay + số tiền đó: sửa báo giá là yêu cầu cũ hết giá trị.
  *
- * <h2>Hạn mức (RV-T25, giả định G10)</h2>
- * Tỷ lệ = số giảm tay / tổng giá niêm yết của đơn. Người lập có {@code DISCOUNT_APPROVE_L2} tại CLB tự
- * áp tới trần (30%); có {@code DISCOUNT_APPROVE_L1} (Quản lý CLB) tới 15%; còn lại (Sale…) tới 5%. Giá
- * trị đọc từ {@link ThamSoTien#hanMucGiam}. Trong hạn mức → áp ngay (BR-29: Quản lý CLB được tự áp giảm
- * trong hạn mức). Vượt → yêu cầu {@code L1} nếu tỷ lệ ≤ hạn mức Quản lý, {@code L2} nếu lớn hơn.
+ * <h2>Limits (rule of 03/12/2026, replaces RV-T25)</h2>
+ * The rate is the TOTAL discount (line cuts + promotions + voucher + manual) / list-price total of the
+ * order. Anyone, Sale included, applies up to {@code tuApToiDa} (default 30%) right away. Above that,
+ * up to the hard ceiling {@code tranTong}, the quote needs an L1 request. Both values come from
+ * {@link ThamSoTien#hanMucGiam}; the ceiling itself is enforced by the price calculator.
  *
  * <h2>Duyệt</h2>
- * L1: người có L1 hoặc L2 tại CLB của đơn; L2: chỉ L2. Người duyệt ≠ người lập (BR-29 — CHECK
+ * L1: người có L1 hoặc L2 tại CLB của đơn; L2 (only requests made before 03/12/2026): chỉ L2. Người duyệt ≠ người lập (BR-29 — CHECK
  * {@code ck_dar_four_eyes} chặn lại ở DB). Từ chối bắt buộc ghi chú. Người lập được rút khi còn chờ.
  */
 @Service
@@ -105,74 +104,41 @@ public class DuyetGiamTayService {
     // Hạn mức
     // ════════════════════════════════════════════════════════════════════
 
-    /** Hạn mức của người lập tại CLB: tỷ lệ tự áp được + tên vai trò quyết định nó. */
-    public record HanMucNguoi(BigDecimal tyLe, String vaiTro, ThamSoTien.HanMucGiam bang) {
-
-        public GiamTayViews.HanMuc view() {
-            return new GiamTayViews.HanMuc(tyLe.doubleValue(), vaiTro, bang.saleToiDa().doubleValue(),
-                    bang.quanLyToiDa().doubleValue(), bang.tranTong().doubleValue());
-        }
-    }
-
-    /** Phân loại một mức giảm tay so với hạn mức người lập. */
+    /** Classification of a quote's total discount against the company limits. */
     public record PhanLoai(BigDecimal tyLe, boolean canDuyet, String cap) {
     }
 
-    /** Hạn mức của người đang đăng nhập tại CLB (dùng cho preview và khi lưu báo giá). */
-    public HanMucNguoi hanMucCuaToi(Long branchId) {
-        TenantUserPrincipal p = TenantContext.getCurrentPrincipal();
-        ThamSoTien.HanMucGiam bang = thamSo.hanMucGiam(p.getActiveTenantId());
-        return hanMuc(bang,
-                permissionEvaluator.hasPermission(p, MaQuyenSrs.DISCOUNT_APPROVE_L2, branchId),
-                permissionEvaluator.hasPermission(p, MaQuyenSrs.DISCOUNT_APPROVE_L1, branchId));
+    /** The company's discount limits (self-apply and ceiling). */
+    public ThamSoTien.HanMucGiam limits(Long tenantId) {
+        return thamSo.hanMucGiam(tenantId);
     }
 
-    private static HanMucNguoi hanMuc(ThamSoTien.HanMucGiam bang, boolean l2, boolean l1) {
-        if (l2) return new HanMucNguoi(bang.tranTong(), "ban-dieu-hanh", bang);
-        if (l1) return new HanMucNguoi(bang.quanLyToiDa(), "quan-ly", bang);
-        return new HanMucNguoi(bang.saleToiDa(), "sale", bang);
+    /** Limits as sent with the price preview. */
+    public static GiamTayViews.HanMuc view(ThamSoTien.HanMucGiam limits) {
+        return new GiamTayViews.HanMuc(limits.tuApToiDa().doubleValue(), limits.tranTong().doubleValue());
     }
 
     /**
-     * Hạn mức của một người BẤT KỲ (không phải người đang đăng nhập) — đọc vai trò từ DB. Dùng khi
-     * kiểm lại một báo giá do người khác lưu (chốt bán, thu tiền).
+     * Compares the TOTAL discount (line cuts + promotions + voucher + manual) with the self-apply
+     * limit, which is the same for every role. Strictly "greater than": exactly 30% is within the
+     * limit. Anything above goes to level L1, which a club manager or the executive board approves.
      */
-    private HanMucNguoi hanMucCua(Long tenantId, Long userId, Long branchId) {
-        ThamSoTien.HanMucGiam bang = thamSo.hanMucGiam(tenantId);
-        if (userId == null) return hanMuc(bang, false, false);
-        TenantUserPrincipal p = hienTaiNeuCo();
-        if (p != null && Objects.equals(p.getUserId(), userId)
-                && Objects.equals(p.getActiveTenantId(), tenantId)) {
-            return hanMucCuaToi(branchId);
-        }
-        @SuppressWarnings("unchecked")
-        List<Object> ma = em.createNativeQuery("""
-                        select p.code from tenant_user_roles x
-                          join app_role_permissions rp on rp.tenant_id = x.tenant_id and rp.role_id = x.role_id
-                          join permissions p on p.id = rp.permission_id
-                         where x.tenant_id = :t and x.user_id = :u
-                        union
-                        select p.code from user_branch_roles x
-                          join app_role_permissions rp on rp.tenant_id = x.tenant_id and rp.role_id = x.role_id
-                          join permissions p on p.id = rp.permission_id
-                         where x.tenant_id = :t and x.user_id = :u and x.branch_id = :b
-                        """)
-                .setParameter("t", tenantId).setParameter("u", userId).setParameter("b", branchId)
-                .getResultList();
-        Set<String> quyen = MaQuyenSrs.moRong(ma.stream().map(String::valueOf).toList());
-        return hanMuc(bang, quyen.contains(MaQuyenSrs.DISCOUNT_APPROVE_L2),
-                quyen.contains(MaQuyenSrs.DISCOUNT_APPROVE_L1));
-    }
-
-    /** So mức giảm tay với hạn mức. {@code tyLe} 6 chữ số, so "lớn hơn" (đúng 5% là trong hạn mức). */
-    public static PhanLoai phanLoai(BigDecimal base, BigDecimal giamTay, HanMucNguoi hm) {
-        if (giamTay == null || giamTay.signum() <= 0 || base == null || base.signum() <= 0) {
+    public static PhanLoai phanLoai(BigDecimal base, BigDecimal totalDiscount, ThamSoTien.HanMucGiam limits) {
+        if (totalDiscount == null || totalDiscount.signum() <= 0 || base == null || base.signum() <= 0) {
             return new PhanLoai(BigDecimal.ZERO, false, null);
         }
-        BigDecimal tyLe = giamTay.divide(base, 6, RoundingMode.HALF_UP);
-        boolean can = tyLe.compareTo(hm.tyLe()) > 0;
-        String cap = !can ? null : tyLe.compareTo(hm.bang().quanLyToiDa()) <= 0 ? L1 : L2;
-        return new PhanLoai(tyLe, can, cap);
+        BigDecimal tyLe = totalDiscount.divide(base, 6, RoundingMode.HALF_UP);
+        boolean can = tyLe.compareTo(limits.tuApToiDa()) > 0;
+        return new PhanLoai(tyLe, can, can ? L1 : null);
+    }
+
+    /** Total discount of an order that counts against the limits: every discount row plus vouchers used. */
+    private BigDecimal totalDiscount(Long tenantId, Long orderId) {
+        BigDecimal total = traLuotVoucher.giamDaTieu(tenantId, orderId);
+        for (ContractDiscount d : discountService.cuaDon(tenantId, orderId)) {
+            total = total.add(d.getDiscountAmount());
+        }
+        return total;
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -205,8 +171,8 @@ public class DuyetGiamTayService {
         }
         if (dong == null) return TinhTrang.KHONG_CAN;
 
-        HanMucNguoi hm = hanMucCua(tenantId, actorUserId, branchId);
-        PhanLoai pl = phanLoai(dong.getBaseAmount(), dong.getSourceDiscount(), hm);
+        ThamSoTien.HanMucGiam hm = thamSo.hanMucGiam(tenantId);
+        PhanLoai pl = phanLoai(dong.getBaseAmount(), totalDiscount(tenantId, orderId), hm);
         if (!pl.canDuyet()) {
             // Trong hạn mức: áp ngay. Yêu cầu còn chờ (cùng báo giá, do người khác lập trước) thôi cần.
             for (DiscountApprovalRequest r : ds) {
@@ -240,9 +206,9 @@ public class DuyetGiamTayService {
                 .contractId(contractId)
                 .baseAmount(dong.getBaseAmount())
                 .requestedAmount(dong.getSourceDiscount())
-                /* Cột 4 chữ số: làm tròn LÊN để 0,00001 không thành 0 (ck_dar_rate > 0), và chặn trên ở
-                   trần vì base × 0,30 làm tròn có thể đẩy tỷ lệ nhỉnh hơn 0,3000 một chút. */
-                .requestedRate(pl.tyLe().setScale(4, RoundingMode.UP).min(new BigDecimal("0.3000")))
+                /* Rate of the TOTAL discount (V72). 4-digit column: round UP so 0.00001 does not become 0
+                   (ck_dar_rate > 0), capped at 1 because rounding can nudge it just above. */
+                .requestedRate(pl.tyLe().setScale(4, RoundingMode.UP).min(BigDecimal.ONE.setScale(4)))
                 .otherDiscountAmount(giamKhac)
                 .requiredLevel(pl.cap())
                 .reason(dong.getManualReason() == null || dong.getManualReason().isBlank()
@@ -254,7 +220,7 @@ public class DuyetGiamTayService {
         auditService.log("DiscountApprovalRequest", moi.getId(), "DISCOUNT_REQUEST", null,
                 Map.of("donHang", orderId, "soTien", dong.getSourceDiscount().toPlainString(),
                         "tyLe", pl.tyLe().toPlainString(), "cap", pl.cap(),
-                        "hanMucNguoiLap", hm.tyLe().toPlainString()), branchId);
+                        "hanMucTuAp", hm.tuApToiDa().toPlainString()), branchId);
         return TinhTrang.CHO_DUYET;
     }
 
@@ -280,22 +246,23 @@ public class DuyetGiamTayService {
     /**
      * Tình trạng hiện tại (đọc), để màn hợp đồng hiện nhãn "Chờ duyệt giảm".
      *
-     * <p>Không có yêu cầu nào khớp báo giá thì kiểm lại hạn mức của chính người đã lưu dòng giảm tay
-     * ({@code contract_discounts.created_by}): trong hạn mức → không cần; vượt → coi như chờ duyệt (báo
-     * giá đi một đường ghi không qua {@link #sauKhiLuuBaoGia}, hoặc người lập đã rút yêu cầu).
+     * <p>Total discount within the self-apply limit → not needed, whatever older request exists. Above
+     * it, the matching request decides; with none, it counts as pending (the quote went through a
+     * path that skipped {@link #sauKhiLuuBaoGia}, or the requester withdrew the request).
      */
     @Transactional(readOnly = true)
     public TinhTrang tinhTrang(Long tenantId, Long orderId) {
         if (tenantId == null || orderId == null) return TinhTrang.KHONG_CAN;
         ContractDiscount dong = discountService.giamTayCuaDon(tenantId, orderId).orElse(null);
         if (dong == null) return TinhTrang.KHONG_CAN;
+        /* Classify first: a request made under an older, stricter limit (or before the limits were
+           raised) must not keep blocking a quote that no longer needs approval. */
+        PhanLoai pl = phanLoai(dong.getBaseAmount(), totalDiscount(tenantId, orderId), thamSo.hanMucGiam(tenantId));
+        if (!pl.canDuyet()) return TinhTrang.KHONG_CAN;
         for (DiscountApprovalRequest r : repository.findByTenantIdAndOrderIdOrderByRequestedAtDesc(tenantId, orderId)) {
             if (!"cancelled".equals(r.getStatus()) && khop(r, dong)) return trangThai(r.getStatus());
         }
-        Long branchId = clbCuaDon(tenantId, orderId);
-        PhanLoai pl = phanLoai(dong.getBaseAmount(), dong.getSourceDiscount(),
-                hanMucCua(tenantId, dong.getCreatedBy(), branchId));
-        return pl.canDuyet() ? TinhTrang.CHO_DUYET : TinhTrang.KHONG_CAN;
+        return TinhTrang.CHO_DUYET;
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -609,20 +576,6 @@ public class DuyetGiamTayService {
         List<?> r = em.createNativeQuery("select id from contracts where tenant_id = :t and order_id = :o")
                 .setParameter("t", tenantId).setParameter("o", orderId).getResultList();
         return r.isEmpty() ? null : ((Number) r.getFirst()).longValue();
-    }
-
-    private Long clbCuaDon(Long tenantId, Long orderId) {
-        List<?> r = em.createNativeQuery("select branch_id from orders where tenant_id = :t and id = :o")
-                .setParameter("t", tenantId).setParameter("o", orderId).getResultList();
-        return r.isEmpty() ? null : ((Number) r.getFirst()).longValue();
-    }
-
-    private static TenantUserPrincipal hienTaiNeuCo() {
-        try {
-            return TenantContext.getCurrentPrincipal();
-        } catch (IllegalStateException e) {
-            return null; // job hệ thống
-        }
     }
 
     private static String gon(String s) {

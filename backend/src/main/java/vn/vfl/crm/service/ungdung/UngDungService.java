@@ -5,11 +5,15 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.nhanvien.XepCaViews;
 import vn.vfl.crm.dto.lichpt.LichPtViews;
+import vn.vfl.crm.dto.lichpt.PtReviewViews;
 import vn.vfl.crm.dto.ungdung.UngDungViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.service.crm.lead.LeadFlow;
+import vn.vfl.crm.service.hr.XepCaService;
 import vn.vfl.crm.service.lichpt.LichPtService;
+import vn.vfl.crm.service.lichpt.PtReviewService;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -26,15 +30,23 @@ public class UngDungService {
     private static final ZoneId VN = ZoneId.of(LeadFlow.MUI_GIO_MAC_DINH);
     private static final int LICH_SU_NGAY = 60;
     private static final List<String> NUT_HOI_VIEN = List.of("doi-lich", "huy");
-    private static final List<String> NUT_HLV = List.of("xac-nhan", "hoan-thanh", "vang");
+    private static final List<String> NUT_HLV = List.of("xac-nhan", "hoan-thanh", "vang", "huy");
+    /** Xem lịch chặn của HLV từ hôm nay tới chừng này ngày (XepCaService cho tối đa 42). */
+    private static final int BAN_NGAY = 28;
 
     @PersistenceContext
     private EntityManager em;
 
     private final LichPtService lichPt;
 
-    public UngDungService(LichPtService lichPt) {
+    private final XepCaService xepCa;
+
+    private final PtReviewService reviews;
+
+    public UngDungService(LichPtService lichPt, XepCaService xepCa, PtReviewService reviews) {
+        this.reviews = reviews;
         this.lichPt = lichPt;
+        this.xepCa = xepCa;
     }
 
     /* ════════════════════════ Hội viên ════════════════════════ */
@@ -103,6 +115,13 @@ public class UngDungService {
                 "Hội viên huỷ trên app" + (lyDo == null ? "" : ": " + lyDo))), false);
     }
 
+    /** The member confirms they did a completed session, optionally rating it and the coach. */
+    @Transactional
+    public void confirmAttendance(UngDungDanhTinh.NguoiDung nd, String buoiId, PtReviewViews.Confirm in) {
+        hoiVien(nd);
+        reviews.confirm(nd.id(), buoiId, in);
+    }
+
     /* ════════════════════════ HLV ════════════════════════ */
 
     @Transactional(readOnly = true)
@@ -130,6 +149,79 @@ public class UngDungService {
         return buoiView(lichPt.vang(buoiId, null), true);
     }
 
+    /** Gói mà HLV này đang được giao phụ trách (membership_staff_assignments). */
+    @Transactional(readOnly = true)
+    public List<UngDungViews.GoiHlv> goiHlvPhuTrach(UngDungDanhTinh.NguoiDung nd) {
+        hlv(nd);
+        return lichPt.goiPt(null, null, String.valueOf(nd.id()), false).stream()
+                .map(g -> new UngDungViews.GoiHlv(g.entitlementId(), g.participantId(), g.khachTen(),
+                        g.tenGoi() != null ? g.tenGoi() : g.tenDichVu(), g.locationTen(), g.khongGioiHan(),
+                        g.conLai(), g.khaDung(), g.hetHan(), g.datDuoc()))
+                .toList();
+    }
+
+    /** Khung trống của CHÍNH HLV cho một gói mình phụ trách. */
+    @Transactional(readOnly = true)
+    public LichPtViews.KetQuaKhungTrong khungTrongHlv(UngDungDanhTinh.NguoiDung nd, String goiId,
+                                                      String participantId, String ngay, Integer thoiLuong) {
+        LichPtViews.GoiPt g = goiPhuTrach(nd, goiId, participantId);
+        return lichPt.khungTrong(g.locationId(), String.valueOf(nd.id()), ngay, ngay, thoiLuong);
+    }
+
+    /** HLV đặt hộ: chỉ gói mình phụ trách, chỉ với chính mình. Chờ xác nhận hay không theo luật CLB. */
+    @Transactional
+    public UngDungViews.Buoi datHo(UngDungDanhTinh.NguoiDung nd, UngDungViews.DatLich in) {
+        if (in == null) throw ProblemException.badRequest("Thiếu thông tin đặt lịch.");
+        LichPtViews.GoiPt g = goiPhuTrach(nd, in.goiId(), in.participantId());
+        String toi = String.valueOf(nd.id());
+        canCoCa(g.locationId(), toi, in.batDau());
+        return buoiView(lichPt.datLich(new LichPtViews.DatLich(g.entitlementId(), g.participantId(), toi,
+                in.batDau(), in.thoiLuongPhut(), g.locationId(), in.ghiChu(), "goi")), true);
+    }
+
+    /** Quyền huỷ theo LichPtService. HLV là bên huỷ nên hội viên không bị trừ buổi. */
+    @Transactional
+    public UngDungViews.Buoi huyHlv(UngDungDanhTinh.NguoiDung nd, String buoiId, UngDungViews.Huy in) {
+        buoiCuaHlv(nd, buoiId);
+        String lyDo = in == null ? null : LeadFlow.trimToNull(in.lyDo());
+        return buoiView(lichPt.huy(buoiId, new LichPtViews.GhiChu(
+                "HLV huỷ trên app" + (lyDo == null ? "" : ": " + lyDo), true)), true);
+    }
+
+    /* ════════════════════════ HLV: giờ bận ════════════════════════ */
+
+    @Transactional(readOnly = true)
+    public UngDungViews.GioBan gioBan(UngDungDanhTinh.NguoiDung nd) {
+        hlv(nd);
+        LocalDate homNay = LocalDate.now(VN);
+        XepCaViews.BangCa b = xepCa.bangCuaToi(null, homNay.toString(), homNay.plusDays(BAN_NGAY - 1).toString());
+        return new UngDungViews.GioBan(
+                b.dsClb().stream().map(c -> new UngDungViews.Clb(c.id(), c.ten())).toList(),
+                b.chan().stream().map(k -> new UngDungViews.Ban(k.id(), k.batDau(), k.ketThuc(), k.lyDo(),
+                        k.tuKhai())).toList());
+    }
+
+    @Transactional
+    public void baoBan(UngDungDanhTinh.NguoiDung nd, UngDungViews.BaoBan in) {
+        hlv(nd);
+        if (in == null || LeadFlow.trimToNull(in.ngay()) == null) {
+            throw ProblemException.field(400, "Chọn ngày.", "ngay", "Chọn ngày.");
+        }
+        XepCaViews.KetQua kq = xepCa.taoChanCuaToi(new XepCaViews.TaoChan(in.locationId(), null, List.of(in.ngay()),
+                in.batDau(), in.ketThuc(), "personal_busy", in.lyDo(), true));
+        if (kq.daTao() == 0) {
+            throw ProblemException.conflict(kq.boQua().isEmpty() ? "Không chặn được khung giờ này."
+                    : kq.boQua().getFirst().lyDo());
+        }
+    }
+
+    /** XepCaService chỉ cho huỷ lịch chặn của chính mình, do mình tạo. */
+    @Transactional
+    public void boBan(UngDungDanhTinh.NguoiDung nd, String chanId) {
+        hlv(nd);
+        xepCa.huyChanCuaToi(chanId);
+    }
+
     /* ════════════════════════ Kiểm "đúng người" ════════════════════════ */
 
     private static void hoiVien(UngDungDanhTinh.NguoiDung nd) {
@@ -155,6 +247,16 @@ public class UngDungService {
                 .filter(g -> g.entitlementId().equals(goiId) && (p == null || g.participantId().equals(p)))
                 .findFirst()
                 .orElseThrow(() -> ProblemException.notFound("Không tìm thấy gói PT."));
+    }
+
+    /** Gói HLV đang phụ trách. Gói của người khác trả 404, không lộ là có. */
+    private LichPtViews.GoiPt goiPhuTrach(UngDungDanhTinh.NguoiDung nd, String goiId, String participantId) {
+        hlv(nd);
+        String p = LeadFlow.trimToNull(participantId);
+        return lichPt.goiPt(null, null, String.valueOf(nd.id()), false).stream()
+                .filter(g -> g.entitlementId().equals(goiId) && (p == null || g.participantId().equals(p)))
+                .findFirst()
+                .orElseThrow(() -> ProblemException.notFound("Không tìm thấy gói PT bạn phụ trách."));
     }
 
     /** CLB và HLV của buổi PT thuộc người này. {@code cot} là hằng trong lớp, không lấy từ request. */
@@ -196,6 +298,7 @@ public class UngDungService {
         List<String> nut = choHlv ? NUT_HLV : NUT_HOI_VIEN;
         return new UngDungViews.Buoi(b.id(), b.entitlementId(), b.hlvId(), b.hlvTen(), choHlv ? b.khachTen() : null,
                 b.locationId(), b.locationTen(), b.batDau(), b.ketThuc(), b.trangThai(), b.loaiBuoi(), b.daTruBuoi(),
-                b.hanDoiLich(), b.thaoTac().stream().filter(nut::contains).toList());
+                b.hanDoiLich(), b.thaoTac().stream().filter(nut::contains).toList(), b.customerConfirmedAt(),
+                !choHlv && "completed".equals(b.trangThai()) && b.customerConfirmedAt() == null);
     }
 }

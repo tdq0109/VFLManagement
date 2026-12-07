@@ -21,7 +21,7 @@ import java.util.List;
  *
  * <ul>
  *   <li>GET/POST /api/v1/lop-nhom/danh-muc, PATCH /danh-muc/{id} — category lớp</li>
- *   <li>GET /api/v1/lop-nhom/studio?locationId, POST /studio — studio của CLB</li>
+ *   <li>GET /api/v1/lop-nhom/studio?locationId&amp;tatCa, POST /studio, PATCH /studio/{id} — studio của CLB (sửa, ngừng, dùng lại)</li>
  *   <li>GET /api/v1/lop-nhom/hlv?locationId — người đứng lớp được</li>
  *   <li>GET /api/v1/lop-nhom/lop?locationId&amp;danhMucId&amp;trangThai&amp;q, GET /lop/{id}, POST /lop, PUT /lop/{id},
  *       POST /lop/{id}/ngung</li>
@@ -56,8 +56,14 @@ public class LopNhomController {
     }
 
     @GetMapping("/studio")
-    public List<LopNhomViews.Studio> studio(@RequestParam(required = false) String locationId) {
-        return service.studio(locationId);
+    public List<LopNhomViews.Studio> studio(@RequestParam(required = false) String locationId,
+                                            @RequestParam(defaultValue = "false") boolean tatCa) {
+        return service.studio(locationId, tatCa);
+    }
+
+    @PatchMapping("/studio/{id}")
+    public LopNhomViews.Studio updateStudio(@PathVariable String id, @RequestBody LopNhomViews.UpdateStudio body) {
+        return service.updateStudio(id, body);
     }
 
     @PostMapping("/studio")
@@ -121,6 +127,16 @@ public class LopNhomController {
     @GetMapping("/hoi-vien")
     public List<LopNhomViews.HoiVienChon> hoiVien(@RequestParam String locationId, @RequestParam(required = false) String q) {
         return service.hoiVienHopLe(locationId, q);
+    }
+
+    @GetMapping("/buoi/{id}/dang-ky")
+    public List<LopNhomViews.DangKy> dangKyBuoi(@PathVariable String id) {
+        return service.dangKyBuoi(id);
+    }
+
+    @PostMapping("/buoi/{id}/dang-ky")
+    public LopNhomViews.DangKy taoDangKyBuoi(@PathVariable String id, @RequestBody LopNhomViews.TaoDangKy body) {
+        return service.taoDangKyBuoi(id, body);
     }
 
     @GetMapping("/lop/{id}/dang-ky")

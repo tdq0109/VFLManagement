@@ -3,3 +3,4 @@ export { HomNayScreen } from './HomNayScreen';
 export { GoiPtScreen } from './GoiPtScreen';
 export { LichLamScreen } from './LichLamScreen';
 export { TapThuHoiVienScreen } from './TapThuHoiVienScreen';
+export { RatingsScreen } from './RatingsScreen';

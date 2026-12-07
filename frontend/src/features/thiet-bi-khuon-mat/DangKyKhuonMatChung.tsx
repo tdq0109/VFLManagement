@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Camera, ImagePlus, ScanFace, Trash2, X } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, ScanFace, Trash2, X } from 'lucide-react';
 import { keys } from '@/lib/query/keys';
-import { Button, ConfirmDialog, HopThoai, Pill, toast } from '@/components/ui';
+import { Button, ConfirmDialog, FormField, HopThoai, NhomChon, Pill, toast } from '@/components/ui';
 import type { PillProps } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDateTime } from '@/lib/format';
@@ -69,7 +69,9 @@ const hopMucDich = (m: ThietBi, loai: NguoiDangKy['loai']) =>
 export function TrangThaiTrenMay({ m }: { m: HoSoTrenMay }) {
   const t = useT();
   const nhan =
-    m.lenh === 'delete_person' && m.trangThai === 'done'
+    m.lenh === 'capture_face' && (m.trangThai === 'pending' || m.trangThai === 'sent')
+      ? t('khuonMat.hs.choChupTrenMay')
+      : m.lenh === 'delete_person' && m.trangThai === 'done'
       ? t('khuonMat.hs.daXoaKhoiMay')
       : m.lenh === 'delete_person'
         ? t('khuonMat.hs.dangXoa')
@@ -88,7 +90,16 @@ interface DongKetQua {
   text: string;
 }
 
-export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; locationId?: string }) {
+export function FormDangKyKhuonMat({
+  nguoi,
+  locationId,
+  onCaptured,
+}: {
+  nguoi: NguoiDangKy;
+  locationId?: string;
+  /** Called once the door device has taken and registered the photo (e.g. to close the dialog). */
+  onCaptured?: () => void;
+}) {
   const t = useT();
   const webcamBat = useKhuonMatBat();
   /* Phạm vi theo loại người: hồ sơ hội viên thì lễ tân (CHECKIN_PERFORM) cũng đọc / ghi được. */
@@ -113,12 +124,44 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
   const [dongY, setDongY] = useState(false);
   const [ketQua, setKetQua] = useState<DongKetQua[]>([]);
   const [dangGui, setDangGui] = useState(false);
+  /* Photo source: browser camera / files, or the door device takes the photo itself (Hikvision over ISUP; Dahahi
+     sends its own snapshot of an unknown face). FaceID comes first and is the default once a device is listed;
+     null = the user has not picked yet. */
+  const [pickedSource, setSource] = useState<'photos' | 'device' | null>(null);
+  const [captureDevice, setCaptureDevice] = useState('');
+  /* Capture sent to a door device: which device, and the timestamp of that device's previous command, so the list
+     (refetched every 3 s while a command is open) is not mistaken for the result until the new command shows up. */
+  const [capture, setCapture] = useState<{ deviceId: string; prevAt: string | null } | null>(null);
+  const capturedFor = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const { video, sanSang, loi: loiCamera } = useCamera(camera);
 
   const coWebcam = webcamBat && nguoi.loai === 'khach';
   const guiWebcam = coWebcam && !boWebcam && anh.length >= TOI_THIEU_WEBCAM;
   const mayChon = dsMay.filter((m) => !boMay.has(m.id));
+  const source = pickedSource ?? (dsMay.length ? 'device' : 'photos');
+  const onDevice = source === 'device';
+  const captureOn = dsMay.find((m) => m.id === captureDevice) ?? dsMay[0];
+  const captureCmd = capture ? hienCo?.trenMay.find((m) => m.thietBiId === capture.deviceId) : undefined;
+  const captureEnded =
+    !!captureCmd && captureCmd.luc !== capture?.prevAt && captureCmd.trangThai !== 'pending' && captureCmd.trangThai !== 'sent';
+  const waiting = capture !== null && !captureEnded;
+  const captureResult: DongKetQua | null =
+    captureEnded && captureCmd
+      ? captureCmd.trangThai === 'done'
+        ? { ok: true, text: t('khuonMat.hs.chupXong', { ten: nguoi.ten }) }
+        : { ok: false, text: t('khuonMat.hs.chupLoi', { loi: captureCmd.chiTiet ?? captureCmd.maKetQua ?? '' }) }
+      : null;
+
+  /* The device took the photo: tell the user and let the caller close the dialog (once per command). */
+  useEffect(() => {
+    if (!captureEnded || captureCmd?.trangThai !== 'done') return;
+    const key = `${captureCmd.thietBiId}@${captureCmd.luc}`;
+    if (capturedFor.current === key) return;
+    capturedFor.current = key;
+    toast.ok(t('khuonMat.hs.chupXong', { ten: nguoi.ten }));
+    onCaptured?.();
+  }, [captureEnded, captureCmd, nguoi.ten, onCaptured, t]);
 
   const datAnh = (ds: string[]) => {
     setAnh(ds);
@@ -174,25 +217,30 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
     const ra: DongKetQua[] = [];
     try {
       try {
+        const prevAt = onDevice ? hienCo?.trenMay.find((m) => m.thietBiId === captureOn?.id)?.luc : undefined;
         await luu.mutateAsync({
           khachId: nguoi.loai === 'khach' ? nguoi.id : undefined,
           nhanVienId: nguoi.loai === 'nhan-vien' ? nguoi.id : undefined,
-          anh,
-          anhChinh: chinh + 1,
+          anh: onDevice ? [] : anh,
+          anhChinh: onDevice ? 1 : chinh + 1,
           dongY,
-          thietBiIds: mayChon.map((m) => m.id),
+          thietBiIds: onDevice ? [] : mayChon.map((m) => m.id),
+          captureDeviceId: onDevice ? captureOn?.id : undefined,
         });
+        if (onDevice && captureOn) setCapture({ deviceId: captureOn.id, prevAt: prevAt ?? null });
         ra.push({
           ok: true,
-          text: mayChon.length
-            ? t('khuonMat.hs.daLuuGuiMay', { so: mayChon.length })
-            : t('khuonMat.hs.daLuuKhongMay'),
+          text: onDevice
+            ? t('khuonMat.hs.daGuiLenhChup', { ten: captureOn?.ten ?? captureOn?.sn ?? '' })
+            : mayChon.length
+              ? t('khuonMat.hs.daLuuGuiMay', { so: mayChon.length })
+              : t('khuonMat.hs.daLuuKhongMay'),
         });
       } catch (e) {
         ra.push({ ok: false, text: t('khuonMat.hs.loiLuu', { loi: (e as Error).message }) });
         return;
       }
-      if (guiWebcam) {
+      if (guiWebcam && !onDevice) {
         try {
           const kq = await webcamApi.dangKy(nguoi.id, nguoi.ten, anh);
           ra.push({ ok: true, text: t('khuonMat.hs.webcamOk', { so: kq.soMau }) });
@@ -273,8 +321,45 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
         </div>
       ) : null}
 
+      {dsMay.length ? (
+        <NhomChon
+          value={source}
+          onChange={(v) => {
+            setSource(v);
+            setKetQua([]);
+            setCapture(null);
+          }}
+          disabled={dangGui || waiting}
+          aria-label={t('khuonMat.anhKhuonMat')}
+          options={[
+            { value: 'device', label: t('khuonMat.hs.nguonMay'), icon: ScanFace },
+            { value: 'photos', label: t('khuonMat.hs.nguonAnh'), icon: Camera },
+          ]}
+        />
+      ) : null}
+
+      {onDevice ? (
+        <div className="space-y-1.5">
+          <FormField label={t('khuonMat.hs.mayChup')}>
+            <select
+              className="field"
+              value={captureOn?.id ?? ''}
+              onChange={(e) => setCaptureDevice(e.target.value)}
+              disabled={dangGui || waiting}
+            >
+              {dsMay.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {t('khuonMat.hs.mayCua', { ten: m.ten ?? m.sn, clb: m.clb })}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <p className="text-xs text-muted">{t('khuonMat.hs.mayChupGoiY')}</p>
+        </div>
+      ) : null}
+
       {/* Ảnh: chụp 5 ảnh liền (đủ cho webcam quầy) hoặc chọn 1–5 ảnh có sẵn. Bấm một ảnh để chọn ảnh gửi máy cửa. */}
-      <div className="space-y-2">
+      <div className={cn('space-y-2', onDevice && 'hidden')}>
         <div className="text-sm font-medium text-ink">{t('khuonMat.anhKhuonMat')}</div>
         {camera ? (
           loiCamera ? (
@@ -359,7 +444,7 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
       </div>
 
       {/* Nơi nhận */}
-      <fieldset className="space-y-1.5">
+      <fieldset className={cn('space-y-1.5', onDevice && 'hidden')}>
         <legend className="mb-1 text-sm font-medium text-ink">{t('khuonMat.hs.noiNhan')}</legend>
         {dsMay.length === 0 ? <p className="text-xs text-muted">{t('khuonMat.hs.khongCoMayHop')}</p> : null}
         {dsMay.map((m) => (
@@ -402,15 +487,20 @@ export function FormDangKyKhuonMat({ nguoi, locationId }: { nguoi: NguoiDangKy; 
 
       <Button
         className="w-full"
-        disabled={dangGui || !dongY || anh.length === 0 || nguoi.ma === null}
+        disabled={dangGui || waiting || !dongY || (onDevice ? !captureOn : anh.length === 0) || nguoi.ma === null}
         onClick={() => void gui()}
       >
         {hienCo ? t('khuonMat.hs.dangKyLai') : t('khuonMat.hs.luuVaGui')}
       </Button>
 
-      {ketQua.length ? (
+      {waiting ? (
+        <div role="status" className="flex items-start gap-2 rounded-control bg-brand-soft px-3 py-2 text-sm text-ink">
+          <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+          <span>{t('khuonMat.hs.dangChoChup', { ten: captureOn?.ten ?? captureOn?.sn ?? '' })}</span>
+        </div>
+      ) : captureResult || ketQua.length ? (
         <ul className="space-y-1">
-          {ketQua.map((k, i) => (
+          {(captureResult ? [captureResult] : ketQua).map((k, i) => (
             <li
               key={i}
               className={cn(
@@ -456,7 +546,7 @@ export function HopDangKyKhuonMat({
               </Button>
             </div>
           ) : null}
-          <FormDangKyKhuonMat key={`${nguoi.loai}:${nguoi.id}`} nguoi={nguoi} locationId={locationId} />
+          <FormDangKyKhuonMat key={`${nguoi.loai}:${nguoi.id}`} nguoi={nguoi} locationId={locationId} onCaptured={onDong} />
         </div>
       ) : (
         <div className="space-y-2">

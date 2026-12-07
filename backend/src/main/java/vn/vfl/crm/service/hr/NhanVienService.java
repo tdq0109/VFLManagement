@@ -19,6 +19,7 @@ import vn.vfl.crm.entity.tenant.Tenant;
 import vn.vfl.crm.entity.tenant.TenantUserRole;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.security.authorization.MaQuyenSrs;
 import vn.vfl.crm.service.AuditService;
 import vn.vfl.crm.service.auth.UserProfileService;
 import vn.vfl.crm.service.crm.lead.LeadFlow;
@@ -65,9 +66,13 @@ import java.util.regex.Pattern;
 @Service
 public class NhanVienService {
 
-    static final String READ = "hasAnyRole('ADMIN','DIRECTOR','MANAGER','LEADER') or hasAuthority('EMPLOYEE_VIEW')";
-    /* GĐ 1 (SRS v1.0): STAFF_MANAGE. Ai giữ EMPLOYEE_MANAGE / HR_MANAGE vẫn được tính (MaQuyenSrs). */
-    static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER','LEADER') or hasAuthority('STAFF_MANAGE')";
+    /* SRS Nhân sự v1.1 (UC-NS-25, S-03): kiểm mã quyền, không kiểm tên vai trò. V68 cấp HR_VIEW / HR_MANAGE cho
+       đúng các vai trò trước đây đi qua cổng này (ADMIN, DIRECTOR, MANAGER, LEADER và người giữ mã cũ). */
+    static final String READ = "hasAuthority('HR_VIEW')";
+    /* STAFF_MANAGE (SRS v1.0) vẫn được nhận: vai trò giữ mã cũ EMPLOYEE_MANAGE / HR_MANAGE được MaQuyenSrs suy ra nó. */
+    static final String WRITE = "hasAuthority('HR_MANAGE') or hasAuthority('STAFF_MANAGE')";
+    /** Employee list / profile / leave approval: HR_VIEW (club scope) or a direct manager (own direct reports only). */
+    static final String READ_OR_TEAM = "hasAuthority('HR_VIEW') or hasAuthority('HR_TEAM_VIEW')";
 
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -110,10 +115,26 @@ public class NhanVienService {
 
     /* ════════════════════════ Ngữ cảnh ════════════════════════ */
 
-    /** Người đang thao tác. scope null = mọi CLB. */
-    record Ctx(Long tenantId, Long userId, String role, Set<Long> scope) {
+    /**
+     * Người đang thao tác. scope null = mọi CLB. {@code quyen} = mã quyền phẳng trong phiên (như hasAuthority).
+     * {@link #rank()} chỉ còn dùng cho chiều "cao hơn hẳn người bị thao tác" (chống leo thang); ngưỡng tuyệt đối
+     * (xem lương, CCCD, duyệt phiếu, cài đặt) đi theo mã quyền.
+     */
+    record Ctx(Long tenantId, Long userId, String role, Set<Long> scope, Set<String> quyen, Set<Long> team) {
+        /**
+         * Who this caller may see: club scope, and for a direct manager without HR_VIEW ({@code team} not null)
+         * only their direct reports and themselves.
+         */
+        boolean sees(HoSo h, Long loc) {
+            return h.trongPhamVi(scope, loc) && (team == null || team.contains(h.e().getId()));
+        }
+
         int rank() {
             return RANK.getOrDefault(role, 0);
+        }
+
+        boolean co(String maQuyen) {
+            return quyen.contains(maQuyen);
         }
 
         boolean canSeeBranch(Long branchId) {
@@ -124,8 +145,28 @@ public class NhanVienService {
     Ctx ctx() {
         TenantUserPrincipal p = TenantContext.getCurrentPrincipal();
         boolean all = UserProfileService.isAllLocations(p.getRoles());
+        Set<String> quyen = new HashSet<>();
+        p.getAuthorities().forEach(a -> quyen.add(a.getAuthority()));
         return new Ctx(p.getActiveTenantId(), p.getUserId(), UserProfileService.feRole(p.getRoles()),
-                all ? null : Set.copyOf(p.getBranchRoles().keySet()));
+                all ? null : Set.copyOf(p.getBranchRoles().keySet()), Set.copyOf(quyen),
+                /* Team scope only for a direct manager without HR_VIEW; everyone else keeps the club scope. */
+                quyen.contains(MaQuyenSrs.HR_TEAM_VIEW) && !quyen.contains(MaQuyenSrs.HR_VIEW)
+                        ? team(p.getActiveTenantId(), p.getUserId()) : null);
+    }
+
+    /** The caller's own employee id plus the employees whose active primary position they directly manage. */
+    private Set<Long> team(Long tenantId, Long userId) {
+        Set<Long> ids = new HashSet<>();
+        for (Object o : em.createNativeQuery("""
+                        select u.employee_id from users u where u.tenant_id = :t and u.id = :u and u.employee_id is not null
+                        union
+                        select j.employee_id from users u
+                          join employee_job_roles j on j.tenant_id = u.tenant_id and j.manager_employee_id = u.employee_id
+                         where u.tenant_id = :t and u.id = :u and j.is_primary and j.valid_to is null""")
+                .setParameter("t", tenantId).setParameter("u", userId).getResultList()) {
+            ids.add(((Number) o).longValue());
+        }
+        return Set.copyOf(ids);
     }
 
     /** Một nhân viên kèm tài khoản, chức vụ, CLB của chức vụ và các vị trí đang giữ. */
@@ -156,7 +197,7 @@ public class NhanVienService {
     /* ════════════════════════ Đọc ════════════════════════ */
 
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(READ_OR_TEAM)
     public NhanVienViews.Paged<NhanVienViews.NhanVien> list(int page, int pageSize, String search, String vaiTro,
                                                             String trangThai, String locationId, String boPhanId) {
         Ctx c = ctx();
@@ -176,7 +217,7 @@ public class NhanVienService {
                         + "left join fetch e.department where e.tenant.id = :t order by e.employeeCode, e.id", Employee.class)
                 .setParameter("t", c.tenantId()).getResultList();
         List<HoSo> ds = hoSo(c.tenantId(), all).stream()
-                .filter(h -> h.trongPhamVi(c.scope(), loc))
+                .filter(h -> c.sees(h, loc))
                 .filter(h -> vt == null || vt.equals(h.vaiTro()))
                 .filter(h -> tt == null || tt.equals(trangThaiFe(h.e().getEmploymentStatus())))
                 .filter(h -> q == null || khopTim(h, q, qSo))
@@ -192,14 +233,14 @@ public class NhanVienService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(READ_OR_TEAM)
     public NhanVienViews.NhanVien detail(String id) {
         Ctx c = ctx();
         return view(c, tai(c, id));
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(READ_OR_TEAM)
     public NhanVienViews.DanhMuc danhMuc() {
         Ctx c = ctx();
         List<NhanVienViews.LuaChon> viTri = em.createQuery(
@@ -378,7 +419,7 @@ public class NhanVienService {
         List<Employee> all = em.createQuery("select e from Employee e join fetch e.homeBranch "
                         + "left join fetch e.department where e.tenant.id = :t order by e.employeeCode, e.id", Employee.class)
                 .setParameter("t", c.tenantId()).getResultList();
-        return hoSo(c.tenantId(), all).stream().filter(h -> h.trongPhamVi(c.scope(), loc)).toList();
+        return hoSo(c.tenantId(), all).stream().filter(h -> c.sees(h, loc)).toList();
     }
 
     static vn.vfl.crm.dto.nhanvien.NhanSuViews.NguoiRutGon rutGon(HoSo h) {
@@ -393,10 +434,16 @@ public class NhanVienService {
         return !h.laChinhMinh(c) && c.rank() > h.rank();
     }
 
-    /** Xem / sửa lương và CCCD: chính mình, hoặc Quản lý CLB trở lên với người cấp thấp hơn hẳn. */
+    /** Xem / sửa CCCD, số tài khoản: chính mình, hoặc người giữ HR_PII_VIEW với người cấp thấp hơn hẳn (BR-NS-21). */
     static boolean xemDuocBaoMat(Ctx c, HoSo h) {
         if (h.laChinhMinh(c)) return true;
-        return c.rank() >= RANK.get("manager") && c.rank() > h.rank();
+        return c.co(MaQuyenSrs.HR_PII_VIEW) && c.rank() > h.rank();
+    }
+
+    /** Xem lương, thu nhập: chính mình, hoặc người giữ PAYROLL_VIEW với người cấp thấp hơn hẳn (BR-NS-20). */
+    static boolean xemDuocLuong(Ctx c, HoSo h) {
+        if (h.laChinhMinh(c)) return true;
+        return c.co(MaQuyenSrs.PAYROLL_VIEW) && c.rank() > h.rank();
     }
 
     /* ════════════════════════ Ghi ════════════════════════ */
@@ -616,7 +663,7 @@ public class NhanVienService {
      * Dựng lại chức vụ của tài khoản: tenant_user_roles = đúng một role; user_branch_roles =
      * role đó tại CLB chính + CLB của vị trí đang giữ (toàn hệ thống: mọi CLB đang hoạt động).
      */
-    private void datChucVu(Long tenantId, HoSo h, String vaiTro, boolean allLocations) {
+    void datChucVu(Long tenantId, HoSo h, String vaiTro, boolean allLocations) {
         if (h.u() == null) return;
         String code = FE_TO_DB.get(vaiTro);
         AppRole role = em.createQuery("select r from AppRole r where r.tenant.id = :t and r.code = :c", AppRole.class)
@@ -659,7 +706,7 @@ public class NhanVienService {
                 .getResultStream().findFirst().orElse(null);
         if (e == null) throw ProblemException.notFound("Không tìm thấy nhân viên.");
         HoSo h = hoSo(c.tenantId(), List.of(e)).getFirst();
-        if (!h.trongPhamVi(c.scope(), null)) throw ProblemException.notFound("Không tìm thấy nhân viên.");
+        if (!c.sees(h, null)) throw ProblemException.notFound("Không tìm thấy nhân viên.");
         return h;
     }
 
@@ -854,12 +901,12 @@ public class NhanVienService {
     }
 
     /** Chiều 1 — người thao tác phải cao hơn HẲN người bị thao tác. */
-    private static void caoHon(Ctx c, HoSo h, String msg) {
+    static void caoHon(Ctx c, HoSo h, String msg) {
         if (c.rank() <= h.rank()) throw new ProblemException(403, msg);
     }
 
     /** CLB thuộc tenant và trong phạm vi người thao tác (chiều 2). */
-    private Branch branch(Ctx c, String id, String field) {
+    Branch branch(Ctx c, String id, String field) {
         Long bid = LeadFlow.parseIdOrNull(id);
         Branch b = bid == null ? null : em.find(Branch.class, bid);
         if (b == null || !b.getTenant().getId().equals(c.tenantId()) || !c.canSeeBranch(b.getId())) {

@@ -78,6 +78,8 @@ services:
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
       # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
       CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      # Chấm công bằng điện thoại: so khuôn mặt với hồ sơ đã đăng ký qua dịch vụ face (cùng FACE_URL với frontend).
+      FACE_URL: ${FACE_URL:-}
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-https://test.vfl.vn}
       # Mini App A One (chỉ bản test). Trống = tắt. MA_DANG_NHAP_THU >= 24 ký tự mới bật đăng nhập thử.
       # Production cố ý KHÔNG có ba biến này.
@@ -184,6 +186,44 @@ services:
     mem_limit: 256m
     logging: *logging
 
+  # ── Máy Hikvision (DS-K1T670…) nối THẲNG vào máy này qua ISUP 5.0 — bật bằng COMPOSE_PROFILES=face-isup ──
+  # Bản test: cổng 17660/17663/16120/17680 để không đụng production.
+  # Cùng ảnh face-bridge, chế độ DEVICE_PROTOCOL=isup. SDK ISUP của Hikvision KHÔNG có trong ảnh: đặt bộ SDK Linux 64
+  # chính thức vào FACE_ISUP_SDK_DIR trên máy (mount chỉ đọc). Firewall mở TCP 17660, 17663, 16120, 17680.
+  # Hướng dẫn: face-bridge/docs/HIKVISION_ISUP.md.
+  vfl-test-face-isup:
+    image: ${FACE_BRIDGE_IMAGE:-ghcr.io/tdq0109/vflmanagement-face-bridge}:${FACE_BRIDGE_TAG:-develop}
+    profiles: ["face-isup"]
+    restart: unless-stopped
+    environment:
+      DEVICE_PROTOCOL: isup
+      ISUP_KEY: ${FACE_ISUP_KEY:-}
+      ISUP_PUBLIC_HOST: ${FACE_ISUP_PUBLIC_HOST:-}
+      ISUP_CMS_PORT: "17660"
+      ISUP_ALARM_PORT: "17663"
+      ISUP_SS_PORT: "16120"
+      ISUP_PHOTO_PORT: "17680"
+      ISUP_PHOTO_BASE_URL: http://${FACE_ISUP_PUBLIC_HOST:-}:17680
+      DEVICE_TZ: ${FACE_DEVICE_TZ:-+07:00}
+      WEBHOOK_URL: http://vfl-test-backend:8080/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien
+      WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      DATABASE_URL: sqlite:////app/data/face_bridge.db
+      IMAGE_DIR: /app/data/images
+      RAW_LOG_DIR: ""
+      API_TOKEN: ${FACE_BRIDGE_API_TOKEN:-}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:${FACE_ISUP_API_PORT:-8191}:8080"
+      - "17660:17660"
+      - "17663:17663"
+      - "16120:16120"
+      - "17680:17680"
+    volumes:
+      - face-isup-data:/app/data
+      - ${FACE_ISUP_SDK_DIR:-./isup-sdk}:/opt/isup-sdk:ro
+    mem_limit: 384m
+    logging: *logging
+
 networks:
   # Mạng của project production (`vfl`): Caddy ở đó gọi vfl-test-frontend:3000 cho test.vfl.vn.
   production:
@@ -196,3 +236,4 @@ volumes:
   face-data:
   face-mqtt-data:
   face-bridge-data:
+  face-isup-data:

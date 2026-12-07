@@ -2,6 +2,7 @@ import { api } from '@/lib/api';
 import type {
   BuoiPt,
   CauHinhPt,
+  CoachCard,
   DanhMucPt,
   DatCauHinhInput,
   DatLichInput,
@@ -17,6 +18,8 @@ import type {
   LichPt,
   LichSuGoi,
   OverrideInput,
+  RatingsParams,
+  RatingsReport,
 } from './types';
 
 /* Nơi duy nhất biết endpoint của cụm Lịch PT (backend Spring: /api/v1/lich-pt). */
@@ -25,6 +28,8 @@ const BASE = '/v1/lich-pt';
 
 export const lichPtApi = {
   danhMuc: (locationId?: string): Promise<DanhMucPt> => api.get(`${BASE}/danh-muc`, { query: { locationId } }),
+  /* S-26: coach card on the booking grid. */
+  coachCard: (coachId: string): Promise<CoachCard> => api.get(`${BASE}/coaches/${coachId}/card`),
   lich: (p: LichParams): Promise<LichPt> =>
     api.get(`${BASE}/lich`, { query: { tuNgay: p.tuNgay, denNgay: p.denNgay, locationId: p.locationId, hlvId: p.hlvId } }),
   khungTrong: (p: KhungTrongParams): Promise<KetQuaKhungTrong> =>
@@ -43,10 +48,15 @@ export const lichPtApi = {
     api.get(`${BASE}/tap-thu/hoi-vien`, { query: { locationId: p.locationId, search: p.search, chuaDung: p.chuaDung } }),
   xacNhan: (id: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/xac-nhan`),
   doiLich: (id: string, input: DoiLichInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/doi-lich`, input),
-  huy: (id: string, ghiChu: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/huy`, { ghiChu }),
+  huy: (id: string, ghiChu: string, clbHuy: boolean): Promise<BuoiPt> =>
+    api.post(`${BASE}/buoi/${id}/huy`, { ghiChu, clbHuy }),
   checkIn: (id: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/check-in`),
   hoanThanh: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/hoan-thanh`, { ghiChu }),
   vang: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/vang`, { ghiChu }),
   override: (id: string, input: OverrideInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/override`, input),
   datCauHinh: (input: DatCauHinhInput): Promise<CauHinhPt> => api.put(`${BASE}/cau-hinh`, input),
+  ratings: (p: RatingsParams): Promise<RatingsReport> =>
+    api.get(`${BASE}/ratings`, {
+      query: { locationId: p.locationId, coachId: p.coachId, from: p.from, to: p.to, page: p.page, pageSize: p.pageSize },
+    }),
 };

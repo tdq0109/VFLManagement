@@ -74,6 +74,10 @@ public class MembershipChangeRequest {
     @JoinColumn(name = "related_order_item_id")
     private OrderItem relatedOrderItem;
 
+    /** Bắt buộc với upgrade (ck_v2_membership_change_requests_8). */
+    @Column(name = "target_product_version_id")
+    private Long targetProductVersionId;
+
     @Column(name = "proposed_valid_until")
     private OffsetDateTime proposedValidUntil;
 

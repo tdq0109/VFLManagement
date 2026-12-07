@@ -286,6 +286,24 @@ class ThietBiKhuonMatIT {
     }
 
     @Test
+    @DisplayName("Device model: defaults to DAH1017, Hikvision can be chosen on create / edit, unknown model is rejected")
+    void deviceModel() throws Exception {
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        assertThat(service.dsThietBi(b1).stream().filter(m -> m.id().equals(String.valueOf(deviceId)))
+                .findFirst().orElseThrow().model()).isEqualTo("DAH1017");
+        KhuonMatViews.ThietBi hik = service.taoThietBi(new KhuonMatViews.LuuThietBi("976HIK", "DS-K1T670", "Cửa Hikvision",
+                String.valueOf(b1), "both", null, 600, true));
+        assertThat(hik.model()).isEqualTo("DS-K1T670");
+        KhuonMatViews.ThietBi sua = service.suaThietBi(deviceId, new KhuonMatViews.LuuThietBi(null, "DS-K1T670", null,
+                null, null, null, null, null));
+        assertThat(sua.model()).isEqualTo("DS-K1T670");
+        assertThatThrownBy(() -> service.suaThietBi(deviceId, new KhuonMatViews.LuuThietBi(null, "ABC123", null,
+                null, null, null, null, null)))
+                .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class,
+                        e -> assertThat(e.getMessage()).contains("Loại máy"));
+    }
+
+    @Test
     @DisplayName("người lạ / máy không xác thực → ignored, vẫn có trong nhật ký")
     void boQua() throws Exception {
         var r = nhan.nhan(null, than(SN, "950", "p-x", null, OffsetDateTime.now(), false, "1", "0"));
@@ -393,6 +411,65 @@ class ThietBiKhuonMatIT {
             assertThat(x.trangThai()).isEqualTo("revoked");
             assertThat(x.trenMay()).extracting(KhuonMatViews.HoSoTrenMay::lenh).containsExactly("delete_person");
         });
+    }
+
+    @Test
+    @DisplayName("V70: chụp bằng máy — lưu hồ sơ + đồng ý không ảnh, bridge nhận CaptureFace, ảnh máy gửi về thành ảnh hồ sơ")
+    void captureOnDevice() throws Exception {
+        long a = khach("Chụp Trên Máy", "0909976030");
+        String ma = chuoi("SELECT customer_code FROM customers WHERE id = " + a);
+        String k = String.valueOf(a);
+        String may1 = String.valueOf(deviceId);
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+
+        assertThatThrownBy(() -> hoSo.luu(new KhuonMatViews.DangKyHoSo(k, null, List.of(jpeg(480, 640)), 1, true,
+                List.of(), may1))).as("chụp bằng máy thì không gửi kèm ảnh").hasMessageContaining("không gửi kèm ảnh");
+
+        KhuonMatViews.HoSoKhuonMat h = hoSo.luu(new KhuonMatViews.DangKyHoSo(k, null, List.of(), null, true,
+                List.of(), may1));
+        assertThat(h.trangThai()).isEqualTo("active");
+        assertThat(h.soAnh()).isZero();
+        assertThat(h.trenMay()).singleElement().satisfies(m -> assertThat(m.lenh()).isEqualTo("capture_face"));
+
+        SecurityContextHolder.clearContext();
+        var may = nhan.traMay(SN);
+        var lay = lenh.lay(may, 3);
+        assertThat(lay).singleElement().satisfies(x -> {
+            assertThat(x.operator()).isEqualTo("CaptureFace");
+            assertThat(x.info()).containsEntry("customId", ma).doesNotContainKey("pic");
+        });
+        long id = Long.parseLong(lay.getFirst().id());
+        String photo = jpeg(120, 160); // Dahahi: the device's own 120×160 face crop (Hikvision sends more)
+        assertThat(lenh.ketQua(may, id, true, "200", "ok", "CUS7413", photo)).isEqualTo("done");
+
+        assertThat(so("SELECT count(*) FROM face_profile_photos WHERE tenant_id = " + TENANT
+                + " AND profile_id = " + h.id())).isEqualTo(1);
+        assertThat(so("SELECT count(*) FROM face_device_commands WHERE id = " + id
+                + " AND command = 'upsert_person' AND photo IS NOT NULL")).as("thành lệnh đăng ký thường").isEqualTo(1);
+        assertThat(so("SELECT count(*) FROM face_device_persons WHERE device_id = " + deviceId
+                + " AND device_person_id = 'CUS7413' AND customer_id = " + a + " AND matched_by = 'crm_register'"))
+                .isEqualTo(1);
+
+        // Máy chụp lỗi → lệnh failed, hồ sơ giữ nguyên (không ảnh).
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        assertThat(hoSo.anhChinh(Long.parseLong(h.id()))).isEqualTo(java.util.Base64.getDecoder().decode(photo));
+        long b = khach("Chụp Lỗi", "0909976031");
+        KhuonMatViews.HoSoKhuonMat h2 = hoSo.luu(new KhuonMatViews.DangKyHoSo(String.valueOf(b), null, List.of(), null,
+                true, List.of(), may1));
+        SecurityContextHolder.clearContext();
+        long id2 = Long.parseLong(lenh.lay(may, 3).getFirst().id());
+        assertThat(lenh.ketQua(may, id2, false, "timeout", "Khong chup duoc", null, null)).isEqualTo("failed");
+        assertThat(so("SELECT count(*) FROM face_profile_photos WHERE profile_id = " + h2.id())).isZero();
+
+        // Device photo below the 100 px minimum: the command fails, nothing is stored.
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        long c = khach("Chụp Ảnh Bé", "0909976032");
+        KhuonMatViews.HoSoKhuonMat h3 = hoSo.luu(new KhuonMatViews.DangKyHoSo(String.valueOf(c), null, List.of(), null,
+                true, List.of(), may1));
+        SecurityContextHolder.clearContext();
+        long id3 = Long.parseLong(lenh.lay(may, 3).getFirst().id());
+        assertThat(lenh.ketQua(may, id3, true, "200", "ok", "CUS7414", jpeg(60, 80))).isEqualTo("failed");
+        assertThat(so("SELECT count(*) FROM face_profile_photos WHERE profile_id = " + h3.id())).isZero();
     }
 
     @Test

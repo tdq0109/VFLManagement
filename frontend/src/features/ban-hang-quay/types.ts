@@ -112,6 +112,10 @@ export interface CaThuNgan {
   tongTienMat?: Vnd;
   tongChuyenKhoan?: Vnd;
   tongThe?: Vnd;
+  /** V73: session opened by the system — no single holder, anyone working shifts at the club uses it. */
+  automatic?: boolean;
+  /** V73: closed by the system at closing time — cash not counted (counted = expected). */
+  autoClosed?: boolean;
 }
 
 /** Sản phẩm bán được tại quầy (vé ngày, phụ kiện…). */
@@ -206,6 +210,29 @@ export interface ChotNgay {
   tienMatKyVong?: Vnd;
   tienMatDem?: Vnd;
   chenhLech?: number;
+  /** V73: saved by the system at closing time; waits for a manager / accountant review. */
+  automatic?: boolean;
+  reviewedAt?: IsoDateTime | null;
+  reviewerName?: string | null;
+  reviewNote?: string | null;
+}
+
+/** V73: monthly cash summary of a club, saved by the system on the 1st of the next month. */
+export interface MonthSummary {
+  month: string;
+  locationId: string;
+  cashIn: Vnd;
+  transferIn: Vnd;
+  cardIn: Vnd;
+  otherIn: Vnd;
+  refundOut: Vnd;
+  net: Vnd;
+  paymentCount: number;
+  closedDayCount: number;
+  unreviewedDayCount: number;
+  expectedCash: Vnd;
+  countedCash: Vnd;
+  savedAt: IsoDateTime;
 }
 
 /* Huỷ phiếu thu nhập sai (PAY-13): người lập gửi yêu cầu, người khác duyệt. */

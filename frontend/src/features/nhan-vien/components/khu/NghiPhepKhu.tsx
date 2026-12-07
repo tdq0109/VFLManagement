@@ -1,46 +1,46 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarPlus, ClipboardCheck, History, Scale } from 'lucide-react';
+import { ClipboardCheck, History, Scale } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
+import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { onlyDirectReports } from '@/lib/auth/capabilities';
 import { useChoDuyet } from '../../hooks/useNhanSu';
 import { ThanhTab, type MucTab } from '@/components/ui';
 import { ChoDuyetMuc } from '../nghi-phep/ChoDuyetMuc';
 import { CongBuMuc } from '../nghi-phep/CongBuMuc';
-import { DangKyOffThe } from '../nghi-phep/DangKyOffThe';
 import { DonNghiMuc } from '../nghi-phep/DonNghiMuc';
-import { DonPhepThe } from '../nghi-phep/DonPhepThe';
 
-/* Khu Nghỉ & OFF — bốn mục con thay cho chồng thẻ dài của bản cũ:
+/* Khu Nghỉ & OFF — ba mục con thay cho chồng thẻ dài của bản cũ:
 
      Chờ duyệt   đơn người xem quyết được (có số đếm đỏ)
      Đơn nghỉ    sổ mọi đơn, lọc + xuất CSV + huỷ
-     Đăng ký     OFF tuần và đơn phép, hai thẻ cạnh nhau
-     Công bù     số dư từng người ↔ sổ chi tiết
+     Công bù     số dư từng người ↔ sổ chi tiết (cần HR_VIEW; quản lý trực tiếp chỉ có HR_TEAM_VIEW thì ẩn)
 
-   Mở khu: có đơn chờ mình duyệt thì vào Chờ duyệt, không thì vào Đăng ký. Mục
+   Đăng ký OFF / đơn phép của chính mình nằm ở trang "Của tôi" (/me), không lặp lại ở đây.
+   Mở khu: có đơn chờ mình duyệt thì vào Chờ duyệt, không thì vào Đơn nghỉ. Mục
    mặc định chốt một lần khi số đơn chờ đã tải xong — duyệt hết đơn không tự
    nhảy sang mục khác. CLB lấy từ ô chọn CLB chung (Tất cả = không lọc). */
 
-type Muc = 'cho-duyet' | 'don-nghi' | 'dang-ky' | 'cong-bu';
+type Muc = 'cho-duyet' | 'don-nghi' | 'cong-bu';
 
 export function NghiPhepKhu() {
   const t = useT();
+  const actor = useSession();
   const { current } = useLocationScope();
   const locationId = current === ALL_LOCATIONS ? undefined : current;
   const choDuyet = useChoDuyet();
   const soCho = (choDuyet.data ?? []).filter((d) => d.duyetDuoc).length;
 
   const [chon, setChon] = useState<Muc | null>(null);
-  if (chon === null && !choDuyet.isLoading) setChon(soCho > 0 ? 'cho-duyet' : 'dang-ky');
-  const muc: Muc = chon ?? (soCho > 0 ? 'cho-duyet' : 'dang-ky');
+  if (chon === null && !choDuyet.isLoading) setChon(soCho > 0 ? 'cho-duyet' : 'don-nghi');
+  const muc: Muc = chon ?? (soCho > 0 ? 'cho-duyet' : 'don-nghi');
 
   const ds: readonly MucTab<Muc>[] = [
     { id: 'cho-duyet', label: t('nhanSu.nghi.muc.cho-duyet'), icon: ClipboardCheck, dem: soCho },
     { id: 'don-nghi', label: t('nhanSu.nghi.muc.don-nghi'), icon: History },
-    { id: 'dang-ky', label: t('nhanSu.nghi.muc.dang-ky'), icon: CalendarPlus },
-    { id: 'cong-bu', label: t('nhanSu.nghi.muc.cong-bu'), icon: Scale },
+    ...(onlyDirectReports(actor) ? [] : [{ id: 'cong-bu' as const, label: t('nhanSu.nghi.muc.cong-bu'), icon: Scale }]),
   ];
 
   return (
@@ -50,13 +50,7 @@ export function NghiPhepKhu() {
       <div role="tabpanel" aria-label={t(`nhanSu.nghi.muc.${muc}`)}>
         {muc === 'cho-duyet' ? <ChoDuyetMuc /> : null}
         {muc === 'don-nghi' ? <DonNghiMuc locationId={locationId} /> : null}
-        {muc === 'dang-ky' ? (
-          <div className="grid items-stretch gap-3 lg:grid-cols-2">
-            <DangKyOffThe locationId={locationId} />
-            <DonPhepThe locationId={locationId} />
-          </div>
-        ) : null}
-        {muc === 'cong-bu' ? <CongBuMuc locationId={locationId} /> : null}
+        {muc === 'cong-bu' && ds.some((x) => x.id === 'cong-bu') ? <CongBuMuc locationId={locationId} /> : null}
       </div>
     </div>
   );

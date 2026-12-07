@@ -6,7 +6,7 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { keys } from '@/lib/query/keys';
 import { lichPtApi } from './api';
 import { invalidateAffected } from '@/lib/query/keys';
-import type { BuoiPt, DatCauHinhInput, GoiParams, HoiVienTapThuParams, KhungTrongParams, LichParams } from './types';
+import type { BuoiPt, DatCauHinhInput, GoiParams, HoiVienTapThuParams, KhungTrongParams, LichParams, RatingsParams } from './types';
 
 /* Truy vấn + lệnh ghi của cụm Lịch PT. Lệnh ghi xong làm mới cả tiền tố 'lich-pt' (lịch, buổi
    hôm nay, gói PT, lịch sử) và nhánh hội viên (số buổi còn lại hiện ở màn Hội viên). */
@@ -59,6 +59,15 @@ export function useHoiVienTapThu(params: HoiVienTapThuParams, enabled = true) {
   });
 }
 
+/** Member ratings of PT sessions: managers get reviews, a coach only their own averages. */
+export function useRatings(params: RatingsParams) {
+  return useQuery({
+    queryKey: keys.lichPt.ratings(params),
+    queryFn: () => lichPtApi.ratings(params),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useLichSuGoi(entitlementId: string | null, participantId?: string) {
   return useQuery({
     queryKey: keys.lichPt.lichSu(entitlementId ?? '', participantId),
@@ -102,7 +111,10 @@ export const useDatTapThuPt = () => useLenhPt(lichPtApi.datTapThu, 'lichPt.tb.da
 export const useXacNhanPt = () => useLenhPt((id: string) => lichPtApi.xacNhan(id), 'lichPt.tb.daXacNhan');
 export const useDoiLichPt = () =>
   useLenhPt((v: { id: string; input: Parameters<typeof lichPtApi.doiLich>[1] }) => lichPtApi.doiLich(v.id, v.input), 'lichPt.tb.daDoi');
-export const useHuyPt = () => useLenhPt((v: { id: string; ghiChu: string }) => lichPtApi.huy(v.id, v.ghiChu), 'lichPt.tb.daHuy');
+export const useHuyPt = () => useLenhPt(
+  (v: { id: string; ghiChu: string; clbHuy: boolean }) => lichPtApi.huy(v.id, v.ghiChu, v.clbHuy),
+  'lichPt.tb.daHuy',
+);
 export const useCheckInPt = () => useLenhPt((id: string) => lichPtApi.checkIn(id), 'lichPt.tb.daCheckIn');
 export const useHoanThanhPt = () =>
   useLenhPt((v: { id: string; ghiChu?: string }) => lichPtApi.hoanThanh(v.id, v.ghiChu), 'lichPt.tb.daXong');

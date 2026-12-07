@@ -86,6 +86,9 @@ export const LOAI_PHEP: readonly Exclude<LoaiNghi, 'weekly_off'>[] = [
 export type TrangThaiDon = 'requested' | 'approved' | 'rejected' | 'cancelled';
 export const TRANG_THAI_DON: readonly TrangThaiDon[] = ['requested', 'approved', 'rejected', 'cancelled'];
 
+/** V71: full day, or the morning / afternoon of a one-day request (0.5 day). */
+export type DayPart = 'full' | 'morning' | 'afternoon';
+
 export interface DonNghi {
   id: string;
   nhanVien: NguoiRutGon;
@@ -103,6 +106,7 @@ export interface DonNghi {
   ghiChuDuyet?: string;
   duyetDuoc: boolean;
   huyDuoc: boolean;
+  dayPart?: DayPart;
 }
 
 export interface DonNghiParams {
@@ -130,6 +134,7 @@ export interface DonPhepInput {
   tuNgay: string;
   denNgay: string;
   lyDo?: string;
+  dayPart?: DayPart;
 }
 
 export interface QuyetDinhInput {
@@ -336,6 +341,14 @@ export interface BangCap {
   fileUrl?: string;
 }
 
+/** One past workplace (S-26). Empty `toYear` = still there. */
+export interface Experience {
+  place?: string;
+  role?: string;
+  fromYear?: string;
+  toYear?: string;
+}
+
 export interface GioiThieu {
   chucDanh?: string;
   namKinhNghiem?: string;
@@ -343,6 +356,7 @@ export interface GioiThieu {
   soThich?: string;
   trietLy?: string;
   thanhTich?: string[];
+  experience?: Experience[];
 }
 
 export interface ProSkill {
@@ -353,8 +367,6 @@ export interface ProSkill {
   bangCap: BangCap[];
   gioiThieu?: GioiThieu;
   hang?: HangHlv;
-  donGiaLop?: number;
-  donGiaSgt?: number;
   capNhatLuc?: string;
   suaDuoc: boolean;
   xepHangDuoc: boolean;

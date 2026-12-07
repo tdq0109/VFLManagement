@@ -19,6 +19,11 @@ export interface ClbDong {
   soNgayKhaiGio: number;
   soGoiKhaDung: number;
   coTaiKhoanNhan: boolean;
+  /** Club position for phone punches; absent = not set. */
+  latitude?: number;
+  longitude?: number;
+  /** Phone punches are accepted within this distance, metres. */
+  punchRadiusMeters: number;
 }
 
 export interface ClbChiTiet {
@@ -47,6 +52,11 @@ export interface SuaClbInput {
   nganHangBin?: string;
   soTaiKhoan?: string;
   tenTaiKhoan?: string;
+  /** Position: send both to set it. */
+  latitude?: number;
+  longitude?: number;
+  /** 20–5000 m. */
+  punchRadiusMeters?: number;
 }
 
 const BASE = '/v1/clb';

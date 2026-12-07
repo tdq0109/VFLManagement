@@ -7,6 +7,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.dto.lichpt.LichPtViews;
 import vn.vfl.crm.dto.nhanvien.NhanSuViews;
 import vn.vfl.crm.entity.hr.StaffProSkill;
 import vn.vfl.crm.entity.platform.Employee;
@@ -22,12 +23,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
  * Profile Pro Skill của HLV / Coach (theo commercial-console): ảnh, loại HLV, chuyên sâu, bằng
- * cấp, giới thiệu, hạng (Junior / Senior / Master). Đơn giá dạy lớp nằm cùng bảng nhưng chỉ người
- * xem được lương mới thấy.
+ * cấp, giới thiệu, kinh nghiệm làm việc, hạng (Junior / Senior / Master).
+ *
+ * <p>S-26 (GĐ-16): the profile API no longer returns teaching rates — they are pay data (pay terms, class-pay
+ * tab of the payroll screen). The rate columns stay in staff_pro_skills only for that tab. The booking screen
+ * reads a pay-free card through {@link #coachCard}.
  *
  * Quyền: tự sửa hồ sơ của mình; Quản lý CLB trở lên sửa cho người cấp thấp hơn. Xếp hạng chỉ cấp
  * trên (Quản lý CLB trở lên). Ảnh / file bằng cấp nhận đường link (http/https) — chưa có kho
@@ -38,6 +43,8 @@ public class ProSkillService {
 
     private static final TypeReference<List<String>> MANG = new TypeReference<>() {};
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int MAX_EXPERIENCE = 10;
+    private static final Pattern YEAR = Pattern.compile("^(19|20)\\d{2}$");
 
     @PersistenceContext
     private EntityManager em;
@@ -129,9 +136,32 @@ public class ProSkillService {
             }
         }
         NhanSuViews.GioiThieu g = in.gioiThieu();
+        List<NhanSuViews.Experience> experience = new ArrayList<>();
+        if (g != null && g.experience() != null) {
+            if (g.experience().size() > MAX_EXPERIENCE) err.add("gioiThieu.experience", "Tối đa 10 nơi làm việc.");
+            for (int i = 0; i < Math.min(MAX_EXPERIENCE, g.experience().size()); i++) {
+                NhanSuViews.Experience x = g.experience().get(i);
+                if (x == null) continue;
+                String place = cat(x.place(), 150);
+                String role = cat(x.role(), 100);
+                if (place == null && role == null) continue;
+                if (place == null) err.add("gioiThieu.experience." + i + ".place", "Nhập nơi làm việc.");
+                String from = cat(x.fromYear(), 4);
+                String to = cat(x.toYear(), 4);
+                if (from != null && !YEAR.matcher(from).matches()) {
+                    err.add("gioiThieu.experience." + i + ".fromYear", "Năm gồm 4 chữ số.");
+                }
+                if (to != null && !YEAR.matcher(to).matches()) {
+                    err.add("gioiThieu.experience." + i + ".toYear", "Năm gồm 4 chữ số.");
+                } else if (from != null && to != null && to.compareTo(from) < 0) {
+                    err.add("gioiThieu.experience." + i + ".toYear", "Năm kết thúc trước năm bắt đầu.");
+                }
+                experience.add(new NhanSuViews.Experience(place, role, from, to));
+            }
+        }
         NhanSuViews.GioiThieu gioiThieu = g == null ? null : new NhanSuViews.GioiThieu(cat(g.chucDanh(), 100),
                 cat(g.namKinhNghiem(), 10), cat(g.ngonNgu(), 150), cat(g.soThich(), 300), cat(g.trietLy(), 1000),
-                sach(g.thanhTich(), 10, 300));
+                sach(g.thanhTich(), 10, 300), List.copyOf(experience));
         String hang = LeadFlow.trimToNull(in.hang());
         if (hang != null && !HrCaiDatService.HANG.contains(hang)) err.add("hang", "Hạng lạ.");
         String bietDanh = LeadFlow.trimToNull(in.bietDanh());
@@ -183,26 +213,60 @@ public class ProSkillService {
     }
 
     private NhanSuViews.ProSkill view(NhanVienService.Ctx c, NhanVienService.HoSo h, StaffProSkill p) {
-        boolean luong = NhanVienService.xemDuocBaoMat(c, h);
-        List<NhanSuViews.BangCap> bang;
-        NhanSuViews.GioiThieu gt;
+        return new NhanSuViews.ProSkill(NhanVienService.rutGon(h), p.getPhotoUrl(), docMang(p.getCoachTypes()),
+                docMang(p.getSpecialties()), certs(p), bio(p), p.getRank(),
+                LeadFlow.iso(p.getUpdatedAt()), suaDuoc(c, h), xepHangDuoc(c, h));
+    }
+
+    private List<NhanSuViews.BangCap> certs(StaffProSkill p) {
         try {
-            bang = objectMapper.readValue(p.getCerts() == null ? "[]" : p.getCerts(),
+            List<NhanSuViews.BangCap> v = objectMapper.readValue(p.getCerts() == null ? "[]" : p.getCerts(),
                     new TypeReference<List<NhanSuViews.BangCap>>() {});
+            return v == null ? List.of() : v;
         } catch (Exception e) {
-            bang = List.of();
+            return List.of();
         }
+    }
+
+    private NhanSuViews.GioiThieu bio(StaffProSkill p) {
         try {
-            gt = p.getBio() == null || "{}".equals(p.getBio().replace(" ", "")) ? null
+            return p.getBio() == null || "{}".equals(p.getBio().replace(" ", "")) ? null
                     : objectMapper.readValue(p.getBio(), NhanSuViews.GioiThieu.class);
         } catch (Exception e) {
-            gt = null;
+            return null;
         }
-        return new NhanSuViews.ProSkill(NhanVienService.rutGon(h), p.getPhotoUrl(), docMang(p.getCoachTypes()),
-                docMang(p.getSpecialties()), bang, gt, p.getRank(),
-                luong && p.getRateClass() != null ? p.getRateClass().longValue() : null,
-                luong && p.getRateSgt() != null ? p.getRateSgt().longValue() : null,
-                LeadFlow.iso(p.getUpdatedAt()), suaDuoc(c, h), xepHangDuoc(c, h));
+    }
+
+    /**
+     * Pay-free coach card for the PT booking screen (S-26, GĐ-16: internal staff and booking only). The caller
+     * checks who may see the coach; this only reads. Coach without a profile → name and code, hasProfile false.
+     */
+    @Transactional(readOnly = true)
+    public LichPtViews.CoachCard coachCard(long tenantId, long employeeId) {
+        Employee e = em.createQuery("select e from Employee e where e.id = :id and e.tenant.id = :t", Employee.class)
+                .setParameter("id", employeeId).setParameter("t", tenantId)
+                .getResultStream().findFirst().orElseThrow(() -> ProblemException.notFound("Không tìm thấy HLV."));
+        StaffProSkill p = tim(tenantId, employeeId);
+        if (p == null) {
+            return new LichPtViews.CoachCard(String.valueOf(e.getId()), e.getEmployeeCode(), e.getFullName(),
+                    e.getDisplayName(), null, null, null, List.of(), List.of(), List.of(), null, List.of(), null,
+                    null, List.of(), false);
+        }
+        Map<String, String> typeNames = caiDat.doc(tenantId, false).loaiHlv().stream()
+                .collect(Collectors.toMap(NhanSuViews.LoaiHlv::ma, NhanSuViews.LoaiHlv::ten, (a, b) -> a));
+        NhanSuViews.GioiThieu g = bio(p);
+        List<LichPtViews.CoachCertificate> certs = certs(p).stream()
+                .filter(b -> b.ten() != null)
+                .map(b -> new LichPtViews.CoachCertificate(b.ten(), b.toChuc(), b.nam())).toList();
+        List<LichPtViews.CoachExperience> exp = g == null || g.experience() == null ? List.of()
+                : g.experience().stream().filter(Objects::nonNull)
+                .map(x -> new LichPtViews.CoachExperience(x.place(), x.role(), x.fromYear(), x.toYear())).toList();
+        return new LichPtViews.CoachCard(String.valueOf(e.getId()), e.getEmployeeCode(), e.getFullName(),
+                e.getDisplayName(), p.getPhotoUrl(), g == null ? null : g.chucDanh(), p.getRank(),
+                docMang(p.getCoachTypes()).stream().map(t -> typeNames.getOrDefault(t, t)).toList(),
+                docMang(p.getSpecialties()), certs, g == null ? null : g.namKinhNghiem(), exp,
+                g == null ? null : g.trietLy(), g == null ? null : g.ngonNgu(),
+                g == null || g.thanhTich() == null ? List.of() : g.thanhTich(), true);
     }
 
     static boolean suaDuoc(NhanVienService.Ctx c, NhanVienService.HoSo h) {

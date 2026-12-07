@@ -32,6 +32,15 @@ export function useDanhSachCa(boLoc: BoLocGiamSat, batDau = true) {
 
 /** Một ngày làm việc của quầy: mọi ca trong ngày + trạng thái chốt. Thu ngân
     gọi được cho CLB của mình, khác useDanhSachCa vốn cần cấp leader. */
+/** V73: monthly summary saved by the system (null until the 1st of the next month). */
+export function useMonthSummary(locationId: string | undefined, month: string) {
+  return useQuery({
+    queryKey: keys.banHangQuay.monthSummary(locationId ?? '', month),
+    queryFn: () => banHangQuayApi.monthSummary(locationId as string, month),
+    enabled: Boolean(locationId) && /^\d{4}-\d{2}$/.test(month),
+  });
+}
+
 export function useNgayLamViec(ngay: string, locationId: string | undefined) {
   return useQuery({
     queryKey: keys.banHangQuay.ngayLamViec(ngay, locationId ?? ''),

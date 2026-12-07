@@ -721,8 +721,9 @@ public class OrderService {
                 false,
                 soIdKm);
 
+        var limits = duyetGiamTay.limits(tenantId);
         var ketQua = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
-                .tinhCongDon(pricingReq, programs, voucherDaTieu);
+                .tinhCongDon(pricingReq, programs, voucherDaTieu, limits.tuApToiDa(), limits.tranTong());
         var breakdown = ketQua.tong();
 
         String digest = req.getQuoteDigest();

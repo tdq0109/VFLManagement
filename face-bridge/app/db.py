@@ -18,7 +18,8 @@ metadata = MetaData()
 events = Table(
     "events", metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
-    # Khoa chong trung: "<sn>:<operator>:<RecordID>" (hoac sn:op:person:time neu thieu RecordID)
+    # Khoa chong trung: "<sn>:<operator>:<RecordID>:<time>" (hoac sn:op:person:time neu thieu RecordID).
+    # Ban ghi luu truoc khi them <time> van dung dang cu "<sn>:<operator>:<RecordID>".
     Column("dedupe_key", String(200), nullable=False, unique=True),
     Column("device_sn", String(64), nullable=False),
     Column("event_type", String(64), nullable=False),        # operator, vd RecPush
@@ -45,6 +46,8 @@ events = Table(
 Index("ix_events_date", events.c.event_date)
 Index("ix_events_person", events.c.person_id)
 Index("ix_events_device_ts", events.c.device_sn, events.c.event_ts_utc)
+# Duplicate lookup by record id + device time (works for rows saved with either key format).
+ix_events_device_record = Index("ix_events_device_record", events.c.device_sn, events.c.record_id)
 
 devices = Table(
     "devices", metadata,
@@ -67,6 +70,17 @@ device_status_log = Table(
     Column("status", String(32), nullable=False),  # online | offline | lost | recovered
     Column("detail", Text),
     Column("at", DateTime, nullable=False),
+)
+
+# ISUP (Hikvision): people this bridge pushed to a terminal. employeeNo cannot contain '-', so events map back to
+# the CRM code and the name (ACS events carry neither) through this table.
+isup_persons = Table(
+    "isup_persons", metadata,
+    Column("sn", String(64), primary_key=True),
+    Column("employee_no", String(32), primary_key=True),
+    Column("custom_id", String(64)),
+    Column("name", String(255)),
+    Column("updated_at", DateTime, nullable=False),
 )
 
 # Hang doi day sang he thong noi bo (transactional outbox).
@@ -108,4 +122,5 @@ def make_engine(url: str | None = None) -> Engine:
             cur.execute("PRAGMA busy_timeout=30000")
             cur.close()
     metadata.create_all(eng)
+    ix_events_device_record.create(eng, checkfirst=True)  # create_all skips indexes of tables that already exist
     return eng
