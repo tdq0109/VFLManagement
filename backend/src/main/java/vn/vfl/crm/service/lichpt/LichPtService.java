@@ -26,6 +26,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -697,6 +698,7 @@ public class LichPtService {
         params.forEach(q::setParameter);
         long bayGio = System.currentTimeMillis();
         List<LichPtViews.BuoiPt> out = new ArrayList<>();
+        Map<Long, ZoneId> zones = new HashMap<>();
         for (Object row : q.getResultList()) {
             Object[] r = (Object[]) row;
             long branch = lng(r[12]);
@@ -713,6 +715,7 @@ public class LichPtService {
             LuatPt luat = n.luat(branch);
             int cutoffGoi = r[25] == null ? 0 : ((Number) r[25]).intValue();
             boolean cho = "pending".equals(trangThai) || "confirmed".equals(trangThai);
+            long hetNgay = endOfDay(batDau, zones.computeIfAbsent(branch, br -> zoneCua(n.tenantId, br)));
             out.add(new LichPtViews.BuoiPt(
                     String.valueOf(lng(r[0])), String.valueOf(lng(r[1])),
                     hlv == null ? null : String.valueOf(hlv), (String) r[3],
@@ -726,8 +729,8 @@ public class LichPtService {
                     isoMs(r[23]), isoMs(r[24]),
                     /* 31/10: buổi tập thử F0 / FA thao tác ngay ở Lịch PT như buổi trong gói (không trừ buổi). */
                     thaoTac(trangThai, batDau, ketThuc, bayGio, dat, laHlv,
-                            n.overrideDuoc(branch), luat, luat.hanDoi(batDau, cutoffGoi)),
-                    cho ? isoMs(luat.hetAnHanLuc(batDau)) : null,
+                            n.overrideDuoc(branch), luat, luat.hanDoi(batDau, cutoffGoi), hetNgay),
+                    cho ? isoMs(hetNgay) : null,
                     cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null,
                     laTapThu ? (r[27] != null && ((Number) r[27]).intValue() == 2 ? "fa" : "f0")
                             : "tang".equals(r[26]) ? "tang" : "goi",
@@ -738,9 +741,12 @@ public class LichPtService {
         return out;
     }
 
-    /** Nút được phép — cùng luật với các lệnh ghi bên dưới. {@code hanDoi}: mốc hết hạn đổi lịch (ms). */
+    /**
+     * Nút được phép — cùng luật với các lệnh ghi bên dưới. {@code hanDoi}: mốc hết hạn đổi lịch (ms).
+     * {@code endOfDay}: hết ngày của buổi theo giờ CLB — lễ tân check-in tay được tới mốc này (sổ lỗi #8).
+     */
     static List<String> thaoTac(String tt, long batDau, long ketThuc, long bayGio,
-                                boolean dat, boolean laHlv, boolean override, LuatPt luat, long hanDoi) {
+                                boolean dat, boolean laHlv, boolean override, LuatPt luat, long hanDoi, long endOfDay) {
         List<String> out = new ArrayList<>();
         boolean choXacNhan = "pending".equals(tt);
         boolean daXacNhan = "confirmed".equals(tt);
@@ -748,7 +754,7 @@ public class LichPtService {
         if ((dat || laHlv) && choXacNhan && bayGio < ketThuc) out.add("xac-nhan");
         if (dat && cho && batDau > bayGio && (bayGio < hanDoi || override)) out.add("doi-lich");
         if (dat && (choXacNhan || (daXacNhan && batDau > bayGio))) out.add("huy");
-        if (dat && daXacNhan && bayGio >= luat.moCheckInLuc(batDau) && bayGio <= luat.hetAnHanLuc(batDau)) {
+        if (dat && daXacNhan && bayGio >= luat.moCheckInLuc(batDau) && bayGio < endOfDay) {
             out.add("check-in");
         }
         /* Phản hồi 30/10: buổi 60' mà mới vào vài phút đã bấm Hoàn thành được (trước đây mở từ 15' TRƯỚC
@@ -1430,9 +1436,12 @@ public class LichPtService {
         return motBuoi(n, b.id);
     }
 
-    /** Check-in buổi PT (PTB-06). */
+    /**
+     * Lễ tân check-in buổi PT bằng tay (PTB-06, sổ lỗi #8): bắt buộc lý do, ghi vào lịch sử buổi kèm người bấm.
+     * Mở từ giờ mở check-in tới hết ngày của buổi (giờ CLB); qua ngày lịch tự huỷ, sửa sai thì Quản lý override.
+     */
     @Transactional
-    public LichPtViews.BuoiPt checkIn(String bookingId) {
+    public LichPtViews.BuoiPt checkIn(String bookingId, LichPtViews.CheckInInput in) {
         Nguoi n = new Nguoi();
         Buoi b = khoaBuoi(n, bookingId);
         // Lễ tân check-in (CHECKIN_PERFORM); người điều phối buổi vẫn check-in được như trước.
@@ -1450,9 +1459,13 @@ public class LichPtService {
             throw ProblemException.conflict("Chưa tới giờ check-in (mở từ " + gio(luat.moCheckInLuc(b.batDau), zone)
                     + ", trước giờ tập " + luat.moCheckIn() + " phút).");
         }
-        if (bayGio > luat.hetAnHanLuc(b.batDau)) {
-            throw ProblemException.conflict("Đã quá " + luat.anHan() + " phút ân hạn (check-in muộn nhất "
-                    + gio(luat.hetAnHanLuc(b.batDau), zone) + ") — ghi Vắng, hoặc nhờ Quản lý override.");
+        if (bayGio >= endOfDay(b.batDau, zone)) {
+            throw ProblemException.conflict("Đã qua ngày của buổi — không check-in được nữa. Sửa sai thì nhờ Quản lý override.");
+        }
+        String lyDo = in == null ? null : LeadFlow.trimToNull(in.lyDo());
+        if (lyDo == null || lyDo.length() < 5) {
+            throw ProblemException.field(400, "Nhập lý do check-in.", "lyDo",
+                    "Nhập lý do lễ tân xác nhận thay khách (ít nhất 5 ký tự), vd. khách quên quét mặt.");
         }
         chay(em.createNativeQuery("update bookings set status = 'checked_in', checked_in_at = now(), updated_at = now() "
                         + "where tenant_id = :t and id = :b")
@@ -1464,9 +1477,15 @@ public class LichPtService {
                         """)
                 .setParameter("nv", n.employeeId == null ? 0L : n.employeeId)
                 .setParameter("t", n.tenantId).setParameter("s", b.session));
-        suKien(n, b.id, b.trangThai, "checked_in", "Check-in", "status", 0, 0, null, null);
+        suKien(n, b.id, b.trangThai, "checked_in", "Lễ tân xác nhận check-in: " + lyDo, "status", 0, 0, null, null);
         dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
+    }
+
+    /** End of the session's local day (ms) — a confirmed booking can be checked in until then. */
+    static long endOfDay(long startMs, ZoneId zone) {
+        return Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().plusDays(1)
+                .atStartOfDay(zone).toInstant().toEpochMilli();
     }
 
     /**
@@ -1478,10 +1497,11 @@ public class LichPtService {
      * {@code status = 'confirmed'}: hai lễ tân bấm cùng lúc thì một người chuyển, người kia không làm gì.
      * Buổi tập thử của lead (is_trial) không đi qua đây — màn Khách tiềm năng ghi nhận buổi đó.
      *
+     * @param lyDo ghi vào lịch sử buổi: vào cửa tại quầy, hay máy Face ID tự check-in
      * @return true khi đã chuyển
      */
     @Transactional
-    public boolean ghiNhanVaoCuaTaiQuay(long tenantId, long userId, long bookingId) {
+    public boolean ghiNhanVaoCuaTaiQuay(long tenantId, long userId, long bookingId, String lyDo) {
         Object emp = em.createNativeQuery("select employee_id from users where tenant_id = :t and id = :u")
                 .setParameter("t", tenantId).setParameter("u", userId)
                 .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
@@ -1500,9 +1520,10 @@ public class LichPtService {
                 .setParameter("t", tenantId).setParameter("b", bookingId).executeUpdate();
         em.createNativeQuery("""
                         insert into booking_events (tenant_id, booking_id, from_status, to_status, actor_user_id, reason, event_type)
-                        values (:t, :b, 'confirmed', 'checked_in', :u, 'Vào cửa tại quầy', 'status')
+                        values (:t, :b, 'confirmed', 'checked_in', :u, :ly, 'status')
                         """)
-                .setParameter("t", tenantId).setParameter("b", bookingId).setParameter("u", userId).executeUpdate();
+                .setParameter("t", tenantId).setParameter("b", bookingId).setParameter("u", userId)
+                .setParameter("ly", lyDo).executeUpdate();
         return true;
     }
 

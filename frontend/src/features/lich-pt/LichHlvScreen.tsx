@@ -10,7 +10,7 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { Button, Card, ChonMot, NgayInput, NhomChon, QueryState } from '@/components/ui';
 import { addDays, fmtDate, mondayOf, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, mauBuoi, type DatLichMacDinh } from './chung';
+import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, mauBuoi, nhanTrangThai, type DatLichMacDinh } from './chung';
 import { useDanhMucPt, useLichPt } from './hooks';
 import { CoachCardDialog } from './CoachCardDialog';
 import { KhungTrongDialog } from './KhungTrongDialog';
@@ -473,7 +473,7 @@ function LuoiNgay({
                     <span className="block truncate text-xs font-semibold text-ink">
                       {gio(b.batDau)} {b.khachTen}
                     </span>
-                    <span className="block truncate text-2xs text-muted">{t(`lichPt.trangThai.${b.trangThai}`)}</span>
+                    <span className="block truncate text-2xs text-muted">{t(nhanTrangThai(b))}</span>
                   </button>
                 ))}
               </div>

@@ -123,8 +123,9 @@ public class LichPtController {
     }
 
     @PostMapping("/buoi/{id}/check-in")
-    public LichPtViews.BuoiPt checkIn(@PathVariable String id) {
-        return lichPt.checkIn(id);
+    public LichPtViews.BuoiPt checkIn(@PathVariable String id,
+                                      @RequestBody(required = false) LichPtViews.CheckInInput body) {
+        return lichPt.checkIn(id, body);
     }
 
     @PostMapping("/buoi/{id}/hoan-thanh")

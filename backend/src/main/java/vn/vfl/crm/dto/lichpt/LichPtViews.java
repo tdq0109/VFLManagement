@@ -262,6 +262,9 @@ public final class LichPtViews {
      */
     public record Override(String trangThai, String buoi, String lyDo) {}
 
+    /** Staff checks a customer in by hand (sổ lỗi #8): the reason is required and kept in the booking history. */
+    public record CheckInInput(String lyDo) {}
+
     /**
      * Coach card shown while booking (S-26, GĐ-16): the Pro Skill profile without pay data. {@code coachTypes}
      * are display names; {@code hasProfile} false = the coach has no Pro Skill profile yet (only name and code).

@@ -50,7 +50,8 @@ export const lichPtApi = {
   doiLich: (id: string, input: DoiLichInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/doi-lich`, input),
   huy: (id: string, ghiChu: string, clbHuy: boolean): Promise<BuoiPt> =>
     api.post(`${BASE}/buoi/${id}/huy`, { ghiChu, clbHuy }),
-  checkIn: (id: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/check-in`),
+  /** Staff check-in by hand: the reason is required and kept in the booking history (sổ lỗi #8). */
+  checkIn: (id: string, lyDo: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/check-in`, { lyDo }),
   hoanThanh: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/hoan-thanh`, { ghiChu }),
   vang: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/vang`, { ghiChu }),
   override: (id: string, input: OverrideInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/override`, input),

@@ -288,11 +288,26 @@ const TONE: Record<TrangThaiBuoi, PillProps['tone']> = {
   cancelled: 'default',
 };
 
-export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu' | 'loaiBuoi'> }) {
+/** Training shows as "in progress" for at most 2 hours from the start (sổ lỗi #8). */
+const TAP_TOI_DA_MS = 2 * 60 * 60_000;
+
+/**
+ * Status label key. A checked-in session past its end (capped at 2 hours from the start) reads
+ * "not confirmed yet": the coach / front desk still has to mark it complete.
+ */
+export function nhanTrangThai(b: Pick<BuoiPt, 'trangThai' | 'batDau' | 'ketThuc'>, now = Date.now()): string {
+  if (b.trangThai === 'checked_in') {
+    const het = Math.min(new Date(b.ketThuc).getTime(), new Date(b.batDau).getTime() + TAP_TOI_DA_MS);
+    if (now >= het) return 'lichPt.trangThai.chuaXacNhan';
+  }
+  return `lichPt.trangThai.${b.trangThai}`;
+}
+
+export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu' | 'loaiBuoi' | 'batDau' | 'ketThuc'> }) {
   const t = useT();
   return (
     <Pill tone={TONE[b.trangThai]} className={cn('shrink-0 whitespace-nowrap', b.trangThai === 'cancelled' && 'opacity-60')}>
-      {t(`lichPt.trangThai.${b.trangThai}`)}
+      {t(nhanTrangThai(b))}
       {b.loaiBuoi && b.loaiBuoi !== 'goi' ? ` · ${t(`lichPt.loaiBuoi.${b.loaiBuoi}`)}` : b.laTapThu ? ` · ${t('lichPt.tapThu')}` : ''}
     </Pill>
   );
@@ -793,17 +808,27 @@ export function DatLichDialog({
 
 /* ───────────────────────── Ngăn chi tiết buổi ───────────────────────── */
 
-type Form = null | 'doi-lich' | 'huy' | 'override' | 'hoan-thanh' | 'vang';
+export type FormBuoi = null | 'check-in' | 'doi-lich' | 'huy' | 'override' | 'hoan-thanh' | 'vang';
 
-export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?: DanhMucPt; onClose: () => void }) {
+export function BuoiDrawer({
+  b,
+  danhMuc,
+  formDau = null,
+  onClose,
+}: {
+  b: BuoiPt | null;
+  danhMuc?: DanhMucPt;
+  /** Form opened right away, e.g. the quick Check-in button on the Today screen. */
+  formDau?: FormBuoi;
+  onClose: () => void;
+}) {
   const t = useT();
-  const [form, setForm] = useState<Form>(null);
-  const [boId, setBoId] = useState<string | null>(null);
+  const [form, setForm] = useState<FormBuoi>(formDau);
+  const [boId, setBoId] = useState<string | null>(b?.id ?? null);
   if ((b?.id ?? null) !== boId) {
     setBoId(b?.id ?? null);
-    setForm(null);
+    setForm(formDau);
   }
-  const checkIn = useCheckInPt();
   const xacNhan = useXacNhanPt();
   if (!b) return null;
   const co = (k: BuoiPt['thaoTac'][number]) => b.thaoTac.includes(k);
@@ -888,7 +913,7 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
               </Button>
             ) : null}
             {co('check-in') ? (
-              <Button size="sm" disabled={checkIn.isPending} onClick={() => checkIn.mutate(b.id)}>
+              <Button size="sm" variant={form === 'check-in' ? 'subtle' : 'primary'} onClick={() => setForm('check-in')}>
                 <UserCheck className="h-3.5 w-3.5" aria-hidden />
                 {t('lichPt.tt.check-in')}
               </Button>
@@ -925,13 +950,14 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
             ) : null}
           </div>
         ) : null}
-        {checkIn.error || xacNhan.error ? <p className="text-sm text-bad">{loiCua(checkIn.error ?? xacNhan.error, t)}</p> : null}
+        {xacNhan.error ? <p className="text-sm text-bad">{loiCua(xacNhan.error, t)}</p> : null}
         {b.trangThai === 'pending' ? <p className="text-xs text-muted">{t('lichPt.goiY.choXacNhan')}</p> : null}
         {/* Phản hồi 30/10: Hoàn thành chỉ mở khi buổi đã hết giờ — nói trước giờ mở để khỏi tưởng thiếu nút. */}
         {b.trangThai === 'checked_in' && !co('hoan-thanh') ? (
           <p className="text-xs text-muted">{t('lichPt.goiY.hoanThanhLuc', { gio: gio(b.ketThuc) })}</p>
         ) : null}
 
+        {form === 'check-in' ? <CheckInForm b={b} onXong={() => setForm(null)} /> : null}
         {form === 'hoan-thanh' || form === 'vang' ? (
           <KetThucForm key={form} b={b} loai={form} onXong={() => setForm(null)} />
         ) : null}
@@ -949,6 +975,39 @@ function KhungForm({ tieuDe, children }: { tieuDe: string; children: ReactNode }
       <h3 className="text-sm font-semibold text-ink">{tieuDe}</h3>
       {children}
     </div>
+  );
+}
+
+/** Front desk confirms the customer is here (sổ lỗi #8): reason required, logged with the staff account. */
+function CheckInForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
+  const t = useT();
+  const [lyDo, setLyDo] = useState('');
+  const checkIn = useCheckInPt();
+  const du = lyDo.trim().length >= 5;
+  return (
+    <KhungForm tieuDe={t('lichPt.tt.check-in')}>
+      <p className="text-xs text-muted">{t('lichPt.goiY.checkInTay')}</p>
+      <input
+        className="field text-sm"
+        autoFocus
+        placeholder={t('lichPt.lyDoBatBuoc')}
+        value={lyDo}
+        onChange={(e) => setLyDo(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && du && !checkIn.isPending) checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong });
+        }}
+      />
+      {checkIn.error ? <p className="text-sm text-bad">{loiCua(checkIn.error, t)}</p> : null}
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          disabled={checkIn.isPending || !du}
+          onClick={() => checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong })}
+        >
+          {t('lichPt.xacNhan')}
+        </Button>
+      </div>
+    </KhungForm>
   );
 }
 

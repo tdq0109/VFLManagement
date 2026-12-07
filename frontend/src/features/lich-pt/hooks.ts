@@ -115,7 +115,8 @@ export const useHuyPt = () => useLenhPt(
   (v: { id: string; ghiChu: string; clbHuy: boolean }) => lichPtApi.huy(v.id, v.ghiChu, v.clbHuy),
   'lichPt.tb.daHuy',
 );
-export const useCheckInPt = () => useLenhPt((id: string) => lichPtApi.checkIn(id), 'lichPt.tb.daCheckIn');
+export const useCheckInPt = () =>
+  useLenhPt((v: { id: string; lyDo: string }) => lichPtApi.checkIn(v.id, v.lyDo), 'lichPt.tb.daCheckIn');
 export const useHoanThanhPt = () =>
   useLenhPt((v: { id: string; ghiChu?: string }) => lichPtApi.hoanThanh(v.id, v.ghiChu), 'lichPt.tb.daXong');
 export const useVangPt = () => useLenhPt((v: { id: string; ghiChu?: string }) => lichPtApi.vang(v.id, v.ghiChu), 'lichPt.tb.daVang');
