@@ -240,7 +240,10 @@ public class HoSoKhuonMatService {
 
     /* ════════════════════════ Đọc ════════════════════════ */
 
-    /** Hồ sơ (mới cập nhật trước, tối đa 100), kèm trạng thái trên các máy thuộc CLB người dùng xem được. */
+    /**
+     * Hồ sơ (mới cập nhật trước, tối đa 100), kèm trạng thái trên các máy thuộc CLB người dùng xem được.
+     * A selected club ({@code locationId}) shows only profiles registered at it, i.e. sent to one of its devices.
+     */
     @Transactional(readOnly = true)
     public List<KhuonMatViews.HoSoKhuonMat> ds(Long locationId, String q, Long khachId, Long nhanVienId) {
         return ds(locationId, q, khachId, nhanVienId, null);
@@ -265,9 +268,14 @@ public class HoSoKhuonMatService {
                            and (cast(:e as bigint) is null or p.employee_id = cast(:e as bigint))
                            and (cast(:q as text) is null or lower(p.person_name) like lower('%' || cast(:q as text) || '%')
                                 or upper(p.custom_id) = upper(cast(:q as text)))
+                           and (cast(:loc as bigint) is null or exists (
+                                select 1 from face_device_commands c
+                                 where c.tenant_id = p.tenant_id and c.custom_id = p.custom_id
+                                   and c.branch_id = cast(:loc as bigint) and c.status <> 'cancelled'))
                          order by p.updated_at desc, p.id desc limit 100""")
                 .setParameter("t", n.tenantId()).setParameter("q", tu).setParameter("k", khachId)
-                .setParameter("e", nhanVienId).setParameter("loai", doiTuong).getResultList();
+                .setParameter("e", nhanVienId).setParameter("loai", doiTuong).setParameter("loc", locationId)
+                .getResultList();
         List<KhuonMatViews.HoSoKhuonMat> ra = new ArrayList<>();
         for (Object id : ids) ra.add(dung(n, ((Number) id).longValue(), clb));
         return ra;

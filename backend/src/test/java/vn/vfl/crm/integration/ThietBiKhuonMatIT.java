@@ -345,6 +345,9 @@ class ThietBiKhuonMatIT {
         assertThat(h0.ma()).isEqualTo(ma);
         assertThat(h0.trenMay()).singleElement().satisfies(m -> assertThat(m.trangThai()).isEqualTo("pending"));
         long hoSoId = Long.parseLong(hoSo.luu(new KhuonMatViews.DangKyHoSo(k, null, ba, 2, true, mot)).id());
+        assertThat(hoSo.ds(b1, null, null, null)).as("registered at club 1").hasSize(1);
+        assertThat(hoSo.ds(world.branch2(TENANT), null, null, null)).as("club 2 has no device with this profile").isEmpty();
+        assertThat(hoSo.ds(null, null, null, null)).as("all clubs").hasSize(1);
         assertThat(so("SELECT count(*) FROM face_profiles WHERE tenant_id = " + TENANT)).isEqualTo(1);
         assertThat(so("SELECT count(*) FROM face_device_commands WHERE tenant_id = " + TENANT + " AND status = 'cancelled'"))
                 .isEqualTo(1);
