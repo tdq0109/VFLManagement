@@ -65,6 +65,10 @@ export const keys = {
     detail: (id: string) => ['nhan-vien', 'detail', id] as const,
     danhMuc: ['nhan-vien-danh-muc'] as const,
     luong: (id: string) => ['nhan-vien', 'luong', id] as const,
+    /* HR profile (S-04 / S-05): under the same prefix so employee changes refresh them too. */
+    positions: (id: string) => ['nhan-vien', 'positions', id] as const,
+    managerCandidates: (id: string) => ['nhan-vien', 'manager-candidates', id] as const,
+    payTerms: (id: string) => ['nhan-vien', 'pay-terms', id] as const,
   },
   /* Màn Nhân sự ngoài danh bạ: nghỉ phép, công bù, bảng lương, phiếu lương,
      Pro Skill, cài đặt. Cùng tiền tố 'nhan-su' để một lần invalidate là đủ. */
@@ -171,6 +175,20 @@ export const keys = {
     maQr: (khachId: string, locationId: string) => ['check-in', 'ma-qr', locationId, khachId] as const,
     /** POC khuôn mặt: môi trường này có đặt FACE_URL không. */
     khuonMatBat: ['check-in', 'khuon-mat', 'bat'] as const,
+  },
+  /* HR parameters (UC-NS-05) and "Của tôi" (S-08). */
+  hrParameters: (locationId: string) => ['nhan-su', 'hr-parameters', locationId] as const,
+  my: {
+    all: ['my-hr'] as const,
+    leave: ['my-hr', 'leave'] as const,
+    attendance: (date: string) => ['my-hr', 'attendance', date] as const,
+  },
+  /* Attendance (V69): shift monitor and an employee's punches of a day. */
+  attendance: {
+    all: ['attendance'] as const,
+    monitor: (locationId: string, date: string) => ['attendance', 'monitor', locationId, date] as const,
+    punches: (locationId: string, employeeId: string, date: string) =>
+      ['attendance', 'punches', locationId, employeeId, date] as const,
   },
   /* Máy chấm công khuôn mặt (V60) — máy, nhật ký sự kiện, người trên máy. */
   thietBiKhuonMat: {
@@ -305,6 +323,7 @@ export const keys = {
     lop: (params: object) => ['lop-nhom', 'lop', params] as const,
     buoi: (params: object) => ['lop-nhom', 'buoi', params] as const,
     dangKy: (lopId: string) => ['lop-nhom', 'dang-ky', lopId] as const,
+    dangKyBuoi: (buoiId: string) => ['lop-nhom', 'dang-ky-buoi', buoiId] as const,
     hoiVien: (params: object) => ['lop-nhom', 'hoi-vien', params] as const,
   },
   baoCaoNgay: {
@@ -334,7 +353,7 @@ export const AFFECTED_BY = {
   /* Bộ phận đổi: ô chọn bộ phận (danh mục) + nhãn bộ phận trên danh bạ. */
   boPhanThayDoi: [keys.nhanVien.danhMuc, keys.nhanVien.all],
   /* Đơn nghỉ, công bù, lương, phiếu lương, Pro Skill, cài đặt HR. */
-  nhanSuThayDoi: [keys.nhanSu.all, keys.nhanVien.all],
+  nhanSuThayDoi: [keys.nhanSu.all, keys.nhanVien.all, keys.my.all],
   // Đổi giá đụng tới cả khuyến mãi: cảnh báo "phá giá sàn" tính từ giá sản phẩm
   sanPhamThayDoi: [keys.sanPham.all, keys.khuyenMai.all, keys.tongQuan.all],
   khuyenMaiThayDoi: [keys.khuyenMai.all, keys.tongQuan.all],
@@ -357,6 +376,8 @@ export const AFFECTED_BY = {
   vaoCua: [keys.checkIn.all, keys.tongQuan.all, keys.lead.all, keys.lichPt.all],
   /* Máy khuôn mặt: ghép người / xử lý lại tạo lượt vào (Check-in, Tổng quan) và phiên chấm công. */
   khuonMatThayDoi: [keys.thietBiKhuonMat.all, keys.checkIn.all, keys.tongQuan.all, keys.thongBao.all],
+  /* A punch changes the shift monitor and the punch list. */
+  attendancePunched: [keys.attendance.all, keys.my.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
   /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')

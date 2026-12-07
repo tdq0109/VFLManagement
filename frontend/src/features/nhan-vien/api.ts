@@ -5,14 +5,13 @@ import type {
   DanhMucNhanVien,
   HangLoatInput,
   KetQuaHangLoat,
-  DoiViTriInput,
   DoiVaiTroInput,
   NhanVien,
   NhanVienInput,
   NhanVienListParams,
   NhanVienStatus,
 } from './types';
-import type { LuongInput, LuongNhanVien } from './nhanSuTypes';
+import type { LuongNhanVien } from './nhanSuTypes';
 
 /* Nơi duy nhất biết đường dẫn endpoint của nhóm Nhân viên. */
 
@@ -56,11 +55,6 @@ export const nhanVienApi = {
     return api.patch<NhanVien>(`${BASE}/${id}/trang-thai`, { trangThai });
   },
 
-  /** Thay các vị trí công việc tại CLB (Sale, PT…). */
-  doiViTri(id: string, input: DoiViTriInput): Promise<NhanVien> {
-    return api.put<NhanVien>(`${BASE}/${id}/vi-tri`, input);
-  },
-
   danhMuc(): Promise<DanhMucNhanVien> {
     return api.get<DanhMucNhanVien>(`${BASE}/danh-muc`);
   },
@@ -85,9 +79,5 @@ export const nhanVienApi = {
 
   luong(id: string): Promise<LuongNhanVien> {
     return api.get<LuongNhanVien>(`${BASE}/${id}/luong`);
-  },
-
-  datLuong(id: string, input: LuongInput): Promise<LuongNhanVien> {
-    return api.put<LuongNhanVien>(`${BASE}/${id}/luong`, input);
   },
 };

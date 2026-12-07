@@ -24,8 +24,30 @@ public class ThamSoGoi {
     /** RV-T27: gia hạn miễn phí Quản lý CLB tự duyệt — tối đa mỗi lần 7 ngày. */
     public static final int MAC_DINH_GIA_HAN_TU_DUYET = 7;
 
+    public static final int MAC_DINH_HET_HAN_TRONG_NGAY = 30;
+
+    /** Gia hạn gói đã hết hạn: có cho không, và trong bao nhiêu ngày kể từ ngày hết hạn. */
+    public record GiaHanHetHan(boolean cho, int trongNgay) {
+        public static final GiaHanHetHan MAC_DINH = new GiaHanHetHan(true, MAC_DINH_HET_HAN_TRONG_NGAY);
+    }
+
     private final TenantRepository tenantRepository;
     private final ObjectMapper objectMapper;
+
+    @Transactional(readOnly = true)
+    public GiaHanHetHan giaHanHetHan(Long tenantId) {
+        if (tenantId == null) return GiaHanHetHan.MAC_DINH;
+        String s = tenantRepository.findById(tenantId).map(t -> t.getSettings()).orElse(null);
+        if (s == null || s.isBlank()) return GiaHanHetHan.MAC_DINH;
+        try {
+            JsonNode g = objectMapper.readTree(s).path("thamSo").path("giaHan");
+            int ngay = g.path("hetHanTrongNgay").asInt(MAC_DINH_HET_HAN_TRONG_NGAY);
+            return new GiaHanHetHan(g.path("choGiaHanHetHan").asBoolean(true), Math.max(0, ngay));
+        } catch (Exception e) {
+            log.warn("Tenant {}: settings không đọc được, dùng mặc định gia hạn gói hết hạn", tenantId);
+            return GiaHanHetHan.MAC_DINH;
+        }
+    }
 
     @Transactional(readOnly = true)
     public int giaHanTuDuyetToiDa(Long tenantId) {

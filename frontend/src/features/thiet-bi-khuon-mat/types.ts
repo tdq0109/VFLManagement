@@ -142,7 +142,7 @@ export type TrangThaiDangKy = 'pending' | 'sent' | 'done' | 'failed' | 'cancelle
 
 export interface LenhDangKy {
   id: string;
-  lenh: 'upsert_person' | 'delete_person';
+  lenh: 'upsert_person' | 'delete_person' | 'capture_face';
   thietBiId: string;
   thietBi: string;
   clb: string;
@@ -165,7 +165,7 @@ export interface HoSoTrenMay {
   thietBiId: string;
   thietBi: string;
   clb: string;
-  lenh: 'upsert_person' | 'delete_person';
+  lenh: 'upsert_person' | 'delete_person' | 'capture_face';
   trangThai: TrangThaiDangKy;
   maKetQua: string | null;
   chiTiet: string | null;
@@ -199,4 +199,6 @@ export interface DangKyHoSo {
   anhChinh: number;
   dongY: boolean;
   thietBiIds: string[];
+  /** Capture on this device instead of sending photos (anh empty): the device takes the photo and sends it back. */
+  captureDeviceId?: string;
 }

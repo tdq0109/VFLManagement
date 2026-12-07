@@ -43,7 +43,8 @@ export const lichPtApi = {
     api.get(`${BASE}/tap-thu/hoi-vien`, { query: { locationId: p.locationId, search: p.search, chuaDung: p.chuaDung } }),
   xacNhan: (id: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/xac-nhan`),
   doiLich: (id: string, input: DoiLichInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/doi-lich`, input),
-  huy: (id: string, ghiChu: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/huy`, { ghiChu }),
+  huy: (id: string, ghiChu: string, clbHuy: boolean): Promise<BuoiPt> =>
+    api.post(`${BASE}/buoi/${id}/huy`, { ghiChu, clbHuy }),
   checkIn: (id: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/check-in`),
   hoanThanh: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/hoan-thanh`, { ghiChu }),
   vang: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/vang`, { ghiChu }),

@@ -5,6 +5,7 @@ import jakarta.persistence.PersistenceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.exception.ProblemException;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -76,6 +77,11 @@ public class LenhKhuonMatBridge {
             info.put("name", tenTrenMay((String) r[2]));
             info.put("personType", 0);
             thongTinNguoi(may.tenantId(), (Number) r[5], (Number) r[6], info);
+            if ("capture_face".equals(r[4])) {
+                // The device takes the photo itself (Hikvision CaptureFaceData); the bridge returns it with the result.
+                ra.add(new LenhChoBridge(String.valueOf(r[0]), may.sn(), "CaptureFace", info));
+                continue;
+            }
             info.put("pic", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString((byte[]) r[3]));
             ra.add(new LenhChoBridge(String.valueOf(r[0]), may.sn(), "EditPerson", info));
         }
@@ -93,6 +99,16 @@ public class LenhKhuonMatBridge {
     @Transactional
     public String ketQua(ThietBiKhuonMatGhi.May may, long lenhId, boolean ok, String ma, String chiTiet,
                          String personId) {
+        return ketQua(may, lenhId, ok, ma, chiTiet, personId, null);
+    }
+
+    /**
+     * {@code photoBase64}: ảnh máy tự chụp (lệnh {@code capture_face}). Thành công thì ảnh thành ảnh duy nhất của hồ sơ
+     * và dòng lệnh đổi thành {@code upsert_person} kèm ảnh, để rút đồng ý / đẩy hồ sơ dùng như lệnh đăng ký thường.
+     */
+    @Transactional
+    public String ketQua(ThietBiKhuonMatGhi.May may, long lenhId, boolean ok, String ma, String chiTiet,
+                         String personId, String photoBase64) {
         datTenant(may.tenantId());
         String pid = ThietBiKhuonMatGhi.cat(personId, 40);
         if (pid != null && "0".equals(pid)) pid = null;
@@ -100,6 +116,17 @@ public class LenhKhuonMatBridge {
                 .setParameter("t", may.tenantId()).setParameter("d", may.id()).setParameter("id", lenhId).getResultList();
         if (lenh.isEmpty()) return null;
         boolean xoa = "delete_person".equals(((Object[]) lenh.getFirst())[0]);
+        boolean capture = "capture_face".equals(((Object[]) lenh.getFirst())[0]);
+        byte[] photo = null;
+        if (capture && ok) {
+            try {
+                photo = ThietBiKhuonMatService.docAnh(photoBase64);
+            } catch (ProblemException e) {
+                ok = false;
+                ma = "photo";
+                chiTiet = "Máy chụp xong nhưng ảnh không dùng được: " + e.getMessage();
+            }
+        }
         String maKh = (String) ((Object[]) lenh.getFirst())[1];
         // Xoá người máy không còn ("can't find customId's person") = đã đạt mục đích.
         if (xoa && !ok && chiTiet != null && chiTiet.toLowerCase().contains("can't find")) ok = true;
@@ -116,6 +143,7 @@ public class LenhKhuonMatBridge {
                 .getResultList();
         if (rows.isEmpty()) return null;
         Object[] r = rows.getFirst();
+        if (photo != null) savePhotoFromDevice(may.tenantId(), may.id(), lenhId, photo);
         if (ok && xoa) {
             // Người đã rời máy: gỡ ghép để personId cũ (nếu máy cấp lại) không trỏ nhầm về người này.
             em.createNativeQuery("""
@@ -141,6 +169,28 @@ public class LenhKhuonMatBridge {
         }
         log.info("Máy {} — lệnh đăng ký mặt {}: {} ({} {})", may.sn(), lenhId, ok ? "done" : "failed", ma, chiTiet);
         return ok ? "done" : "failed";
+    }
+
+    /** capture_face done: the photo becomes the profile's only (main) photo; the command turns into a done upsert. */
+    private void savePhotoFromDevice(long tenantId, long deviceId, long commandId, byte[] photo) {
+        em.createNativeQuery("""
+                        update face_device_commands set command = 'upsert_person', photo = :a
+                         where tenant_id = :t and device_id = :d and id = :id""")
+                .setParameter("a", photo).setParameter("t", tenantId).setParameter("d", deviceId)
+                .setParameter("id", commandId).executeUpdate();
+        em.createNativeQuery("""
+                        delete from face_profile_photos
+                         where tenant_id = :t and profile_id = (select profile_id from face_device_commands where id = :id)""")
+                .setParameter("t", tenantId).setParameter("id", commandId).executeUpdate();
+        em.createNativeQuery("""
+                        insert into face_profile_photos (tenant_id, profile_id, seq, photo)
+                        select tenant_id, profile_id, 1, :a from face_device_commands
+                         where tenant_id = :t and id = :id and profile_id is not null""")
+                .setParameter("a", photo).setParameter("t", tenantId).setParameter("id", commandId).executeUpdate();
+        em.createNativeQuery("""
+                        update face_profiles set main_photo_seq = 1, updated_at = now()
+                         where tenant_id = :t and id = (select profile_id from face_device_commands where id = :id)""")
+                .setParameter("t", tenantId).setParameter("id", commandId).executeUpdate();
     }
 
     /** Tên ghi lên máy: bỏ dấu tiếng Việt, gọn khoảng trắng, tối đa {@value #TEN_TOI_DA} ký tự. */

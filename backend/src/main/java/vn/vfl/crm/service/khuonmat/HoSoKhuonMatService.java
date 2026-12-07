@@ -70,11 +70,18 @@ public class HoSoKhuonMatService {
                     "Chọn đúng một khách hoặc một nhân viên.");
         }
         List<String> dsAnh = in.anh() == null ? List.of() : in.anh();
-        if (dsAnh.isEmpty() || dsAnh.size() > SO_ANH_TOI_DA) {
+        // Capture on the device: no photo now, the device sends it back (capture_face command).
+        Long captureDevice = LeadFlow.trimToNull(in.captureDeviceId()) == null ? null
+                : ThietBiKhuonMatService.id(in.captureDeviceId(), "captureDeviceId", "Máy chụp không hợp lệ.");
+        if (captureDevice != null && !dsAnh.isEmpty()) {
+            throw ProblemException.field(400, "Chụp bằng máy thì không gửi kèm ảnh.", "anh",
+                    "Bỏ ảnh đã chọn hoặc tắt \"Chụp bằng máy\".");
+        }
+        if (captureDevice == null && (dsAnh.isEmpty() || dsAnh.size() > SO_ANH_TOI_DA)) {
             throw ProblemException.field(400, "Cần 1–" + SO_ANH_TOI_DA + " ảnh.", "anh", "Chụp hoặc chọn 1–" + SO_ANH_TOI_DA + " ảnh.");
         }
-        int chinh = in.anhChinh() == null ? (dsAnh.size() + 1) / 2 : in.anhChinh();
-        if (chinh < 1 || chinh > dsAnh.size()) {
+        int chinh = captureDevice != null ? 1 : in.anhChinh() == null ? (dsAnh.size() + 1) / 2 : in.anhChinh();
+        if (captureDevice == null && (chinh < 1 || chinh > dsAnh.size())) {
             throw ProblemException.field(400, "Ảnh chính không hợp lệ.", "anhChinh", "Chọn một trong các ảnh đã chụp.");
         }
         List<byte[]> anh = dsAnh.stream().map(ThietBiKhuonMatService::docAnh).toList();
@@ -85,8 +92,12 @@ public class HoSoKhuonMatService {
 
         // Máy đích: kiểm quyền + mục đích trước khi ghi gì.
         Set<Long> may = new LinkedHashSet<>();
-        for (String s : in.thietBiIds() == null ? List.<String>of() : in.thietBiIds()) {
-            may.add(ThietBiKhuonMatService.id(s, "thietBiIds", "Máy không hợp lệ."));
+        if (captureDevice != null) {
+            may.add(captureDevice);
+        } else {
+            for (String s : in.thietBiIds() == null ? List.<String>of() : in.thietBiIds()) {
+                may.add(ThietBiKhuonMatService.id(s, "thietBiIds", "Máy không hợp lệ."));
+            }
         }
         List<Object[]> dsMay = new ArrayList<>();
         for (Long d : may) {
@@ -119,8 +130,10 @@ public class HoSoKhuonMatService {
                              where tenant_id = :t and id = :id""")
                     .setParameter("c", ma).setParameter("n", ten).setParameter("m", chinh).setParameter("u", n.userId())
                     .setParameter("t", n.tenantId()).setParameter("id", hoSoId).executeUpdate();
-            em.createNativeQuery("delete from face_profile_photos where tenant_id = :t and profile_id = :id")
-                    .setParameter("t", n.tenantId()).setParameter("id", hoSoId).executeUpdate();
+            if (captureDevice == null) {  // capture: old photos stay until the device sends the new one
+                em.createNativeQuery("delete from face_profile_photos where tenant_id = :t and profile_id = :id")
+                        .setParameter("t", n.tenantId()).setParameter("id", hoSoId).executeUpdate();
+            }
         }
         for (int i = 0; i < anh.size(); i++) {
             em.createNativeQuery("insert into face_profile_photos (tenant_id, profile_id, seq, photo) values (:t, :p, :s, :a)")
@@ -128,11 +141,13 @@ public class HoSoKhuonMatService {
                     .setParameter("a", anh.get(i)).executeUpdate();
         }
         for (Object[] r : dsMay) {
-            xepLenh(n, ((Number) r[0]).longValue(), ((Number) r[1]).longValue(), hoSoId, "upsert_person", ma, ten,
-                    khach, nv, anh.get(chinh - 1));
+            xepLenh(n, ((Number) r[0]).longValue(), ((Number) r[1]).longValue(), hoSoId,
+                    captureDevice != null ? "capture_face" : "upsert_person", ma, ten, khach, nv,
+                    captureDevice != null ? null : anh.get(chinh - 1));
         }
         auditService.log("FaceProfile", hoSoId, "FACE_PROFILE_SAVE", cu.isEmpty() ? null : Map.of("profile", hoSoId),
-                Map.of("customId", ma, "photos", anh.size(), "devices", may, "consent", true), null);
+                Map.of("customId", ma, "photos", anh.size(), "devices", may, "consent", true,
+                        "captureOnDevice", captureDevice != null), null);
         return motHoSo(n, hoSoId);
     }
 
