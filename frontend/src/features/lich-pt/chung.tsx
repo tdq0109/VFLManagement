@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles, Star } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, ScanFace, Settings2, Sparkles, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, NhomChon, Pill, type PillProps, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -12,8 +12,10 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { leadApi } from '@/features/lead/api';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CoachWeekGrid } from './CoachWeekGrid';
+import { FaceCheckInDialog } from './FaceCheckInDialog';
 import {
   loiCua,
   useCheckInPt,
@@ -824,6 +826,7 @@ export function BuoiDrawer({
 }) {
   const t = useT();
   const [form, setForm] = useState<FormBuoi>(formDau);
+  const [faceOpen, setFaceOpen] = useState(false);
   const [boId, setBoId] = useState<string | null>(b?.id ?? null);
   if ((b?.id ?? null) !== boId) {
     setBoId(b?.id ?? null);
@@ -918,6 +921,12 @@ export function BuoiDrawer({
                 {t('lichPt.tt.check-in')}
               </Button>
             ) : null}
+            {co('check-in') ? (
+              <Button size="sm" variant="subtle" onClick={() => setFaceOpen(true)}>
+                <ScanFace className="h-3.5 w-3.5" aria-hidden />
+                {t('lichPt.tt.check-in-face')}
+              </Button>
+            ) : null}
             {co('hoan-thanh') ? (
               <Button size="sm" variant={form === 'hoan-thanh' ? 'subtle' : 'primary'} onClick={() => setForm('hoan-thanh')}>
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
@@ -964,6 +973,7 @@ export function BuoiDrawer({
         {form === 'doi-lich' ? <DoiLichForm b={b} danhMuc={danhMuc} onXong={() => setForm(null)} /> : null}
         {form === 'huy' ? <HuyForm b={b} onXong={() => setForm(null)} /> : null}
         {form === 'override' ? <OverrideForm b={b} onXong={() => setForm(null)} /> : null}
+        {faceOpen ? <FaceCheckInDialog b={b} onClose={() => setFaceOpen(false)} /> : null}
       </div>
     </Drawer>
   );
@@ -986,18 +996,26 @@ function CheckInForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
   const du = lyDo.trim().length >= 5;
   return (
     <KhungForm tieuDe={t('lichPt.tt.check-in')}>
-      <p className="text-xs text-muted">{t('lichPt.goiY.checkInTay')}</p>
-      <input
-        className="field text-sm"
-        autoFocus
-        placeholder={t('lichPt.lyDoBatBuoc')}
-        value={lyDo}
-        onChange={(e) => setLyDo(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && du && !checkIn.isPending) checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong });
-        }}
-      />
-      {checkIn.error ? <p className="text-sm text-bad">{loiCua(checkIn.error, t)}</p> : null}
+      <FormField
+        label={t('lichPt.lyDoBatBuoc')}
+        hint={t('lichPt.goiY.checkInTay')}
+        error={checkIn.error instanceof ApiError ? checkIn.error.fieldError('lyDo') : undefined}
+      >
+        <input
+          className="field text-sm"
+          autoFocus
+          value={lyDo}
+          onChange={(e) => setLyDo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            if (du && !checkIn.isPending) checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong });
+          }}
+        />
+      </FormField>
+      {checkIn.error && !(checkIn.error instanceof ApiError && checkIn.error.fieldError('lyDo')) ? (
+        <p className="text-sm text-bad">{loiCua(checkIn.error, t)}</p>
+      ) : null}
       <div className="flex justify-end">
         <Button
           size="sm"

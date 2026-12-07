@@ -128,6 +128,21 @@ public class LichPtController {
         return lichPt.checkIn(id, body);
     }
 
+    @GetMapping("/buoi/{id}/check-in-face")
+    public LichPtViews.FaceCheckInOptions faceCheckInOptions(@PathVariable String id) {
+        return lichPt.faceCheckInOptions(id);
+    }
+
+    @PostMapping("/buoi/{id}/check-in-face/camera")
+    public LichPtViews.BuoiPt faceCheckInByCamera(@PathVariable String id, @RequestBody LichPtViews.FaceCameraInput body) {
+        return lichPt.faceCheckInByCamera(id, body);
+    }
+
+    @PostMapping("/buoi/{id}/check-in-face/device")
+    public LichPtViews.FaceDeviceWait faceCheckInByDevice(@PathVariable String id, @RequestBody LichPtViews.FaceDeviceInput body) {
+        return lichPt.faceCheckInByDevice(id, body == null ? null : body.since());
+    }
+
     @PostMapping("/buoi/{id}/hoan-thanh")
     public LichPtViews.BuoiPt hoanThanh(@PathVariable String id,
                                         @RequestBody(required = false) LichPtViews.GhiChu body) {

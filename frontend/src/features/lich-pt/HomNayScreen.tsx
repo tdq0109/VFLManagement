@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { BadgeCheck, CheckCircle2, Plus, UserCheck } from 'lucide-react';
+import { BadgeCheck, CheckCircle2, Plus, ScanFace, UserCheck } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { Button, Card, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
@@ -11,6 +11,7 @@ import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, t
 import { loiCua, useDanhMucPt, useHoanThanhPt, useLichPt, useXacNhanPt } from './hooks';
 import type { BuoiPt, TrangThaiBuoi } from './types';
 import { CanhBaoTapThu } from './TapThuHoiVienScreen';
+import { FaceCheckInDialog } from './FaceCheckInDialog';
 
 /* (33–36) Buổi PT trong ngày — quầy lễ tân và HLV.
 
@@ -190,6 +191,7 @@ export function HomNayScreen() {
 /** Xác nhận / Hoàn thành một chạm; Check-in mở ngăn chi tiết để nhập lý do (sổ lỗi #8); còn lại mở ngăn chi tiết. */
 function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: (form?: FormBuoi) => void }) {
   const t = useT();
+  const [faceOpen, setFaceOpen] = useState(false);
   const xong = useHoanThanhPt();
   const xacNhan = useXacNhanPt();
   const loi = loiCua(xacNhan.error ?? xong.error, t);
@@ -208,6 +210,12 @@ function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: (form?: FormBuoi) => void }) {
             {t('lichPt.tt.check-in')}
           </Button>
         ) : null}
+        {b.thaoTac.includes('check-in') ? (
+          <Button size="sm" variant="subtle" onClick={() => setFaceOpen(true)}>
+            <ScanFace className="h-3.5 w-3.5" aria-hidden />
+            {t('lichPt.tt.check-in-face')}
+          </Button>
+        ) : null}
         {b.thaoTac.includes('hoan-thanh') && b.trangThai === 'checked_in' ? (
           <Button size="sm" disabled={xong.isPending} onClick={() => xong.mutate({ id: b.id })}>
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
@@ -222,6 +230,7 @@ function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: (form?: FormBuoi) => void }) {
         </Button>
       </div>
       {loi ? <span className="max-w-64 text-right text-xs text-bad">{loi}</span> : null}
+      {faceOpen ? <FaceCheckInDialog b={b} onClose={() => setFaceOpen(false)} /> : null}
     </div>
   );
 }

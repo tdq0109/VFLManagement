@@ -266,6 +266,23 @@ public final class LichPtViews {
     public record CheckInInput(String lyDo) {}
 
     /**
+     * PT check-in by Face ID (sổ lỗi #8): the club's member face devices (empty = camera only), whether the camera
+     * face service is on, whether the customer has a registered face, and the server time to wait from.
+     */
+    public record FaceCheckInOptions(List<FaceDevice> devices, boolean camera, boolean hasProfile, String since) {}
+
+    public record FaceDevice(String id, String name) {}
+
+    /** Webcam frames (JPEG data URLs) to match against the customer's registered face. */
+    public record FaceCameraInput(List<String> photos) {}
+
+    /** {@code since}: server time from {@link FaceCheckInOptions}; scans on a club device from then on count. */
+    public record FaceDeviceInput(String since) {}
+
+    /** {@code done}: the customer scanned on a club device and the booking is now checked in ({@code booking}). */
+    public record FaceDeviceWait(boolean done, BuoiPt booking) {}
+
+    /**
      * Coach card shown while booking (S-26, GĐ-16): the Pro Skill profile without pay data. {@code coachTypes}
      * are display names; {@code hasProfile} false = the coach has no Pro Skill profile yet (only name and code).
      */

@@ -8,6 +8,8 @@ import type {
   DatLichInput,
   DatTapThuInput,
   DoiLichInput,
+  FaceCheckInOptions,
+  FaceDeviceWait,
   GoiParams,
   GoiPt,
   HoiVienTapThu,
@@ -52,6 +54,12 @@ export const lichPtApi = {
     api.post(`${BASE}/buoi/${id}/huy`, { ghiChu, clbHuy }),
   /** Staff check-in by hand: the reason is required and kept in the booking history (sổ lỗi #8). */
   checkIn: (id: string, lyDo: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/check-in`, { lyDo }),
+  /** Face ID check-in (sổ lỗi #8): club devices / camera availability, then camera frames or a device-scan poll. */
+  faceOptions: (id: string): Promise<FaceCheckInOptions> => api.get(`${BASE}/buoi/${id}/check-in-face`),
+  faceCamera: (id: string, photos: string[]): Promise<BuoiPt> =>
+    api.post(`${BASE}/buoi/${id}/check-in-face/camera`, { photos }),
+  faceDevice: (id: string, since: string): Promise<FaceDeviceWait> =>
+    api.post(`${BASE}/buoi/${id}/check-in-face/device`, { since }),
   hoanThanh: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/hoan-thanh`, { ghiChu }),
   vang: (id: string, ghiChu?: string): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/vang`, { ghiChu }),
   override: (id: string, input: OverrideInput): Promise<BuoiPt> => api.post(`${BASE}/buoi/${id}/override`, input),
