@@ -19,6 +19,8 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -88,6 +90,7 @@ class CheckInQuayIT {
         SecurityContextHolder.clearContext();
         xoaDemNhapSai();
         don();
+        clubTimezone("Asia/Ho_Chi_Minh");
     }
 
     @Test
@@ -147,6 +150,7 @@ class CheckInQuayIT {
     @Test
     @DisplayName("BR-79/80: có cả gói thời hạn và gói lượt → dùng gói thời hạn; gói lượt trừ 1 lượt mỗi ngày mỗi CLB")
     void goiLuotTruMotLanMoiNgay() throws Exception {
+        clubTimeNearNoon();
         long a = khach("Khách hai gói", "0909971201");
         long[] luot = goi(a, b1, "active", "now() + interval '30 day'", 10);
         long[] thoiHan = goi(a, b1, "active", "now() + interval '300 day'", null);
@@ -332,6 +336,7 @@ class CheckInQuayIT {
     @Test
     @DisplayName("CHK-10 / AC-054: chỉ có gói PT — ngoài khung bị từ chối NO_BOOKING_IN_WINDOW; trong khung vào được, lịch sang Khách đã vào")
     void lichPtTrongKhungGio() throws Exception {
+        clubTimeNearNoon();
         long a = khach("Khách PT", "0909971601");
         long[] pt = goi(a, b1, "active", "now() + interval '100 day'", 12, "pt");
         long xa = lich(a, pt, "now() + interval '40 minute'");
@@ -511,6 +516,23 @@ class CheckInQuayIT {
                     + " status, reserved_units, consumption_cycle, is_trial, created_by, created_at, updated_at) VALUES ("
                     + TENANT + ", " + s + ", " + khach + ", " + goiPt[2] + ", " + goiPt[3]
                     + ", 'confirmed', 1, 1, false, " + userId + ", now(), now()) RETURNING id");
+        }
+    }
+
+    /**
+     * Puts club B1 in a fixed-offset timezone where local time is between 12:00 and 13:00, so tests that move
+     * times by tens of minutes stay within the same club day whenever CI runs (near midnight in Vietnam too).
+     */
+    private void clubTimeNearNoon() throws Exception {
+        int offset = 12 - OffsetDateTime.now(ZoneOffset.UTC).getHour(); // -11..12, a valid Etc/GMT offset
+        // Etc/GMT names have the sign inverted: UTC+7 is Etc/GMT-7.
+        clubTimezone(offset == 0 ? "Etc/GMT" : "Etc/GMT" + (offset > 0 ? "-" : "+") + Math.abs(offset));
+    }
+
+    private void clubTimezone(String zone) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("UPDATE branches SET timezone = '" + zone + "' WHERE tenant_id = " + TENANT + " AND id = " + b1);
         }
     }
 

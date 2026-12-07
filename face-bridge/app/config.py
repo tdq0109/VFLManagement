@@ -66,7 +66,7 @@ class Settings:
     isup_sdk_dir: str = os.getenv("ISUP_SDK_DIR", "/opt/isup-sdk")
     isup_key: str = os.getenv("ISUP_KEY", "")                       # = "key" in the terminal's ISUP settings
     isup_listen_ip: str = os.getenv("ISUP_LISTEN_IP", "0.0.0.0")
-    isup_public_host: str = os.getenv("ISUP_PUBLIC_HOST", "")       # IP the terminal reaches this server on
+    isup_public_host: str = os.getenv("ISUP_PUBLIC_HOST", "")       # IP or domain the terminal reaches this server on
     isup_cms_port: int = int(os.getenv("ISUP_CMS_PORT", "7660"))
     isup_alarm_port: int = int(os.getenv("ISUP_ALARM_PORT", "7663"))
     isup_ss_port: int = int(os.getenv("ISUP_SS_PORT", "6120"))      # picture upload; events wait for it
