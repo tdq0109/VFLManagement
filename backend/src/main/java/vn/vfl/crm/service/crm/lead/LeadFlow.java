@@ -116,6 +116,7 @@ public final class LeadFlow {
      * {@code new} — a lead with an owner is {@code assigned} at the earliest. Null when there is none.
      */
     public static String buocTruoc(String stage) {
+        if (stage == null) return null;
         int i = MO.indexOf(stage);
         return i >= 2 ? MO.get(i - 1) : null;
     }
