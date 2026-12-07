@@ -111,7 +111,7 @@ export function HopDongForm({
   const O_CO_TREN_FORM = [
     'hoiVienId', 'locationId', 'ngayBatDau', 'ghiChu', 'saleBanIds',
     'newCustomer.fullName', 'newCustomer.phone', 'newCustomer.email', 'newCustomer.dateOfBirth',
-    'newCustomer.sourceId', 'hoTen', 'soDienThoai', 'nguonId',
+    'newCustomer.sourceId', 'newCustomer.cccd', 'newCustomer.ngayCapCccd', 'hoTen', 'soDienThoai', 'nguonId',
   ];
 
   /* Bóc một lỗi backend thành các dòng đọc được.
@@ -344,6 +344,8 @@ export function HopDongForm({
             gioiTinh: khachMoi.gioiTinh || undefined,
             ngaySinh: khachMoi.ngaySinh || undefined,
             diaChi: khachMoi.diaChi?.trim() || undefined,
+            cccd: khachMoi.cccd?.trim() || undefined,
+            ngayCapCccd: khachMoi.ngayCapCccd || undefined,
             nguonId: khachMoi.nguonId,
             nguonChiTietId: khachMoi.nguonChiTietId || undefined,
           }
@@ -487,6 +489,32 @@ export function HopDongForm({
                 className="field"
                 value={khachMoi.diaChi ?? ''}
                 onChange={(e) => datKhachMoi('diaChi', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label={t('chung.cccd')}
+              htmlFor={`${uid}-km-cccd`}
+              error={fieldErrors['newCustomer.cccd']}
+            >
+              <input
+                id={`${uid}-km-cccd`}
+                className="field"
+                inputMode="numeric"
+                maxLength={20}
+                value={khachMoi.cccd ?? ''}
+                onChange={(e) => datKhachMoi('cccd', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label={t('chung.ngayCapCccd')}
+              htmlFor={`${uid}-km-ngay-cap`}
+              error={fieldErrors['newCustomer.ngayCapCccd']}
+            >
+              <NgayInput
+                id={`${uid}-km-ngay-cap`}
+                className="field"
+                value={khachMoi.ngayCapCccd ?? ''}
+                onChange={(e) => datKhachMoi('ngayCapCccd', e.target.value)}
               />
             </FormField>
             <FormField

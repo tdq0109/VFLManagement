@@ -468,7 +468,7 @@ public class LeadQueryService {
         boolean thay = actor.allLocations() || hoSoKhach.thuocCacClb(actor.tenantId(), k.getId(), actor.branchIds());
         LeadViews.KhachHang kv = thay ? khachView(k) : new LeadViews.KhachHang(str(k.getId()), k.getCustomerCode(),
                 k.getFullName(), vn.vfl.crm.service.customer.HoSoKhachService.cheSdt(k.getPhone()), null, null,
-                k.getPhone() != null && !k.getPhone().isBlank(), null, null);
+                k.getPhone() != null && !k.getPhone().isBlank(), null, null, null);
         return new LeadViews.KetQuaTimKhach(kv, !thay, mo == null ? null
                 : new LeadViews.LeadDangMo(str(mo.getId()), mo.getStage(),
                         mo.getBranch() == null ? null : mo.getBranch().getName()));
@@ -565,7 +565,8 @@ public class LeadQueryService {
         LeadHoSoMoRong.Doc hs = hoSoMoRong.doc(khach);
         return new LeadViews.LeadChiTiet(view, suKien(actor.tenantId(), leadId),
                 new LeadViews.HoSoMoRong(hs.giaTri(), hs.khongApDung()),
-                parqGate.summary(actor.tenantId(), khach.getId()));
+                parqGate.summary(actor.tenantId(), khach.getId()), hoSoKhach.cccdCuoi4(khach),
+                hoSoKhach.ngayCapCccd(khach) == null ? null : hoSoKhach.ngayCapCccd(khach).toString());
     }
 
     @Transactional(readOnly = true)
@@ -836,7 +837,8 @@ public class LeadQueryService {
                 k.getPhone(), k.getFacebookUrl(), k.getFacebookPsid(),
                 k.getHasPhone() != null ? k.getHasPhone() : (k.getPhone() != null && !k.getPhone().isBlank()),
                 k.getNotes(),
-                k.getEmail());
+                k.getEmail(),
+                k.getAddress());
     }
 
     static LeadViews.NguonLead nguonView(LeadSource s) {

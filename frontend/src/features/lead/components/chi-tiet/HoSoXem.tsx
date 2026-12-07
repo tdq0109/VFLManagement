@@ -93,6 +93,9 @@ export function HoSoXem({ lead, danhMuc, onSua }: Props) {
           ),
         }
       : null,
+    k.diaChi ? { nhan: t('chung.diaChi'), gia: <span className="break-words">{k.diaChi}</span> } : null,
+    lead.cccdCuoi4 ? { nhan: t('chung.cccd'), gia: <span className="tabular-nums">••••{lead.cccdCuoi4}</span> } : null,
+    lead.ngayCapCccd ? { nhan: t('chung.ngayCapCccd'), gia: <span className="tabular-nums">{fmtDate(lead.ngayCapCccd)}</span> } : null,
     k.facebookUrl
       ? {
           nhan: t('lead.truong.facebook'),

@@ -45,6 +45,10 @@ interface CustomerWire {
   dateOfBirth: string | null;
   gender: string | null;
   address: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  cccdCuoi4?: string | null;
+  ngayCapCccd?: string | null;
   notes: string | null;
   sourceName: string | null;
   createdAt: string | null;
@@ -84,6 +88,10 @@ function mapKhachHang(w: CustomerWire): KhachHang {
     gioiTinh: w.gender,
     ngaySinh: w.dateOfBirth,
     diaChi: w.address,
+    lienHeKhanCap: w.emergencyContactName ?? null,
+    sdtKhanCap: w.emergencyContactPhone ?? null,
+    cccdCuoi4: w.cccdCuoi4 ?? null,
+    ngayCapCccd: w.ngayCapCccd ?? null,
     ghiChu: w.notes,
     nguon: w.sourceName,
     createdAt: w.createdAt,
@@ -153,7 +161,14 @@ export const khachHangApi = {
   /** PATCH, không phải PUT: backend nhận cập nhật từng phần. */
   update(id: string, input: KhachHangInput): Promise<KhachHang> {
     return api
-      .patch<ApiEnvelope<CustomerWire>>(`${BASE}/${id}`, { ...toWire(input), lyDo: input.lyDo?.trim() || undefined })
+      .patch<ApiEnvelope<CustomerWire>>(`${BASE}/${id}`, {
+        ...toWire(input),
+        emergencyContactName: input.lienHeKhanCap,
+        emergencyContactPhone: input.sdtKhanCap,
+        cccd: input.cccd || undefined,
+        ngayCapCccd: input.ngayCapCccd,
+        lyDo: input.lyDo?.trim() || undefined,
+      })
       .then(unwrap)
       .then(mapKhachHang);
   },

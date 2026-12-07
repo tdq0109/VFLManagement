@@ -50,6 +50,13 @@ public record NoiDungHopDong(
            null ở snapshot cũ = hoi-vien. */
         String mauIn) {
 
+    /** Same content with party B replaced (admin "Phát hành lại hợp đồng"). */
+    public NoiDungHopDong voiBenB(BenB moi) {
+        return new NoiDungHopDong(soHopDong, loaiHopDong, ngayLap, ngayPhatHanh, hangMau, banNhapNoiBo,
+                benA, moi, dong, tongNiemYet, tongChietKhau, tongThanhToan, thueSuat, tienThue, daThanhToan,
+                conLai, tongBangChu, khuyenMai, xacNhanNoiBo, ghiChu, truocThue, giaGomThue, mauIn);
+    }
+
     /** Trang 1 dùng mẫu Hợp đồng huấn luyện viên. */
     public boolean laMauPt() {
         return "pt".equals(mauIn);
@@ -72,8 +79,8 @@ public record NoiDungHopDong(
     /**
      * Bên B: hội viên.
      *
-     * <p>Không có số CCCD: nó được lưu mã hoá và hệ thống chưa có đường giải mã để in. Mẫu để
-     * trống cho lễ tân điền tay, đúng như ghi chú "(chưa quét — điền tay tại quầy)" của mẫu gốc.
+     * <p>cccd: số CCCD đầy đủ, giải mã lúc dựng bản in; null (khách chưa nhập, snapshot cũ) thì
+     * mẫu để trống cho lễ tân điền tay.
      */
     public record BenB(
             String hoTen,
@@ -86,7 +93,10 @@ public record NoiDungHopDong(
             String lienHeKhanCap,
             /* 03/11 — mẫu The A tách hai ô "Họ tên người liên lạc khẩn cấp" / "Số điện thoại". null ở snapshot cũ. */
             String lienHeTen,
-            String lienHeSdt) {
+            String lienHeSdt,
+            String cccd,
+            /* ngày cấp CCCD, dd/MM/yyyy; null = để trống điền tay */
+            String ngayCapCccd) {
     }
 
     public record Dong(

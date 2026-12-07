@@ -74,8 +74,14 @@ public final class LeadCommands {
             Long nganSachThang,
             /* hồ sơ mở rộng theo bước — chỉ các ô đổi; null = không đụng tới */
             HoSoMoRong hoSoMoRong,
-            /* SYS-06: lý do khi đổi SĐT / email đang có, hoặc đổi họ tên đã khoá */
-            String lyDoSua) {}
+            /* SYS-06: lý do khi đổi SĐT / email / địa chỉ đang có, hoặc đổi họ tên đã khoá */
+            String lyDoSua,
+            /* customers.address — printed on the contract. null = keep, "" = clear. */
+            String diaChi,
+            /* ID number (CCCD), 12 digits; null / blank = keep. Stored encrypted. */
+            String cccd,
+            /* ID card issue date, yyyy-MM-dd; null = keep, "" = clear. */
+            String ngayCapCccd) {}
 
     /**
      * Hồ sơ mở rộng theo bước (Progressive Profile). Chỉ gửi các ô đổi:

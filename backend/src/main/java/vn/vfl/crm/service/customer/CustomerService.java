@@ -170,7 +170,8 @@ public class CustomerService {
     @Transactional
     public void completeNewCustomer(Long customerId, Long branchId, String email,
                                     java.time.LocalDate dateOfBirth, String gender,
-                                    String address, String notes) {
+                                    String address, String cccd, String ngayCapCccd,
+                                    String notes) {
         TenantUserPrincipal principal = requirePrincipal();
         Long tenantId = principal.getActiveTenantId();
         Customer customer = customerRepository.findByTenantIdAndId(tenantId, customerId)
@@ -180,6 +181,9 @@ public class CustomerService {
         if (gender != null && !gender.isBlank()) customer.setGender(gender.trim());
         if (address != null && !address.isBlank()) customer.setAddress(address.trim());
         if (notes != null && !notes.isBlank()) customer.setNotes(notes.trim());
+        /* A brand-new customer has no ID card yet, so no reason is needed. */
+        hoSoKhach.ganCccd(customer, cccd, null, "newCustomer.cccd", "newCustomer.cccd");
+        hoSoKhach.ganNgayCapCccd(customer, ngayCapCccd, "newCustomer.ngayCapCccd");
         customerRepository.save(customer);
 
         Tenant tenant = new Tenant();
@@ -245,6 +249,13 @@ public class CustomerService {
         if (req.getDateOfBirth() != null) doi.put("ngày sinh", new Object[]{customer.getDateOfBirth(), req.getDateOfBirth()});
         if (req.getAddress() != null) doi.put("địa chỉ", new Object[]{customer.getAddress(), blankToNull(req.getAddress())});
         HoSoKhachService.kiemTraLyDo(doi, req.getLyDo(), "lyDo");
+        String sdtKhanCap = req.getEmergencyContactPhone() == null ? null
+                : HoSoKhachService.chuanHoaSdt(req.getEmergencyContactPhone());
+        if (sdtKhanCap != null && !vn.vfl.crm.service.crm.lead.LeadFlow.sdtHopLe(sdtKhanCap)) {
+            throw new FieldValidationException("emergencyContactPhone", "SĐT phải gồm 10 số, bắt đầu bằng 0.");
+        }
+        hoSoKhach.ganCccd(customer, req.getCccd(), req.getLyDo(), "cccd", "lyDo");
+        hoSoKhach.ganNgayCapCccd(customer, req.getNgayCapCccd(), "ngayCapCccd");
         HoSoKhachService.DoiTen doiTen = hoSoKhach.doiHoTen(customer, req.getFullName(), req.getLyDo(), "lyDo");
 
         // Whitelist — nothing outside these fields is writable through this endpoint.
@@ -256,6 +267,10 @@ public class CustomerService {
         if (req.getFacebookUrl() != null) customer.setFacebookUrl(req.getFacebookUrl());
         if (req.getFacebookPsid() != null) customer.setFacebookPsid(req.getFacebookPsid());
         if (req.getNotes() != null) customer.setNotes(req.getNotes());
+        if (req.getEmergencyContactName() != null) {
+            customer.setEmergencyContactName(blankToNull(req.getEmergencyContactName()));
+        }
+        if (req.getEmergencyContactPhone() != null) customer.setEmergencyContactPhone(sdtKhanCap);
 
         customer = customerRepository.save(customer);
         java.util.Map<String, Object> sau = new java.util.LinkedHashMap<>();
@@ -437,6 +452,10 @@ public class CustomerService {
                 .facebookUrl(c.getFacebookUrl()).facebookPsid(c.getFacebookPsid())
                 .dateOfBirth(c.getDateOfBirth()).gender(c.getGender())
                 .address(c.getAddress()).notes(c.getNotes())
+                .emergencyContactName(c.getEmergencyContactName())
+                .emergencyContactPhone(c.getEmergencyContactPhone())
+                .cccdCuoi4(hoSoKhach.cccdCuoi4(c))
+                .ngayCapCccd(hoSoKhach.ngayCapCccd(c))
                 .sourceId(c.getSource() != null ? c.getSource().getId() : null)
                 .sourceName(c.getSource() != null ? c.getSource().getName() : null)
                 .sourceDetailId(c.getSourceDetail() != null ? c.getSourceDetail().getId() : null)

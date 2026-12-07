@@ -29,6 +29,8 @@ interface Props {
   onCancel: () => void;
   /** Form SỬA: họ tên đã khoá vì khách có hợp đồng ký (SYS-06). */
   khoaTen?: boolean;
+  /** Form SỬA: 4 số cuối CCCD đang lưu (không hiện lại số đầy đủ). */
+  cccdCuoi4?: string | null;
 }
 
 export function KhachHangForm({
@@ -41,6 +43,7 @@ export function KhachHangForm({
   onChuaLuu,
   onCancel,
   khoaTen = false,
+  cccdCuoi4,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -52,6 +55,10 @@ export function KhachHangForm({
     gioiTinh: defaultValue?.gioiTinh ?? '',
     ngaySinh: defaultValue?.ngaySinh ?? '',
     diaChi: defaultValue?.diaChi ?? '',
+    lienHeKhanCap: defaultValue?.lienHeKhanCap ?? '',
+    sdtKhanCap: defaultValue?.sdtKhanCap ?? '',
+    cccd: '',
+    ngayCapCccd: defaultValue?.ngayCapCccd ?? '',
     ghiChu: defaultValue?.ghiChu ?? '',
     lyDo: '',
   });
@@ -71,6 +78,10 @@ export function KhachHangForm({
       gioiTinh: v.gioiTinh || undefined,
       ngaySinh: v.ngaySinh || undefined,
       diaChi: v.diaChi?.trim() || undefined,
+      lienHeKhanCap: laSua ? (v.lienHeKhanCap ?? '').trim() : undefined,
+      sdtKhanCap: laSua ? (v.sdtKhanCap ?? '').trim() : undefined,
+      cccd: laSua ? v.cccd?.trim() || undefined : undefined,
+      ngayCapCccd: laSua ? v.ngayCapCccd ?? '' : undefined,
       ghiChu: v.ghiChu?.trim() || undefined,
       lyDo: laSua ? v.lyDo?.trim() || undefined : undefined,
     });
@@ -193,6 +204,62 @@ export function KhachHangForm({
           onChange={(e) => set('diaChi', e.target.value)}
         />
       </FormField>
+
+      {laSua ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            label={t('chung.cccd')}
+            htmlFor={`${uid}-cccd`}
+            error={fieldErrors.cccd}
+            hint={cccdCuoi4 ? t('chung.cccdDangLuu', { so: cccdCuoi4 }) : t('khachHang.choHopDongGoiY')}
+          >
+            <input
+              id={`${uid}-cccd`}
+              className="field tabular-nums"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={15}
+              value={v.cccd ?? ''}
+              onChange={(e) => set('cccd', e.target.value)}
+            />
+          </FormField>
+          <FormField label={t('chung.ngayCapCccd')} htmlFor={`${uid}-ngaycap`} error={fieldErrors.ngayCapCccd}>
+            <NgayInput
+              id={`${uid}-ngaycap`}
+              className="field"
+              value={v.ngayCapCccd ?? ''}
+              onChange={(e) => set('ngayCapCccd', e.target.value)}
+            />
+          </FormField>
+        </div>
+      ) : null}
+
+      {laSua ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            label={t('khachHang.lienHeKhanCap')}
+            htmlFor={`${uid}-lhkc`}
+            error={fieldErrors.emergencyContactName}
+            hint={t('khachHang.choHopDongGoiY')}
+          >
+            <input
+              id={`${uid}-lhkc`}
+              className="field"
+              value={v.lienHeKhanCap ?? ''}
+              onChange={(e) => set('lienHeKhanCap', e.target.value)}
+            />
+          </FormField>
+          <FormField label={t('khachHang.sdtKhanCap')} htmlFor={`${uid}-sdtkc`} error={fieldErrors.emergencyContactPhone}>
+            <input
+              id={`${uid}-sdtkc`}
+              className="field"
+              inputMode="tel"
+              value={v.sdtKhanCap ?? ''}
+              onChange={(e) => set('sdtKhanCap', e.target.value)}
+            />
+          </FormField>
+        </div>
+      ) : null}
 
       <FormField label={t('chung.ghiChu')} htmlFor={`${uid}-gc`} error={fieldErrors.notes}>
         <textarea
