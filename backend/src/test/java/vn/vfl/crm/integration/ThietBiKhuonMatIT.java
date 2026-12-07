@@ -286,6 +286,24 @@ class ThietBiKhuonMatIT {
     }
 
     @Test
+    @DisplayName("Device model: defaults to DAH1017, Hikvision can be chosen on create / edit, unknown model is rejected")
+    void deviceModel() throws Exception {
+        dangNhap(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        assertThat(service.dsThietBi(b1).stream().filter(m -> m.id().equals(String.valueOf(deviceId)))
+                .findFirst().orElseThrow().model()).isEqualTo("DAH1017");
+        KhuonMatViews.ThietBi hik = service.taoThietBi(new KhuonMatViews.LuuThietBi("976HIK", "DS-K1T670", "Cửa Hikvision",
+                String.valueOf(b1), "both", null, 600, true));
+        assertThat(hik.model()).isEqualTo("DS-K1T670");
+        KhuonMatViews.ThietBi sua = service.suaThietBi(deviceId, new KhuonMatViews.LuuThietBi(null, "DS-K1T670", null,
+                null, null, null, null, null));
+        assertThat(sua.model()).isEqualTo("DS-K1T670");
+        assertThatThrownBy(() -> service.suaThietBi(deviceId, new KhuonMatViews.LuuThietBi(null, "ABC123", null,
+                null, null, null, null, null)))
+                .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class,
+                        e -> assertThat(e.getMessage()).contains("Loại máy"));
+    }
+
+    @Test
     @DisplayName("người lạ / máy không xác thực → ignored, vẫn có trong nhật ký")
     void boQua() throws Exception {
         var r = nhan.nhan(null, than(SN, "950", "p-x", null, OffsetDateTime.now(), false, "1", "0"));

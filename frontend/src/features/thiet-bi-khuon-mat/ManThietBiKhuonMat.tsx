@@ -27,6 +27,7 @@ import {
   useXuLyLai,
 } from './hooks';
 import {
+  DEVICE_MODELS,
   TRANG_THAI_SU_KIEN,
   type DoiTuongKhuonMat,
   type LoaiNguoiLoc,
@@ -782,7 +783,7 @@ function MayTab({ locationId, quanLy }: { locationId?: string; quanLy: boolean }
                   <Td>
                     <div className="font-medium">{m.ten ?? m.sn}</div>
                     <div className="text-xs text-muted">
-                      {m.model} · S/N {m.sn} · {m.clb}
+                      {(DEVICE_MODELS as readonly string[]).includes(m.model) ? t(`khuonMat.loaiMay.${m.model}`) : m.model} · S/N {m.sn} · {m.clb}
                     </div>
                   </Td>
                   <Td>{t(`khuonMat.mucDich.${m.mucDich}`)}</Td>
@@ -863,6 +864,7 @@ function HopMay({ may, locationId, onDong }: { may: ThietBi | null; locationId?:
   const luu = useLuuThietBi();
   const [sn, setSn] = useState(may?.sn ?? '');
   const [ten, setTen] = useState(may?.ten ?? '');
+  const [model, setModel] = useState(may?.model ?? 'DAH1017');
   const [clb, setClb] = useState(may?.clbId ?? locationId ?? '');
   const [mucDich, setMucDich] = useState<MucDichMay>(may?.mucDich ?? 'both');
   const [nguong, setNguong] = useState(may?.nguongTuongDong != null ? String(may.nguongTuongDong) : '');
@@ -881,6 +883,7 @@ function HopMay({ may, locationId, onDong }: { may: ThietBi | null; locationId?:
         id: may?.id,
         input: {
           sn: may ? undefined : sn.trim(),
+          model: (DEVICE_MODELS as readonly string[]).includes(model) ? model : undefined,
           ten: ten.trim() || undefined,
           locationId: clb || undefined,
           mucDich,
@@ -919,6 +922,16 @@ function HopMay({ may, locationId, onDong }: { may: ThietBi | null; locationId?:
             <input id="km-sn" className="field w-full" value={sn} onChange={(e) => setSn(e.target.value)} required />
           </FormField>
         ) : null}
+        <FormField label={t('khuonMat.cot.loaiMay')} htmlFor="km-model" required>
+          <select id="km-model" className="field w-full" value={model} onChange={(e) => setModel(e.target.value)}>
+            {!(DEVICE_MODELS as readonly string[]).includes(model) ? <option value={model}>{model}</option> : null}
+            {DEVICE_MODELS.map((x) => (
+              <option key={x} value={x}>
+                {t(`khuonMat.loaiMay.${x}`)}
+              </option>
+            ))}
+          </select>
+        </FormField>
         <FormField label={t('khuonMat.tenMay')} htmlFor="km-ten">
           <input id="km-ten" className="field w-full" value={ten} onChange={(e) => setTen(e.target.value)} placeholder={t('khuonMat.tenMayGoiY')} />
         </FormField>

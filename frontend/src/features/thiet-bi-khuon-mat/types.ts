@@ -2,6 +2,10 @@
 
 export type MucDichMay = 'member_checkin' | 'staff_attendance' | 'both';
 
+/** Device models the CRM supports: Dahahi (MQTT) and Hikvision (ISUP). */
+export const DEVICE_MODELS = ['DAH1017', 'DS-K1T670'] as const;
+export type DeviceModel = (typeof DEVICE_MODELS)[number];
+
 export type TrangThaiSuKien =
   | 'received'
   | 'processed'
