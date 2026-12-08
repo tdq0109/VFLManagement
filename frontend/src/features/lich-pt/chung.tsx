@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles, Star } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, ScanFace, Settings2, Sparkles, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, NhomChon, Pill, type PillProps, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -12,8 +12,10 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { leadApi } from '@/features/lead/api';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CoachWeekGrid } from './CoachWeekGrid';
+import { FaceCheckInDialog } from './FaceCheckInDialog';
 import {
   loiCua,
   useCheckInPt,
@@ -288,11 +290,26 @@ const TONE: Record<TrangThaiBuoi, PillProps['tone']> = {
   cancelled: 'default',
 };
 
-export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu' | 'loaiBuoi'> }) {
+/** Training shows as "in progress" for at most 2 hours from the start (sổ lỗi #8). */
+const TAP_TOI_DA_MS = 2 * 60 * 60_000;
+
+/**
+ * Status label key. A checked-in session past its end (capped at 2 hours from the start) reads
+ * "not confirmed yet": the coach / front desk still has to mark it complete.
+ */
+export function nhanTrangThai(b: Pick<BuoiPt, 'trangThai' | 'batDau' | 'ketThuc'>, now = Date.now()): string {
+  if (b.trangThai === 'checked_in') {
+    const het = Math.min(new Date(b.ketThuc).getTime(), new Date(b.batDau).getTime() + TAP_TOI_DA_MS);
+    if (now >= het) return 'lichPt.trangThai.chuaXacNhan';
+  }
+  return `lichPt.trangThai.${b.trangThai}`;
+}
+
+export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu' | 'loaiBuoi' | 'batDau' | 'ketThuc'> }) {
   const t = useT();
   return (
     <Pill tone={TONE[b.trangThai]} className={cn('shrink-0 whitespace-nowrap', b.trangThai === 'cancelled' && 'opacity-60')}>
-      {t(`lichPt.trangThai.${b.trangThai}`)}
+      {t(nhanTrangThai(b))}
       {b.loaiBuoi && b.loaiBuoi !== 'goi' ? ` · ${t(`lichPt.loaiBuoi.${b.loaiBuoi}`)}` : b.laTapThu ? ` · ${t('lichPt.tapThu')}` : ''}
     </Pill>
   );
@@ -793,17 +810,28 @@ export function DatLichDialog({
 
 /* ───────────────────────── Ngăn chi tiết buổi ───────────────────────── */
 
-type Form = null | 'doi-lich' | 'huy' | 'override' | 'hoan-thanh' | 'vang';
+export type FormBuoi = null | 'check-in' | 'doi-lich' | 'huy' | 'override' | 'hoan-thanh' | 'vang';
 
-export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?: DanhMucPt; onClose: () => void }) {
+export function BuoiDrawer({
+  b,
+  danhMuc,
+  formDau = null,
+  onClose,
+}: {
+  b: BuoiPt | null;
+  danhMuc?: DanhMucPt;
+  /** Form opened right away, e.g. the quick Check-in button on the Today screen. */
+  formDau?: FormBuoi;
+  onClose: () => void;
+}) {
   const t = useT();
-  const [form, setForm] = useState<Form>(null);
-  const [boId, setBoId] = useState<string | null>(null);
+  const [form, setForm] = useState<FormBuoi>(formDau);
+  const [faceOpen, setFaceOpen] = useState(false);
+  const [boId, setBoId] = useState<string | null>(b?.id ?? null);
   if ((b?.id ?? null) !== boId) {
     setBoId(b?.id ?? null);
-    setForm(null);
+    setForm(formDau);
   }
-  const checkIn = useCheckInPt();
   const xacNhan = useXacNhanPt();
   if (!b) return null;
   const co = (k: BuoiPt['thaoTac'][number]) => b.thaoTac.includes(k);
@@ -888,9 +916,15 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
               </Button>
             ) : null}
             {co('check-in') ? (
-              <Button size="sm" disabled={checkIn.isPending} onClick={() => checkIn.mutate(b.id)}>
+              <Button size="sm" variant={form === 'check-in' ? 'subtle' : 'primary'} onClick={() => setForm('check-in')}>
                 <UserCheck className="h-3.5 w-3.5" aria-hidden />
                 {t('lichPt.tt.check-in')}
+              </Button>
+            ) : null}
+            {co('check-in') ? (
+              <Button size="sm" variant="subtle" onClick={() => setFaceOpen(true)}>
+                <ScanFace className="h-3.5 w-3.5" aria-hidden />
+                {t('lichPt.tt.check-in-face')}
               </Button>
             ) : null}
             {co('hoan-thanh') ? (
@@ -925,19 +959,21 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
             ) : null}
           </div>
         ) : null}
-        {checkIn.error || xacNhan.error ? <p className="text-sm text-bad">{loiCua(checkIn.error ?? xacNhan.error, t)}</p> : null}
+        {xacNhan.error ? <p className="text-sm text-bad">{loiCua(xacNhan.error, t)}</p> : null}
         {b.trangThai === 'pending' ? <p className="text-xs text-muted">{t('lichPt.goiY.choXacNhan')}</p> : null}
         {/* Phản hồi 30/10: Hoàn thành chỉ mở khi buổi đã hết giờ — nói trước giờ mở để khỏi tưởng thiếu nút. */}
         {b.trangThai === 'checked_in' && !co('hoan-thanh') ? (
           <p className="text-xs text-muted">{t('lichPt.goiY.hoanThanhLuc', { gio: gio(b.ketThuc) })}</p>
         ) : null}
 
+        {form === 'check-in' ? <CheckInForm b={b} onXong={() => setForm(null)} /> : null}
         {form === 'hoan-thanh' || form === 'vang' ? (
           <KetThucForm key={form} b={b} loai={form} onXong={() => setForm(null)} />
         ) : null}
         {form === 'doi-lich' ? <DoiLichForm b={b} danhMuc={danhMuc} onXong={() => setForm(null)} /> : null}
         {form === 'huy' ? <HuyForm b={b} onXong={() => setForm(null)} /> : null}
         {form === 'override' ? <OverrideForm b={b} onXong={() => setForm(null)} /> : null}
+        {faceOpen ? <FaceCheckInDialog b={b} onClose={() => setFaceOpen(false)} /> : null}
       </div>
     </Drawer>
   );
@@ -949,6 +985,47 @@ function KhungForm({ tieuDe, children }: { tieuDe: string; children: ReactNode }
       <h3 className="text-sm font-semibold text-ink">{tieuDe}</h3>
       {children}
     </div>
+  );
+}
+
+/** Front desk confirms the customer is here (sổ lỗi #8): reason required, logged with the staff account. */
+function CheckInForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
+  const t = useT();
+  const [lyDo, setLyDo] = useState('');
+  const checkIn = useCheckInPt();
+  const du = lyDo.trim().length >= 5;
+  return (
+    <KhungForm tieuDe={t('lichPt.tt.check-in')}>
+      <FormField
+        label={t('lichPt.lyDoBatBuoc')}
+        hint={t('lichPt.goiY.checkInTay')}
+        error={checkIn.error instanceof ApiError ? checkIn.error.fieldError('lyDo') : undefined}
+      >
+        <input
+          className="field text-sm"
+          autoFocus
+          value={lyDo}
+          onChange={(e) => setLyDo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            if (du && !checkIn.isPending) checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong });
+          }}
+        />
+      </FormField>
+      {checkIn.error && !(checkIn.error instanceof ApiError && checkIn.error.fieldError('lyDo')) ? (
+        <p className="text-sm text-bad">{loiCua(checkIn.error, t)}</p>
+      ) : null}
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          disabled={checkIn.isPending || !du}
+          onClick={() => checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong })}
+        >
+          {t('lichPt.xacNhan')}
+        </Button>
+      </div>
+    </KhungForm>
   );
 }
 

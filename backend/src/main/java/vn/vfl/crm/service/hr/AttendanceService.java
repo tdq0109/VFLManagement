@@ -385,7 +385,7 @@ public class AttendanceService {
             throw ProblemException.field(400, "Vị trí chưa đủ chính xác.", "location",
                     "Sai số ±" + accuracy + " m — bật GPS / định vị chính xác rồi thử lại.");
         }
-        List<byte[]> frames = phoneFrames(in.photos());
+        List<byte[]> frames = FaceMatchClient.decodeFrames(in.photos(), MAX_PHONE_FRAMES, MAX_PHOTO_BYTES);
 
         Object[] club = nearestClub(tenantId, lat, lon);
         if (club == null) {
@@ -407,7 +407,7 @@ public class AttendanceService {
         }
         FaceMatchClient.Result face = faceMatch.compare(samples, frames);
         if (!face.match()) {
-            throw ProblemException.field(400, "Khuôn mặt chưa được xác nhận.", "photos", faceMessage(face.reason()));
+            throw ProblemException.field(400, "Khuôn mặt chưa được xác nhận.", "photos", FaceMatchClient.message(face.reason()));
         }
 
         String key = in.idempotencyKey() != null && !in.idempotencyKey().isBlank()
@@ -455,37 +455,6 @@ public class AttendanceService {
     }
 
     /** The camera frames: 1–5 JPEGs, base64 (data URLs accepted), each at most {@link #MAX_PHOTO_BYTES}. */
-    private static List<byte[]> phoneFrames(List<String> texts) {
-        if (texts == null || texts.isEmpty()) {
-            throw ProblemException.field(400, "Chưa có ảnh chụp.", "photos", "Quét khuôn mặt bằng camera rồi chấm công.");
-        }
-        if (texts.size() > MAX_PHONE_FRAMES) {
-            throw ProblemException.field(400, "Quá nhiều ảnh.", "photos", "Tối đa " + MAX_PHONE_FRAMES + " ảnh.");
-        }
-        List<byte[]> out = new ArrayList<>();
-        for (String text : texts) {
-            String b64 = text == null ? "" : text.trim();
-            int comma = b64.startsWith("data:") ? b64.indexOf(',') : -1;
-            if (comma >= 0) b64 = b64.substring(comma + 1);
-            byte[] bytes;
-            try {
-                bytes = java.util.Base64.getDecoder().decode(b64);
-            } catch (IllegalArgumentException e) {
-                throw ProblemException.field(400, "Ảnh không hợp lệ.", "photos", "Chụp lại ảnh.");
-            }
-            if (bytes.length < 3 || (bytes[0] & 0xFF) != 0xFF || (bytes[1] & 0xFF) != 0xD8
-                    || (bytes[2] & 0xFF) != 0xFF) {
-                throw ProblemException.field(400, "Ảnh không hợp lệ.", "photos", "Ảnh phải là JPEG — chụp lại ảnh.");
-            }
-            if (bytes.length > MAX_PHOTO_BYTES) {
-                throw ProblemException.field(400, "Ảnh quá lớn.", "photos",
-                        "Mỗi ảnh tối đa " + MAX_PHOTO_BYTES / 1024 + " KB.");
-            }
-            out.add(bytes);
-        }
-        return out;
-    }
-
     /** Photos of the employee's active face profile (main photo first), at most 3. */
     @SuppressWarnings("unchecked")
     private List<byte[]> registeredFace(long tenantId, long employeeId) {
@@ -495,16 +464,6 @@ public class AttendanceService {
                          where f.tenant_id = :t and f.employee_id = :e and f.status = 'active'
                          order by (ph.seq = f.main_photo_seq) desc, ph.seq limit 3""")
                 .setParameter("t", tenantId).setParameter("e", employeeId).getResultList();
-    }
-
-    private static String faceMessage(String reason) {
-        return switch (reason == null ? "" : reason) {
-            case "khong-thay-mat" -> "Không thấy khuôn mặt — nhìn thẳng vào camera, đủ sáng rồi thử lại.";
-            case "nhieu-nguoi" -> "Có nhiều người trong khung hình — chỉ để một mình bạn.";
-            case "mat-qua-nho" -> "Mặt quá nhỏ — đưa camera lại gần hơn.";
-            case "nghi-gia" -> "Nghi dùng ảnh thay mặt thật — quét bằng khuôn mặt thật.";
-            default -> "Khuôn mặt không khớp với hồ sơ đã đăng ký — nhìn thẳng vào camera rồi thử lại.";
-        };
     }
 
     /** The selfie of a phone punch, as a data URL, for a manager of the punch's club. */

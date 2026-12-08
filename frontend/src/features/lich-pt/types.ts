@@ -300,6 +300,23 @@ export interface DoiLichInput {
   lyDo: string;
 }
 
+/** Face ID check-in options for one booking (sổ lỗi #8). */
+export interface FaceCheckInOptions {
+  /** Member face devices of the club; empty = the club has no device, camera only. */
+  devices: { id: string; name: string }[];
+  /** Camera face service is on. */
+  camera: boolean;
+  /** The customer has a registered face profile (needed for the camera). */
+  hasProfile: boolean;
+  /** Server time to wait from for a device scan. */
+  since: string;
+}
+
+export interface FaceDeviceWait {
+  done: boolean;
+  booking?: BuoiPt;
+}
+
 export interface OverrideInput {
   trangThai: Exclude<TrangThaiBuoi, 'pending'>;
   /** giu: không đụng sổ; tru: trừ một buổi; hoan: hoàn buổi đã trừ. */

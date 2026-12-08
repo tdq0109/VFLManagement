@@ -112,6 +112,80 @@ class DatLichPtChonGoiIT {
     }
 
     @Test
+    @DisplayName("Sổ lỗi #8: lễ tân check-in tay phải có lý do; quá ân hạn trong ngày vẫn check-in được, lịch sử ghi lý do")
+    void manualCheckInNeedsReason() throws Exception {
+        long[] goi = goi("PT 10 buổi", "active", "now() + interval '30 day'", 10);
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        String batDau = LocalDate.now(VN).plusDays(1).atTime(9, 0).atZone(VN).toOffsetDateTime().toString();
+        LichPtViews.BuoiPt b = lichPt.datLich(new LichPtViews.DatLich(String.valueOf(goi[3]), String.valueOf(goi[2]),
+                String.valueOf(hlv), batDau, 60, String.valueOf(b1), null, "goi"));
+        if ("pending".equals(b.trangThai())) lichPt.xacNhan(b.id());
+
+        // Club local time 12:xx (fixed offset), session started 30 minutes ago: past the 15-minute grace, same day.
+        int offset = 12 - java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).getHour();
+        String zone = offset == 0 ? "Etc/GMT" : "Etc/GMT" + (offset > 0 ? "-" : "+") + Math.abs(offset);
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("UPDATE branches SET timezone = '" + zone + "' WHERE tenant_id = " + TENANT + " AND id = " + b1);
+            st.executeUpdate("UPDATE sessions SET starts_at = now() - interval '30 minute', ends_at = now() + interval '30 minute'"
+                    + " WHERE id = (SELECT session_id FROM bookings WHERE id = " + b.id() + ")");
+        }
+
+        assertThat(lichPt.buoiCuaKhach(khach, java.time.OffsetDateTime.now().minusDays(1)))
+                .filteredOn(x -> x.id().equals(b.id()))
+                .singleElement().satisfies(x -> assertThat(x.thaoTac()).contains("check-in"));
+        assertThatThrownBy(() -> lichPt.checkIn(b.id(), null))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getStatus()).isEqualTo(400));
+
+        LichPtViews.BuoiPt sau = lichPt.checkIn(b.id(), new LichPtViews.CheckInInput("Khách quên quét mặt"));
+        assertThat(sau.trangThai()).isEqualTo("checked_in");
+        assertThat(so("SELECT count(*) FROM booking_events WHERE booking_id = " + b.id()
+                + " AND to_status = 'checked_in' AND reason = 'Lễ tân xác nhận check-in: Khách quên quét mặt'"
+                + " AND actor_user_id IS NOT NULL")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Sổ lỗi #8: check-in PT bằng máy Face ID — chờ tới khi khách quét trên máy của CLB thì check-in")
+    void faceCheckInByDevice() throws Exception {
+        long[] goi = goi("PT 10 buổi", "active", "now() + interval '30 day'", 10);
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        String batDau = LocalDate.now(VN).plusDays(1).atTime(9, 0).atZone(VN).toOffsetDateTime().toString();
+        LichPtViews.BuoiPt b = lichPt.datLich(new LichPtViews.DatLich(String.valueOf(goi[3]), String.valueOf(goi[2]),
+                String.valueOf(hlv), batDau, 60, String.valueOf(b1), null, "goi"));
+        if ("pending".equals(b.trangThai())) lichPt.xacNhan(b.id());
+        long may;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            int offset = 12 - java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).getHour();
+            st.executeUpdate("UPDATE branches SET timezone = '" + (offset == 0 ? "Etc/GMT" : "Etc/GMT"
+                    + (offset > 0 ? "-" : "+") + Math.abs(offset)) + "' WHERE tenant_id = " + TENANT + " AND id = " + b1);
+            st.executeUpdate("UPDATE sessions SET starts_at = now() - interval '5 minute', ends_at = now() + interval '55 minute'"
+                    + " WHERE id = (SELECT session_id FROM bookings WHERE id = " + b.id() + ")");
+            may = mot(st, "INSERT INTO face_devices (tenant_id, branch_id, device_sn, name, purpose, system_user_id)"
+                    + " VALUES (" + TENANT + ", " + b1 + ", 'IT997PT', 'Máy cửa', 'both', " + admin + ") RETURNING id");
+        }
+
+        LichPtViews.FaceCheckInOptions opt = lichPt.faceCheckInOptions(b.id());
+        assertThat(opt.devices()).extracting(LichPtViews.FaceDevice::name).containsExactly("Máy cửa");
+        assertThat(opt.hasProfile()).isFalse();
+
+        assertThat(lichPt.faceCheckInByDevice(b.id(), opt.since()).done()).as("khách chưa quét").isFalse();
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            nguCanh(st);
+            st.executeUpdate("INSERT INTO face_device_events (tenant_id, device_id, branch_id, record_id, event_time, payload,"
+                    + " status, person_kind, customer_id) VALUES (" + TENANT + ", " + may + ", " + b1 + ", 'it997-1', now(),"
+                    + " '{}'::jsonb, 'processed', 'customer', " + khach + ")");
+        }
+        LichPtViews.FaceDeviceWait xong = lichPt.faceCheckInByDevice(b.id(), opt.since());
+        assertThat(xong.done()).isTrue();
+        assertThat(xong.booking().trangThai()).isEqualTo("checked_in");
+        assertThat(so("SELECT count(*) FROM booking_events WHERE booking_id = " + b.id()
+                + " AND to_status = 'checked_in' AND reason = 'Check-in bằng Face ID (máy Máy cửa)'")).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Gói bảo lưu: hiện nhưng không đặt được, đặt thẳng bị chặn 409")
     void goiBaoLuuKhongDatDuoc() throws Exception {
         long[] baoLuu = goi("PT bảo lưu", "frozen", "now() + interval '100 day'", 8);
@@ -210,6 +284,8 @@ class DatLichPtChonGoiIT {
     private void don() throws Exception {
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             for (String s : List.of(
+                    "DELETE FROM face_device_events WHERE tenant_id = " + TENANT,
+                    "DELETE FROM face_devices WHERE tenant_id = " + TENANT,
                     "DELETE FROM booking_events WHERE tenant_id = " + TENANT,
                     "DELETE FROM pt_booking_policies WHERE tenant_id = " + TENANT,
                     "DELETE FROM usage_ledger WHERE tenant_id = " + TENANT,

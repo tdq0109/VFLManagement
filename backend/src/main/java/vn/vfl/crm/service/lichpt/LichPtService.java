@@ -15,6 +15,8 @@ import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.service.AuditService;
 import vn.vfl.crm.service.crm.lead.LeadFlow;
 
+import vn.vfl.crm.service.khuonmat.FaceMatchClient;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -26,6 +28,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -176,6 +179,10 @@ public class LichPtService {
 
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.crm.lead.ParqGate parqGate;
+
+    /* PT check-in by camera (sổ lỗi #8). Field injection like tuDong. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FaceMatchClient faceMatch;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
@@ -697,6 +704,7 @@ public class LichPtService {
         params.forEach(q::setParameter);
         long bayGio = System.currentTimeMillis();
         List<LichPtViews.BuoiPt> out = new ArrayList<>();
+        Map<Long, ZoneId> zones = new HashMap<>();
         for (Object row : q.getResultList()) {
             Object[] r = (Object[]) row;
             long branch = lng(r[12]);
@@ -713,6 +721,7 @@ public class LichPtService {
             LuatPt luat = n.luat(branch);
             int cutoffGoi = r[25] == null ? 0 : ((Number) r[25]).intValue();
             boolean cho = "pending".equals(trangThai) || "confirmed".equals(trangThai);
+            long hetNgay = endOfDay(batDau, zones.computeIfAbsent(branch, br -> zoneCua(n.tenantId, br)));
             out.add(new LichPtViews.BuoiPt(
                     String.valueOf(lng(r[0])), String.valueOf(lng(r[1])),
                     hlv == null ? null : String.valueOf(hlv), (String) r[3],
@@ -726,8 +735,8 @@ public class LichPtService {
                     isoMs(r[23]), isoMs(r[24]),
                     /* 31/10: buổi tập thử F0 / FA thao tác ngay ở Lịch PT như buổi trong gói (không trừ buổi). */
                     thaoTac(trangThai, batDau, ketThuc, bayGio, dat, laHlv,
-                            n.overrideDuoc(branch), luat, luat.hanDoi(batDau, cutoffGoi)),
-                    cho ? isoMs(luat.hetAnHanLuc(batDau)) : null,
+                            n.overrideDuoc(branch), luat, luat.hanDoi(batDau, cutoffGoi), hetNgay),
+                    cho ? isoMs(hetNgay) : null,
                     cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null,
                     laTapThu ? (r[27] != null && ((Number) r[27]).intValue() == 2 ? "fa" : "f0")
                             : "tang".equals(r[26]) ? "tang" : "goi",
@@ -738,9 +747,12 @@ public class LichPtService {
         return out;
     }
 
-    /** Nút được phép — cùng luật với các lệnh ghi bên dưới. {@code hanDoi}: mốc hết hạn đổi lịch (ms). */
+    /**
+     * Nút được phép — cùng luật với các lệnh ghi bên dưới. {@code hanDoi}: mốc hết hạn đổi lịch (ms).
+     * {@code endOfDay}: hết ngày của buổi theo giờ CLB — lễ tân check-in tay được tới mốc này (sổ lỗi #8).
+     */
     static List<String> thaoTac(String tt, long batDau, long ketThuc, long bayGio,
-                                boolean dat, boolean laHlv, boolean override, LuatPt luat, long hanDoi) {
+                                boolean dat, boolean laHlv, boolean override, LuatPt luat, long hanDoi, long endOfDay) {
         List<String> out = new ArrayList<>();
         boolean choXacNhan = "pending".equals(tt);
         boolean daXacNhan = "confirmed".equals(tt);
@@ -748,7 +760,7 @@ public class LichPtService {
         if ((dat || laHlv) && choXacNhan && bayGio < ketThuc) out.add("xac-nhan");
         if (dat && cho && batDau > bayGio && (bayGio < hanDoi || override)) out.add("doi-lich");
         if (dat && (choXacNhan || (daXacNhan && batDau > bayGio))) out.add("huy");
-        if (dat && daXacNhan && bayGio >= luat.moCheckInLuc(batDau) && bayGio <= luat.hetAnHanLuc(batDau)) {
+        if (dat && daXacNhan && bayGio >= luat.moCheckInLuc(batDau) && bayGio < endOfDay) {
             out.add("check-in");
         }
         /* Phản hồi 30/10: buổi 60' mà mới vào vài phút đã bấm Hoàn thành được (trước đây mở từ 15' TRƯỚC
@@ -1430,10 +1442,24 @@ public class LichPtService {
         return motBuoi(n, b.id);
     }
 
-    /** Check-in buổi PT (PTB-06). */
+    /**
+     * Lễ tân check-in buổi PT bằng tay (PTB-06, sổ lỗi #8): bắt buộc lý do, ghi vào lịch sử buổi kèm người bấm.
+     * Mở từ giờ mở check-in tới hết ngày của buổi (giờ CLB); qua ngày lịch tự huỷ, sửa sai thì Quản lý override.
+     */
     @Transactional
-    public LichPtViews.BuoiPt checkIn(String bookingId) {
+    public LichPtViews.BuoiPt checkIn(String bookingId, LichPtViews.CheckInInput in) {
         Nguoi n = new Nguoi();
+        Buoi b = checkInMo(n, bookingId);
+        String lyDo = in == null ? null : LeadFlow.trimToNull(in.lyDo());
+        if (lyDo == null || lyDo.length() < 5) {
+            throw ProblemException.field(400, "Nhập lý do check-in.", "lyDo",
+                    "Nhập lý do lễ tân xác nhận thay khách (ít nhất 5 ký tự), vd. khách quên quét mặt.");
+        }
+        return ghiCheckIn(n, b, "Lễ tân xác nhận check-in: " + lyDo);
+    }
+
+    /** Locks the booking and checks the staff may check it in now (shared by manual and Face ID check-in). */
+    private Buoi checkInMo(Nguoi n, String bookingId) {
         Buoi b = khoaBuoi(n, bookingId);
         // Lễ tân check-in (CHECKIN_PERFORM); người điều phối buổi vẫn check-in được như trước.
         if (!n.co(b.branch, QUYEN_CHECKIN) && !n.datDuoc(b.branch)) {
@@ -1450,10 +1476,13 @@ public class LichPtService {
             throw ProblemException.conflict("Chưa tới giờ check-in (mở từ " + gio(luat.moCheckInLuc(b.batDau), zone)
                     + ", trước giờ tập " + luat.moCheckIn() + " phút).");
         }
-        if (bayGio > luat.hetAnHanLuc(b.batDau)) {
-            throw ProblemException.conflict("Đã quá " + luat.anHan() + " phút ân hạn (check-in muộn nhất "
-                    + gio(luat.hetAnHanLuc(b.batDau), zone) + ") — ghi Vắng, hoặc nhờ Quản lý override.");
+        if (bayGio >= endOfDay(b.batDau, zone)) {
+            throw ProblemException.conflict("Đã qua ngày của buổi — không check-in được nữa. Sửa sai thì nhờ Quản lý override.");
         }
+        return b;
+    }
+
+    private LichPtViews.BuoiPt ghiCheckIn(Nguoi n, Buoi b, String lyDo) {
         chay(em.createNativeQuery("update bookings set status = 'checked_in', checked_in_at = now(), updated_at = now() "
                         + "where tenant_id = :t and id = :b")
                 .setParameter("t", n.tenantId).setParameter("b", b.id));
@@ -1464,9 +1493,108 @@ public class LichPtService {
                         """)
                 .setParameter("nv", n.employeeId == null ? 0L : n.employeeId)
                 .setParameter("t", n.tenantId).setParameter("s", b.session));
-        suKien(n, b.id, b.trangThai, "checked_in", "Check-in", "status", 0, 0, null, null);
+        suKien(n, b.id, b.trangThai, "checked_in", lyDo, "status", 0, 0, null, null);
         dongBoHetBuoi(n, b);
         return motBuoi(n, b.id);
+    }
+
+    /* ─────────── PT check-in by Face ID (sổ lỗi #8, separate from door entry scans) ─────────── */
+
+    /** How far back a device scan may be when the front desk starts waiting (clock skew, a scan just before). */
+    private static final long FACE_WAIT_LOOKBACK_MS = 10 * 60_000L;
+    private static final int FACE_MAX_FRAMES = 5;
+    private static final int FACE_MAX_BYTES = 400 * 1024;
+
+    /**
+     * What the front desk can use to check this booking in by face: the club's member face devices (none = camera
+     * only), whether the camera face service is on, and whether the customer has a registered face profile.
+     * {@code since} is the server time to pass back while waiting for a device scan.
+     */
+    @Transactional
+    public LichPtViews.FaceCheckInOptions faceCheckInOptions(String bookingId) {
+        Nguoi n = new Nguoi();
+        Buoi b = checkInMo(n, bookingId);
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = em.createNativeQuery("""
+                        select id, coalesce(name, device_sn) from face_devices
+                         where tenant_id = :t and branch_id = :br and is_active and purpose in ('member_checkin', 'both')
+                         order by id
+                        """)
+                .setParameter("t", n.tenantId).setParameter("br", b.branch).getResultList();
+        List<LichPtViews.FaceDevice> devices = rows.stream()
+                .map(r -> new LichPtViews.FaceDevice(String.valueOf(lng(r[0])), (String) r[1])).toList();
+        return new LichPtViews.FaceCheckInOptions(devices, faceMatch != null && faceMatch.enabled(),
+                !customerFace(n.tenantId, b.khach).isEmpty(), isoMs(System.currentTimeMillis()));
+    }
+
+    /** Camera check-in: webcam frames must match the customer's registered face profile. */
+    @Transactional
+    public LichPtViews.BuoiPt faceCheckInByCamera(String bookingId, LichPtViews.FaceCameraInput in) {
+        Nguoi n = new Nguoi();
+        Buoi b = checkInMo(n, bookingId);
+        if (faceMatch == null || !faceMatch.enabled()) {
+            throw new ProblemException(503, "Chưa bật nhận diện khuôn mặt bằng camera — liên hệ quản trị hệ thống.");
+        }
+        List<byte[]> frames = FaceMatchClient.decodeFrames(in == null ? null : in.photos(), FACE_MAX_FRAMES, FACE_MAX_BYTES);
+        List<byte[]> samples = customerFace(n.tenantId, b.khach);
+        if (samples.isEmpty()) {
+            throw ProblemException.conflict("Khách chưa đăng ký khuôn mặt — đăng ký ở màn Check-in › Khuôn mặt, "
+                    + "hoặc check-in tay có lý do.");
+        }
+        FaceMatchClient.Result face = faceMatch.compare(samples, frames);
+        if (!face.match()) {
+            throw ProblemException.field(400, "Khuôn mặt chưa khớp với khách của buổi.", "photos",
+                    FaceMatchClient.message(face.reason()));
+        }
+        return ghiCheckIn(n, b, "Check-in bằng Face ID (camera)");
+    }
+
+    /**
+     * Device check-in, polled while the front desk waits: has the customer been recognised by a member face device
+     * of the booking's club since {@code since}? Yes → the booking is checked in now ({@code done}).
+     */
+    @Transactional
+    public LichPtViews.FaceDeviceWait faceCheckInByDevice(String bookingId, String since) {
+        Nguoi n = new Nguoi();
+        Buoi b = checkInMo(n, bookingId);
+        long now = System.currentTimeMillis();
+        long from;
+        try {
+            from = OffsetDateTime.parse(since).toInstant().toEpochMilli();
+        } catch (Exception e) {
+            throw ProblemException.badRequest("Mốc bắt đầu chờ không hợp lệ.");
+        }
+        from = Math.max(from, now - FACE_WAIT_LOOKBACK_MS);
+        @SuppressWarnings("unchecked")
+        List<Object> found = em.createNativeQuery("""
+                        select coalesce(d.name, d.device_sn) from face_device_events e
+                          join face_devices d on d.tenant_id = e.tenant_id and d.id = e.device_id
+                         where e.tenant_id = :t and e.branch_id = :br and e.customer_id = :kh
+                           and e.event_time >= :tu and d.purpose in ('member_checkin', 'both')
+                         order by e.event_time desc limit 1
+                        """)
+                .setParameter("t", n.tenantId).setParameter("br", b.branch).setParameter("kh", b.khach)
+                .setParameter("tu", OffsetDateTime.ofInstant(Instant.ofEpochMilli(from), ZoneOffset.UTC))
+                .getResultList();
+        if (found.isEmpty()) return new LichPtViews.FaceDeviceWait(false, null);
+        return new LichPtViews.FaceDeviceWait(true, ghiCheckIn(n, b, "Check-in bằng Face ID (máy " + found.getFirst() + ")"));
+    }
+
+    /** Photos of the customer's active face profile (main photo first), at most 3. */
+    @SuppressWarnings("unchecked")
+    private List<byte[]> customerFace(long tenantId, long customerId) {
+        return (List<byte[]>) em.createNativeQuery("""
+                        select ph.photo from face_profiles f
+                          join face_profile_photos ph on ph.tenant_id = f.tenant_id and ph.profile_id = f.id
+                         where f.tenant_id = :t and f.customer_id = :c and f.status = 'active'
+                         order by (ph.seq = f.main_photo_seq) desc, ph.seq limit 3""")
+                .setParameter("t", tenantId).setParameter("c", customerId).getResultList();
+    }
+
+    /** End of the session's local day (ms) — a confirmed booking can be checked in until then. */
+    static long endOfDay(long startMs, ZoneId zone) {
+        return Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().plusDays(1)
+                .atStartOfDay(zone).toInstant().toEpochMilli();
     }
 
     /**
@@ -1478,10 +1606,11 @@ public class LichPtService {
      * {@code status = 'confirmed'}: hai lễ tân bấm cùng lúc thì một người chuyển, người kia không làm gì.
      * Buổi tập thử của lead (is_trial) không đi qua đây — màn Khách tiềm năng ghi nhận buổi đó.
      *
+     * @param lyDo ghi vào lịch sử buổi (vd. "Vào cửa tại quầy")
      * @return true khi đã chuyển
      */
     @Transactional
-    public boolean ghiNhanVaoCuaTaiQuay(long tenantId, long userId, long bookingId) {
+    public boolean ghiNhanVaoCuaTaiQuay(long tenantId, long userId, long bookingId, String lyDo) {
         Object emp = em.createNativeQuery("select employee_id from users where tenant_id = :t and id = :u")
                 .setParameter("t", tenantId).setParameter("u", userId)
                 .getResultList().stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
@@ -1500,9 +1629,10 @@ public class LichPtService {
                 .setParameter("t", tenantId).setParameter("b", bookingId).executeUpdate();
         em.createNativeQuery("""
                         insert into booking_events (tenant_id, booking_id, from_status, to_status, actor_user_id, reason, event_type)
-                        values (:t, :b, 'confirmed', 'checked_in', :u, 'Vào cửa tại quầy', 'status')
+                        values (:t, :b, 'confirmed', 'checked_in', :u, :ly, 'status')
                         """)
-                .setParameter("t", tenantId).setParameter("b", bookingId).setParameter("u", userId).executeUpdate();
+                .setParameter("t", tenantId).setParameter("b", bookingId).setParameter("u", userId)
+                .setParameter("ly", lyDo).executeUpdate();
         return true;
     }
 

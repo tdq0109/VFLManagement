@@ -87,11 +87,11 @@ public class DotFJobService {
         return ds.size();
     }
 
-    /** PTB-08: tự đánh Vắng lịch PT quá ân hạn (gói có cờ trừ buổi khi vắng thì trừ). */
+    /** Sổ lỗi #8: lịch PT đã xác nhận, hết ngày mà khách chưa check-in → tự huỷ, không trừ buổi. */
     @Transactional
-    public int danhVangQuaHan(Long t) {
+    public int cancelUnattendedPastDay(Long t) {
         datTenant(t);
-        return lichPtTuDong.danhVangQuaHan(t);
+        return lichPtTuDong.huyQuaNgay(t);
     }
 
     /** PTP-08: lưới quét — gói PT còn 0 buổi → Hết buổi; có lại buổi và còn hạn → Đang hiệu lực. */
