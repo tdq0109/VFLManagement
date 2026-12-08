@@ -91,8 +91,9 @@ public class ChangeRequestResponse {
         /** Product after an upgrade. */
         private String proposedProductName;
         /**
-         * Nâng cấp (MEM-08): giá trị còn lại của gói cũ = số đã trả × ngày còn lại ÷ tổng ngày mua
-         * (không tính ngày tặng). Null với loại khác hoặc khi không có quyền xem tài chính.
+         * Giá trị còn lại của gói cũ. Nâng cấp (MEM-08) gói hội viên: số đã trả × ngày còn lại ÷ tổng ngày mua
+         * (không tính ngày tặng). Gói PT (nâng cấp, huỷ, chuyển nhượng): số đã trả × buổi còn ÷ tổng buổi
+         * (gồm buổi tặng). Null với loại khác hoặc khi không có quyền xem tài chính.
          */
         private java.math.BigDecimal remainingValue;
         /** Nâng cấp: giá gói mới (đã gồm VAT — QĐ1). */

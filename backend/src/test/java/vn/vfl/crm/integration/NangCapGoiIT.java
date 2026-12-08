@@ -126,6 +126,26 @@ class NangCapGoiIT {
         assertThat(chon.giaTriConLai()).isEqualByComparingTo("900000");
     }
 
+    @Test
+    @DisplayName("gói PT: giá trị tính trên tổng buổi gồm buổi tặng")
+    void giaTriGoiPtGomBuoiTang() throws Exception {
+        long cu = goiDaBan(phienBan("pt_package", 1_200_000, 2, "pt", 10), 10, 10);
+        thu(cu);
+        chen("UPDATE order_items SET bonus_sessions = 2 WHERE id = (SELECT order_item_id FROM memberships"
+                + " WHERE id = " + cu + ") RETURNING id");
+        chen("INSERT INTO usage_ledger (tenant_id, entitlement_id, entry_type, delta_units, created_by, idempotency_key)"
+                + " SELECT " + T + ", id, 'grant', 2, " + admin + ", 'it953-tang' FROM membership_entitlements"
+                + " WHERE membership_id = " + cu + " RETURNING id");
+        chen("INSERT INTO usage_ledger (tenant_id, entitlement_id, entry_type, delta_units, created_by, idempotency_key)"
+                + " SELECT " + T + ", id, 'adjustment', -4, " + admin + ", 'it953-dung-tang' FROM membership_entitlements"
+                + " WHERE membership_id = " + cu + " RETURNING id");
+
+        // Tổng 12 buổi, còn 8: 1.200.000 × 8 ÷ 12 (cách cũ trừ buổi mua trước cho ra 720.000).
+        var chon = nangCap.luaChon(cu);
+        assertThat(chon.buoiConLai()).isEqualTo(8);
+        assertThat(chon.giaTriConLai()).isEqualByComparingTo("800000");
+    }
+
     // ── dữ liệu ─────────────────────────────────────────────
 
     private vn.vfl.crm.dto.membership.ChangeRequestResponse gui(long goi, long dich) {
