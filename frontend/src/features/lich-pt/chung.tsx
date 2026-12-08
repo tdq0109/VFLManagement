@@ -379,7 +379,7 @@ function nhomTheoKhach(ds: GoiPt[]): { khach: KhachPt; goi: GoiPt[] }[] {
 }
 
 /** Tên gói, mã gói, số buổi còn đặt được, hạn dùng — đủ để phân biệt các gói PT của một khách. */
-function ThongTinGoi({ g, loai }: { g: GoiPt; loai: LoaiBuoi }) {
+function ThongTinGoi({ g }: { g: GoiPt }) {
   const t = useT();
   return (
     <div className="min-w-0 text-sm">
@@ -389,7 +389,6 @@ function ThongTinGoi({ g, loai }: { g: GoiPt; loai: LoaiBuoi }) {
         {g.buoiTang ? ` · ${t('lichPt.conBuoiTang', { so: g.buoiTangConLai ?? 0, tong: g.buoiTang })}` : ''}
         {g.hetHan ? ` · ${t('lichPt.dat.hetHan', { ngay: fmtDate(g.hetHan) })}` : ''}
       </div>
-      {loai === 'tang' && !(g.buoiTangConLai ?? 0) ? <div className="text-xs text-bad">{t('lichPt.dat.hetBuoiTang')}</div> : null}
     </div>
   );
 }
@@ -413,7 +412,7 @@ export function DatLichDialog({
   const t = useT();
   const [tim, setTim] = useState('');
   /* SRS v2.2 — loại hình tập luyện: buổi trong gói / buổi tặng (hội viên có gói PT) hoặc tập thử F0 / FA. */
-  const [loai, setLoai] = useState<LoaiBuoi>(macDinh.loai ?? (macDinh.hoiVien?.datDuoc ?? 'goi'));
+  const [loai, setLoai] = useState<LoaiBuoi>(macDinh.loai ?? (macDinh.hoiVien ? macDinh.hoiVien.datDuoc ?? 'f0' : 'goi'));
   const laThu = loai === 'f0' || loai === 'fa';
   const [doiTuong, setDoiTuong] = useState<DoiTuongThu>('hoi-vien');
   /* Buổi trong gói / tặng: chọn khách trước, rồi gói để trừ buổi (khách một gói thì tự chọn). */
@@ -440,7 +439,7 @@ export function DatLichDialog({
   });
   const hvQ = useHoiVienTapThu({ locationId, search: timTre || undefined }, laThu && doiTuong === 'hoi-vien' && !hoiVien);
 
-  const datGoiDuoc = (g: GoiPt) => g.datDuoc && (loai !== 'tang' || (g.buoiTangConLai ?? 0) > 0);
+  const datGoiDuoc = (g: GoiPt) => g.datDuoc;
   const dsKhach = nhomTheoKhach((goiQ.data ?? []).filter(datGoiDuoc));
   const dsGoiKhach = khach ? (goiKhachQ.data ?? []).filter((g) => g.khachId === khach.id && datGoiDuoc(g)) : [];
   /* Gói đã bấm chọn (còn hợp lệ với loại buổi đang chọn), không thì gói duy nhất của khách. */
@@ -490,20 +489,22 @@ export function DatLichDialog({
               batDau,
               thoiLuongPhut: thoiLuong,
               ghiChu: ghiChu.trim() || undefined,
-              loaiBuoi: loai === 'tang' ? 'tang' : 'goi',
             },
             { onSuccess: onClose },
           );
         }}
       >
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="radiogroup" aria-label={t('lichPt.loaiBuoi.nhan')}>
-          {(['goi', 'tang', 'f0', 'fa'] as const).map((x) => (
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3" role="radiogroup" aria-label={t('lichPt.loaiBuoi.nhan')}>
+          {/* Bug log #10/#11: one "package session" choice (gift sessions go first, server side); the F0/FA
+              screen shows only F0/FA and a package shows only its own sessions. */}
+          {(['goi', 'f0', 'fa'] as const)
+            .filter((x) => (macDinh.hoiVien ? x !== 'goi' : macDinh.goi ? x === 'goi' : true))
+            .map((x) => (
             <button
               key={x}
               type="button"
               role="radio"
               aria-checked={loai === x}
-              disabled={(Boolean(macDinh.goi) && (x === 'f0' || x === 'fa')) || (Boolean(macDinh.hoiVien) && (x === 'goi' || x === 'tang'))}
               onClick={() => {
                 setLoai(x);
                 setTim('');
@@ -657,7 +658,7 @@ export function DatLichDialog({
         ) : macDinh.goi ? (
           <div className="rounded-control border border-line bg-brand-tint px-3 py-2">
             <div className="text-sm font-semibold text-ink">{macDinh.goi.khachTen}</div>
-            <ThongTinGoi g={macDinh.goi} loai={loai} />
+            <ThongTinGoi g={macDinh.goi} />
           </div>
         ) : khach ? (
           <div className="space-y-2 rounded-control border border-line bg-brand-tint px-3 py-2">
@@ -683,7 +684,7 @@ export function DatLichDialog({
             ) : dsGoiKhach.length === 0 ? (
               <p className="text-sm text-bad">{t('lichPt.dat.khachHetGoi')}</p>
             ) : dsGoiKhach.length === 1 && goi ? (
-              <ThongTinGoi g={goi} loai={loai} />
+              <ThongTinGoi g={goi} />
             ) : (
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-ink">{t('lichPt.dat.chonGoiTru', { so: dsGoiKhach.length })}</p>
@@ -702,7 +703,7 @@ export function DatLichDialog({
                           chon ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-brand/50',
                         )}
                       >
-                        <ThongTinGoi g={g} loai={loai} />
+                        <ThongTinGoi g={g} />
                       </button>
                     );
                   })}
