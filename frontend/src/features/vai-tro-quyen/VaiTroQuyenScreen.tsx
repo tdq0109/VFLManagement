@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Pill, QueryState, ThanhTab, toast } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { normalize } from '@/lib/format';
 import { keys } from '@/lib/query/keys';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { cn } from '@/lib/utils';
@@ -91,12 +92,12 @@ function BangChon({ bang, vaiTro }: { bang: BangQuyen; vaiTro: VaiTro }) {
     onError: baoLoi,
   });
 
-  const loc = tim.trim().toLowerCase();
+  const loc = normalize(tim);
   const theoNhom = useMemo(() => {
     const ds = new Map<string, BangQuyen['quyen']>();
     for (const n of bang.nhom) ds.set(n, []);
     for (const q of bang.quyen) {
-      if (loc && !q.ma.toLowerCase().includes(loc) && !(q.moTa ?? '').toLowerCase().includes(loc)) continue;
+      if (loc && !normalize(q.ma).includes(loc) && !normalize(q.moTa ?? '').includes(loc)) continue;
       if (chiDangBat && !chon.has(q.ma)) continue;
       ds.get(q.nhom)?.push(q);
     }

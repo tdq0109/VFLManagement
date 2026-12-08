@@ -161,7 +161,7 @@ public class CheckInQuayService {
                 }
             } else if (!quet && tu.length() >= 2) {
                 for (Object id : em.createNativeQuery("""
-                                select c.id from customers c where c.tenant_id = :t and lower(c.full_name) like :ten
+                                select c.id from customers c where c.tenant_id = :t and vfl_fold(c.full_name) like vfl_fold(:ten)
                                  order by c.archived_at nulls first, c.id desc limit 20
                                 """)
                         .setParameter("t", n.tenantId).setParameter("ten", "%" + tu.toLowerCase() + "%")

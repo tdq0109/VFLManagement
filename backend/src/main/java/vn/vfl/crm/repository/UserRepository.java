@@ -43,7 +43,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         WHERE u.tenant.id = :tenantId
           AND (:pattern IS NULL
                OR lower(u.login) LIKE :pattern
-               OR lower(e.fullName) LIKE :pattern
+               OR vfl_fold(e.fullName) LIKE :pattern
                OR lower(e.employeeCode) LIKE :pattern)
           AND (:dangHoatDong IS NULL OR u.isActive = :dangHoatDong)
     """,
@@ -53,7 +53,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         WHERE u.tenant.id = :tenantId
           AND (:pattern IS NULL
                OR lower(u.login) LIKE :pattern
-               OR lower(e.fullName) LIKE :pattern
+               OR vfl_fold(e.fullName) LIKE :pattern
                OR lower(e.employeeCode) LIKE :pattern)
           AND (:dangHoatDong IS NULL OR u.isActive = :dangHoatDong)
     """)

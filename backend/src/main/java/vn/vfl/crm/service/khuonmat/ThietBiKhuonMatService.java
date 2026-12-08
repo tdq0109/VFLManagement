@@ -219,8 +219,8 @@ public class ThietBiKhuonMatService {
         }
         String tim = LeadFlow.trimToNull(q);
         if (tim != null) {
-            dk.append(" and (lower(coalesce(e.person_name, '')) like :q or lower(coalesce(c.full_name, '')) like :q"
-                    + " or lower(coalesce(em.full_name, '')) like :q or upper(coalesce(c.customer_code, '')) = :ma"
+            dk.append(" and (vfl_fold(coalesce(e.person_name, '')) like vfl_fold(:q) or vfl_fold(coalesce(c.full_name, '')) like vfl_fold(:q)"
+                    + " or vfl_fold(coalesce(em.full_name, '')) like vfl_fold(:q) or upper(coalesce(c.customer_code, '')) = :ma"
                     + " or upper(coalesce(em.employee_code, '')) = :ma or e.device_person_id = :goc)");
             ts.put("q", "%" + tim.toLowerCase() + "%");
             ts.put("ma", tim.toUpperCase());
@@ -415,7 +415,7 @@ public class ThietBiKhuonMatService {
                           left join members m on m.tenant_id = c.tenant_id and m.customer_id = c.id
                          where c.tenant_id = :t and c.archived_at is null
                            and (upper(c.customer_code) = :ma or upper(coalesce(m.member_code, '')) = :ma
-                                or lower(c.full_name) like :q or (:sdt <> '' and length(:sdt) >= 4 and c.phone like :sdtq))
+                                or vfl_fold(c.full_name) like vfl_fold(:q) or (:sdt <> '' and length(:sdt) >= 4 and c.phone like :sdtq))
                          order by (upper(c.customer_code) = :ma) desc, c.full_name limit 10""")
                 .setParameter("t", n.tenantId).setParameter("ma", tu.toUpperCase()).setParameter("q", thuong)
                 .setParameter("sdt", sdt).setParameter("sdtq", "%" + sdt + "%").getResultList()) {
@@ -429,7 +429,7 @@ public class ThietBiKhuonMatService {
                         select e.id, e.employee_code, e.full_name, b.name from employees e
                           left join branches b on b.id = e.home_branch_id
                          where e.tenant_id = :t and e.employment_status <> 'terminated'
-                           and (upper(e.employee_code) = :ma or lower(e.full_name) like :q)
+                           and (upper(e.employee_code) = :ma or vfl_fold(e.full_name) like vfl_fold(:q))
                          order by (upper(e.employee_code) = :ma) desc, e.full_name limit 10""")
                 .setParameter("t", n.tenantId).setParameter("ma", tu.toUpperCase()).setParameter("q", thuong)
                 .getResultList()) {
