@@ -5,6 +5,7 @@ import { CalendarCheck, CalendarDays, FileText, Fingerprint, Target, Users, type
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { visibleNav } from '@/components/shell/navigation';
+import { TodaySessions } from './TodaySessions';
 
 /** One shortcut: `gate` is the menu entry the person must be allowed to see (same permission rules as the menu). */
 interface Tile {
@@ -36,6 +37,7 @@ export function MobileHomeScreen() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">{t('mobile.hello', { ten: user.fullName ?? user.login })}</p>
+      {allowed.has('/lich-pt') ? <TodaySessions /> : null}
       {tiles.length === 0 ? (
         <p className="rounded-control border border-line bg-surface p-4 text-sm text-muted">{t('mobile.noTiles')}</p>
       ) : (
