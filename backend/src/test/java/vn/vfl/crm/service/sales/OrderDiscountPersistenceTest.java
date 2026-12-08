@@ -310,6 +310,8 @@ class OrderDiscountPersistenceTest {
     void digestGiaHanDungDungLoaiHopDong() {
         CreateOrderRequest r = reqDong(null, null, null, null);
         r.setContractType("extension");
+        // Bug log #39: an extension contract only sells PT packages.
+        productVersionRepository.findById(PV).orElseThrow().getProduct().setProductType("pt_package");
 
         ContractPricing.Line line = new ContractPricing.Line(
                 5L, PV, 1,
@@ -324,6 +326,20 @@ class OrderDiscountPersistenceTest {
         service.createOrder(r);
 
         verify(orderItemRepository).save(any());
+    }
+
+    @Test
+    @DisplayName("bug log #39: an extension contract refuses a non-PT line on that line's product field")
+    void extensionContractRefusesNonPtLine() {
+        CreateOrderRequest r = reqDong(null, null, null, null);
+        r.setContractType("extension");
+        productVersionRepository.findById(PV).orElseThrow().getProduct().setProductType("membership");
+
+        assertThatThrownBy(() -> service.createOrder(r))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class)
+                .satisfies(e -> assertThat(((vn.vfl.crm.exception.FieldValidationException) e).getErrors())
+                        .containsKey("items[0].productVersionId"));
+        verify(orderItemRepository, never()).save(any());
     }
 
     @Test

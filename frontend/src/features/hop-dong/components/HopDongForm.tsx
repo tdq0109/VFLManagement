@@ -632,6 +632,7 @@ export function HopDongForm({
         label={t('hopDong.loaiHopDong')}
         htmlFor={`${uid}-loai`}
         error={fieldErrors.contractType}
+        hint={loaiHopDong === 'extension' ? t('hopDong.loai.chiGoiPt') : undefined}
         required
       >
         <select
@@ -679,6 +680,7 @@ export function HopDongForm({
           khachHangOptions={dsKhachChoDong}
           onChange={setDong}
           loiNgay={loiNgay}
+          chiGoiPt={loaiHopDong === 'extension'}
           quaKm={dsKmChon
             .filter((k) => k.tangThang || k.tangNgay || k.tangBuoi)
             .map((k) => ({ tangThang: k.tangThang, tangNgay: k.tangNgay, tangBuoi: k.tangBuoi, sanPhamIds: k.sanPhamIds }))}

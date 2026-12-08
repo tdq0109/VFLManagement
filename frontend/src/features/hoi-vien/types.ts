@@ -240,6 +240,8 @@ export interface MembershipPackage {
   membershipNo: string;
   orderItemId?: string;
   productName: string;
+  /** Product type of the package (membership | pt_package | ...); extension is offered only for pt_package. */
+  productType?: string;
   status: MembershipStatus;
   activatedAt?: string;
   validFrom?: string;

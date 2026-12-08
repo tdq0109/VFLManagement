@@ -25,6 +25,8 @@ public class MembershipResponse {
     private String membershipNo;
     private String orderItemId;
     private String productName;
+    /** Product type of the package (membership | pt_package | class_pack ...); the screen offers extension only for pt_package. */
+    private String productType;
     private String status;
     private OffsetDateTime activatedAt;
     private OffsetDateTime validFrom;

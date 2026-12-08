@@ -212,6 +212,12 @@ public class ChangeRequestService {
 
     /** Gói hết hạn chỉ gia hạn được trong khoảng cho phép; số ngày → ngày hết hạn mới. */
     private void chuanBiGiaHan(Long tenantId, Membership membership, ChangeRequestSubmitCommand cmd) {
+        /* Bug log #39: only PT packages can be extended; requests already created are left alone. */
+        if (!GiaHanLuat.laGoiPt(membership)) {
+            throw new ProblemException(409, "Chỉ gói PT mới tạo được yêu cầu gia hạn.",
+                    Map.of("requestType", List.of("Chỉ gói PT mới tạo được yêu cầu gia hạn.")),
+                    "EXTENSION_PT_ONLY");
+        }
         OffsetDateTime luc = OffsetDateTime.now();
         var thamSo = thamSoGoi == null ? vn.vfl.crm.service.thamso.ThamSoGoi.GiaHanHetHan.MAC_DINH
                 : thamSoGoi.giaHanHetHan(tenantId);
