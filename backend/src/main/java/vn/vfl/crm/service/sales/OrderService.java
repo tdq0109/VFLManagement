@@ -245,7 +245,9 @@ public class OrderService {
                 if (q.vatPham() != null) daGhiVatPham.add(km.id());
                 qua = qua.cong(q);
             }
+            kiemTangTay(itemReq, pv, lineNo - 1);
             int tangThang = (itemReq.getBonusMonths() != null ? itemReq.getBonusMonths() : 0) + qua.thang();
+            int tangNgay = (itemReq.getBonusDays() != null ? itemReq.getBonusDays() : 0) + qua.ngay();
             int tangBuoi = (itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0) + qua.buoi();
             String moTaQua = noiMoTa(itemReq.getGiftDescription(), qua.vatPham());
 
@@ -267,8 +269,11 @@ public class OrderService {
                     .isGift(itemReq.getIsGift() != null ? itemReq.getIsGift() : false)
                     .giftDescription(moTaQua)
                     .bonusSessions(tangBuoi)
-                    .bonusDays(itemReq.getBonusDays() != null ? itemReq.getBonusDays() : 0)
+                    .bonusDays(tangNgay)
                     .bonusMonths(tangThang)
+                    .manualBonusMonths(itemReq.getBonusMonths() != null ? itemReq.getBonusMonths() : 0)
+                    .manualBonusDays(itemReq.getBonusDays() != null ? itemReq.getBonusDays() : 0)
+                    .manualBonusSessions(itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0)
                     /* Ngày hẹn được CHỤP xuống dòng đơn, để lúc kích hoạt (có thể nhiều ngày
                        sau) còn đọc được thứ đã hẹn với khách. */
                     .requestedStartAt(itemReq.getRequestedStartAt())
@@ -287,12 +292,30 @@ public class OrderService {
     }
 
     /** Quà của chương trình rơi vào một dòng đơn. */
-    record QuaDong(int thang, int buoi, String vatPham) {
-        static final QuaDong KHONG = new QuaDong(0, 0, null);
+    record QuaDong(int thang, int ngay, int buoi, String vatPham) {
+        static final QuaDong KHONG = new QuaDong(0, 0, 0, null);
 
         /** Quà của nhiều chương trình trên cùng dòng CỘNG lại (31/10). */
         QuaDong cong(QuaDong khac) {
-            return new QuaDong(thang + khac.thang, buoi + khac.buoi, noiMoTa(vatPham, khac.vatPham));
+            return new QuaDong(thang + khac.thang, ngay + khac.ngay, buoi + khac.buoi, noiMoTa(vatPham, khac.vatPham));
+        }
+    }
+
+    /**
+     * Bug log #12 — gifts typed by hand on a line: sessions only on a PT package, months / days only on a
+     * package with a validity (membership / PT / class). Anything else would be stored and never used.
+     */
+    private static void kiemTangTay(OrderItemRequest req, ProductVersion pv, int index) {
+        String loai = pv.getProduct() == null ? null : pv.getProduct().getProductType();
+        if (req.getBonusSessions() != null && req.getBonusSessions() > 0 && !"pt_package".equals(loai)) {
+            throw new FieldValidationException("items[" + index + "].bonusSessions", "Chỉ gói PT mới tặng buổi.");
+        }
+        boolean coHan = loai != null && LOAI_NHAN_THANG.contains(loai);
+        if (req.getBonusMonths() != null && req.getBonusMonths() > 0 && !coHan) {
+            throw new FieldValidationException("items[" + index + "].bonusMonths", "Sản phẩm này không có hạn dùng để tặng tháng.");
+        }
+        if (req.getBonusDays() != null && req.getBonusDays() > 0 && !coHan) {
+            throw new FieldValidationException("items[" + index + "].bonusDays", "Sản phẩm này không có hạn dùng để tặng ngày.");
         }
     }
 
@@ -303,7 +326,8 @@ public class OrderService {
      * Quà của chương trình cho một dòng (V48).
      *
      * <ul>
-     *   <li>Tháng: mọi gói hội viên / PT / lớp trong phạm vi — cộng vào {@code bonus_months}, đường kích
+     *   <li>Tháng / ngày (V80): mọi gói hội viên / PT / lớp trong phạm vi — cộng vào {@code bonus_months} /
+     *       {@code bonus_days}, đường kích
      *       hoạt cộng nó vào hạn dùng.</li>
      *   <li>Buổi: chỉ gói PT — {@code MembershipGrantService} ghi {@code bonus_sessions} thành một dòng
      *       'bonus' riêng của sổ buổi PT; gói khác không có sổ buổi để cộng.</li>
@@ -316,11 +340,12 @@ public class OrderService {
         if (!program.apCho(pv.getProduct().getId())) return QuaDong.KHONG;
         String loai = pv.getProduct().getProductType();
         int thang = LOAI_NHAN_THANG.contains(loai) ? program.giftMonths() : 0;
+        int ngay = LOAI_NHAN_THANG.contains(loai) ? program.giftDays() : 0;
         int buoi = "pt_package".equals(loai) ? program.giftSessions() : 0;
         String vatPham = conVatPham && program.giftItem() != null && !program.giftItem().isBlank()
                 ? "Tặng kèm (" + program.code() + "): " + program.giftItem().trim()
                 : null;
-        return new QuaDong(thang, buoi, vatPham);
+        return new QuaDong(thang, ngay, buoi, vatPham);
     }
 
     private static String noiMoTa(String cua, String them) {

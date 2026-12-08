@@ -200,7 +200,7 @@ public final class LichPtViews {
 
     /* ───────────── Lệnh ghi ───────────── */
 
-    /** {@code loaiBuoi}: goi (buổi trong gói, mặc định) | tang (buổi tặng — trừ vào số buổi tặng của gói). */
+    /** {@code loaiBuoi} is ignored: the server books gift sessions first, then paid ones (bug log #11). */
     public record DatLich(String entitlementId, String participantId, String hlvId, String batDau,
                           Integer thoiLuongPhut, String locationId, String ghiChu, String loaiBuoi) {}
 

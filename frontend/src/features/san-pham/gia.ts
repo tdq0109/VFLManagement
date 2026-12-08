@@ -53,13 +53,14 @@ export function giaSauGiam(giaGoc: number, khuyenMai: Pick<KhuyenMai, 'loaiGiam'
 
 /** Chương trình có quà tặng kèm nào không. */
 export function coQuaTang(km: QuaTangKem): boolean {
-  return (km.tangThang ?? 0) > 0 || (km.tangBuoi ?? 0) > 0 || !!km.quaTang?.trim();
+  return (km.tangThang ?? 0) > 0 || (km.tangNgay ?? 0) > 0 || (km.tangBuoi ?? 0) > 0 || !!km.quaTang?.trim();
 }
 
 /** "Chỉ tặng kèm" phải tặng ít nhất một thứ. Trả khoá i18n hoặc null. */
 export function kiemTraQuaTang(km: Pick<KhuyenMai, 'loaiGiam'> & QuaTangKem): string | null {
   if ((km.tangThang ?? 0) < 0 || (km.tangThang ?? 0) > 60) return 'khuyenMai.loi.tangThang';
   if ((km.tangBuoi ?? 0) < 0 || (km.tangBuoi ?? 0) > 200) return 'khuyenMai.loi.tangBuoi';
+  if ((km.tangNgay ?? 0) < 0 || (km.tangNgay ?? 0) > 366) return 'khuyenMai.loi.tangNgay';
   if (km.loaiGiam === 'tang-kem' && !coQuaTang(km)) return 'khuyenMai.loi.chuaChonQua';
   return null;
 }
@@ -69,6 +70,7 @@ export function kiemTraQuaTang(km: Pick<KhuyenMai, 'loaiGiam'> & QuaTangKem): st
 export function moTaQuaTang(km: QuaTangKem, t: (k: string, v?: ThamSo) => string): string {
   const phan: string[] = [];
   if ((km.tangThang ?? 0) > 0) phan.push(t('khuyenMai.qua.thang', { n: km.tangThang! }));
+  if ((km.tangNgay ?? 0) > 0) phan.push(t('khuyenMai.qua.ngay', { n: km.tangNgay! }));
   if ((km.tangBuoi ?? 0) > 0) phan.push(t('khuyenMai.qua.buoi', { n: km.tangBuoi! }));
   if (km.quaTang?.trim()) phan.push(km.quaTang.trim());
   return phan.length === 0 ? '' : t('khuyenMai.qua.tang', { ds: phan.join(', ') });

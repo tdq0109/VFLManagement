@@ -215,10 +215,11 @@ export function HopDongDetail({
                   </div>
                 ) : null}
                 {/* V48: quà tặng kèm của dòng (từ chương trình khuyến mãi hoặc nhập tay). */}
-                {d.tangThang || d.tangBuoi || d.quaTang ? (
+                {d.tangThang || d.tangNgay || d.tangBuoi || d.quaTang ? (
                   <div className="mt-1 text-xs font-medium text-brand-ink">
                     {[
                       d.tangThang ? t('khuyenMai.qua.thang', { n: d.tangThang }) : null,
+                      d.tangNgay ? t('khuyenMai.qua.ngay', { n: d.tangNgay }) : null,
                       d.tangBuoi ? t('khuyenMai.qua.buoi', { n: d.tangBuoi }) : null,
                       d.quaTang ?? null,
                     ]

@@ -176,7 +176,7 @@ public class SanPhamQueryService {
         StringBuilder sql = new StringBuilder(
                 "select k.id, k.code, k.name, k.discount_kind, k.discount_value, "
                 + "to_char(k.starts_on,'YYYY-MM-DD'), to_char(k.ends_on,'YYYY-MM-DD'), k.is_active, "
-                + "k.gift_months, k.gift_sessions, k.gift_item "
+                + "k.gift_months, k.gift_sessions, k.gift_item, k.gift_days "
                 + "from promotions k where k.tenant_id = :t");
         if (chiMotId != null) sql.append(" and k.id = :id");
         sql.append(" order by k.starts_on desc, k.id desc");
@@ -201,7 +201,8 @@ public class SanPhamQueryService {
                     Boolean.TRUE.equals(r[7]),
                     r[8] == null ? 0 : ((Number) r[8]).intValue(),
                     r[9] == null ? 0 : ((Number) r[9]).intValue(),
-                    s(r[10])));
+                    s(r[10]),
+                    r[11] == null ? 0 : ((Number) r[11]).intValue()));
         }
         return ra;
     }

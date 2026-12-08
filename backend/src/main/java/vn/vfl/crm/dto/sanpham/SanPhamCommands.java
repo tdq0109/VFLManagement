@@ -78,7 +78,9 @@ public final class SanPhamCommands {
             /* V48 — quà tặng kèm. Bỏ trống = 0 / không tặng. `tang-kem` phải tặng ít nhất một thứ. */
             Integer tangThang,
             Integer tangBuoi,
-            String quaTang) {}
+            String quaTang,
+            /* V80 — gift days. Null = 0. */
+            Integer tangNgay) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiKichHoat(Boolean kichHoat) {}

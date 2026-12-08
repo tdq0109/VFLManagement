@@ -53,6 +53,10 @@ public class Promotion {
     @Column(name = "gift_months", nullable = false)
     private Integer giftMonths;
 
+    /** V80: gift days added to every membership / PT / class package in scope. 0 = none. */
+    @Column(name = "gift_days", nullable = false)
+    private Integer giftDays;
+
     /** V48: buổi PT tặng thêm cho mỗi gói PT trong phạm vi. 0 = không tặng. */
     @Column(name = "gift_sessions", nullable = false)
     private Integer giftSessions;
@@ -125,6 +129,7 @@ public class Promotion {
         dongBoTrangThai();
         if (giftMonths == null) giftMonths = 0;
         if (giftSessions == null) giftSessions = 0;
+        if (giftDays == null) giftDays = 0;
         if (appliesNew == null) appliesNew = true;
         if (appliesRenew == null) appliesRenew = true;
         /* D10: "không mặc định áp Gia hạn". Mặc định FALSE là một quyết định, không phải một
@@ -155,6 +160,7 @@ public class Promotion {
         updatedAt = OffsetDateTime.now();
         if (giftMonths == null) giftMonths = 0;
         if (giftSessions == null) giftSessions = 0;
+        if (giftDays == null) giftDays = 0;
         dongBoTrangThai();
     }
 }

@@ -159,17 +159,24 @@ public final class ContractPricing {
             /** V48: buổi PT tặng thêm cho mỗi gói PT trong phạm vi (0 = không). */
             int giftSessions,
             /** V48: vật phẩm tặng kèm, null = không. */
-            String giftItem) {
+            String giftItem,
+            /** V80: gift days added to every package in scope (0 = none). */
+            int giftDays) {
+
+        public Program(Long id, String code, String name, String kind, BigDecimal value, List<Long> productIds,
+                       int giftMonths, int giftSessions, String giftItem) {
+            this(id, code, name, kind, value, productIds, giftMonths, giftSessions, giftItem, 0);
+        }
 
         /** Chương trình chỉ giảm tiền, không kèm quà — dạng có từ trước V48. */
         public Program(Long id, String code, String name, String kind, BigDecimal value,
                        List<Long> productIds) {
-            this(id, code, name, kind, value, productIds, 0, 0, null);
+            this(id, code, name, kind, value, productIds, 0, 0, null, 0);
         }
 
         /** Có quà tặng kèm nào không (tháng / buổi / vật phẩm). */
         public boolean coQuaTang() {
-            return giftMonths > 0 || giftSessions > 0 || (giftItem != null && !giftItem.isBlank());
+            return giftMonths > 0 || giftDays > 0 || giftSessions > 0 || (giftItem != null && !giftItem.isBlank());
         }
 
         /** Sản phẩm có trong phạm vi chương trình không (phạm vi rỗng = mọi sản phẩm). */
