@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Năm lỗ còn lại trước chạy thử (22/10/2026), trên DB thật (V41):
- * PAY-15 đối soát ca (AC-036), MEM-11 hết hạn huỷ lịch tương lai, PTB-08 tự đánh Vắng (AC-061),
+ * PAY-15 đối soát ca (AC-036), MEM-11 hết hạn huỷ lịch tương lai, lịch PT hết ngày chưa check-in tự huỷ (sổ lỗi #8, thay PTB-08),
  * PTP-08 gói PT hết buổi (AC-066). PTB-02 (14 ngày / 5 buổi / nợ quá hạn) kiểm ở luồng đặt lịch.
  */
 @RequiresTestDatabase
@@ -155,23 +155,23 @@ class LoiChayThuIT {
     // ═══════════════════════════════ PTB-08 ═══════════════════════════════
 
     @Test
-    @DisplayName("PTB-08 / AC-061: quá 15 phút ân hạn chưa vào → Khách không đến, trừ buổi theo gói; chạy lại không trừ hai lần")
-    void tuDanhVang() throws Exception {
+    @DisplayName("Sổ lỗi #8: lịch đã xác nhận hết ngày mà chưa check-in → tự huỷ, không trừ buổi; lịch hôm nay để nguyên")
+    void cancelsUnattendedBookingPastItsDay() throws Exception {
         long khach = world.customerAtB1(TENANT);
         long[] g = goi(khach, pvPt, "now() + interval '30 day'", 5);
         sql("UPDATE memberships SET deduct_no_show_snapshot = true WHERE id = " + g[1]);
-        long quaHan = lich(khach, g, "now() - interval '20 minute'", "confirmed");
-        long trongAnHan = lich(world.customerAtB2(TENANT) , goi(world.customerAtB2(TENANT), pvPt, "now() + interval '30 day'", 5),
-                "now() - interval '5 minute'", "confirmed");
+        long homQua = lich(khach, g, "now() - interval '1 day'", "confirmed");
+        long khach2 = world.customerAtB2(TENANT);
+        long homNay = lich(khach2, goi(khach2, pvPt, "now() + interval '30 day'", 5), "now()", "confirmed");
 
-        assertThat(dotF.danhVangQuaHan(TENANT)).isEqualTo(1);
-        assertThat(dotF.danhVangQuaHan(TENANT)).isZero();
+        assertThat(dotF.cancelUnattendedPastDay(TENANT)).isEqualTo(1);
+        assertThat(dotF.cancelUnattendedPastDay(TENANT)).isZero();
 
-        assertThat(chuoi("SELECT status || '|' || reserved_units FROM bookings WHERE id = " + quaHan)).isEqualTo("no_show|0");
-        assertThat(chuoi("SELECT status FROM bookings WHERE id = " + trongAnHan)).isEqualTo("confirmed");
-        assertThat(chuoi("SELECT count(*) || '|' || sum(delta_units) FROM usage_ledger WHERE entry_type = 'consume'"
-                + " AND booking_id = " + quaHan)).isEqualTo("1|-1");
-        assertThat(chuoi("SELECT count(*) FROM booking_events WHERE booking_id = " + quaHan + " AND to_status = 'no_show'"))
+        assertThat(chuoi("SELECT status || '|' || reserved_units FROM bookings WHERE id = " + homQua)).isEqualTo("cancelled|0");
+        assertThat(chuoi("SELECT status FROM bookings WHERE id = " + homNay)).isEqualTo("confirmed");
+        assertThat(chuoi("SELECT count(*) FROM usage_ledger WHERE booking_id = " + homQua))
+                .as("không trừ buổi dù gói có cờ trừ khi vắng").isEqualTo("0");
+        assertThat(chuoi("SELECT count(*) FROM booking_events WHERE booking_id = " + homQua + " AND to_status = 'cancelled'"))
                 .isEqualTo("1");
     }
 

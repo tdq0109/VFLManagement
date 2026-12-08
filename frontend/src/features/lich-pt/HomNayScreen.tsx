@@ -1,16 +1,17 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { BadgeCheck, CheckCircle2, Plus, UserCheck } from 'lucide-react';
+import { BadgeCheck, CheckCircle2, Plus, ScanFace, UserCheck } from 'lucide-react';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { Button, Card, QueryState, Table, Td, Th, NgayInput } from '@/components/ui';
 import { toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, type DatLichMacDinh } from './chung';
-import { loiCua, useCheckInPt, useDanhMucPt, useHoanThanhPt, useLichPt, useXacNhanPt } from './hooks';
+import { BuoiDrawer, CauHinhNut, DatLichDialog, LichPtDau, TrangThaiPill, gio, type DatLichMacDinh, type FormBuoi } from './chung';
+import { loiCua, useDanhMucPt, useHoanThanhPt, useLichPt, useXacNhanPt } from './hooks';
 import type { BuoiPt, TrangThaiBuoi } from './types';
 import { CanhBaoTapThu } from './TapThuHoiVienScreen';
+import { FaceCheckInDialog } from './FaceCheckInDialog';
 
 /* (33–36) Buổi PT trong ngày — quầy lễ tân và HLV.
 
@@ -37,6 +38,7 @@ export function HomNayScreen() {
   const [loc, setLoc] = useState<Loc>('tat-ca');
   const [chiCuaToi, setChiCuaToi] = useState<boolean | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeForm, setActiveForm] = useState<FormBuoi>(null);
   const [dat, setDat] = useState<DatLichMacDinh | null>(null);
 
   const toi = dm.data?.quyen.toiLaHlvId;
@@ -130,7 +132,14 @@ export function HomNayScreen() {
                     {gio(b.batDau)}–{gio(b.ketThuc)}
                   </Td>
                   <Td>
-                    <button type="button" className="text-left" onClick={() => setActiveId(b.id)}>
+                    <button
+                      type="button"
+                      className="text-left"
+                      onClick={() => {
+                        setActiveForm(null);
+                        setActiveId(b.id);
+                      }}
+                    >
                       <div className="font-medium text-ink hover:text-brand">{b.khachTen}</div>
                       <div className="text-xs tabular-nums text-muted">{b.soDienThoai ?? b.maKhach ?? ''}</div>
                     </button>
@@ -158,7 +167,13 @@ export function HomNayScreen() {
                     ) : null}
                   </Td>
                   <Td align="right">
-                    <NutNhanh b={b} onMo={() => setActiveId(b.id)} />
+                    <NutNhanh
+                      b={b}
+                      onMo={(form) => {
+                        setActiveForm(form ?? null);
+                        setActiveId(b.id);
+                      }}
+                    />
                   </Td>
                 </tr>
               ))}
@@ -167,19 +182,19 @@ export function HomNayScreen() {
         </QueryState>
       </Card>
 
-      <BuoiDrawer b={active} danhMuc={dm.data} onClose={() => setActiveId(null)} />
+      <BuoiDrawer key={active?.id} b={active} danhMuc={dm.data} formDau={activeForm} onClose={() => setActiveId(null)} />
       {dat ? <DatLichDialog danhMuc={dm.data} locationId={locationId} macDinh={dat} onClose={() => setDat(null)} /> : null}
     </div>
   );
 }
 
-/** Xác nhận / Check-in / Hoàn thành một chạm; còn lại mở ngăn chi tiết. */
-function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: () => void }) {
+/** Xác nhận / Hoàn thành một chạm; Check-in mở ngăn chi tiết để nhập lý do (sổ lỗi #8); còn lại mở ngăn chi tiết. */
+function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: (form?: FormBuoi) => void }) {
   const t = useT();
-  const checkIn = useCheckInPt();
+  const [faceOpen, setFaceOpen] = useState(false);
   const xong = useHoanThanhPt();
   const xacNhan = useXacNhanPt();
-  const loi = loiCua(xacNhan.error ?? checkIn.error ?? xong.error, t);
+  const loi = loiCua(xacNhan.error ?? xong.error, t);
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center justify-end gap-1">
@@ -190,9 +205,15 @@ function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: () => void }) {
           </Button>
         ) : null}
         {b.thaoTac.includes('check-in') ? (
-          <Button size="sm" disabled={checkIn.isPending} onClick={() => checkIn.mutate(b.id)}>
+          <Button size="sm" onClick={() => onMo('check-in')}>
             <UserCheck className="h-3.5 w-3.5" aria-hidden />
             {t('lichPt.tt.check-in')}
+          </Button>
+        ) : null}
+        {b.thaoTac.includes('check-in') ? (
+          <Button size="sm" variant="subtle" onClick={() => setFaceOpen(true)}>
+            <ScanFace className="h-3.5 w-3.5" aria-hidden />
+            {t('lichPt.tt.check-in-face')}
           </Button>
         ) : null}
         {b.thaoTac.includes('hoan-thanh') && b.trangThai === 'checked_in' ? (
@@ -204,11 +225,12 @@ function NutNhanh({ b, onMo }: { b: BuoiPt; onMo: () => void }) {
           /* Phản hồi 30/10: buổi chưa hết giờ thì chưa ghi Hoàn thành được — nói giờ mở. */
           <span className="text-xs text-muted">{t('lichPt.goiY.hoanThanhLuc', { gio: gio(b.ketThuc) })}</span>
         ) : null}
-        <Button size="sm" variant="ghost" onClick={onMo}>
+        <Button size="sm" variant="ghost" onClick={() => onMo()}>
           {t('lichPt.chiTiet')}
         </Button>
       </div>
       {loi ? <span className="max-w-64 text-right text-xs text-bad">{loi}</span> : null}
+      {faceOpen ? <FaceCheckInDialog b={b} onClose={() => setFaceOpen(false)} /> : null}
     </div>
   );
 }

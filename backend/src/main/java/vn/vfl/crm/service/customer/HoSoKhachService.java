@@ -296,7 +296,7 @@ public class HoSoKhachService {
         String sdt = chuanHoaSdt(tu);
         boolean theoSo = sdt != null && sdt.matches("\\d{4,}");
         var tv = em.createQuery("select c from Customer c where c.tenant.id = :t and ("
-                        + "lower(c.fullName) like :ten or c.customerCode = :ma"
+                        + "vfl_fold(c.fullName) like vfl_fold(:ten) or c.customerCode = :ma"
                         + (theoSo ? " or c.phone like :sdt" : "")
                         + ") order by c.archivedAt nulls first, c.id desc", Customer.class)
                 .setParameter("t", p.getActiveTenantId())

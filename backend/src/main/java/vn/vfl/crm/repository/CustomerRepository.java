@@ -25,7 +25,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     // parameter makes PostgreSQL resolve '%' || ? || '%' to bytea, and the query fails with
     // `function lower(bytea) does not exist`.
     @Query("SELECT c FROM Customer c WHERE c.tenant.id = :tid " +
-           "AND (LOWER(c.fullName) LIKE LOWER(CONCAT('%',CAST(:q AS String),'%')) " +
+           "AND (vfl_fold(c.fullName) LIKE vfl_fold(CONCAT('%',CAST(:q AS String),'%')) " +
            "OR c.phone LIKE CONCAT('%',CAST(:q AS String),'%') " +
            "OR LOWER(c.email) LIKE LOWER(CONCAT('%',CAST(:q AS String),'%')) " +
            "OR c.customerCode LIKE CONCAT('%',CAST(:q AS String),'%')) " +
@@ -61,7 +61,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                                 AND cb.archivedAt IS NULL
                                 AND cb.branch.id IN :branchIds))
               AND (CAST(:q AS String) IS NULL
-                   OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
+                   OR vfl_fold(c.fullName) LIKE vfl_fold(CONCAT('%', CAST(:q AS String), '%'))
                    OR LOWER(COALESCE(c.phone, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
                    OR LOWER(COALESCE(c.email, '')) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%'))
                    OR LOWER(c.customerCode) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%')))

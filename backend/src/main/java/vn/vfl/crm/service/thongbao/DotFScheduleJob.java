@@ -16,8 +16,8 @@ import java.util.function.Consumer;
  *
  * <ul>
  *   <li>JOB-04 tái tục — 07:00 hằng ngày.</li>
- *   <li>Lịch PT — mỗi 5 phút: PTB-12 lịch chờ xác nhận quá hạn tự huỷ; PTB-08 quá ân hạn tự đánh Vắng
- *       (AC-061: lịch 18:00, ân hạn 15 phút → Vắng trong khoảng 18:16–18:20); PTP-08 gói PT hết buổi.</li>
+ *   <li>Lịch PT — mỗi 5 phút: PTB-12 lịch chờ xác nhận quá hạn tự huỷ; lịch đã xác nhận hết ngày mà khách
+ *       chưa check-in tự huỷ, không trừ buổi (sổ lỗi #8, thay PTB-08 tự đánh Vắng); PTP-08 gói PT hết buổi.</li>
  *   <li>JOB-18 đối soát hồ sơ hội viên — 01:00 hằng ngày.</li>
  *   <li>Chuông thông báo (SYS-05) — mỗi 5 phút.</li>
  * </ul>
@@ -45,7 +45,7 @@ public class DotFScheduleJob {
             initialDelayString = "${crm.jobs.dot-f.tre-dau-ms:120000}")
     public void lichPt() {
         moiTenant("PTB-12", dotF::huyLichPtQuaHan);
-        moiTenant("PTB-08", dotF::danhVangQuaHan);
+        moiTenant("PT-NO-SHOW", dotF::cancelUnattendedPastDay);
         moiTenant("PTP-08", dotF::dongBoHetBuoi);
     }
 

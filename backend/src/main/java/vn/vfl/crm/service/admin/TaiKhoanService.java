@@ -114,7 +114,8 @@ public class TaiKhoanService {
            thì tham số null mất kiểu và PostgreSQL phân giải thành `lower(bytea)` — xem
            javadoc `UserRepository.timTaiKhoan`. */
         String tim = (search == null || search.isBlank()) ? null : search.trim();
-        String mau = tim == null ? null : "%" + tim.toLowerCase(java.util.Locale.ROOT) + "%";
+        // Accent-folded so it matches vfl_fold(e.fullName); logins and codes are plain ASCII anyway.
+        String mau = tim == null ? null : "%" + vn.vfl.crm.service.crm.lead.LeadFlow.boDau(tim) + "%";
 
         Page<User> ketQua = userRepository.timTaiKhoan(tenantId, mau, dangHoatDong,
                 PageRequest.of(trang - 1, co, Sort.by(Sort.Direction.ASC, "login")));

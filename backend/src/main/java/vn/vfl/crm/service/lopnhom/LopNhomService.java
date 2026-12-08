@@ -323,7 +323,7 @@ public class LopNhomService {
         String dk = """
                            and cs.branch_id = any(cast(:ds as bigint[]))
                            and (:dm = 0 or cs.category_id = :dm)
-                           and (:q = '' or cs.name ilike :tim or coalesce(e.full_name, '') ilike :tim)
+                           and (:q = '' or vfl_fold(cs.name) like vfl_fold(:tim) or vfl_fold(coalesce(e.full_name, '')) like vfl_fold(:tim))
                            and (:tt = '' or %s = :tt)
                 """.formatted(SQL_TRANG_THAI_LOP);
         java.util.function.Function<String, jakarta.persistence.Query> cau = sql -> em.createNativeQuery(sql)
@@ -789,7 +789,7 @@ public class LopNhomService {
         String tim = LeadFlow.trimToNull(q);
         @SuppressWarnings("unchecked")
         List<Object[]> rows = em.createNativeQuery(SQL_GOI_HOP_LE + """
-                   and (:q = '' or c.full_name ilike :tim or coalesce(c.phone, '') ilike :tim or c.customer_code ilike :tim)
+                   and (:q = '' or vfl_fold(c.full_name) like vfl_fold(:tim) or coalesce(c.phone, '') ilike :tim or c.customer_code ilike :tim)
                  order by c.id, m.valid_until desc nulls first limit 50""")
                 .setParameter("t", n.t()).setParameter("b", b).setParameter("q", tim == null ? "" : tim)
                 .setParameter("tim", "%" + (tim == null ? "" : tim) + "%").getResultList();

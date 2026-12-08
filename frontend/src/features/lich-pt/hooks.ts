@@ -86,24 +86,25 @@ export function loiCua(err: unknown, t: (k: string) => string): string | null {
   return t('loi.khongLuuDuoc');
 }
 
-/** Khuôn chung: gọi → làm mới → toast. Lỗi KHÔNG toast — hộp thoại tự hiện bằng loiCua(). */
-function useLenhPt<V>(goi: (v: V) => Promise<BuoiPt>, khoa: string) {
+/** Sau một lệnh trên buổi: làm mới lịch / hội viên rồi toast. */
+export function useSauLenhPt(khoa: string) {
   const qc = useQueryClient();
   const t = useT();
-  return useMotLuot(
-    useMutation({
-      mutationFn: goi,
-      onSuccess: async (b: BuoiPt) => {
-        await Promise.all([
-          qc.invalidateQueries({ queryKey: keys.lichPt.all }),
-          qc.invalidateQueries({ queryKey: keys.hoiVien.all }),
-          /* Buổi tập thử ghi sự kiện / đổi giai đoạn lead. */
-          b.laTapThu ? invalidateAffected(qc, 'leadThayDoi') : Promise.resolve(),
-        ]);
-        toast.ok(t(khoa, { ten: b.khachTen }));
-      },
-    }),
-  );
+  return async (b: BuoiPt) => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: keys.lichPt.all }),
+      qc.invalidateQueries({ queryKey: keys.hoiVien.all }),
+      /* Buổi tập thử ghi sự kiện / đổi giai đoạn lead. */
+      b.laTapThu ? invalidateAffected(qc, 'leadThayDoi') : Promise.resolve(),
+    ]);
+    toast.ok(t(khoa, { ten: b.khachTen }));
+  };
+}
+
+/** Khuôn chung: gọi → làm mới → toast. Lỗi KHÔNG toast — hộp thoại tự hiện bằng loiCua(). */
+function useLenhPt<V>(goi: (v: V) => Promise<BuoiPt>, khoa: string) {
+  const sau = useSauLenhPt(khoa);
+  return useMotLuot(useMutation({ mutationFn: goi, onSuccess: sau }));
 }
 
 export const useDatLichPt = () => useLenhPt(lichPtApi.datLich, 'lichPt.tb.daDat');
@@ -115,7 +116,11 @@ export const useHuyPt = () => useLenhPt(
   (v: { id: string; ghiChu: string; clbHuy: boolean }) => lichPtApi.huy(v.id, v.ghiChu, v.clbHuy),
   'lichPt.tb.daHuy',
 );
-export const useCheckInPt = () => useLenhPt((id: string) => lichPtApi.checkIn(id), 'lichPt.tb.daCheckIn');
+export const useCheckInPt = () =>
+  useLenhPt((v: { id: string; lyDo: string }) => lichPtApi.checkIn(v.id, v.lyDo), 'lichPt.tb.daCheckIn');
+/** Camera Face ID check-in: webcam frames matched against the customer's registered face (sổ lỗi #8). */
+export const useFaceCameraCheckInPt = () =>
+  useLenhPt((v: { id: string; photos: string[] }) => lichPtApi.faceCamera(v.id, v.photos), 'lichPt.tb.daCheckIn');
 export const useHoanThanhPt = () =>
   useLenhPt((v: { id: string; ghiChu?: string }) => lichPtApi.hoanThanh(v.id, v.ghiChu), 'lichPt.tb.daXong');
 export const useVangPt = () => useLenhPt((v: { id: string; ghiChu?: string }) => lichPtApi.vang(v.id, v.ghiChu), 'lichPt.tb.daVang');
