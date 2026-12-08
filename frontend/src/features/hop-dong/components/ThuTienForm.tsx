@@ -220,7 +220,7 @@ export function ThuTienForm({
         <ChonAnhBill value={anhBill} onChange={setAnhBill} error={fieldErrors.anhBill} disabled={submitting} />
       ) : null}
 
-      {/* V80: khách trả qua VNPAY / MoMo — tiền về thì phiếu thu tự ghi, không cần bấm nút bên dưới. */}
+      {/* V81: khách trả qua VNPAY / MoMo — tiền về thì phiếu thu tự ghi, không cần bấm nút bên dưới. */}
       <OnlinePaymentPanel contractId={hopDong.id} amount={soTien} blocked={lyDo !== null} />
 
       {/* `lyDo` là LÝ DO (khoá + tham số) do `viSaoKhongThu()` trả về. */}

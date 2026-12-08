@@ -22,7 +22,7 @@ interface Props {
 const POLL_MS = 3000;
 
 /**
- * Pay online with VNPAY or MoMo (V80). Staff creates a link/QR, the customer pays, the gateway reports the
+ * Pay online with VNPAY or MoMo (V81). Staff creates a link/QR, the customer pays, the gateway reports the
  * money to the backend (IPN) and this panel records the receipt through the normal contract collection path.
  * Refunds stay manual.
  */
