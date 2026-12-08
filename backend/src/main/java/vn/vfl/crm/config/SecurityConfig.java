@@ -60,6 +60,10 @@ public class SecurityConfig {
                 /* V60/V61: webhook + lấy lệnh của face-bridge — xác thực bằng chữ ký HMAC trong controller, không JWT. */
                 .requestMatchers(HttpMethod.POST, "/api/v1/tich-hop/thiet-bi-khuon-mat/su-kien",
                         "/api/v1/tich-hop/thiet-bi-khuon-mat/lenh/lay", "/api/v1/tich-hop/thiet-bi-khuon-mat/lenh/ket-qua").permitAll()
+                /* Cổng VNPAY / MoMo báo kết quả — xác thực bằng chữ ký HMAC trong controller, không JWT. */
+                .requestMatchers(HttpMethod.GET, "/api/v1/integrations/vnpay/ipn", "/api/v1/integrations/vnpay/return",
+                        "/api/v1/integrations/momo/return").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/integrations/momo/ipn").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .anyRequest().authenticated()
             )

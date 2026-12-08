@@ -418,6 +418,31 @@ export interface ThanhToanInput {
   anhBill?: string;
 }
 
+/** Cổng thanh toán online (V79). */
+export type OnlineProvider = 'vnpay' | 'momo';
+
+/** Link / QR vừa tạo cho khách trả qua cổng. */
+export interface OnlinePayment {
+  txnRef: string;
+  provider: OnlineProvider;
+  amount: Vnd;
+  payUrl: string;
+  qrContent: string | null;
+  expiresAt: string;
+}
+
+/** Trạng thái một lần trả online: pending | paid | failed | expired. */
+export interface OnlinePaymentStatus {
+  txnRef: string;
+  provider: OnlineProvider;
+  amount: Vnd;
+  status: 'pending' | 'paid' | 'failed' | 'expired';
+  gatewayTxnNo: string | null;
+  expiresAt: string | null;
+  /** Đã ghi phiếu thu BN- cho lần trả này. */
+  recorded: boolean;
+}
+
 /** Lý do chặn một thao tác: khoá i18n + tham số, để màn dịch ra chữ.
 
     Không trả câu tiếng Việt vì hàm thuần không biết ngôn ngữ hiện hành; không

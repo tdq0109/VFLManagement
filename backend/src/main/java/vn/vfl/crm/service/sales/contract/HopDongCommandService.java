@@ -608,6 +608,45 @@ public class HopDongCommandService {
         confirmationService.xacNhanDaThanhToan(contractId, "xn:" + khoaThu);
     }
 
+    /** Hợp đồng đủ điều kiện nhận thanh toán online: CLB bán, mã hợp đồng, khách, người thao tác. */
+    public record OnlineCollection(long tenantId, long branchId, String contractNo, String customerName, long userId) {}
+
+    /**
+     * Kiểm trước khi mời khách trả online (VNPAY / MoMo): quyền thu tiền tại CLB bán, hợp đồng chưa đóng và
+     * số tiền không vượt phần còn phải thu — cùng luật với {@link #ghiKhoanThu}, để tiền không về rồi mới bị
+     * từ chối ghi phiếu. {@code amount} null = chỉ kiểm quyền (xem trạng thái).
+     */
+    @Transactional(readOnly = true)
+    public OnlineCollection prepareOnlineCollection(Long contractId, Long amount) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        Order o = c.getOrder();
+        Long branchId = o.getBranch().getId();
+        permissionEvaluator.requirePermission(principal, "PAYMENT_COLLECT", branchId);
+        if (amount != null) {
+            if (amount <= 0) throw new FieldValidationException("amount", "Nhập số tiền lớn hơn 0.");
+            if (ContractWorkflow.laDiemDung(c.getWorkflowStatus())) {
+                throw new StateConflictException("INVALID_TRANSITION",
+                        "Hợp đồng " + c.getContractNo() + " đã đóng, không nhận thêm thanh toán.");
+            }
+            BigDecimal con;
+            if ("confirmed".equals(o.getStatus())) {
+                orderRepository.flush();
+                con = congNoService.conThuDuoc(principal.getActiveTenantId(), o.getId());
+            } else {
+                con = tongHopDong(o.getId()).subtract(daThu(o.getId()).add(choXacMinh(o.getId())))
+                        .max(BigDecimal.ZERO);
+            }
+            if (BigDecimal.valueOf(amount).compareTo(con) > 0) {
+                throw new FieldValidationException("amount", "Hợp đồng " + c.getContractNo()
+                        + " chỉ còn phải thu " + con.toBigInteger() + "đ.");
+            }
+        }
+        var kh = o.getCustomer();
+        return new OnlineCollection(principal.getActiveTenantId(), branchId, c.getContractNo(),
+                kh == null ? "Khách lẻ" : kh.getFullName(), principal.getUserId());
+    }
+
     /** Kết quả ghi một khoản thu: khoản thu, có phải vừa tạo không, và loại thanh toán của dòng (mẫu biên nhận). */
     public record KhoanThuMoi(Payment payment, boolean moi, String loaiThanhToan) {}
 

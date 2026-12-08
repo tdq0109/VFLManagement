@@ -15,6 +15,7 @@ import type { TaiKhoanNhanTien } from '@/lib/api/types';
 import { BienNhanNut } from '@/features/tien';
 import { useCongNoHopDong } from '@/features/tien/hooks/useTien';
 import { ChonAnhBill, OSoBienNhan, useKiemSoBienNhan } from '@/features/phieu-thu/components';
+import { OnlinePaymentPanel } from './OnlinePaymentPanel';
 import { coTheThuTien, conPhaiThu } from '../hop-dong';
 import { lyDoThanhChu } from '../lyDo';
 import type { HopDong, LyDoChan, ThanhToanInput } from '../types';
@@ -218,6 +219,9 @@ export function ThuTienForm({
       {coBill ? (
         <ChonAnhBill value={anhBill} onChange={setAnhBill} error={fieldErrors.anhBill} disabled={submitting} />
       ) : null}
+
+      {/* V79: khách trả qua VNPAY / MoMo — tiền về thì phiếu thu tự ghi, không cần bấm nút bên dưới. */}
+      <OnlinePaymentPanel contractId={hopDong.id} amount={soTien} blocked={lyDo !== null} />
 
       {/* `lyDo` là LÝ DO (khoá + tham số) do `viSaoKhongThu()` trả về. */}
       {lyDo ? <p className="text-xs text-warn">{lyDoThanhChu(t, lyDo)}</p> : null}
