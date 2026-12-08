@@ -164,25 +164,25 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
 
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('lichPt.cauHinh.moCheckIn')} htmlFor="ch-mo" hint={t('lichPt.cauHinh.moCheckInGoiY')}>
-            <input id="ch-mo" type="number" min={0} max={1440} step={5} className="field text-sm" value={mo} onChange={(e) => setMo(e.target.value)} />
+            <input id="ch-mo" type="number" min={0} max={1440} step={5} className="field xl:text-sm" value={mo} onChange={(e) => setMo(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.anHan')} htmlFor="ch-an" hint={t('lichPt.cauHinh.anHanGoiY')}>
-            <input id="ch-an" type="number" min={0} max={240} step={5} className="field text-sm" value={anHan} onChange={(e) => setAnHan(e.target.value)} />
+            <input id="ch-an" type="number" min={0} max={240} step={5} className="field xl:text-sm" value={anHan} onChange={(e) => setAnHan(e.target.value)} />
           </FormField>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('lichPt.cauHinh.maxAdvance')} htmlFor="ch-max-advance" hint={t('lichPt.cauHinh.maxAdvanceHint')}>
-            <input id="ch-max-advance" type="number" min={1} max={365} className="field text-sm" value={maxAdvance} onChange={(e) => setMaxAdvance(e.target.value)} />
+            <input id="ch-max-advance" type="number" min={1} max={365} className="field xl:text-sm" value={maxAdvance} onChange={(e) => setMaxAdvance(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.maxDaily')} htmlFor="ch-max-daily" hint={t('lichPt.cauHinh.maxDailyHint')}>
-            <input id="ch-max-daily" type="number" min={1} max={20} className="field text-sm" value={maxDaily} onChange={(e) => setMaxDaily(e.target.value)} />
+            <input id="ch-max-daily" type="number" min={1} max={20} className="field xl:text-sm" value={maxDaily} onChange={(e) => setMaxDaily(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.minSession')} htmlFor="ch-min-session" hint={t('lichPt.cauHinh.minSessionHint')}>
-            <input id="ch-min-session" type="number" min={15} max={240} className="field text-sm" value={minSession} onChange={(e) => setMinSession(e.target.value)} />
+            <input id="ch-min-session" type="number" min={15} max={240} className="field xl:text-sm" value={minSession} onChange={(e) => setMinSession(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.gap')} htmlFor="ch-gap" hint={t('lichPt.cauHinh.gapHint')}>
-            <input id="ch-gap" type="number" min={0} max={240} className="field text-sm" value={gap} onChange={(e) => setGap(e.target.value)} />
+            <input id="ch-gap" type="number" min={0} max={240} className="field xl:text-sm" value={gap} onChange={(e) => setGap(e.target.value)} />
           </FormField>
         </div>
 
@@ -209,7 +209,7 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
               max={168}
               step={0.5}
               aria-label={t('lichPt.cauHinh.soGio')}
-              className="field h-8 w-24 py-1 text-sm"
+              className="field h-8 w-24 py-1 xl:text-sm"
               value={hanGio}
               disabled={theoGoi}
               onChange={(e) => setHanGio(e.target.value)}
@@ -236,7 +236,7 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
                 max={168}
                 step={0.5}
                 aria-label={t('lichPt.cauHinh.soGioHuy')}
-                className="field h-8 w-24 py-1 text-sm max-xl:h-10"
+                className="field h-8 w-24 py-1 xl:text-sm max-xl:h-10"
                 value={hanHuyGio}
                 onChange={(e) => setHanHuyGio(e.target.value)}
               />
@@ -556,7 +556,7 @@ export function DatLichDialog({
             <FormField label={t('lichPt.tapThuHv.chonHoiVien')} htmlFor="pt-tim-hv" required>
               <input
                 id="pt-tim-hv"
-                className="field text-sm"
+                className="field xl:text-sm"
                 placeholder={t('lichPt.tapThuHv.timHoiVien')}
                 value={tim}
                 onChange={(e) => setTim(e.target.value)}
@@ -606,7 +606,7 @@ export function DatLichDialog({
             <FormField label={t('lichPt.dat.chonLead')} htmlFor="pt-tim-lead" required>
               <input
                 id="pt-tim-lead"
-                className="field text-sm"
+                className="field xl:text-sm"
                 placeholder={t('lichPt.dat.timLead')}
                 value={tim}
                 onChange={(e) => setTim(e.target.value)}
@@ -697,7 +697,7 @@ export function DatLichDialog({
           <FormField label={t('lichPt.dat.chonKhach')} htmlFor="pt-tim" required>
             <input
               id="pt-tim"
-              className="field text-sm"
+              className="field xl:text-sm"
               placeholder={t('lichPt.dat.timKhach')}
               value={tim}
               onChange={(e) => setTim(e.target.value)}
@@ -750,10 +750,10 @@ export function DatLichDialog({
             />
           </FormField>
           <FormField label={t('lichPt.dat.batDau')} htmlFor="pt-bd" required>
-            <NgayGioInput id="pt-bd" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
+            <NgayGioInput id="pt-bd" className="field xl:text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
           </FormField>
           <FormField label={t('lichPt.dat.thoiLuong')} htmlFor="pt-tl">
-            <select id="pt-tl" className="field text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
+            <select id="pt-tl" className="field xl:text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
               {durations.map((p) => (
                 <option key={p} value={p}>
                   {t('lichPt.phut', { so: p })}
@@ -762,7 +762,7 @@ export function DatLichDialog({
             </select>
           </FormField>
           <FormField label={t('lichPt.ghiChu')} htmlFor="pt-gc">
-            <input id="pt-gc" className="field text-sm" value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
+            <input id="pt-gc" className="field xl:text-sm" value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
           </FormField>
         </div>
 
@@ -961,7 +961,7 @@ function KetThucForm({ b, loai, onXong }: { b: BuoiPt; loai: 'hoan-thanh' | 'van
   return (
     <KhungForm tieuDe={t(`lichPt.tt.${loai}`)}>
       <p className="text-xs text-muted">{t(loai === 'hoan-thanh' ? 'lichPt.goiY.hoanThanh' : 'lichPt.goiY.vang')}</p>
-      <input className="field text-sm" placeholder={t('lichPt.ghiChu')} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
+      <input className="field xl:text-sm" placeholder={t('lichPt.ghiChu')} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
       {m.error ? <p className="text-sm text-bad">{loiCua(m.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button
@@ -987,7 +987,7 @@ function DoiLichForm({ b, danhMuc, onXong }: { b: BuoiPt; danhMuc?: DanhMucPt; o
   return (
     <KhungForm tieuDe={t('lichPt.tt.doi-lich')}>
       <div className="grid gap-2 sm:grid-cols-2">
-        <NgayGioInput aria-label={t('lichPt.dat.batDau')} className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} />
+        <NgayGioInput aria-label={t('lichPt.dat.batDau')} className="field xl:text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} />
         <ChonMot
           aria-label={t('lichPt.hlv')}
           giaTri={hlvId}
@@ -995,7 +995,7 @@ function DoiLichForm({ b, danhMuc, onXong }: { b: BuoiPt; danhMuc?: DanhMucPt; o
           muc={hlv.map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
         />
       </div>
-      <input className="field text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+      <input className="field xl:text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {doi.error ? <p className="text-sm text-bad">{loiCua(doi.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button
@@ -1039,7 +1039,7 @@ function HuyForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
           />
         </div>
       ) : null}
-      <input className="field text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+      <input className="field xl:text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {huy.error ? <p className="text-sm text-bad">{loiCua(huy.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button size="sm" variant="danger" disabled={huy.isPending || !lyDo.trim() || (hoiBen && !ben)} onClick={() => huy.mutate({ id: b.id, ghiChu: lyDo.trim(), clbHuy: ben === 'clb' }, { onSuccess: onXong })}>
@@ -1063,14 +1063,14 @@ function OverrideForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
     <KhungForm tieuDe={t('lichPt.tt.override')}>
       <p className="text-xs text-warn">{t('lichPt.goiY.override')}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <select aria-label={t('lichPt.cot.trangThai')} className="field text-sm" value={trangThai} onChange={(e) => setTrangThai(e.target.value as OverrideInput['trangThai'])}>
+        <select aria-label={t('lichPt.cot.trangThai')} className="field xl:text-sm" value={trangThai} onChange={(e) => setTrangThai(e.target.value as OverrideInput['trangThai'])}>
           {TT_OVERRIDE.map((s) => (
             <option key={s} value={s}>
               {t(`lichPt.trangThai.${s}`)}
             </option>
           ))}
         </select>
-        <select aria-label={t('lichPt.override.buoi')} className="field text-sm" value={buoi} onChange={(e) => setBuoi(e.target.value as OverrideInput['buoi'])}>
+        <select aria-label={t('lichPt.override.buoi')} className="field xl:text-sm" value={buoi} onChange={(e) => setBuoi(e.target.value as OverrideInput['buoi'])}>
           {cachBuoi.map((c) => (
             <option key={c} value={c}>
               {t(`lichPt.override.${c}`)}
@@ -1078,7 +1078,7 @@ function OverrideForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
           ))}
         </select>
       </div>
-      <textarea className="field min-h-16 text-sm" placeholder={t('lichPt.override.lyDo')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+      <textarea className="field min-h-16 xl:text-sm" placeholder={t('lichPt.override.lyDo')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {ovr.error ? <p className="text-sm text-bad">{loiCua(ovr.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button

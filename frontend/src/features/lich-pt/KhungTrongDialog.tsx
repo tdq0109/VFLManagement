@@ -65,7 +65,7 @@ export function KhungTrongDialog({
           {!locationId ? (
             <label className="text-xs text-muted">
               {t('xepCa.clb')}
-              <select className="field mt-1 h-9 py-1.5 text-sm" value={clb} onChange={(e) => setClb(e.target.value)}>
+              <select className="field mt-1 h-9 py-1.5 xl:text-sm" value={clb} onChange={(e) => setClb(e.target.value)}>
                 {dsClb.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.ten}
@@ -87,11 +87,11 @@ export function KhungTrongDialog({
           </label>
           <label className="text-xs text-muted">
             {t('lichPt.khung.tuNgay')}
-            <NgayInput className="field mt-1 h-9 py-1.5 text-sm" value={tu} onChange={(e) => e.target.value && setTu(e.target.value)} />
+            <NgayInput className="field mt-1 h-9 py-1.5 xl:text-sm" value={tu} onChange={(e) => e.target.value && setTu(e.target.value)} />
           </label>
           <label className="text-xs text-muted">
             {t('lichPt.khung.thoiLuong')}
-            <select className="field mt-1 h-9 py-1.5 text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
+            <select className="field mt-1 h-9 py-1.5 xl:text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
               {THOI_LUONG.map((p) => (
                 <option key={p} value={p}>
                   {t('lichPt.phut', { so: p })}
