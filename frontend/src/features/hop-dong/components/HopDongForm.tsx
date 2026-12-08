@@ -680,8 +680,8 @@ export function HopDongForm({
           onChange={setDong}
           loiNgay={loiNgay}
           quaKm={dsKmChon
-            .filter((k) => k.tangThang || k.tangBuoi)
-            .map((k) => ({ tangThang: k.tangThang, tangBuoi: k.tangBuoi, sanPhamIds: k.sanPhamIds }))}
+            .filter((k) => k.tangThang || k.tangNgay || k.tangBuoi)
+            .map((k) => ({ tangThang: k.tangThang, tangNgay: k.tangNgay, tangBuoi: k.tangBuoi, sanPhamIds: k.sanPhamIds }))}
         />
       </div>
 

@@ -970,6 +970,12 @@ public class HopDongCommandService {
      * giảm. KHÔNG gồm {@code notes} hay {@code quoteDigest} — sửa ghi chú rồi bấm lại với
      * cùng khoá vẫn là cùng một hợp đồng, còn digest thì được đối chiếu riêng ở bộ tính.
      */
+    private static boolean coTangTay(vn.vfl.crm.dto.sales.OrderItemRequest it) {
+        return (it.getBonusMonths() != null && it.getBonusMonths() > 0)
+                || (it.getBonusDays() != null && it.getBonusDays() > 0)
+                || (it.getBonusSessions() != null && it.getBonusSessions() > 0);
+    }
+
     private static String vanTayYeuCau(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
         StringBuilder sb = new StringBuilder();
         sb.append(req.getBranchId()).append('|').append(req.getCustomerId())
@@ -980,7 +986,13 @@ public class HopDongCommandService {
                   .append(it.getQuantity()).append(':')
                   .append(it.getDiscountRate()).append(':')
                   .append(it.getDiscountAmount()).append(':')
-                  .append(it.getSaleType()).append(';');
+                  .append(it.getSaleType());
+                /* Hand-typed gifts change the contract; only appended when set so older hashes stay the same. */
+                if (coTangTay(it)) {
+                    sb.append(":tang:").append(it.getBonusMonths()).append(':').append(it.getBonusDays())
+                      .append(':').append(it.getBonusSessions());
+                }
+                sb.append(';');
             }
         }
         /* Khách mới đi vào dấu vân tay: gửi lại cùng khoá với một khách khác thì phải là

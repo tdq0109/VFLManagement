@@ -58,6 +58,7 @@ export function KhuyenMaiForm({
     kichHoat: defaultValue?.kichHoat ?? true,
     tangThang: defaultValue?.tangThang ?? 0,
     tangBuoi: defaultValue?.tangBuoi ?? 0,
+    tangNgay: defaultValue?.tangNgay ?? 0,
     quaTang: defaultValue?.quaTang ?? '',
   });
 
@@ -80,6 +81,7 @@ export function KhuyenMaiForm({
       giaTri: chiTang ? 0 : v.giaTri,
       tangThang: v.tangThang || 0,
       tangBuoi: v.tangBuoi || 0,
+      tangNgay: v.tangNgay || 0,
       quaTang: v.quaTang?.trim() || undefined,
       sanPhamIds: v.sanPhamIds && v.sanPhamIds.length > 0 ? v.sanPhamIds : undefined,
     });
@@ -176,7 +178,7 @@ export function KhuyenMaiForm({
         <legend className="px-1 text-sm font-semibold text-ink">
           {chiTang ? t('khuyenMai.qua.tieuDeBatBuoc') : t('khuyenMai.qua.tieuDe')}
         </legend>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
           <FormField label={t('khuyenMai.qua.tangThang')} htmlFor={`${uid}-tt`} error={fieldErrors.tangThang}>
             <input
               id={`${uid}-tt`}
@@ -187,6 +189,18 @@ export function KhuyenMaiForm({
               className="field text-right tabular-nums"
               value={v.tangThang || ''}
               onChange={(e) => set('tangThang', Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+            />
+          </FormField>
+          <FormField label={t('khuyenMai.qua.tangNgay')} htmlFor={`${uid}-tn`} error={fieldErrors.tangNgay}>
+            <input
+              id={`${uid}-tn`}
+              type="number"
+              min={0}
+              max={366}
+              inputMode="numeric"
+              className="field text-right tabular-nums"
+              value={v.tangNgay || ''}
+              onChange={(e) => set('tangNgay', Math.max(0, Math.floor(Number(e.target.value) || 0)))}
             />
           </FormField>
           <FormField label={t('khuyenMai.qua.tangBuoi')} htmlFor={`${uid}-tb`} error={fieldErrors.tangBuoi}>

@@ -333,6 +333,8 @@ export const LOAI_GIAM_ORDER: LoaiGiam[] = ['phan-tram', 'so-tien', 'tang-kem'];
 export interface QuaTangKem {
   tangThang?: number;
   tangBuoi?: number;
+  /** V80 — gift days. */
+  tangNgay?: number;
   quaTang?: string;
 }
 

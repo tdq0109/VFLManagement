@@ -142,6 +142,12 @@ export interface DongHopDong {
   tangThang?: number;
   tangBuoi?: number;
   quaTang?: string;
+  /** V80 — gift days of the line (inside `soNgay`). */
+  tangNgay?: number;
+  /** V80 — hand-typed gifts (part of tangThang / tangNgay / tangBuoi); sent as items[].bonus*. */
+  tangTayThang?: number;
+  tangTayNgay?: number;
+  tangTayBuoi?: number;
 }
 
 export interface NguoiThamGiaHopDong {
