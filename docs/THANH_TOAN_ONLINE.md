@@ -19,7 +19,7 @@ Nhân viên tạo link hoặc mã QR trên phiếu thu hợp đồng; khách tr�
 Một merchant cho cả công ty. Biến trống thì tạo link báo "chưa cấu hình cổng".
 
 ## Triển khai
-- Chạy migration V79.
+- Chạy migration V80.
 - Caddy: đường `/api/v1/integrations/*` phải đi thẳng vào backend như `/api/v1/tich-hop/*` (đã sửa `deploy/Caddyfile` và `deploy/test/test.caddy`; trên VPS sửa tay rồi `caddy reload`).
 - Đăng ký địa chỉ IPN với cổng: VNPAY `…/api/v1/integrations/vnpay/ipn`; MoMo gửi `ipnUrl` theo từng giao dịch.
 - Mã giao dịch có dạng `VFL<mã tenant>-<14 ký tự>`; IPN tra tenant từ tiền tố. Chữ ký được kiểm trước khi tra.

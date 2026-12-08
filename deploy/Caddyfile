@@ -7,7 +7,7 @@
 	encode zstd gzip
 	# V60: webhook thiết bị (face-bridge) đi THẲNG vào backend — giữ nguyên byte của thân để kiểm chữ ký HMAC.
 	@webhook path /api/v1/tich-hop/* /api/v1/integrations/*
-	# V79: VNPAY / MoMo gọi IPN vào /api/v1/integrations/* — cùng đường thẳng vào backend.
+	# V80: VNPAY / MoMo gọi IPN vào /api/v1/integrations/* — cùng đường thẳng vào backend.
 	handle @webhook {
 		request_body {
 			max_size 1MB

@@ -418,7 +418,7 @@ export interface ThanhToanInput {
   anhBill?: string;
 }
 
-/** Cổng thanh toán online (V79). */
+/** Cổng thanh toán online (V80). */
 export type OnlineProvider = 'vnpay' | 'momo';
 
 /** Link / QR vừa tạo cho khách trả qua cổng. */

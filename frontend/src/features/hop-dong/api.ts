@@ -390,7 +390,7 @@ export const hopDongApi = {
     });
   },
 
-  /** Tạo link + QR để khách trả qua VNPAY / MoMo (V79). */
+  /** Tạo link + QR để khách trả qua VNPAY / MoMo (V80). */
   createOnlinePayment(id: string, amount: number, provider: OnlineProvider): Promise<OnlinePayment> {
     return api.post<OnlinePayment>(`${BASE}/${id}/online-payments`, { amount, provider });
   },

@@ -1,5 +1,5 @@
 -- =============================================================================
--- V79 — Thanh toán online qua VNPAY / MoMo (nhân viên tạo link hoặc QR trên phiếu thu hợp đồng).
+-- V80 — Thanh toán online qua VNPAY / MoMo (nhân viên tạo link hoặc QR trên phiếu thu hợp đồng).
 --
 -- Mỗi dòng là một lần khách được mời trả. Cổng báo tiền về (IPN) → status = 'paid'; nhân viên (hoặc màn
 -- thu tiền tự động) ghi phiếu thu BN- qua đường thu tiền hợp đồng sẵn có, rồi đóng dấu recorded_at.
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS public.online_payment_intents (
 );
 CREATE INDEX IF NOT EXISTS ix_online_payment_intents_contract
     ON public.online_payment_intents (tenant_id, contract_id, created_at DESC);
-COMMENT ON TABLE public.online_payment_intents IS 'Lần mời khách trả qua VNPAY / MoMo (V79).';
+COMMENT ON TABLE public.online_payment_intents IS 'Lần mời khách trả qua VNPAY / MoMo (V80).';
 COMMENT ON COLUMN public.online_payment_intents.txn_ref IS 'Mã giao dịch gửi cổng: VFL<tenant>-<ngẫu nhiên>; IPN tra tenant từ tiền tố.';
 COMMENT ON COLUMN public.online_payment_intents.recorded_at IS 'Đã ghi phiếu thu BN- cho lần trả này.';
 

@@ -260,7 +260,7 @@ export function useLuuLichTraGop() {
   );
 }
 
-/** Tạo link / QR VNPAY hoặc MoMo cho khách (V79). Chưa ghi gì vào sổ: tiền về mới ghi phiếu thu. */
+/** Tạo link / QR VNPAY hoặc MoMo cho khách (V80). Chưa ghi gì vào sổ: tiền về mới ghi phiếu thu. */
 export function useCreateOnlinePayment() {
   const baoLoi = useBaoLoiGhi();
   return useMutation({

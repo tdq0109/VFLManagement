@@ -123,7 +123,7 @@ app:
     tenant: ${CRM_UNG_DUNG_TENANT:}
     tai-khoan: ${CRM_UNG_DUNG_TAI_KHOAN:}
     ma-dang-nhap-thu: ${CRM_UNG_DUNG_MA_DANG_NHAP_THU:}
-  # V79: thanh toán online VNPAY / MoMo. Trống = tắt (tạo link báo "chưa cấu hình"). Một merchant cho cả công ty;
+  # V80: thanh toán online VNPAY / MoMo. Trống = tắt (tạo link báo "chưa cấu hình"). Một merchant cho cả công ty;
   # khoá chỉ đặt bằng biến môi trường, không ghi vào repo. public-base-url là địa chỉ công khai của backend
   # (cổng gọi IPN và chuyển khách về đây), ví dụ https://crm.example.vn.
   online-payment:
