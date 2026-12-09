@@ -55,6 +55,7 @@ import java.util.Map;
         HrParameterController.class,
         MeController.class,
         TenantAdminController.class,
+        vn.vfl.crm.controller.membership.BulkExtensionController.class,
         /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,
            nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */
         SanPhamController.class,
@@ -69,6 +70,7 @@ public class ProblemDetailsHandler {
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
             Map.entry("uq_pt_session_reviews_booking", "Buổi này đã được xác nhận."),
+            Map.entry("uq_bulk_extension_items", "Gói đã có trong lệnh gia hạn này."),
             Map.entry("ix_v2_035", "CCCD này đã thuộc hồ sơ khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),
