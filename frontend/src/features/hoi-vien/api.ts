@@ -139,6 +139,7 @@ interface MembershipWire {
   membershipNo: string;
   orderItemId?: string | number | null;
   productName: string;
+  productType?: string | null;
   status?: string | null;
   activatedAt?: string | null;
   validFrom?: string | null;
@@ -453,6 +454,7 @@ export function mapMembershipPackage(wire: MembershipWire): MembershipPackage {
     membershipNo: wire.membershipNo,
     orderItemId: wire.orderItemId == null ? undefined : String(wire.orderItemId),
     productName: wire.productName,
+    productType: wire.productType ?? undefined,
     status: mapPackageStatus(wire.status),
     activatedAt: wire.activatedAt ?? undefined,
     validFrom: wire.validFrom ?? undefined,

@@ -29,6 +29,8 @@ interface Props {
       trong phạm vi, khớp đúng cách backend chụp xuống `order_items.bonus_months / bonus_sessions`
       (gói PT: mỗi buổi tặng thêm 4 ngày hạn dùng). 31/10: nhiều chương trình — quà CỘNG lại theo dòng. */
   quaKm?: readonly QuaKm[];
+  /** Bug log #39: an "extension" contract only sells PT packages — the picker lists PT only. */
+  chiGoiPt?: boolean;
 }
 
 type QuaKm = { tangThang?: number; tangNgay?: number; tangBuoi?: number; sanPhamIds?: string[] };
@@ -41,6 +43,7 @@ export function DongSanPham({
   onChange,
   loiNgay = {},
   quaKm,
+  chiGoiPt = false,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -180,7 +183,7 @@ export function DongSanPham({
             onChange={(e) => setChon(e.target.value)}
           >
             <option value="">{t('hopDong.chonSanPham')}</option>
-            {sanPham.map((sp) => (
+            {sanPham.filter((sp) => !chiGoiPt || sp.loai === 'pt').map((sp) => (
               <option key={sp.id} value={sp.id}>
                 {sp.ten} — {money(sp.giaNiemYet)}
               </option>

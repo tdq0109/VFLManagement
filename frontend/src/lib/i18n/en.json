@@ -1734,6 +1734,7 @@
   "hopDong.loai.new": "New sale",
   "hopDong.loai.renew": "Renewal",
   "hopDong.loai.upgrade": "Upgrade",
+  "hopDong.loai.chiGoiPt": "Extension contracts are for PT packages only.",
   "hopDong.loai.extension": "Extension",
   "nav.hieuSuatCuaToi": "My performance",
   "nav.manLamViec": "Workspace",

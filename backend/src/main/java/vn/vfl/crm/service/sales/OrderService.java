@@ -246,6 +246,7 @@ public class OrderService {
                 qua = qua.cong(q);
             }
             kiemTangTay(itemReq, pv, lineNo - 1);
+            kiemGiaHan(req, pv, lineNo - 1);
             int tangThang = (itemReq.getBonusMonths() != null ? itemReq.getBonusMonths() : 0) + qua.thang();
             int tangNgay = (itemReq.getBonusDays() != null ? itemReq.getBonusDays() : 0) + qua.ngay();
             int tangBuoi = (itemReq.getBonusSessions() != null ? itemReq.getBonusSessions() : 0) + qua.buoi();
@@ -316,6 +317,17 @@ public class OrderService {
         }
         if (req.getBonusDays() != null && req.getBonusDays() > 0 && !coHan) {
             throw new FieldValidationException("items[" + index + "].bonusDays", "Sản phẩm này không có hạn dùng để tặng ngày.");
+        }
+    }
+
+    /** Bug log #39: an "extension" contract may only sell PT packages. */
+    private static void kiemGiaHan(CreateOrderRequest req, ProductVersion pv, int index) {
+        if (vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType.from(req.getContractType())
+                != vn.vfl.crm.service.sales.pricing.ContractPricing.ContractType.EXTENSION) return;
+        String loai = pv.getProduct() == null ? null : pv.getProduct().getProductType();
+        if (!vn.vfl.crm.service.membership.GiaHanLuat.LOAI_DUOC_GIA_HAN.equals(loai)) {
+            throw new FieldValidationException("items[" + index + "].productVersionId",
+                    "Hợp đồng gia hạn chỉ dùng cho gói PT.");
         }
     }
 

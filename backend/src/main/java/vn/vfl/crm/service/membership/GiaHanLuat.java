@@ -91,6 +91,16 @@ public final class GiaHanLuat {
         return null;
     }
 
+    /** Product type that may be extended (bug log #39): requests, "extension" contracts and addenda. */
+    public static final String LOAI_DUOC_GIA_HAN = "pt_package";
+
+    /** Whether the package was sold from a PT product — only those can be extended. */
+    public static boolean laGoiPt(vn.vfl.crm.entity.membership.Membership m) {
+        var item = m.getOrderItem();
+        return item != null && item.getProductVersion() != null && item.getProductVersion().getProduct() != null
+                && LOAI_DUOC_GIA_HAN.equals(item.getProductVersion().getProduct().getProductType());
+    }
+
     public static int hanMucTuDuyet(ThamSoGoi thamSo, Long tenantId) {
         return thamSo == null ? ThamSoGoi.MAC_DINH_GIA_HAN_TU_DUYET : thamSo.giaHanTuDuyetToiDa(tenantId);
     }
