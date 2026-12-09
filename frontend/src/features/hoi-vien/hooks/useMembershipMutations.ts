@@ -6,6 +6,7 @@ import { useMotLuot } from '@/lib/query/motLuot';
 import { keys } from '@/lib/query/keys';
 import { hoiVienApi } from '../api';
 import type {
+  BulkExtensionInput,
   CaiDatGoi,
   ChangeDecisionCommand,
   ChangeRequestSubmitCommand,
@@ -143,6 +144,20 @@ export function useSavePackageSettings() {
   return useMembershipMutation({
     mutationFn: (input: CaiDatGoi) => hoiVienApi.savePackageSettings(input),
     successKey: 'membership.caiDat.daLuu',
+  });
+}
+
+export function useRunBulkExtension() {
+  return useMembershipMutation({
+    mutationFn: (input: BulkExtensionInput) => hoiVienApi.runBulkExtension(input),
+    successKey: 'membership.giaHanLoat.daChay',
+  });
+}
+
+export function useRevertBulkExtension() {
+  return useMembershipMutation({
+    mutationFn: (variables: { id: string; reason: string }) => hoiVienApi.revertBulkExtension(variables.id, variables.reason),
+    successKey: 'membership.giaHanLoat.daHuy',
   });
 }
 

@@ -1,4 +1,4 @@
-import type { ThamSoBaoPhi } from '../types';
+import type { BulkExtensionInput, ThamSoBaoPhi } from '../types';
 import { useQuery } from '@tanstack/react-query';
 import { keys } from '@/lib/query/keys';
 import { hoiVienApi } from '../api';
@@ -192,5 +192,20 @@ export function useExpiringPackages(
     queryFn: () => hoiVienApi.expiringSoon(withinDays, page, params.pageSize),
     enabled,
     retry: false,
+  });
+}
+
+export function useBulkExtensionPreview(input: BulkExtensionInput, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.hoiVien.all, 'bulk-extension-preview', input] as const,
+    queryFn: () => hoiVienApi.bulkExtensionPreview(input),
+    enabled,
+  });
+}
+
+export function useBulkExtensions(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [...keys.hoiVien.all, 'bulk-extensions', page, pageSize] as const,
+    queryFn: () => hoiVienApi.bulkExtensions(page, pageSize),
   });
 }

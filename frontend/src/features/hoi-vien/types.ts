@@ -612,3 +612,37 @@ export interface RenewalResult {
   nextStep: string;
 }
 
+
+/* Bulk extension (bug log #40): add days to every running package of the chosen clubs. */
+export type BulkExtensionKind = 'membership' | 'pt_package' | 'all';
+
+export interface BulkExtensionInput {
+  packageKind: BulkExtensionKind;
+  /** Empty = every club. */
+  branchIds: string[];
+  days: number;
+  reason: string;
+}
+
+export interface BulkExtensionPreview {
+  membershipCount: number;
+  ptPackageCount: number;
+  total: number;
+}
+
+export interface BulkExtension {
+  id: string;
+  packageKind: BulkExtensionKind;
+  branchIds: string[];
+  branchNames: string[];
+  days: number;
+  reason: string;
+  status: 'applied' | 'reverted';
+  affectedCount: number;
+  appliedBy?: string;
+  appliedAt: string;
+  revertedBy?: string;
+  revertedAt?: string;
+  revertReason?: string;
+  revertedCount?: number;
+}
