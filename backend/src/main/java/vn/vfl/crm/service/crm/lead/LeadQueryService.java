@@ -762,7 +762,8 @@ public class LeadQueryService {
                     vnd(daThu),
                     str(o.getBranch().getId()),
                     phieu == null ? null : str((Long) phieu[3]),
-                    phieu == null ? null : (String) phieu[4]));
+                    phieu == null ? null : (String) phieu[4],
+                    o.getStatus()));
         }
         return out;
     }

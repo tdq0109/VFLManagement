@@ -478,9 +478,9 @@ export function HopDongForm({
                 onChange={(e) => datKhachMoi('gioiTinh', e.target.value)}
               >
                 <option value="">—</option>
-                <option value="nam">{t('gioiTinh.nam')}</option>
-                <option value="nu">{t('gioiTinh.nu')}</option>
-                <option value="khac">{t('gioiTinh.khac')}</option>
+                <option value="nam">{t('hoiVien.gioiTinh.nam')}</option>
+                <option value="nu">{t('hoiVien.gioiTinh.nu')}</option>
+                <option value="khac">{t('hoiVien.gioiTinh.khac')}</option>
               </select>
             </FormField>
             <FormField label={t('chung.diaChi')} htmlFor={`${uid}-km-dc`}>

@@ -3,7 +3,7 @@ import type { BangDoiSoat, DongChiTiet, KetQuaKichHoatDenHan, MaTinHieu } from '
 
 /* Nơi duy nhất biết đường dẫn của nhóm Đối soát.
 
-   Quyền là `SETTINGS_MANAGE` ở cấp ĐƠN VỊ, không cấp CLB: số liệu ở đây gộp tiền, hợp đồng và
+   Quyền là `RECONCILIATION_VIEW` ở cấp ĐƠN VỊ, không cấp CLB: số liệu ở đây gộp tiền, hợp đồng và
    gói của toàn đơn vị, nên một trưởng CLB xem được là xem được doanh thu CLB khác. Xem javadoc
    DoiSoatService. */
 
