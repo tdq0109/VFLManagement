@@ -135,7 +135,7 @@ export function DoiSoatScreen() {
   const t = useT();
   const actor = useSession();
 
-  const duocXem = coQuyenTaiClb(actor, 'SETTINGS_MANAGE', null);
+  const duocXem = coQuyenTaiClb(actor, 'RECONCILIATION_VIEW', null);
   const duocChay = coQuyenTaiClb(actor, 'MEMBERSHIP_ACTIVATION_RETRY', null);
 
   const [dangMo, setDangMo] = useState<MaTinHieu | null>(null);

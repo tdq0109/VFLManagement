@@ -108,12 +108,14 @@ export const NAV: readonly NavItem[] = [
 
      Quyền cấp ĐƠN VỊ, không cấp CLB — số liệu gộp tiền và hợp đồng của toàn đơn vị, nên một
      trưởng CLB xem được là xem được doanh thu CLB khác. Khớp `requirePermission(..., null)`
-     ở DoiSoatService. */
+     ở DoiSoatService.
+     Gated on RECONCILIATION_VIEW (V15), the code the backend checks: it used to say
+     SETTINGS_MANAGE, so holders of that code saw the menu and got refused on open. */
   {
     labelKey: 'nav.doiSoat',
     href: '/doi-soat',
     nhom: 'tongQuan',
-    permissionTenantAny: ['SETTINGS_MANAGE'],
+    permissionTenantAny: ['RECONCILIATION_VIEW'],
   },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
      /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
