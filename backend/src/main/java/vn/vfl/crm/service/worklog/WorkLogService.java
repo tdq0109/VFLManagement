@@ -184,7 +184,8 @@ public class WorkLogService {
             WorkLog l = logs.get(e.getId());
             return new WorkLogViews.TeamRow(String.valueOf(e.getId()), e.getFullName(), l == null ? null : l.getTemplate(),
                     l == null ? "none" : l.getStatus(), l == null ? null : l.getSubmittedAt(),
-                    overdue.getOrDefault(e.getId(), 0L).intValue());
+                    overdue.getOrDefault(e.getId(), 0L).intValue(), l == null ? null : l.getWorkDone(),
+                    l == null ? null : l.getSupportNeeded());
         }).toList();
         int submitted = (int) rows.stream().filter(r -> "submitted".equals(r.status())).count();
         return new WorkLogViews.TeamDay(day.toString(), String.valueOf(branch), submitted, rows);

@@ -190,6 +190,7 @@ export const keys = {
     all: ['work-log'] as const,
     day: (date: string) => ['work-log', 'day', date] as const,
     plan: ['work-log', 'plan'] as const,
+    team: (branchId: string, date: string) => ['work-log', 'team', branchId, date] as const,
   },
   /* Attendance (V69): shift monitor and an employee's punches of a day. */
   attendance: {

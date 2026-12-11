@@ -264,6 +264,8 @@ export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.lopNhom', href: '/lop-nhom', nhom: 'lichLop', permissionAny: ['CLASS_MANAGE', 'CLASS_BOOK'] },
   /* "Của tôi" (S-08): every signed-in employee — own leave / day off, attendance, schedule. No permission. */
   { labelKey: 'nav.me', href: '/me', nhom: 'nhanSu' },
+  /* Team work log (V83): who submitted the daily log, who has overdue tasks — managers with HR_VIEW. */
+  { labelKey: 'nav.workLogTeam', href: '/work-log/team', nhom: 'nhanSu', permissionAny: ['HR_VIEW'] },
   /* Nhóm "Nhân sự": Nhân viên · Tài khoản · Vai trò & quyền · Máy chấm công khuôn mặt. */
   {
     labelKey: 'nav.nhanVien',

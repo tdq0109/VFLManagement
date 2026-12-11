@@ -30,9 +30,13 @@ public final class WorkLogViews {
 
     public record TaskDoneInput(boolean done) {}
 
-    /** One row of the manager's view: who has submitted the log of the day and who is behind on tasks. */
+    /**
+     * One row of the manager's view: who has submitted the log of the day, what it says, and who is behind on
+     * tasks. A draft is shown too, so the manager sees work in progress before the end of the shift.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record TeamRow(String employeeId, String fullName, String template, String status,
-                          OffsetDateTime submittedAt, int overdueCount) {}
+                          OffsetDateTime submittedAt, int overdueCount, String workDone, String supportNeeded) {}
 
     public record TeamDay(String date, String branchId, int submitted, List<TeamRow> rows) {}
 }

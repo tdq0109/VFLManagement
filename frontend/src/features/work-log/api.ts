@@ -1,8 +1,8 @@
 import { api } from '@/lib/api';
-import type { DailyPlan, TaskInput, TaskItem, WorkLogDay, WorkLogInput } from './types';
+import type { DailyPlan, TaskInput, TaskItem, TeamDay, WorkLogDay, WorkLogInput } from './types';
 
 /* The only place that knows the work log endpoints.
-     WorkLogController  @RequestMapping("/api/v1"), paths /me/work-log and /me/daily-plan */
+     WorkLogController  @RequestMapping("/api/v1"), paths /me/work-log, /me/daily-plan and /work-log/team */
 
 const BASE = '/v1/me';
 
@@ -31,5 +31,10 @@ export const workLogApi = {
 
   setDone(id: string, done: boolean): Promise<TaskItem> {
     return api.patch<TaskItem>(`${BASE}/daily-plan/tasks/${encodeURIComponent(id)}`, { done });
+  },
+
+  /** Manager view of a club on a day (HR_VIEW): who submitted, what they wrote, who has overdue tasks. */
+  team(branchId: string, date: string): Promise<TeamDay> {
+    return api.get<TeamDay>('/v1/work-log/team', { query: { branchId, date } });
   },
 };

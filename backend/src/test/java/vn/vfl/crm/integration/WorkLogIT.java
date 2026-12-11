@@ -125,7 +125,17 @@ class WorkLogIT {
         var team = service.team(String.valueOf(b1), today.toString());
         assertThat(team.submitted()).isEqualTo(1);
         assertThat(team.rows()).filteredOn(r -> r.status().equals("submitted")).singleElement()
-                .satisfies(r -> assertThat(r.overdueCount()).isEqualTo(1));
+                .satisfies(r -> {
+                    assertThat(r.overdueCount()).isEqualTo(1);
+                    assertThat(r.workDone()).isEqualTo("Làm việc");
+                });
+        assertThat(team.rows()).as("everyone of the club is listed, written or not")
+                .anySatisfy(r -> assertThat(r.status()).isEqualTo("none"));
+
+        signIn(CustomerScopeFixtures.ROLE_STAFF, "HR_VIEW");
+        assertThatThrownBy(() -> service.team(String.valueOf(world.branch2(TENANT)), null))
+                .as("club outside the caller's scope").isInstanceOf(ProblemException.class)
+                .extracting("status").isEqualTo(403);
     }
 
     private void signIn(int role, String... authorities) {

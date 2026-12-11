@@ -11,6 +11,14 @@ export function useWorkLog(date: string) {
   return useQuery({ queryKey: keys.workLog.day(date), queryFn: () => workLogApi.log(date) });
 }
 
+export function useTeamWorkLog(branchId: string | undefined, date: string) {
+  return useQuery({
+    queryKey: keys.workLog.team(branchId ?? '', date),
+    queryFn: () => workLogApi.team(branchId!, date),
+    enabled: Boolean(branchId),
+  });
+}
+
 export function useDailyPlan() {
   return useQuery({ queryKey: keys.workLog.plan, queryFn: () => workLogApi.plan() });
 }

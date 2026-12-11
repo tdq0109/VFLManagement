@@ -42,3 +42,22 @@ export interface TaskInput {
   content: string;
   dueDate?: string;
 }
+
+/** One person of the club on a day, for the manager. status none = nothing written yet. */
+export interface TeamRow {
+  employeeId: string;
+  fullName: string;
+  template?: WorkLogTemplate;
+  status: WorkLogStatus;
+  submittedAt?: string;
+  overdueCount: number;
+  workDone?: string;
+  supportNeeded?: string;
+}
+
+export interface TeamDay {
+  date: string;
+  branchId: string;
+  submitted: number;
+  rows: TeamRow[];
+}
