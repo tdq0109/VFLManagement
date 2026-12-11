@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { CalendarCheck, CalendarDays, FileText, Fingerprint, Target, Users, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarDays, ClipboardList, FileText, Fingerprint, Target, Users, type LucideIcon } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { visibleNav } from '@/components/shell/navigation';
@@ -24,6 +24,8 @@ const TILES: readonly Tile[] = [
   { href: '/lich-pt', gate: '/lich-pt', labelKey: 'nav.lichPt', hintKey: 'mobile.tile.schedulePtHint', icon: CalendarDays },
   { href: '/lop-nhom', gate: '/lop-nhom', labelKey: 'nav.lopNhom', hintKey: 'mobile.tile.classesHint', icon: Users },
   { href: '/me', gate: '/me', labelKey: 'mobile.tile.me', hintKey: 'mobile.tile.meHint', icon: Fingerprint },
+  /* Every employee keeps a daily plan and log, so it follows the same gate as "Của tôi". */
+  { href: '/m/work-log', gate: '/me', labelKey: 'mobile.tile.workLog', hintKey: 'mobile.tile.workLogHint', icon: ClipboardList },
   { href: '/lead/cua-toi', gate: '/lead/cua-toi', labelKey: 'mobile.tile.myLeads', hintKey: 'mobile.tile.myLeadsHint', icon: Target },
   { href: '/ban-hang/hop-dong', gate: '/ban-hang/hop-dong', labelKey: 'mobile.tile.contracts', hintKey: 'mobile.tile.contractsHint', icon: FileText },
 ];

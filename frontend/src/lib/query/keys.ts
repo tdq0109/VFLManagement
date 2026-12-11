@@ -185,6 +185,12 @@ export const keys = {
     leave: ['my-hr', 'leave'] as const,
     attendance: (date: string) => ['my-hr', 'attendance', date] as const,
   },
+  /* Daily work log and daily plan (V83). */
+  workLog: {
+    all: ['work-log'] as const,
+    day: (date: string) => ['work-log', 'day', date] as const,
+    plan: ['work-log', 'plan'] as const,
+  },
   /* Attendance (V69): shift monitor and an employee's punches of a day. */
   attendance: {
     all: ['attendance'] as const,
@@ -386,6 +392,8 @@ export const AFFECTED_BY = {
   khuonMatThayDoi: [keys.thietBiKhuonMat.all, keys.checkIn.all, keys.tongQuan.all, keys.thongBao.all],
   /* A punch changes the shift monitor and the punch list. */
   attendancePunched: [keys.attendance.all, keys.my.all],
+  /* Saving / submitting the log or changing a task refreshes the log, the plan and the Mobile home. */
+  workLogChanged: [keys.workLog.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
   /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')
