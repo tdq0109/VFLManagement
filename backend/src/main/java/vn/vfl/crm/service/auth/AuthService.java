@@ -395,6 +395,9 @@ public class AuthService {
         Set<String> roleCodes = tenantRoles.stream()
                 .map(tur -> tur.getRole().getCode())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+        /* Kept apart from roleCodes, which also receives the branch roles below: a role held both at
+           tenant level and at a branch must still count as tenant-level (PermissionEvaluator). */
+        Set<String> tenantRoleCodes = Set.copyOf(roleCodes);
 
         // Branch-level roles
         List<UserBranchRole> branchRoles =
@@ -469,7 +472,8 @@ public class AuthService {
                 permissionCodes,
                 branchRoleMap,
                 moiClb.bat(),
-                quyenRieng
+                quyenRieng,
+                tenantRoleCodes
         );
     }
 

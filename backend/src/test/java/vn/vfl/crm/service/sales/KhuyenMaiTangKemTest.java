@@ -77,6 +77,18 @@ class KhuyenMaiTangKemTest {
     }
 
     @Test
+    @DisplayName("Gift days go to membership and PT packages, never to retail products")
+    void giftDaysOnPackagesOnly() {
+        Program days = new Program(11L, "NGAY15", "Tặng 15 ngày", "gift", BigDecimal.ZERO, List.of(),
+                0, 0, null, 15);
+
+        assertThat(days.coQuaTang()).isTrue();
+        assertThat(OrderService.quaChoDong(days, pv(1L, "membership"), true).ngay()).isEqualTo(15);
+        assertThat(OrderService.quaChoDong(days, pv(2L, "pt_package"), true).ngay()).isEqualTo(15);
+        assertThat(OrderService.quaChoDong(days, pv(3L, "retail"), true).ngay()).isZero();
+    }
+
+    @Test
     @DisplayName("Sản phẩm ngoài phạm vi chương trình không nhận quà")
     void ngoaiPhamVi() {
         OrderService.QuaDong qua = OrderService.quaChoDong(TANG, pv(3L, "pt_package"), true);

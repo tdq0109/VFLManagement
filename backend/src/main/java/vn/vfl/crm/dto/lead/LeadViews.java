@@ -95,7 +95,9 @@ public final class LeadViews {
             long daThu,
             String locationId,
             String phieuThuId,
-            String maPhieuThu) {}
+            String maPhieuThu,
+            /* orders.status: "draft" is still a quote, which cannot take a payment yet. */
+            String status) {}
 
     /**
      * Sản phẩm bán được ở bước chốt — bản rút gọn của màn Sản phẩm, phục vụ form

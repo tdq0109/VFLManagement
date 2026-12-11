@@ -96,6 +96,16 @@ public class OrderItem {
     @Column(name = "bonus_months", nullable = false)
     private Integer bonusMonths;
 
+    /** V80: hand-typed part of the gifts above (programme gifts are the rest). */
+    @Column(name = "manual_bonus_months", nullable = false)
+    private Integer manualBonusMonths;
+
+    @Column(name = "manual_bonus_days", nullable = false)
+    private Integer manualBonusDays;
+
+    @Column(name = "manual_bonus_sessions", nullable = false)
+    private Integer manualBonusSessions;
+
     /**
      * Ngày bắt đầu hiệu lực người bán hẹn với khách; {@code null} = từ thời điểm kích hoạt.
      *
@@ -125,6 +135,9 @@ public class OrderItem {
         if (bonusSessions == null) bonusSessions = 0;
         if (bonusDays == null) bonusDays = 0;
         if (bonusMonths == null) bonusMonths = 0;
+        if (manualBonusMonths == null) manualBonusMonths = 0;
+        if (manualBonusDays == null) manualBonusDays = 0;
+        if (manualBonusSessions == null) manualBonusSessions = 0;
     }
 
     @PreUpdate

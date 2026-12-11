@@ -339,7 +339,7 @@ class SauDemoIT {
     // ═══════════════════════════════ PTB-02 loại hình ═══════════════════════════════
 
     @Test
-    @DisplayName("PTB-02: buổi tặng trừ vào số buổi tặng của gói; hết buổi tặng thì chặn")
+    @DisplayName("PTB-02: gift sessions are booked first, then paid sessions of the package")
     void buoiTang() throws Exception {
         long pv = sanPham("PT-991", "pt_package");
         long[] g = goi(khach1, pv, "now() + interval '60 day'", 10, 1);
@@ -356,16 +356,19 @@ class SauDemoIT {
         assertThat(goiPt.buoiTang()).isEqualTo(1);
         assertThat(goiPt.buoiTangConLai()).isEqualTo(1);
 
+        // Staff ask for a paid session, the server still uses the gift one first.
         var buoi = lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
-                mai.atTime(9, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "tang"));
+                mai.atTime(9, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "goi"));
         assertThat(buoi.loaiBuoi()).isEqualTo("tang");
-        assertThatThrownBy(() -> lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
-                mai.atTime(11, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "tang")))
-                .hasMessageContaining("buổi tặng");
-        // Buổi trong gói vẫn đặt được.
+        // Gift sessions used up: the next booking takes a paid session.
         assertThat(lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
                 mai.atTime(13, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, null)).loaiBuoi())
                 .isEqualTo("goi");
+        // Cancelling the gift booking gives the gift session back.
+        lichPt.huy(buoi.id(), new LichPtViews.GhiChu("CLB đổi lịch HLV", true));
+        assertThat(lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
+                mai.atTime(15, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, null)).loaiBuoi())
+                .isEqualTo("tang");
     }
 
     // ═══════════════════════════════ CLS-01…03 ═══════════════════════════════

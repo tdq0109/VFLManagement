@@ -289,8 +289,6 @@ export interface DatLichInput {
   thoiLuongPhut: number;
   locationId?: string;
   ghiChu?: string;
-  /** goi (mặc định) | tang — buổi tặng trừ vào số buổi tặng của gói. */
-  loaiBuoi?: 'goi' | 'tang';
 }
 
 export interface DoiLichInput {

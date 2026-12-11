@@ -45,6 +45,13 @@ public class TenantUserPrincipal implements UserDetails {
      */
     private final Set<String> quyenRieng;
 
+    /**
+     * Roles assigned at tenant level ({@code tenant_user_roles}), before branch roles are merged into
+     * {@link #roles}. {@code null} when unknown (token issued before this claim existed): the
+     * evaluator then falls back to "a role not held at any branch is tenant-level".
+     */
+    private final Set<String> tenantRoles;
+
     private final Collection<? extends GrantedAuthority> authorities;
 
     public TenantUserPrincipal(Long userId, String login, String passwordHash, boolean active,
@@ -70,6 +77,16 @@ public class TenantUserPrincipal implements UserDetails {
                                 Long activeTenantId, String activeTenantCode,
                                 Set<String> roles, Set<String> permissions,
                                 Map<Long, Set<String>> branchRoles, boolean moiClb, Set<String> quyenRieng) {
+        this(userId, login, passwordHash, active, tenants, activeTenantId, activeTenantCode, roles, permissions,
+                branchRoles, moiClb, quyenRieng, null);
+    }
+
+    public TenantUserPrincipal(Long userId, String login, String passwordHash, boolean active,
+                                List<TenantInfo> tenants,
+                                Long activeTenantId, String activeTenantCode,
+                                Set<String> roles, Set<String> permissions,
+                                Map<Long, Set<String>> branchRoles, boolean moiClb, Set<String> quyenRieng,
+                                Set<String> tenantRoles) {
         this.userId = userId;
         this.login = login;
         this.passwordHash = passwordHash;
@@ -82,6 +99,7 @@ public class TenantUserPrincipal implements UserDetails {
         this.branchRoles = branchRoles;
         this.moiClb = moiClb;
         this.quyenRieng = quyenRieng == null ? Set.of() : Set.copyOf(quyenRieng);
+        this.tenantRoles = tenantRoles == null ? null : Set.copyOf(tenantRoles);
 
         // Build Spring Security authorities: ROLE_xxx + permission codes
         Set<GrantedAuthority> auths = new LinkedHashSet<>();

@@ -146,6 +146,10 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
             }
           : {}),
         ...(chenh > 0 ? { discountAmount: chenh } : {}),
+        /* Bug log #12 — gifts typed by hand on the line; programme gifts are added by the backend. */
+        ...(d.tangTayThang ? { bonusMonths: d.tangTayThang } : {}),
+        ...(d.tangTayNgay ? { bonusDays: d.tangTayNgay } : {}),
+        ...(d.tangTayBuoi ? { bonusSessions: d.tangTayBuoi } : {}),
         /* Ngày bắt đầu hiệu lực đi kèm TỪNG DÒNG, vì mỗi dòng sinh ra một gói và ngày bắt đầu
            là thuộc tính của gói (`order_items.requested_start_at`, V16).
 
@@ -194,6 +198,7 @@ function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
       /* Ngày bắt đầu khác = hợp đồng khác: không để lần bấm sau (đã sửa ngày) nhận lại hợp đồng cũ. */
       d.ngayBatDau ?? '',
       (d.nguoiThamGia ?? []).map((n) => n.customerId).join(','),
+      `${d.tangTayThang ?? 0}/${d.tangTayNgay ?? 0}/${d.tangTayBuoi ?? 0}`,
     ].join(':'))
     .join(';');
   const phan = [

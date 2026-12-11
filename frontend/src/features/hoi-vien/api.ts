@@ -1,6 +1,9 @@
 import { api } from '@/lib/api';
 import type { Paged } from '@/lib/api/types';
 import type {
+  BulkExtension,
+  BulkExtensionInput,
+  BulkExtensionPreview,
   ChangeDecisionCommand,
   ChangeRequestSubmitCommand,
   ConfirmedOrderOption,
@@ -139,6 +142,7 @@ interface MembershipWire {
   membershipNo: string;
   orderItemId?: string | number | null;
   productName: string;
+  productType?: string | null;
   status?: string | null;
   activatedAt?: string | null;
   validFrom?: string | null;
@@ -453,6 +457,7 @@ export function mapMembershipPackage(wire: MembershipWire): MembershipPackage {
     membershipNo: wire.membershipNo,
     orderItemId: wire.orderItemId == null ? undefined : String(wire.orderItemId),
     productName: wire.productName,
+    productType: wire.productType ?? undefined,
     status: mapPackageStatus(wire.status),
     activatedAt: wire.activatedAt ?? undefined,
     validFrom: wire.validFrom ?? undefined,
@@ -848,7 +853,22 @@ export const hoiVienApi = {
     const wire = unwrap(await api.get<ApiEnvelope<SpringPageWire<MembershipWire>>>(`${PACKAGE_BASE}/expiring-soon`, { query: { withinDays, page: page - 1, size: pageSize } }));
     return mapSpringPage(wire, mapMembershipPackage);
   },
+  /* Bulk extension (bug log #40), admin only. */
+  bulkExtensionPreview(input: BulkExtensionInput): Promise<BulkExtensionPreview> {
+    return api.post<BulkExtensionPreview>(`${BULK_EXTENSION_BASE}/preview`, input);
+  },
+  runBulkExtension(input: BulkExtensionInput): Promise<BulkExtension> {
+    return api.post<BulkExtension>(BULK_EXTENSION_BASE, input);
+  },
+  bulkExtensions(page: number, pageSize: number): Promise<Paged<BulkExtension>> {
+    return api.get<Paged<BulkExtension>>(BULK_EXTENSION_BASE, { query: { page, pageSize } });
+  },
+  revertBulkExtension(id: string, reason: string): Promise<BulkExtension> {
+    return api.post<BulkExtension>(`${BULK_EXTENSION_BASE}/${id}/revert`, { reason });
+  },
 };
+
+const BULK_EXTENSION_BASE = '/v1/bulk-extensions';
 
 export function isHoiVienProfileStatus(status: HoiVien['trangThai']): status is HoiVienProfileStatus {
   return status === 'dang-hoat-dong' || status === 'bi-khoa' || status === 'luu-tru';

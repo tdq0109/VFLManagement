@@ -1051,25 +1051,15 @@ public class LichPtService {
             int kha = khaDung(n.tenantId, ent);
             if (kha < moiBuoi) throw ProblemException.conflict("Gói không còn buổi để đặt (khả dụng " + kha + ").");
         }
-        /* SRS v2.2 — loại hình buổi: trong gói (mặc định) hoặc buổi tặng (trừ vào buổi tặng của gói). */
-        String loaiBuoi = LeadFlow.trimToNull(in.loaiBuoi()) == null ? "goi" : in.loaiBuoi().trim().toLowerCase();
-        if (!"goi".equals(loaiBuoi) && !"tang".equals(loaiBuoi)) {
-            throw ProblemException.field(400, "Loại buổi không hợp lệ.", "loaiBuoi",
-                    "Chọn buổi trong gói hoặc buổi tặng. Tập thử F0 / FA đặt cho khách tiềm năng.");
-        }
-        if ("tang".equals(loaiBuoi)) {
-            Object[] tg = (Object[]) em.createNativeQuery("""
-                            select (select coalesce(sum(u.delta_units), 0) from usage_ledger u
-                                     where u.entitlement_id = e.id and u.entry_type = 'bonus'),
-                                   """ + SQL_TANG_DA_DUNG + """
-                              from membership_entitlements e where e.tenant_id = :t and e.id = :ent
-                            """).setParameter("t", n.tenantId).setParameter("ent", ent).getSingleResult();
-            long conTang = lng(tg[0]) - lng(tg[1]);
-            if (conTang < moiBuoi) {
-                throw ProblemException.field(409, "Gói không còn buổi tặng.", "loaiBuoi",
-                        "Gói không còn buổi tặng (còn " + Math.max(0, conTang) + ").");
-            }
-        }
+        /* Bug log #11: staff only pick "a session of the package"; gift sessions are used up first,
+           then paid ones. The requested loaiBuoi is ignored. */
+        Object[] tg = (Object[]) em.createNativeQuery("""
+                        select (select coalesce(sum(u.delta_units), 0) from usage_ledger u
+                                 where u.entitlement_id = e.id and u.entry_type = 'bonus'),
+                               """ + SQL_TANG_DA_DUNG + """
+                          from membership_entitlements e where e.tenant_id = :t and e.id = :ent
+                        """).setParameter("t", n.tenantId).setParameter("ent", ent).getSingleResult();
+        String loaiBuoi = lng(tg[0]) - lng(tg[1]) >= moiBuoi ? "tang" : "goi";
         kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
         kiemLuatDat(n, branch, khach, ent, batDau, zone, 0L);

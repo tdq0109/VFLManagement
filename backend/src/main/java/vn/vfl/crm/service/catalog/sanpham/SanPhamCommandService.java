@@ -434,6 +434,7 @@ public class SanPhamCommandService {
                 .discountValue(k.giaTri)
                 .giftMonths(k.tangThang)
                 .giftSessions(k.tangBuoi)
+                .giftDays(k.tangNgay)
                 .giftItem(k.quaTang)
                 .startsOn(k.tuNgay)
                 .endsOn(k.denNgay)
@@ -458,6 +459,7 @@ public class SanPhamCommandService {
         km.setDiscountValue(k.giaTri);
         km.setGiftMonths(k.tangThang);
         km.setGiftSessions(k.tangBuoi);
+        km.setGiftDays(k.tangNgay);
         km.setGiftItem(k.quaTang);
         km.setStartsOn(k.tuNgay);
         km.setEndsOn(k.denNgay);
@@ -769,6 +771,7 @@ public class SanPhamCommandService {
         boolean kichHoat;
         int tangThang;
         int tangBuoi;
+        int tangNgay;
         String quaTang;
         List<Long> productIds = List.of();
     }
@@ -797,13 +800,15 @@ public class SanPhamCommandService {
         /* V48 — quà tặng kèm. Kiểu nào cũng kèm được; "chỉ tặng kèm" thì bắt buộc tặng ít nhất một thứ. */
         k.tangThang = in.tangThang() == null ? 0 : in.tangThang();
         k.tangBuoi = in.tangBuoi() == null ? 0 : in.tangBuoi();
+        k.tangNgay = in.tangNgay() == null ? 0 : in.tangNgay();
         k.quaTang = trimToNull(in.quaTang());
         if (k.tangThang < 0 || k.tangThang > 60) errors.add("tangThang", "Tặng từ 0 đến 60 tháng.");
         if (k.tangBuoi < 0 || k.tangBuoi > 200) errors.add("tangBuoi", "Tặng từ 0 đến 200 buổi.");
+        if (k.tangNgay < 0 || k.tangNgay > 366) errors.add("tangNgay", "Tặng từ 0 đến 366 ngày.");
         if (k.quaTang != null && k.quaTang.length() > 200) errors.add("quaTang", "Vật phẩm tối đa 200 ký tự.");
-        boolean coQua = k.tangThang > 0 || k.tangBuoi > 0 || k.quaTang != null;
+        boolean coQua = k.tangThang > 0 || k.tangNgay > 0 || k.tangBuoi > 0 || k.quaTang != null;
         if ("gift".equals(k.kind) && !coQua) {
-            errors.add("tangThang", "Chọn ít nhất một quà: tháng, buổi hoặc vật phẩm.");
+            errors.add("tangThang", "Chọn ít nhất một quà: tháng, ngày, buổi hoặc vật phẩm.");
         }
 
         /* So sánh bằng BigDecimal, không qua double. Với `giaTri = 100.00000000000001` do một

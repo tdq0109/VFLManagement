@@ -141,7 +141,9 @@ public final class SanPhamViews {
             /* V48 — quà tặng kèm (mọi kiểu đều có thể kèm). 0 / null = không tặng. */
             int tangThang,
             int tangBuoi,
-            String quaTang) {}
+            String quaTang,
+            /* V80 — gift days. */
+            int tangNgay) {}
 
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
 

@@ -148,8 +148,13 @@ class ChangeRequestServiceTest {
         Branch branch = new Branch();
         branch.setId(BRANCH);
         Order order = Order.builder().id(300L).tenant(tenant()).branch(branch).status("confirmed").build();
-        OrderItem item = OrderItem.builder().id(500L).tenant(tenant()).order(order)
-                .descriptionSnapshot("Goi Gym 12T").build();
+        /* Bug log #39: only PT packages can be extended — the shared fixture is a PT package. */
+        vn.vfl.crm.entity.product.Product product = new vn.vfl.crm.entity.product.Product();
+        product.setProductType("pt_package");
+        ProductVersion pv = new ProductVersion();
+        pv.setProduct(product);
+        OrderItem item = OrderItem.builder().id(500L).tenant(tenant()).order(order).productVersion(pv)
+                .descriptionSnapshot("Goi PT 24 buoi").build();
         return Membership.builder().id(MEMBERSHIP).tenant(tenant()).orderItem(item)
                 .membershipNo("MEM-001042").status("active")
                 .validUntil(OffsetDateTime.of(2027, 2, 1, 0, 0, 0, 0, ZoneOffset.ofHours(7)))
@@ -180,6 +185,22 @@ class ChangeRequestServiceTest {
     // ═══════════════════════════════════════════════════════════════════
     // Typed validation
     // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("bug log #39: extension request on a non-PT package is refused and nothing is saved")
+    void extensionOnlyForPtPackages() {
+        Membership gym = membership();
+        gym.getOrderItem().getProductVersion().getProduct().setProductType("membership");
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(gym));
+
+        assertThatThrownBy(() -> service.submit(extensionCommand()))
+                .isInstanceOf(ProblemException.class)
+                .satisfies(e -> {
+                    assertThat(((ProblemException) e).getCode()).isEqualTo("EXTENSION_PT_ONLY");
+                    assertThat(((ProblemException) e).getStatus()).isEqualTo(409);
+                });
+        verify(changeRequestRepository, never()).save(any());
+    }
 
     @Test
     @DisplayName("extension without a proposed date is a field error, not a constraint violation")

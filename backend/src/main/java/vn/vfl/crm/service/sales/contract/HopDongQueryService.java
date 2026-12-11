@@ -478,7 +478,11 @@ public class HopDongQueryService {
                         .max(OffsetDateTime::compareTo).orElse(null)),
                 duongHoacNull(i.getBonusMonths()),
                 duongHoacNull(i.getBonusSessions()),
-                i.getGiftDescription() == null || i.getGiftDescription().isBlank() ? null : i.getGiftDescription());
+                i.getGiftDescription() == null || i.getGiftDescription().isBlank() ? null : i.getGiftDescription(),
+                duongHoacNull(i.getBonusDays()),
+                duongHoacNull(i.getManualBonusMonths()),
+                duongHoacNull(i.getManualBonusDays()),
+                duongHoacNull(i.getManualBonusSessions()));
     }
 
     private static Integer duongHoacNull(Integer n) {

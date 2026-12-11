@@ -57,6 +57,8 @@ function toIsoOffset(value: string): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+const CHANGE_TYPES: readonly MembershipChangeType[] = ['extension', 'transfer', 'upgrade', 'cancellation', 'free_activation'];
+
 export function MembershipRequestsPanel({
   membership,
   eligibility,
@@ -97,7 +99,11 @@ export function MembershipRequestsPanel({
   const [cancelFreezeItem, setCancelFreezeItem] = useState<MembershipFreeze | null>(null);
   const [cancelFreezeReason, setCancelFreezeReason] = useState('');
   const [showChange, setShowChange] = useState(false);
-  const [changeType, setChangeType] = useState<MembershipChangeType>('extension');
+  const [selectedChangeType, setChangeType] = useState<MembershipChangeType>('extension');
+  /* Bug log #39: only PT packages can be extended. The panel is not remounted per package, so the
+     selected type falls back to transfer when extension is not allowed for this package. */
+  const changeTypes = CHANGE_TYPES.filter((value) => value !== 'extension' || membership.productType === 'pt_package');
+  const changeType: MembershipChangeType = changeTypes.includes(selectedChangeType) ? selectedChangeType : 'transfer';
   const [reason, setReason] = useState('');
   const [soNgay, setSoNgay] = useState('');
   const [effectiveAt, setEffectiveAt] = useState('');
@@ -275,7 +281,7 @@ export function MembershipRequestsPanel({
           <VungNhap className="space-y-3 border-b border-line pb-4">
             <FormField label={t('membership.change.type')} htmlFor="change-type" required>
               <select id="change-type" className="field" value={changeType} onChange={(event) => { setChangeType(event.target.value as MembershipChangeType); changePayloadChanged(); }}>
-                {(['extension', 'transfer', 'upgrade', 'cancellation', 'free_activation'] as const).map((value) => <option key={value} value={value}>{t(`membership.change.type.${value}`)}</option>)}
+                {changeTypes.map((value) => <option key={value} value={value}>{t(`membership.change.type.${value}`)}</option>)}
               </select>
             </FormField>
             {changeType === 'extension' ? <FormField label={t('membership.xemPhi.soNgay')} htmlFor="change-days" error={changeFields.extensionDays ?? changeFields.proposedValidUntil} required><input id="change-days" type="number" min={1} max={3650} step={1} inputMode="numeric" className="field" value={soNgay} onChange={(event) => { setSoNgay(event.target.value); changePayloadChanged(); }} /></FormField> : null}

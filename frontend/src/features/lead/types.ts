@@ -144,6 +144,8 @@ export interface HopDongRutGon {
   /** payments.id của phiếu thu làm lead chuyển won. */
   phieuThuId?: string;
   maPhieuThu?: string;
+  /** orders.status — 'draft' means still a quote: sell it on the Contracts screen before collecting. */
+  status?: string;
 }
 
 /* ---------- Lead ---------- */

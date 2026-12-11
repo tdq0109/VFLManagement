@@ -181,6 +181,37 @@ class ContractDraftEditIT {
     }
 
     @Test
+    @DisplayName("Bug log #12: programme gift days + hand-typed months/days add up; the typed part is kept apart")
+    void giftDaysAndTypedGifts() throws Exception {
+        long km;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            km = mot(st, "INSERT INTO promotions (tenant_id, code, name, discount_kind, discount_value, gift_days,"
+                    + " starts_on, ends_on, applies_new, applies_renew) VALUES (" + TENANT + ", 'NGAY10',"
+                    + " 'Tặng 10 ngày', 'gift', 0, 10, current_date - 1, current_date + 30, true, true) RETURNING id");
+        }
+        var tao = goiLe();
+        tao.setDiscountSource("program");
+        tao.setPromotionIds(List.of(String.valueOf(km)));
+        tao.getItems().get(0).setBonusMonths(2);
+        tao.getItems().get(0).setBonusDays(5);
+        long id = Long.parseLong(commandService.tao(tao, null).id());
+
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            String donId = chuoi(st, "SELECT order_id FROM contracts WHERE id = " + id);
+            assertThat(chuoi(st, "SELECT bonus_months || '|' || bonus_days || '|' || manual_bonus_months || '|'"
+                    + " || manual_bonus_days FROM order_items WHERE order_id = " + donId))
+                    .isEqualTo("2|15|2|5");
+        }
+
+        // A gift session on a membership line is refused: it would never be used.
+        var sai = goiLe();
+        sai.getItems().get(0).setBonusSessions(1);
+        assertThatThrownBy(() -> commandService.capNhat(id, sai))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class)
+                .hasMessageContaining("gói PT");
+    }
+
+    @Test
     @DisplayName("sau chốt bán: 409 INVALID_TRANSITION")
     void sauChotBan() {
         long id = Long.parseLong(commandService.tao(goiLe(), null).id());

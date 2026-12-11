@@ -87,7 +87,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     permissions != null ? new LinkedHashSet<>(permissions) : Set.of(),
                     readBranchRoles(claims.get("branchRoles")),
                     Boolean.TRUE.equals(claims.get("moiClb", Boolean.class)),
-                    quyenRieng(claims.get("quyenRieng"))
+                    quyenRieng(claims.get("quyenRieng")),
+                    tenantRoles(claims.get("tenantRoles"))
             );
 
             UsernamePasswordAuthenticationToken authentication =
@@ -171,6 +172,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         Set<String> out = new LinkedHashSet<>();
         for (Object o : ds) {
             if (o instanceof String ma && !ma.isBlank()) out.add(ma);
+        }
+        return out;
+    }
+
+    /**
+     * Claim {@code tenantRoles}: roles assigned at tenant level. Absent (older token) or malformed
+     * returns {@code null}, so PermissionEvaluator keeps its previous inference.
+     */
+    static Set<String> tenantRoles(Object claim) {
+        if (!(claim instanceof java.util.Collection<?> list)) return null;
+        Set<String> out = new LinkedHashSet<>();
+        for (Object o : list) {
+            if (o instanceof String code && !code.isBlank()) out.add(code);
         }
         return out;
     }
