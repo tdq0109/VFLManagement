@@ -6,7 +6,7 @@ test.vfl.vn {
 	header X-Robots-Tag "noindex, nofollow"
 	# V60: webhook thiết bị (face-bridge) đi thẳng vào backend — giữ nguyên byte để kiểm chữ ký HMAC.
 	@webhook path /api/v1/tich-hop/* /api/v1/integrations/*
-	# V81: VNPAY / MoMo gọi IPN vào /api/v1/integrations/* — cùng đường thẳng vào backend.
+	# V82: VNPAY / MoMo gọi IPN vào /api/v1/integrations/* — cùng đường thẳng vào backend.
 	handle @webhook {
 		request_body {
 			max_size 1MB

@@ -89,7 +89,7 @@ public class TenantContextAspect {
             "&& !within(vn.vfl.crm.service.khuonmat.LenhKhuonMatBridge) " +
             /* Mini App: đăng nhập chạy trước khi có phiên; lớp này tự đặt crm.tenant_id theo tenant cấu hình. */
             "&& !within(vn.vfl.crm.service.ungdung.UngDungDanhTinh) " +
-            /* V81: cổng VNPAY / MoMo báo tiền về — không phiên; lớp này tự đặt crm.tenant_id theo tiền tố mã giao dịch
+            /* V82: cổng VNPAY / MoMo báo tiền về — không phiên; lớp này tự đặt crm.tenant_id theo tiền tố mã giao dịch
                (chữ ký cổng đã được kiểm ở controller trước khi gọi). */
             "&& !within(vn.vfl.crm.service.tien.online.OnlinePaymentIpnService)")
     public Object setTenantContext(ProceedingJoinPoint joinPoint) throws Throwable {
