@@ -61,3 +61,9 @@ export interface TeamDay {
   submitted: number;
   rows: TeamRow[];
 }
+
+export interface RemindResult {
+  remindedAt: string;
+  /** A push message was queued: push is on and the employee has a device that allowed notifications. */
+  pushQueued: boolean;
+}

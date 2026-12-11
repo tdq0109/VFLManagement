@@ -17,11 +17,14 @@ import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.auth.UserProfileService;
 import vn.vfl.crm.service.hr.MyHrService;
+import vn.vfl.crm.service.push.PushService;
+import vn.vfl.crm.service.thongbao.ThongBaoGhi;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
@@ -45,6 +48,19 @@ public class WorkLogService {
     private EntityManager em;
 
     private final MyHrService attendance;
+    private final ThongBaoGhi notifications;
+    private final PushService push;
+
+    /** In-app notification of a log reminder: one open per employee per day, closed when the log is submitted. */
+    public static final String REMINDER_EVENT = "work_log.reminder";
+    public static final String REMINDER_URL = "/m/work-log";
+    private static final int REMIND_AGAIN_MINUTES = 60;
+    private static final DateTimeFormatter DAY_MONTH = DateTimeFormatter.ofPattern("dd/MM");
+
+    /** Entity type of the reminder: the day is part of it, so each day has its own reminder. */
+    public static String reminderEntity(LocalDate day) {
+        return "work_log:" + day;
+    }
 
     /** My log of a day (default today); status "none" when nothing was saved yet. */
     @Transactional(readOnly = true)
@@ -79,6 +95,7 @@ public class WorkLogService {
             log.setSupportNeeded(support);
             log.setUpdatedAt(now);
         }
+        notifications.dong(tenantId(), REMINDER_EVENT, reminderEntity(day), me.getId());
         return view(me, day, log);
     }
 
@@ -98,6 +115,7 @@ public class WorkLogService {
             log.setSubmittedAt(now);
             log.setUpdatedAt(now);
         }
+        notifications.dong(tenantId(), REMINDER_EVENT, reminderEntity(day), me.getId());
         return view(me, day, log);
     }
 
@@ -156,11 +174,7 @@ public class WorkLogService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('HR_VIEW')")
     public WorkLogViews.TeamDay team(String branchId, String date) {
-        long branch = parseId(branchId);
-        TenantUserPrincipal p = TenantContext.getCurrentPrincipal();
-        if (!UserProfileService.isAllLocations(p.getRoles()) && !p.getBranchRoles().containsKey(branch)) {
-            throw new ProblemException(403, "Bạn không có quyền với CLB này.");
-        }
+        long branch = inScope(branchId);
         LocalDate day = parseDay(date, "date");
         List<Employee> people = em.createQuery("select e from Employee e where e.tenant.id = :t and e.homeBranch.id = :b "
                         + "and e.employmentStatus in ('active','on_leave') order by e.fullName", Employee.class)
@@ -191,7 +205,68 @@ public class WorkLogService {
         return new WorkLogViews.TeamDay(day.toString(), String.valueOf(branch), submitted, rows);
     }
 
+    /**
+     * A manager reminds one employee of the club to submit the log of a day: an in-app notification, and a push
+     * message on the employee's devices when push is on. At most once an hour per employee and day.
+     */
+    @Transactional
+    @PreAuthorize("hasAuthority('HR_VIEW')")
+    public WorkLogViews.RemindResult remind(WorkLogViews.RemindInput in) {
+        long branch = inScope(in.branchId());
+        LocalDate day = parseDay(in.date(), "date");
+        if (day.isAfter(today())) throw new ProblemException(400, "Không nhắc cho ngày chưa tới.");
+        long employeeId = parseId(in.employeeId());
+        Employee e = em.createQuery("select e from Employee e where e.id = :id and e.tenant.id = :t and e.homeBranch.id = :b",
+                        Employee.class)
+                .setParameter("id", employeeId).setParameter("t", tenantId()).setParameter("b", branch)
+                .getResultStream().findFirst().orElseThrow(() -> new ProblemException(404, "Không tìm thấy nhân viên ở CLB này."));
+        WorkLog log = find(e, day);
+        if (log != null && "submitted".equals(log.getStatus())) {
+            throw new ProblemException(409, "Nhân viên đã gửi nhật ký ngày này.");
+        }
+        Long userId = em.createQuery("select u.id from User u where u.tenant.id = :t and u.employee.id = :e and u.isActive = true",
+                        Long.class)
+                .setParameter("t", tenantId()).setParameter("e", employeeId).getResultStream().findFirst()
+                .orElseThrow(() -> new ProblemException(400, "Nhân viên chưa có tài khoản đăng nhập để nhận nhắc."));
+        String entity = reminderEntity(day);
+        Object last = em.createNativeQuery("select max(created_at) from notifications where tenant_id = :t "
+                        + "and recipient_user_id = :u and event_code = :ev and entity_type = :et and entity_id = :id")
+                .setParameter("t", tenantId()).setParameter("u", userId).setParameter("ev", REMINDER_EVENT)
+                .setParameter("et", entity).setParameter("id", employeeId).getSingleResult();
+        OffsetDateTime lastAt = toOffset(last);
+        if (lastAt != null && lastAt.isAfter(OffsetDateTime.now().minusMinutes(REMIND_AGAIN_MINUTES))) {
+            throw new ProblemException(409, "Đã nhắc lúc " + lastAt.atZoneSameInstant(VN).toLocalTime().withSecond(0).withNano(0)
+                    + ". Nhắc lại sau " + REMIND_AGAIN_MINUTES + " phút.");
+        }
+        /* Close the open reminder first, so this one shows again as new and unread. */
+        notifications.dong(tenantId(), REMINDER_EVENT, entity, employeeId);
+        String title = "Quản lý nhắc gửi nhật ký";
+        String body = "Bạn chưa gửi nhật ký công việc ngày " + day.format(DAY_MONTH) + ". Mở Kế hoạch & nhật ký để gửi.";
+        notifications.gui(tenantId(), List.of(userId), new ThongBaoGhi.Viec(REMINDER_EVENT, entity, employeeId, branch,
+                "warning", title, body, null));
+        boolean pushed = push.enqueue(tenantId(), userId, title, body, REMINDER_URL);
+        return new WorkLogViews.RemindResult(OffsetDateTime.now(), pushed);
+    }
+
     // ---------------------------------------------------------------------------------------------------------
+
+    /** The club id when the caller may see it (club scope of the roles, or every club). */
+    private long inScope(String branchId) {
+        long branch = parseId(branchId);
+        TenantUserPrincipal p = TenantContext.getCurrentPrincipal();
+        if (!UserProfileService.isAllLocations(p.getRoles()) && !p.getBranchRoles().containsKey(branch)) {
+            throw new ProblemException(403, "Bạn không có quyền với CLB này.");
+        }
+        return branch;
+    }
+
+    private static OffsetDateTime toOffset(Object v) {
+        if (v == null) return null;
+        if (v instanceof OffsetDateTime o) return o;
+        if (v instanceof java.time.Instant i) return i.atOffset(java.time.ZoneOffset.UTC);
+        if (v instanceof java.sql.Timestamp ts) return ts.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        throw new IllegalStateException("Unexpected timestamp type " + v.getClass());
+    }
 
     private WorkLogViews.WorkLogDay view(Employee me, LocalDate day, WorkLog log) {
         return new WorkLogViews.WorkLogDay(day.toString(), log == null ? template() : log.getTemplate(), hours(day),

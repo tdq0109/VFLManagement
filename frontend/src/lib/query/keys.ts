@@ -185,6 +185,10 @@ export const keys = {
     leave: ['my-hr', 'leave'] as const,
     attendance: (date: string) => ['my-hr', 'attendance', date] as const,
   },
+  /* Web Push of this account (V84). */
+  push: {
+    config: ['push', 'config'] as const,
+  },
   /* Daily work log and daily plan (V83). */
   workLog: {
     all: ['work-log'] as const,

@@ -1,17 +1,17 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { BellRing, RefreshCw } from 'lucide-react';
 import { Button, Card, HopThoai, NgayInput, NhomChon, Pill, QueryState, Table, Td, Th } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { fmtTime, toIsoDate } from '@/lib/format';
-import { useTeamWorkLog } from './hooks';
+import { useRemind, useTeamWorkLog } from './hooks';
 import type { TeamRow, WorkLogStatus } from './types';
 
 /* Team work log (manager, HR_VIEW): everyone whose home club is the club selected in the app shell, on a day —
    who has submitted the log, who only has a draft, who wrote nothing, and who has overdue tasks. Tap a person to
-   read the log. Read-only. */
+   read the log; "Nhắc" reminds someone who has not submitted (in-app notification + push, once an hour). */
 
 type Filter = 'all' | 'notSubmitted' | 'overdue';
 
@@ -25,6 +25,7 @@ export function TeamWorkLogScreen() {
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<TeamRow | null>(null);
   const team = useTeamWorkLog(branchId, date);
+  const remind = useRemind();
 
   const rows = useMemo(() => team.data?.rows ?? [], [team.data]);
   const count = useMemo(
@@ -124,9 +125,22 @@ export function TeamWorkLogScreen() {
                     {r.overdueCount}
                   </Td>
                   <Td align="right">
-                    <Button size="sm" variant="ghost" disabled={!r.workDone && !r.supportNeeded} onClick={() => setSelected(r)}>
-                      {t('workLog.team.read')}
-                    </Button>
+                    <div className="flex justify-end gap-2">
+                      {r.status !== 'submitted' ? (
+                        <Button
+                          size="sm"
+                          variant="subtle"
+                          disabled={remind.isPending}
+                          onClick={() => remind.mutate({ branchId, employeeId: r.employeeId, date })}
+                        >
+                          <BellRing className="h-4 w-4" aria-hidden />
+                          {t('workLog.team.remind')}
+                        </Button>
+                      ) : null}
+                      <Button size="sm" variant="ghost" disabled={!r.workDone && !r.supportNeeded} onClick={() => setSelected(r)}>
+                        {t('workLog.team.read')}
+                      </Button>
+                    </div>
                   </Td>
                 </tr>
               ))}

@@ -5,6 +5,7 @@ import { CalendarCheck, CalendarDays, ClipboardCheck, ClipboardList, FileText, F
 import { useSession } from '@/components/auth/SessionProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { visibleNav } from '@/components/shell/navigation';
+import { PushToggle } from '@/features/push';
 import { TodaySessions } from './TodaySessions';
 
 /** One shortcut: `gate` is the menu entry the person must be allowed to see (same permission rules as the menu). */
@@ -40,6 +41,7 @@ export function MobileHomeScreen() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">{t('mobile.hello', { ten: user.fullName ?? user.login })}</p>
+      <PushToggle />
       {allowed.has('/lich-pt') ? <TodaySessions /> : null}
       {tiles.length === 0 ? (
         <p className="rounded-control border border-line bg-surface p-4 text-sm text-muted">{t('mobile.noTiles')}</p>

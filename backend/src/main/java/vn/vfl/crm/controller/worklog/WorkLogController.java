@@ -22,6 +22,7 @@ import vn.vfl.crm.service.worklog.WorkLogService;
  *   <li>GET /me/daily-plan — today's open tasks, overdue ones carried over.</li>
  *   <li>POST /me/daily-plan/tasks — add a task; PATCH /me/daily-plan/tasks/{id} — mark done or open.</li>
  *   <li>GET /work-log/team?branchId=&amp;date= — who submitted, who is behind (HR_VIEW, club scope).</li>
+ *   <li>POST /work-log/team/remind — remind one employee to submit (in-app + push; once an hour).</li>
  * </ul>
  */
 @RestController
@@ -67,5 +68,10 @@ public class WorkLogController {
     @GetMapping("/work-log/team")
     public WorkLogViews.TeamDay team(@RequestParam String branchId, @RequestParam(required = false) String date) {
         return service.team(branchId, date);
+    }
+
+    @PostMapping("/work-log/team/remind")
+    public WorkLogViews.RemindResult remind(@RequestBody WorkLogViews.RemindInput in) {
+        return service.remind(in);
     }
 }

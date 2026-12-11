@@ -24,16 +24,16 @@ export function useDailyPlan() {
 }
 
 /** Write commands: call the API, refresh the work log queries, toast. Field errors stay on mutation.error. */
-function useCommand<V, R>(call: (vars: V) => Promise<R>, okKey: string | null) {
+function useCommand<V, R>(call: (vars: V) => Promise<R>, okKey: string | ((result: R) => string) | null) {
   const qc = useQueryClient();
   const t = useT();
   const reportError = useBaoLoiGhi();
   return useMotLuot(
     useMutation({
       mutationFn: call,
-      onSuccess: async () => {
+      onSuccess: async (result: R) => {
         await invalidateAffected(qc, 'workLogChanged');
-        if (okKey) toast.ok(t(okKey));
+        if (okKey) toast.ok(t(typeof okKey === 'function' ? okKey(result) : okKey));
       },
       onError: reportError,
     }),
@@ -54,4 +54,11 @@ export function useAddTask() {
 
 export function useSetTaskDone() {
   return useCommand((v: { id: string; done: boolean }) => workLogApi.setDone(v.id, v.done), null);
+}
+
+export function useRemind() {
+  return useCommand(
+    (v: { branchId: string; employeeId: string; date: string }) => workLogApi.remind(v.branchId, v.employeeId, v.date),
+    (r) => (r.pushQueued ? 'workLog.team.remindedPush' : 'workLog.team.remindedInApp'),
+  );
 }

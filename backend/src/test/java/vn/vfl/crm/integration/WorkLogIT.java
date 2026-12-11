@@ -10,14 +10,20 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import vn.vfl.crm.dto.worklog.WorkLogViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
+import vn.vfl.crm.dto.push.PushViews;
+import vn.vfl.crm.service.push.PushService;
+import vn.vfl.crm.service.worklog.WorkLogReminderService;
 import vn.vfl.crm.service.worklog.WorkLogService;
 import vn.vfl.crm.support.CustomerScopeFixtures;
 import vn.vfl.crm.support.RequiresTestDatabase;
 import vn.vfl.crm.support.TenantFixtures;
 
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Set;
 
@@ -26,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Daily work log and daily plan on the real schema with RLS (V83). */
 @RequiresTestDatabase
-@DisplayName("Work log and daily plan: draft, submit, carry-over tasks, own tasks only, team view")
+@DisplayName("Work log and daily plan: draft, submit, carry-over tasks, own tasks only, team view, reminders, push")
 class WorkLogIT {
 
     private static final long TENANT = 990L;
@@ -34,6 +40,8 @@ class WorkLogIT {
 
     @Autowired private TenantFixtures tenants;
     @Autowired private WorkLogService service;
+    @Autowired private WorkLogReminderService reminders;
+    @Autowired private PushService push;
 
     private CustomerScopeFixtures world;
     private long b1;
@@ -53,6 +61,10 @@ class WorkLogIT {
     @AfterEach
     void cleanup() throws Exception {
         SecurityContextHolder.clearContext();
+        admin("DELETE FROM push_outbox WHERE tenant_id = " + TENANT);
+        admin("DELETE FROM push_subscriptions WHERE tenant_id = " + TENANT);
+        admin("DELETE FROM notifications WHERE tenant_id = " + TENANT);
+        admin("DELETE FROM employee_shifts WHERE tenant_id = " + TENANT);
         admin("DELETE FROM daily_tasks WHERE tenant_id = " + TENANT);
         admin("DELETE FROM work_logs WHERE tenant_id = " + TENANT);
         world.removeWorld(TENANT);
@@ -136,6 +148,75 @@ class WorkLogIT {
         assertThatThrownBy(() -> service.team(String.valueOf(world.branch2(TENANT)), null))
                 .as("club outside the caller's scope").isInstanceOf(ProblemException.class)
                 .extracting("status").isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("a device is saved only for a known push service; a manager reminder notifies and queues a push, once an hour")
+    void pushAndManualReminder() throws Exception {
+        signIn(CustomerScopeFixtures.ROLE_STAFF);
+        assertThat(push.config().enabled()).isTrue();
+        assertThatThrownBy(() -> push.subscribe(new PushViews.SubscriptionInput("https://evil.example/x",
+                new PushViews.Keys(DEVICE_KEY, DEVICE_AUTH), null)))
+                .isInstanceOf(ProblemException.class).extracting("status").isEqualTo(400);
+        push.subscribe(new PushViews.SubscriptionInput("https://fcm.googleapis.com/fcm/send/t990",
+                new PushViews.Keys(DEVICE_KEY, DEVICE_AUTH), "test"));
+        long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+
+        signIn(CustomerScopeFixtures.ROLE_ADMIN, "HR_VIEW");
+        var sent = service.remind(new WorkLogViews.RemindInput(String.valueOf(b1), String.valueOf(staff), today.toString()));
+        assertThat(sent.pushQueued()).isTrue();
+        assertThat(count("SELECT count(*) FROM push_outbox WHERE tenant_id = " + TENANT + " AND sent_at IS NULL")).isEqualTo(1);
+        assertThat(openReminders()).isEqualTo(1);
+        assertThatThrownBy(() -> service.remind(new WorkLogViews.RemindInput(String.valueOf(b1), String.valueOf(staff),
+                today.toString())))
+                .as("again within the hour").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(409);
+
+        signIn(CustomerScopeFixtures.ROLE_STAFF);
+        service.saveLog(new WorkLogViews.WorkLogInput(today.toString(), "Đã làm", null));
+        service.submitLog(new WorkLogViews.SubmitInput(today.toString()));
+        assertThat(openReminders()).as("submitting closes the reminder").isZero();
+
+        push.unsubscribe(new PushViews.EndpointInput("https://fcm.googleapis.com/fcm/send/t990"));
+        assertThat(count("SELECT count(*) FROM push_subscriptions WHERE tenant_id = " + TENANT
+                + " AND disabled_at IS NULL")).isZero();
+
+        signIn(CustomerScopeFixtures.ROLE_ADMIN, "HR_VIEW");
+        assertThatThrownBy(() -> service.remind(new WorkLogViews.RemindInput(String.valueOf(b1), String.valueOf(staff),
+                today.toString())))
+                .as("already submitted").isInstanceOf(ProblemException.class).extracting("status").isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("the automatic reminder fires once after the last shift of the day ends, not before")
+    void automaticReminderAfterShift() throws Exception {
+        long staff = world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF);
+        long assigner = world.userId(TENANT, CustomerScopeFixtures.ROLE_ADMIN);
+        OffsetDateTime start = today.atTime(LocalTime.of(8, 0)).atZone(VN).toOffsetDateTime();
+        admin("INSERT INTO employee_shifts (tenant_id, employee_id, branch_id, starts_at, ends_at, assigned_by) VALUES ("
+                + TENANT + ", " + staff + ", " + b1 + ", '" + start + "', '" + start.plusHours(4) + "', " + assigner + ")");
+        SecurityContextHolder.clearContext();
+
+        assertThat(reminders.remind(TENANT, start.plusHours(4).plusMinutes(5))).as("shift just ended").isZero();
+        assertThat(reminders.remind(TENANT, start.plusHours(5))).isEqualTo(1);
+        assertThat(reminders.remind(TENANT, start.plusHours(6))).as("one reminder a day").isZero();
+        assertThat(openReminders()).isEqualTo(1);
+    }
+
+    /** A real P-256 point and a 16-byte secret, the shape PushSubscription.toJSON() gives. */
+    private static final String DEVICE_KEY =
+            "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+    private static final String DEVICE_AUTH = "BTBZMqHH6r4Tts7J_aSIgg";
+
+    private long openReminders() throws Exception {
+        return count("SELECT count(*) FROM notifications WHERE tenant_id = " + TENANT
+                + " AND event_code = 'work_log.reminder' AND resolved_at IS NULL");
+    }
+
+    private long count(String sql) throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        }
     }
 
     private void signIn(int role, String... authorities) {

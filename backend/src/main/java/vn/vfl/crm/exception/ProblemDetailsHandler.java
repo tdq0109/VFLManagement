@@ -28,6 +28,7 @@ import vn.vfl.crm.controller.hr.NhanSuController;
 import vn.vfl.crm.controller.lichpt.LichPtController;
 import vn.vfl.crm.controller.hr.NhanVienController;
 import vn.vfl.crm.controller.quantri.TenantAdminController;
+import vn.vfl.crm.controller.push.PushController;
 import vn.vfl.crm.controller.worklog.WorkLogController;
 
 import java.util.LinkedHashMap;
@@ -56,6 +57,7 @@ import java.util.Map;
         HrParameterController.class,
         MeController.class,
         WorkLogController.class,
+        PushController.class,
         TenantAdminController.class,
         vn.vfl.crm.controller.membership.BulkExtensionController.class,
         /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,

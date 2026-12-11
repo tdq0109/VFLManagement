@@ -39,4 +39,9 @@ public final class WorkLogViews {
                           OffsetDateTime submittedAt, int overdueCount, String workDone, String supportNeeded) {}
 
     public record TeamDay(String date, String branchId, int submitted, List<TeamRow> rows) {}
+
+    public record RemindInput(String branchId, String employeeId, String date) {}
+
+    /** pushQueued = a push message was queued (push is on and the employee has a device that allowed it). */
+    public record RemindResult(OffsetDateTime remindedAt, boolean pushQueued) {}
 }

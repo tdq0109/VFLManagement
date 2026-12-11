@@ -137,6 +137,12 @@ app:
       access-key: ${CRM_MOMO_ACCESS_KEY:}
       secret-key: ${CRM_MOMO_SECRET_KEY:}
       endpoint: ${CRM_MOMO_ENDPOINT:https://test-payment.momo.vn/v2/gateway/api/create}
+  # V84: thông báo đẩy (Web Push) cho bản Mobile. Trống = tắt (vẫn có thông báo trong app). Tạo cặp khoá một lần:
+  # npx web-push generate-vapid-keys. subject: mailto: hoặc https: để liên hệ; trống thì dùng public-base-url.
+  push:
+    vapid-public-key: ${CRM_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${CRM_VAPID_PRIVATE_KEY:}
+    subject: ${CRM_VAPID_SUBJECT:}
   face-webhook:
     # V60: khoá HMAC chung với face-bridge (WEBHOOK_SECRET). Trống = từ chối mọi webhook máy khuôn mặt (401).
     secret: ${CRM_FACE_WEBHOOK_SECRET:}
