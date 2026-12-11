@@ -28,12 +28,26 @@ bị từ chối.
 
 ## Đang gửi những gì
 
+**Mọi thông báo mới trong chuông** đều được đẩy lên điện thoại của người nhận (nếu người đó đã bật): lead mới /
+chưa giao / quá SLA / quá hạn chăm sóc, lịch PT chờ xác nhận, yêu cầu chờ duyệt, gói sắp hết hạn / hết hạn / hết
+buổi, trả góp quá hạn, hội viên vắng lâu, sinh nhật hội viên, nhắc gửi nhật ký. Bấm thông báo mở đúng màn như bấm
+trong chuông (`PushLinks.java` ↔ `manXuLy` trong `frontend/src/features/thong-bao/api.ts` — sửa cả hai).
+
+Chống làm phiền:
+
+- **Giờ yên lặng 22:00–07:00**: không gửi; tin chờ tới 07:00 rồi mới đi. Tin chờ quá một ngày thì bỏ.
+- **Gộp tin**: một người có từ 3 tin chờ trở lên trong cùng lượt thì nhận một tin "N thông báo mới" (mở trang `/m`).
+- Chỉ thông báo MỚI mới đẩy; việc còn mở mà job quét lại không đẩy lần nữa.
+
+Riêng nhắc nhật ký:
+
 | Sự kiện | Ai nhận | Khi nào |
 |---|---|---|
 | Nhắc gửi nhật ký (tự động) | Nhân viên chưa gửi nhật ký hôm nay | 10 phút sau khi ca cuối trong ngày kết thúc; người không có ca mà đã chấm công vào thì từ 21:00. Mỗi ngày một lần |
 | Nhắc gửi nhật ký (quản lý bấm) | Nhân viên được nhắc | Màn Nhật ký đội ngũ › Nhắc; mỗi người mỗi ngày tối đa một lần trong 60 phút |
 
-Mọi lời nhắc cũng nằm ở chuông thông báo trong app, và tự đóng khi nhân viên gửi nhật ký.
+Lời nhắc nhật ký tự đóng trong chuông khi nhân viên gửi nhật ký.
 
-Chỉnh giờ: `crm.jobs.work-log-reminder.after-shift-minutes` (mặc định 10), `crm.jobs.work-log-reminder.evening-time`
+Chỉnh: `crm.jobs.push.quiet-start` / `quiet-end` (mặc định `22:00` / `07:00`, đặt bằng nhau để tắt giờ yên lặng),
+`crm.jobs.work-log-reminder.after-shift-minutes` (mặc định 10), `crm.jobs.work-log-reminder.evening-time`
 (mặc định `21:00`). Tắt job: `crm.jobs.work-log-reminder.enabled=false`, `crm.jobs.push.enabled=false`.

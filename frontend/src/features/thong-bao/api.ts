@@ -24,6 +24,7 @@ export const thongBaoApi = {
  * Màn xử lý việc; null = chỉ để biết. Việc gắn một bản ghi cụ thể thì mở thẳng bản ghi đó
  * (yêu cầu đổi gói → drawer duyệt trên màn Quản lý gói hội viên).
  */
+/* Push messages open the same screens: backend service/push/PushLinks.java mirrors this — change both. */
 export function manXuLy(tb: Pick<ThongBao, 'suKien' | 'doiTuongId'>): string | null {
   const { suKien } = tb;
   if (suKien === 'duyet.yeu_cau_goi' && tb.doiTuongId) {

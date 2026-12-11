@@ -11,6 +11,7 @@ import vn.vfl.crm.dto.worklog.WorkLogViews;
 import vn.vfl.crm.exception.ProblemException;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.dto.push.PushViews;
+import vn.vfl.crm.service.push.PushOutboxService;
 import vn.vfl.crm.service.push.PushService;
 import vn.vfl.crm.service.worklog.WorkLogReminderService;
 import vn.vfl.crm.service.worklog.WorkLogService;
@@ -42,6 +43,7 @@ class WorkLogIT {
     @Autowired private WorkLogService service;
     @Autowired private WorkLogReminderService reminders;
     @Autowired private PushService push;
+    @Autowired private PushOutboxService outbox;
 
     private CustomerScopeFixtures world;
     private long b1;
@@ -165,7 +167,14 @@ class WorkLogIT {
         signIn(CustomerScopeFixtures.ROLE_ADMIN, "HR_VIEW");
         var sent = service.remind(new WorkLogViews.RemindInput(String.valueOf(b1), String.valueOf(staff), today.toString()));
         assertThat(sent.pushQueued()).isTrue();
-        assertThat(count("SELECT count(*) FROM push_outbox WHERE tenant_id = " + TENANT + " AND sent_at IS NULL")).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM push_outbox WHERE tenant_id = " + TENANT + " AND sent_at IS NULL"))
+                .as("the bell notification queues the push").isEqualTo(1);
+        SecurityContextHolder.clearContext();
+        assertThat(outbox.deliver(TENANT, today.atTime(LocalTime.of(23, 0)).atZone(VN).toOffsetDateTime()))
+                .as("quiet hours: nothing sent").isZero();
+        assertThat(count("SELECT count(*) FROM push_outbox WHERE tenant_id = " + TENANT + " AND sent_at IS NULL"))
+                .as("still waiting for the morning").isEqualTo(1);
+        signIn(CustomerScopeFixtures.ROLE_ADMIN, "HR_VIEW");
         assertThat(openReminders()).isEqualTo(1);
         assertThatThrownBy(() -> service.remind(new WorkLogViews.RemindInput(String.valueOf(b1), String.valueOf(staff),
                 today.toString())))

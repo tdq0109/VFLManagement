@@ -5,7 +5,6 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.vfl.crm.service.push.PushService;
 import vn.vfl.crm.service.thongbao.ThongBaoGhi;
 
 import java.time.LocalDate;
@@ -22,7 +21,7 @@ import java.util.List;
  *   <li>from {@code evening-time} on, when they clocked in today without a shift on the roster.</li>
  * </ul>
  * The reminder is an in-app notification ({@link WorkLogService#REMINDER_EVENT}, one open per employee and day,
- * closed on submit) plus a push message when push is on.
+ * closed on submit); {@code ThongBaoGhi} queues the push message with it.
  *
  * <p>Excluded from {@code TenantContextAspect}; sets {@code crm.tenant_id} itself.
  */
@@ -35,15 +34,13 @@ public class WorkLogReminderService {
     private EntityManager em;
 
     private final ThongBaoGhi notifications;
-    private final PushService push;
     private final int afterShiftMinutes;
     private final LocalTime eveningTime;
 
-    public WorkLogReminderService(ThongBaoGhi notifications, PushService push,
+    public WorkLogReminderService(ThongBaoGhi notifications,
                                   @Value("${crm.jobs.work-log-reminder.after-shift-minutes:10}") int afterShiftMinutes,
                                   @Value("${crm.jobs.work-log-reminder.evening-time:21:00}") String eveningTime) {
         this.notifications = notifications;
-        this.push = push;
         this.afterShiftMinutes = afterShiftMinutes;
         this.eveningTime = LocalTime.parse(eveningTime);
     }
@@ -83,11 +80,8 @@ public class WorkLogReminderService {
             long userId = ((Number) r[1]).longValue();
             Long branchId = r[2] == null ? null : ((Number) r[2]).longValue();
             /* An open reminder of the day (sent earlier, or by a manager) blocks a new one: no push either. */
-            if (notifications.gui(tenantId, List.of(userId), new ThongBaoGhi.Viec(WorkLogService.REMINDER_EVENT, entity,
-                    employeeId, branchId, "info", title, body, null)) > 0) {
-                push.enqueue(tenantId, userId, title, body, WorkLogService.REMINDER_URL);
-                reminded++;
-            }
+            reminded += notifications.gui(tenantId, List.of(userId), new ThongBaoGhi.Viec(WorkLogService.REMINDER_EVENT,
+                    entity, employeeId, branchId, "info", title, body, null));
         }
         return reminded;
     }

@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /** Sends queued push messages every 30 seconds, tenant by tenant. Off with {@code crm.jobs.push.enabled=false}. */
@@ -24,9 +25,10 @@ public class PushScheduleJob {
     public void run() {
         if (!push.enabled()) return;
         List<Long> tenants = jdbcTemplate.queryForList("SELECT id FROM tenants WHERE status = 'active' ORDER BY id", Long.class);
+        OffsetDateTime now = OffsetDateTime.now();
         for (Long t : tenants) {
             try {
-                outbox.deliver(t);
+                outbox.deliver(t, now);
             } catch (RuntimeException e) {
                 log.warn("Push failed for tenant {}: {}", t, e.toString());
             }

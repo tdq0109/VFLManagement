@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Web Push devices of the signed-in user, and the queue other services write to ({@link #enqueue}).
- * A scheduled job ({@link PushOutboxService}) does the sending.
+ * Web Push devices of the signed-in user, and the queue other services write to ({@link #enqueue}); every new
+ * bell notification is queued by {@code ThongBaoGhi}. A scheduled job ({@link PushOutboxService}) does the sending.
  *
  * <p>Off when the VAPID keys are not configured: subscribing is refused and nothing is queued, so in-app
  * notifications keep working alone.
@@ -118,6 +118,15 @@ public class PushService {
                 .setParameter("ti", cut(title, 200)).setParameter("b", cut(body, 500)).setParameter("url", cut(url, 300))
                 .executeUpdate();
         return n > 0;
+    }
+
+    /** Push is on and the user has at least one device that allowed notifications. */
+    public boolean hasDevice(Long tenantId, Long userId) {
+        if (!enabled()) return false;
+        Number n = (Number) em.createNativeQuery("select count(*) from push_subscriptions "
+                        + "where tenant_id = :t and user_id = :u and disabled_at is null")
+                .setParameter("t", tenantId).setParameter("u", userId).getSingleResult();
+        return n.longValue() > 0;
     }
 
     static boolean allowedEndpoint(String endpoint) {

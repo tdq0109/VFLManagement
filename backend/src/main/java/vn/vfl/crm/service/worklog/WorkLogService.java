@@ -53,7 +53,6 @@ public class WorkLogService {
 
     /** In-app notification of a log reminder: one open per employee per day, closed when the log is submitted. */
     public static final String REMINDER_EVENT = "work_log.reminder";
-    public static final String REMINDER_URL = "/m/work-log";
     private static final int REMIND_AGAIN_MINUTES = 60;
     private static final DateTimeFormatter DAY_MONTH = DateTimeFormatter.ofPattern("dd/MM");
 
@@ -244,8 +243,8 @@ public class WorkLogService {
         String body = "Bạn chưa gửi nhật ký công việc ngày " + day.format(DAY_MONTH) + ". Mở Kế hoạch & nhật ký để gửi.";
         notifications.gui(tenantId(), List.of(userId), new ThongBaoGhi.Viec(REMINDER_EVENT, entity, employeeId, branch,
                 "warning", title, body, null));
-        boolean pushed = push.enqueue(tenantId(), userId, title, body, REMINDER_URL);
-        return new WorkLogViews.RemindResult(OffsetDateTime.now(), pushed);
+        /* The bell notification queues the push itself (ThongBaoGhi). */
+        return new WorkLogViews.RemindResult(OffsetDateTime.now(), push.hasDevice(tenantId(), userId));
     }
 
     // ---------------------------------------------------------------------------------------------------------
