@@ -165,6 +165,47 @@ public class LeadHieuSuatService {
         return new HieuSuatViews.HieuSuatLead(k.ma(), kt.ma(), k.soNgayConLai(), doi, doiTruoc, nguoiBan);
     }
 
+    /* ════════════════════════ GET /lead/hieu-suat/quay-lai ════════════════════════ */
+
+    /**
+     * S-30B — how many times each person sent a lead back to an earlier step in the month. Counts the
+     * history rows written by {@code quayLai} (key prefix {@link LeadFlow#KHOA_QUAY_LAI}); the automatic
+     * Appointment → Contacted move is not counted.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize(QUAN_LY)
+    public HieuSuatViews.BaoCaoQuayLai quayLaiTheoNguoi(String ky, String locationId) {
+        LeadActorResolver.Actor actor = actors.current();
+        Ky k = Ky.of(ky);
+        Long loc = clb(actor, locationId);
+        Set<Long> scope = actor.branchScope();
+        StringBuilder sql = new StringBuilder("select u.id, coalesce(e.full_name, u.login), count(*), "
+                + "to_char(max(h.changed_at) at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+                + "from lead_stage_history h join leads l on l.id = h.lead_id "
+                + "join users u on u.id = h.changed_by left join employees e on e.id = u.employee_id "
+                + "where h.tenant_id = :t and h.idempotency_key like :khoa "
+                + "and h.changed_at >= :tu and h.changed_at < :den");
+        if (scope != null) {
+            if (scope.isEmpty()) return new HieuSuatViews.BaoCaoQuayLai(k.ma(), 0, List.of());
+            sql.append(" and (l.branch_id is null or l.branch_id in (:scope))");
+        }
+        if (loc != null) sql.append(" and (l.branch_id is null or l.branch_id = :loc)");
+        sql.append(" group by u.id, e.full_name, u.login order by count(*) desc, 2, 1");
+        Query q = em.createNativeQuery(sql.toString())
+                .setParameter("t", actor.tenantId())
+                .setParameter("khoa", LeadFlow.KHOA_QUAY_LAI + "%")
+                .setParameter("tu", k.tu())
+                .setParameter("den", k.den());
+        if (scope != null) q.setParameter("scope", scope);
+        if (loc != null) q.setParameter("loc", loc);
+        List<HieuSuatViews.QuayLaiTheoNguoi> nguoi = rows(q).stream()
+                .map(r -> new HieuSuatViews.QuayLaiTheoNguoi(str(((Number) r[0]).longValue()), (String) r[1],
+                        ((Number) r[2]).longValue(), (String) r[3]))
+                .toList();
+        return new HieuSuatViews.BaoCaoQuayLai(k.ma(), nguoi.stream().mapToLong(HieuSuatViews.QuayLaiTheoNguoi::soLan).sum(),
+                nguoi);
+    }
+
     /* ════════════════════════ GET /lead/hieu-suat/cua-toi ════════════════════════ */
 
     /** Số của chính người gọi. Không trả số từng đồng nghiệp — chỉ trung bình đội và thứ hạng. */

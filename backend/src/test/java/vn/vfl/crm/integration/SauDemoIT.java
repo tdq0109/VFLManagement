@@ -62,6 +62,7 @@ class SauDemoIT {
     @Autowired private DoiSoatThangService doiSoat;
     @Autowired private HuyPhieuThuService huy;
     @Autowired private HopDongCommandService hopDongCommand;
+    @Autowired private vn.vfl.crm.service.catalog.sanpham.SanPhamCommandService sanPhamCommand;
     @Autowired private LichPtService lichPt;
     @Autowired private LopNhomService lopNhom;
     @Autowired private BaoCaoChotNgayService baoCao;
@@ -219,6 +220,35 @@ class SauDemoIT {
         assertThat(daHuy.items()).extracting(PhieuThuViews.PhieuThu::soPhieu).containsExactly(ph2.soPhieu());
         assertThat(phieuThu.danhSach(String.valueOf(b1), null, null, null, null, null, haiPhieu, 1, 500).pageSize())
                 .as("pageSize kẹp trong 1..100").isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("S-15: activation threshold by minimum amount, set in bulk; percent mode clears it")
+    void activationMinAmountInBulk() throws Exception {
+        long pv = sanPham("SP-991-NK", "membership");
+        long cheap = sanPham("SP-991-RE", "membership");
+        sql("UPDATE product_versions SET list_price_gross = 200000 WHERE id = " + cheap);
+        long hd = hopDong(khach1, pv, "HD-991-NK");
+        String productId = String.valueOf(soLong("SELECT product_id FROM product_versions WHERE id = " + pv));
+        String cheapId = String.valueOf(soLong("SELECT product_id FROM product_versions WHERE id = " + cheap));
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var empty = new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of());
+
+        var result = sanPhamCommand.setActivationThreshold(new vn.vfl.crm.dto.sanpham.SanPhamCommands
+                .ActivationThresholdInput(List.of(productId, cheapId), "amount", 300_000L, null));
+        assertThat(result.updated()).isEqualTo(1);
+        assertThat(result.skipped()).extracting(vn.vfl.crm.dto.sanpham.SanPhamViews.SkippedProduct::productId)
+                .as("the minimum amount is above this product's price").containsExactly(cheapId);
+        assertThat(hopDongCommand.luuLichTraGop(hd, empty).nguongPhatHanh()).isEqualTo(300_000L);
+
+        sanPhamCommand.setActivationThreshold(new vn.vfl.crm.dto.sanpham.SanPhamCommands
+                .ActivationThresholdInput(List.of(productId), "percent", null, 50));
+        assertThat(soLong("SELECT count(*) FROM product_versions WHERE activation_min_amount IS NOT NULL AND id = " + pv))
+                .isZero();
+        assertThat(hopDongCommand.luuLichTraGop(hd, empty).nguongPhatHanh()).isEqualTo(500_000L);
+
+        assertThatThrownBy(() -> sanPhamCommand.setActivationThreshold(new vn.vfl.crm.dto.sanpham.SanPhamCommands
+                .ActivationThresholdInput(List.of(), "amount", null, null))).isInstanceOf(ProblemException.class);
     }
 
     @Test

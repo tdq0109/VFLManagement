@@ -27,6 +27,8 @@ interface Props {
   hienClb: boolean;
   activeId: string | null;
   onOpen: (id: string) => void;
+  /** S-15: row selection for bulk changes (table view only). */
+  chon?: { ids: readonly string[]; onChange: (ids: string[]) => void };
 }
 
 export function SanPhamDanhSach(p: Props) {
@@ -49,6 +51,7 @@ export function SanPhamDanhSach(p: Props) {
             hienClb={p.hienClb}
             activeId={p.activeId}
             onRowClick={p.onOpen}
+            chon={p.chon}
           />
         ) : (
           <SanPhamGrid rows={p.rows} hienClb={p.hienClb} activeId={p.activeId} onOpen={p.onOpen} />

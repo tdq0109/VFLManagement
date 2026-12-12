@@ -691,6 +691,8 @@ public class ChangeRequestService {
      *   <li>Gia hạn (MEM-09): hạn cũ → hạn mới; phí (khách mua thêm ngày) hiện ở dòng đơn phí.</li>
      *   <li>Chuyển nhượng (MEM-07): người dùng cũ → mới; báo thiếu cấu hình khi CLB chưa khai phí.</li>
      *   <li>Huỷ gói (MEM-10): hệ thống không tự tính tiền hoàn — yêu cầu hoàn lập riêng (PAY-09).</li>
+     *   <li>Huỷ / chuyển nhượng gói PT: chỉ hiện "giá trị còn lại" để tham khảo (đã trả × buổi còn ÷ tổng buổi,
+     *       gồm buổi tặng); số tiền hoàn và phí vẫn do người lập nhập.</li>
      * </ul>
      */
     private ChangeRequestResponse.Preview preview(TenantUserPrincipal principal,
@@ -719,6 +721,10 @@ public class ChangeRequestService {
                             .priceDifference(soTrongProposal(request, "tienBu"));
                 }
             }
+        }
+        if (canReadFinance && nangCap != null
+                && ("cancellation".equals(request.getRequestType()) || "transfer".equals(request.getRequestType()))) {
+            builder.remainingValue(nangCap.giaTriConLaiGoiPt(membership));
         }
         if (!canReadFinance) {
             builder.financeMasked(Boolean.TRUE);

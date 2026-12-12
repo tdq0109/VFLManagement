@@ -5,6 +5,8 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.security.authorization.MaQuyenSrs;
+import vn.vfl.crm.service.push.PushLinks;
+import vn.vfl.crm.service.push.PushService;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -18,12 +20,21 @@ import java.util.List;
  * {@code crm.tenant_id}, hoặc lệnh của người dùng). SYS-05 "không tạo trùng cho cùng đối tượng +
  * sự kiện + mốc" do chỉ mục {@code ux_notifications_open_once} thi hành — {@code on conflict do
  * nothing}, nên job chạy lại không sinh thêm.
+ *
+ * <p>V84: mỗi thông báo MỚI (không tính dòng trùng bị bỏ qua) còn được xếp hàng đẩy lên điện thoại của người
+ * nhận, nếu người đó đã bật thông báo trên thiết bị nào ({@link PushService#enqueue}).
  */
 @Component
 public class ThongBaoGhi {
 
     @PersistenceContext
     private EntityManager em;
+
+    private final PushService push;
+
+    public ThongBaoGhi(PushService push) {
+        this.push = push;
+    }
 
     public record Viec(String eventCode, String entityType, long entityId, Long branchId, String severity,
                        String title, String body, OffsetDateTime dueAt) {}
@@ -33,7 +44,7 @@ public class ThongBaoGhi {
         int n = 0;
         for (Long u : nguoiNhan) {
             if (u == null) continue;
-            n += em.createNativeQuery("""
+            int moi = em.createNativeQuery("""
                             insert into notifications (tenant_id, event_code, entity_type, entity_id, branch_id,
                                                        recipient_user_id, severity, title, body, due_at)
                             values (:t, :e, :et, :id, :b, :u, :sev, :ti, :bo, :due)
@@ -44,6 +55,10 @@ public class ThongBaoGhi {
                     .setParameter("ti", v.title().length() > 200 ? v.title().substring(0, 200) : v.title())
                     .setParameter("bo", v.body()).setParameter("due", v.dueAt())
                     .executeUpdate();
+            if (moi > 0) {
+                push.enqueue(tenantId, u, v.title(), v.body(), PushLinks.forEvent(v.eventCode(), v.entityId()));
+            }
+            n += moi;
         }
         return n;
     }

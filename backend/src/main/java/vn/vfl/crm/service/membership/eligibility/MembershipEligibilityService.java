@@ -262,6 +262,21 @@ public class MembershipEligibilityService {
             return condition(ConditionCode.PAYMENT_RATIO, true, "Dòng đơn không có giá trị phải thu");
         }
 
+        // S-15: a minimum amount sold with the package replaces the ratio, unless the tenant policy sets a ratio.
+        BigDecimal minAmount = policy.map(ActivationPolicy::minPaymentRatio).isPresent()
+                ? null : membership.getActivationMinAmountSnapshot();
+        if (minAmount != null) {
+            int quantity = orderItem.getQuantity() == null ? 1 : orderItem.getQuantity();
+            BigDecimal requiredAmount = minAmount.multiply(BigDecimal.valueOf(quantity)).min(soldGross);
+            boolean metAmount = collected.compareTo(requiredAmount) >= 0;
+            String amountDetail = showMoney
+                    ? "Đã thu %s/%s (yêu cầu tối thiểu %s)".formatted(
+                            collected.toPlainString(), soldGross.toPlainString(), requiredAmount.toPlainString())
+                    : metAmount ? "Đã đạt ngưỡng thanh toán để kích hoạt"
+                                : "Chưa đạt ngưỡng thanh toán để kích hoạt";
+            return condition(ConditionCode.PAYMENT_RATIO, metAmount, amountDetail);
+        }
+
         BigDecimal ratio = collected.divide(soldGross, 6, RoundingMode.HALF_UP);
         boolean met = ratio.compareTo(required) >= 0;
 

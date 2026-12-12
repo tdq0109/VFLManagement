@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { RegisterServiceWorker } from '@/components/pwa/RegisterServiceWorker';
 import { Toaster } from '@/components/ui';
 import { ngonNguTrenServer, tTrenServer } from '@/lib/i18n/ngonNguServer';
 import { Providers } from './providers';
@@ -13,12 +14,23 @@ const inter = Inter({ subsets: ['latin', 'vietnamese'], variable: '--font-inter'
    riêng, giữ nguyên ở cả hai bản. */
 export async function generateMetadata(): Promise<Metadata> {
   const t = await tTrenServer();
-  return { title: t('app.name'), description: t('app.tagline') };
+  return {
+    title: t('app.name'),
+    description: t('app.tagline'),
+    /* Bản Mobile (PWA): iPhone dùng các thẻ này thay cho manifest khi "Thêm vào Màn hình chính". */
+    appleWebApp: { capable: true, title: 'VFL', statusBarStyle: 'default' },
+    icons: { apple: '/pwa/apple-touch-icon.png' },
+  };
 }
 
 /* viewportFit "cover": trang phủ cả vùng tai thỏ / thanh vuốt của điện thoại để env(safe-area-inset-*)
    có giá trị — thanh điều hướng đáy và chân sheet tự chừa phần đó (CHUAN_UI.md §1). Không khoá phóng to. */
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#0E7490', // = brand.DEFAULT
+};
 
 /* lang lấy từ cookie chứ không phải hằng "vi": trình đọc màn hình chọn giọng
    theo thuộc tính này, mà trước đây nó luôn là "vi" cho tới khi hydrate xong.
@@ -32,6 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Providers ngonNgu={ngonNgu}>
           {children}
           <Toaster />
+          <RegisterServiceWorker />
         </Providers>
       </body>
     </html>

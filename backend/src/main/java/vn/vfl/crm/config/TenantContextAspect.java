@@ -88,7 +88,13 @@ public class TenantContextAspect {
             /* V61: face-bridge lấy lệnh đăng ký mặt — không phiên, tự đặt tenant theo máy (SN đã ký HMAC). */
             "&& !within(vn.vfl.crm.service.khuonmat.LenhKhuonMatBridge) " +
             /* Mini App: đăng nhập chạy trước khi có phiên; lớp này tự đặt crm.tenant_id theo tenant cấu hình. */
-            "&& !within(vn.vfl.crm.service.ungdung.UngDungDanhTinh)")
+            "&& !within(vn.vfl.crm.service.ungdung.UngDungDanhTinh) " +
+            /* V82: cổng VNPAY / MoMo báo tiền về — không phiên; lớp này tự đặt crm.tenant_id theo tiền tố mã giao dịch
+               (chữ ký cổng đã được kiểm ở controller trước khi gọi). */
+            "&& !within(vn.vfl.crm.service.tien.online.OnlinePaymentIpnService) " +
+            /* V84: gửi thông báo đẩy và nhắc nhật ký theo lịch — không phiên; hai lớp này tự đặt crm.tenant_id. */
+            "&& !within(vn.vfl.crm.service.push.PushOutboxService) " +
+            "&& !within(vn.vfl.crm.service.worklog.WorkLogReminderService)")
     public Object setTenantContext(ProceedingJoinPoint joinPoint) throws Throwable {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 

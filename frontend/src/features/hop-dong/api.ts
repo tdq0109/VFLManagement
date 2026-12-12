@@ -6,6 +6,9 @@ import type {
   HopDongInput,
   HopDongListParams,
   KyTraGopNhap,
+  OnlinePayment,
+  OnlinePaymentStatus,
+  OnlineProvider,
   PhuLucHopDong,
   TaiLieuHopDong,
   ThanhToanInput,
@@ -390,6 +393,20 @@ export const hopDongApi = {
     return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input, {
       headers: { 'Idempotency-Key': `thu-tien:${id}:${khoaLanThu}` },
     });
+  },
+
+  /** Tạo link + QR để khách trả qua VNPAY / MoMo (V82). */
+  createOnlinePayment(id: string, amount: number, provider: OnlineProvider): Promise<OnlinePayment> {
+    return api.post<OnlinePayment>(`${BASE}/${id}/online-payments`, { amount, provider });
+  },
+
+  onlinePaymentStatus(id: string, txnRef: string): Promise<OnlinePaymentStatus> {
+    return api.get<OnlinePaymentStatus>(`${BASE}/${id}/online-payments/${encodeURIComponent(txnRef)}`);
+  },
+
+  /** Cổng đã báo tiền về → ghi phiếu thu BN-. Gọi lại an toàn (khoá = mã giao dịch). */
+  recordOnlineReceipt(id: string, txnRef: string): Promise<HopDong> {
+    return api.post<HopDong>(`${BASE}/${id}/online-payments/${encodeURIComponent(txnRef)}/receipt`, {});
   },
 
   /**

@@ -32,11 +32,18 @@ public class TraGopHopDong {
     @PersistenceContext
     private EntityManager em;
 
-    /** Số tiền tối thiểu phải thu để phát hành hợp đồng của đơn (VND, làm tròn đồng). */
+    /**
+     * Số tiền tối thiểu phải thu để phát hành hợp đồng của đơn (VND, làm tròn đồng).
+     * S-15: a product with an activation minimum amount counts that amount × quantity, capped at the line total;
+     * otherwise the line counts its ratio share.
+     */
     @Transactional(readOnly = true)
     public BigDecimal nguongPhatHanh(Long tenantId, Long orderId) {
         Object r = em.createNativeQuery("""
-                        select coalesce(sum(round(i.gross_amount * coalesce(v.activation_payment_ratio, 1), 0)), 0)
+                        select coalesce(sum(case
+                                   when v.activation_min_amount is not null
+                                       then least(round(v.activation_min_amount * i.quantity, 0), i.gross_amount)
+                                   else round(i.gross_amount * coalesce(v.activation_payment_ratio, 1), 0) end), 0)
                           from order_items i
                           left join product_versions v on v.tenant_id = i.tenant_id and v.id = i.product_version_id
                          where i.tenant_id = :t and i.order_id = :o""")

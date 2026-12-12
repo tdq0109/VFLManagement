@@ -10,7 +10,6 @@ import { Icon, type IconName } from './ui/Icon'
 import BookPt from './screens/BookPt'
 import { ClassDetail, ClassList } from './screens/Classes'
 import { MemberHome, MemberProfile, MySchedule } from './screens/Member'
-import { Availability, CreateClass, TrainerCalendar, TrainerProfile, TrainerToday } from './screens/Trainer'
 
 function Login() {
   const st = useStore()
@@ -42,10 +41,9 @@ function Login() {
         <p className="muted small" style={{ textAlign: 'center', marginTop: 8 }}>Dùng số điện thoại Zalo để khớp với tài khoản hội viên tại CLB.</p>
         <div className="demo-box">
           <strong>Bản dùng thử</strong>
-          <p className="muted small" style={{ margin: '4px 0 10px' }}>Dữ liệu mẫu, thao tác không lưu lại. Chọn vai trò để xem.</p>
+          <p className="muted small" style={{ margin: '4px 0 10px' }}>Dữ liệu mẫu, thao tác không lưu lại.</p>
           <div className="actions" style={{ marginTop: 0 }}>
             <Button kind="soft" onClick={() => st.login(demoAccount('member'))}>Vào như Hội viên</Button>
-            <Button kind="soft" onClick={() => st.login(demoAccount('trainer'))}>Vào như HLV</Button>
           </div>
         </div>
       </div>
@@ -59,21 +57,14 @@ const MEMBER_TABS: { to: string; label: string; icon: IconName; end?: boolean }[
   { to: '/lich', label: 'Lịch của tôi', icon: 'calendar' },
   { to: '/toi', label: 'Tài khoản', icon: 'user' },
 ]
-const TRAINER_TABS: typeof MEMBER_TABS = [
-  { to: '/', label: 'Hôm nay', icon: 'home', end: true },
-  { to: '/lich', label: 'Lịch', icon: 'calendar' },
-  { to: '/lop', label: 'Lớp', icon: 'users' },
-  { to: '/toi', label: 'Tài khoản', icon: 'user' },
-]
 
-function TabBar({ tabs, pending }: { tabs: typeof MEMBER_TABS; pending: number }) {
+function TabBar({ tabs }: { tabs: typeof MEMBER_TABS }) {
   return (
     <nav className="tabbar" aria-label="Điều hướng chính">
       {tabs.map((t) => (
         <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
           <Icon name={t.icon} size={22} />
           {t.label}
-          {pending > 0 && t.to === '/' && <span className="pip">{pending}</span>}
         </NavLink>
       ))}
     </nav>
@@ -81,26 +72,22 @@ function TabBar({ tabs, pending }: { tabs: typeof MEMBER_TABS; pending: number }
 }
 
 function Shell() {
-  const { account, db } = useStore()
+  const { account } = useStore()
   if (!account) return <Login />
-  const trainer = account.role === 'trainer'
-  const pending = trainer ? db.pt.filter((s) => s.trainerId === account.id && s.status === 'pending').length : 0
   return (
     <>
       <div className="content">
         <Routes>
-          <Route path="/" element={trainer ? <TrainerToday /> : <MemberHome />} />
-          <Route path="/lich" element={trainer ? <TrainerCalendar /> : <MySchedule />} />
-          <Route path="/lop" element={<ClassList mineOnly={trainer} createButton={trainer} />} />
+          <Route path="/" element={<MemberHome />} />
+          <Route path="/lich" element={<MySchedule />} />
+          <Route path="/lop" element={<ClassList />} />
           <Route path="/lop/:id" element={<ClassDetail />} />
           <Route path="/dat-pt" element={<BookPt />} />
-          <Route path="/toi" element={trainer ? <TrainerProfile /> : <MemberProfile />} />
-          {trainer && <Route path="/lop-moi" element={<CreateClass />} />}
-          {trainer && <Route path="/ban" element={<Availability />} />}
+          <Route path="/toi" element={<MemberProfile />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
-      <TabBar tabs={trainer ? TRAINER_TABS : MEMBER_TABS} pending={pending} />
+      <TabBar tabs={MEMBER_TABS} />
     </>
   )
 }

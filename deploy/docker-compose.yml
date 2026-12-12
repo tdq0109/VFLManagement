@@ -54,6 +54,19 @@ services:
       APP_PII_KEY: ${APP_PII_KEY:?Thiếu APP_PII_KEY}
       # V60: khoá HMAC của webhook máy khuôn mặt (= WEBHOOK_SECRET ở face-bridge). Trống = từ chối webhook.
       CRM_FACE_WEBHOOK_SECRET: ${CRM_FACE_WEBHOOK_SECRET:-}
+      # V82: thanh toán online VNPAY / MoMo (một merchant cho cả công ty). Trống = tắt.
+      CRM_PUBLIC_BASE_URL: ${CRM_PUBLIC_BASE_URL:-}
+      CRM_VNPAY_TMN_CODE: ${CRM_VNPAY_TMN_CODE:-}
+      CRM_VNPAY_HASH_SECRET: ${CRM_VNPAY_HASH_SECRET:-}
+      CRM_VNPAY_PAY_URL: ${CRM_VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      CRM_MOMO_PARTNER_CODE: ${CRM_MOMO_PARTNER_CODE:-}
+      CRM_MOMO_ACCESS_KEY: ${CRM_MOMO_ACCESS_KEY:-}
+      CRM_MOMO_SECRET_KEY: ${CRM_MOMO_SECRET_KEY:-}
+      CRM_MOMO_ENDPOINT: ${CRM_MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
+      # V84: thông báo đẩy cho bản Mobile. Trống = tắt.
+      CRM_VAPID_PUBLIC_KEY: ${CRM_VAPID_PUBLIC_KEY:-}
+      CRM_VAPID_PRIVATE_KEY: ${CRM_VAPID_PRIVATE_KEY:-}
+      CRM_VAPID_SUBJECT: ${CRM_VAPID_SUBJECT:-}
       # Chấm công bằng điện thoại: so khuôn mặt với hồ sơ đã đăng ký qua dịch vụ face (cùng FACE_URL với frontend).
       FACE_URL: ${FACE_URL:-}
       # Frontend chuyển tiếp header Origin của trình duyệt; thiếu tên miền ở đây thì mọi

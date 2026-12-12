@@ -199,6 +199,11 @@ public class LeadFlowController {
         return commands.chuyenGiaiDoan(id, input);
     }
 
+    @PostMapping("/{id}/quay-lai")
+    public LeadViews.LeadChiTiet quayLai(@PathVariable String id, @RequestBody LeadCommands.QuayLai input) {
+        return commands.quayLai(id, input);
+    }
+
     @PostMapping("/{id}/dong")
     public LeadViews.LeadChiTiet dongLead(@PathVariable String id, @RequestBody LeadCommands.DongLead input) {
         return commands.dongLead(id, input);

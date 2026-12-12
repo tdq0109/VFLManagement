@@ -12,6 +12,7 @@ import { hasMinRole } from '@/lib/auth/permissions';
 import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { keys } from '@/lib/query/keys';
 import { sanPhamApi } from './api';
+import { ActivationThresholdBar } from './components/ActivationThresholdBar';
 import { BangGiaTab } from './components/BangGiaTab';
 import { KhuyenMaiForm } from './components/KhuyenMaiForm';
 import { KhuyenMaiTable } from './components/KhuyenMaiTable';
@@ -118,6 +119,8 @@ export function SanPhamScreen() {
   );
   const [formChuaLuu, setFormChuaLuu] = useState(false);
   const [panel, setPanel] = useState<Panel>({ mode: 'closed' });
+  /* S-15: products ticked for a bulk activation threshold; kept across pages. */
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [dangXuat, setDangXuat] = useState(false);
   /* Lỗi lúc xuất tệp hiện ngay cạnh nút chứ không nuốt vào console: người bấm
      xuất mà không thấy tệp đâu sẽ bấm tiếp năm lần nữa. */
@@ -315,7 +318,9 @@ export function SanPhamScreen() {
             hienClb={!locationId}
             activeId={activeId}
             onOpen={(id) => setPanel({ mode: 'detail', id })}
+            chon={duocSua && cheDoXem === 'bang' ? { ids: selectedIds, onChange: setSelectedIds } : undefined}
           />
+          {duocSua ? <ActivationThresholdBar ids={selectedIds} onClearSelection={() => setSelectedIds([])} /> : null}
         </>
       ) : null}
 

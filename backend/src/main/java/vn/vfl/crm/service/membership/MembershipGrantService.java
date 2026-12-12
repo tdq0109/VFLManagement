@@ -263,6 +263,7 @@ public class MembershipGrantService {
                 .maxParticipantsSnapshot(pv.getMaxParticipants())
                 .quotaPolicySnapshot(pv.getQuotaPolicy())
                 .activationPaymentRatioSnapshot(pv.getActivationPaymentRatio())
+                .activationMinAmountSnapshot(pv.getActivationMinAmount())
                 .cancelCutoffMinutesSnapshot(pv.getCancelCutoffMinutes())
                 .deductLateCancelSnapshot(pv.getDeductLateCancel())
                 .deductNoShowSnapshot(pv.getDeductNoShow())

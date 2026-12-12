@@ -1,6 +1,8 @@
 import { api } from '@/lib/api';
 import type { Paged } from '@/lib/api/types';
 import type {
+  ActivationThresholdInput,
+  ActivationThresholdResult,
   KhuyenMai,
   KhuyenMaiInput,
   PhienBanGia,
@@ -85,6 +87,10 @@ export const sanPhamApi = {
     return api.put<SanPham>(`${BASE}/${id}`, input);
   },
 
+  /** S-15: set the activation threshold of many products at once; products that cannot take it are skipped. */
+  setActivationThreshold(input: ActivationThresholdInput): Promise<ActivationThresholdResult> {
+    return api.put<ActivationThresholdResult>(`${BASE}/activation-threshold`, input);
+  },
   doiTrangThai(id: string, trangThai: SanPhamStatus): Promise<SanPham> {
     return api.patch<SanPham>(`${BASE}/${id}/trang-thai`, { trangThai });
   },

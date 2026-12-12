@@ -10,6 +10,7 @@ import { hasMinRole } from '@/lib/auth/permissions';
 import { fmtDateTime, normalize } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ChiaBaiModal } from '../components/ChiaBaiModal';
+import { nguoiPhuTrachCua } from '../flow';
 import { LeadDetailDrawer } from '../components/LeadDetailDrawer';
 import { StagePill } from '../components/NhanLead';
 import { useDanhMucLead } from '../hooks/useLead';
@@ -167,7 +168,7 @@ export function SlaScreen() {
           }}
           leadIds={chiaBai.ids}
           saleHienTai={chiaBai.saleHienTai}
-          sale={danhMuc.data?.sale ?? []}
+          nguoiNhan={nguoiPhuTrachCua(danhMuc.data)}
           onDone={() => undefined}
         />
       ) : null}

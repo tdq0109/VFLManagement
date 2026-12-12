@@ -279,7 +279,7 @@ public class SanPhamQueryService {
                 + "v.trial_day_basis, v.trial_valid_days, "
                 + "d.id, d.version_no, d.list_price_gross, d.tax_rate, "
                 + "to_char(d.valid_from at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD'), p.service_fee_kind, "
-                + "v.activation_payment_ratio "
+                + "v.activation_payment_ratio, v.activation_min_amount "
                 + "from products p join lateral ("
                 /* Phiên bản ĐANG ÁP DỤNG: cửa sổ chứa bây giờ trước, rồi bản chưa đóng, rồi mới
                    nhất. Bản Nháp (hiệu lực từ ngày sau, PRD-02) không bao giờ là bản đang áp dụng
@@ -345,7 +345,8 @@ public class SanPhamQueryService {
                             str(lng(r[25])), intg(r[26]), vnd(dec(r[27])), tyLe(dec(r[28])), s(r[29])),
                     phiDungRa(s(r[30])),
                     r[31] == null ? 100 : dec(r[31]).multiply(java.math.BigDecimal.valueOf(100))
-                            .setScale(0, java.math.RoundingMode.HALF_UP).intValue()));
+                            .setScale(0, java.math.RoundingMode.HALF_UP).intValue(),
+                    r[32] == null ? null : vnd(dec(r[32]))));
         }
         return ra;
     }

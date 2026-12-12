@@ -4,21 +4,21 @@ import { useState } from 'react';
 import { ConfirmDialog, FormField } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { useGiaoSale } from '../hooks/useLeadMutations';
-import type { NhanVienRutGon } from '../types';
+import type { NguoiPhuTrach } from '../types';
 
-/* Chia bài: giao một hoặc nhiều lead cho một sale (lead_owner_history).
+/* Chia bài: giao một hoặc nhiều lead cho một Sale hoặc HLV PT (lead_owner_history).
    Lead đang ở "Lead mới" sẽ tự sang "Sale take care". */
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   leadIds: string[];
-  sale: NhanVienRutGon[];
+  nguoiNhan: NguoiPhuTrach[];
   saleHienTai?: string;
   onDone: () => void;
 }
 
-export function ChiaBaiModal({ open, onOpenChange, leadIds, sale, saleHienTai, onDone }: Props) {
+export function ChiaBaiModal({ open, onOpenChange, leadIds, nguoiNhan, saleHienTai, onDone }: Props) {
   const t = useT();
   const giao = useGiaoSale();
   const [saleId, setSaleId] = useState(saleHienTai ?? '');
@@ -57,7 +57,7 @@ export function ChiaBaiModal({ open, onOpenChange, leadIds, sale, saleHienTai, o
       onConfirm={xacNhan}
     >
       <div className="space-y-3">
-        <FormField label={t('lead.truong.sale')} htmlFor="chia-bai-sale" required error={loi ?? undefined}>
+        <FormField label={t('lead.truong.nguoiPhuTrach')} htmlFor="chia-bai-sale" required error={loi ?? undefined}>
           <select
             id="chia-bai-sale"
             className="field"
@@ -68,11 +68,19 @@ export function ChiaBaiModal({ open, onOpenChange, leadIds, sale, saleHienTai, o
             }}
           >
             <option value="">{t('lead.chiaBai.chonSale')}</option>
-            {sale.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.hoTen}
-              </option>
-            ))}
+            {(['sale', 'pt'] as const).map((nhom) => {
+              const ds = nguoiNhan.filter((n) => n.nhom === nhom);
+              if (ds.length === 0) return null;
+              return (
+                <optgroup key={nhom} label={t(`lead.nhom.${nhom}`)}>
+                  {ds.map((s) => (
+                    <option key={`${s.id}@${s.locationId}`} value={s.id}>
+                      {s.hoTen}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
           </select>
         </FormField>
         <FormField label={t('lead.truong.lyDoGiao')} htmlFor="chia-bai-ly-do">
