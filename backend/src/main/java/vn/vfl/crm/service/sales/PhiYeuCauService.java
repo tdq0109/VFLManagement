@@ -146,6 +146,15 @@ public class PhiYeuCauService {
                 List.of(new DonKhongHopDongService.Dong(pv, Math.max(1, soLuong), donGia)));
     }
 
+    /** Whether a free use was recorded for this request / freeze (audit FREE_SERVICE_USE). */
+    @Transactional(readOnly = true)
+    public boolean freeUseRecorded(Long tenantId, String entity, Long entityId) {
+        return ((Number) em.createNativeQuery("select count(*) from audit_logs where tenant_id = :t"
+                        + " and entity_type = :e and entity_id = :i and action = 'FREE_SERVICE_USE'")
+                .setParameter("t", tenantId).setParameter("e", entity).setParameter("i", entityId)
+                .getSingleResult()).intValue() > 0;
+    }
+
     /**
      * Upgrade fee (V86): its own fee order next to the top-up, unless this is one of the package's free
      * upgrades. A company without an upgrade fee product charges none (like the freeze fee): the top-up is

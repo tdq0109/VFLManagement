@@ -566,11 +566,9 @@ public class ChangeRequestService {
     private void lapDonPhiNeuCo(Long tenantId, MembershipChangeRequest request) {
         if ("upgrade".equals(request.getRequestType()) && nangCap != null) {
             if (phiYeuCau.donPhiCuaYeuCau(tenantId, request.getId()).isEmpty()) nangCap.lapDon(request);
-            /* V86: the upgrade fee is a second order, unless this is one of the package's free upgrades. */
-            if (phiYeuCau.lapPhiNangCap(tenantId, request) == null
-                    && phiYeuCau.phiNangCapCuaYeuCau(tenantId, request.getId()).isEmpty()) {
-                markFreeUse(request);
-            }
+            /* V86: the upgrade fee is a second order, unless this is one of the package's free upgrades (then
+               the audit log records FREE_SERVICE_USE — the proposal itself is immutable once submitted). */
+            phiYeuCau.lapPhiNangCap(tenantId, request);
         }
         if ("extension".equals(request.getRequestType()) && GiaHanLuat.CO_PHI.equals(request.getExtensionReason())) {
             /* MEM-09 (c) / AC-104: gia hạn có phí — đơn phí theo bảng phí gia hạn (đơn giá ngày × số
@@ -622,29 +620,23 @@ public class ChangeRequestService {
     // Mapping
     // ═══════════════════════════════════════════════════════════════
 
-    /** Proposal flag: this transfer / upgrade was one of the package's free uses (no fee raised). */
+    /**
+     * Proposal flag: this transfer was one of the package's free uses (no fee). An upgrade is decided at
+     * approval, when the proposal can no longer change, so it is read from the audit log instead.
+     */
     static final String FREE_SERVICE_USE = "freeServiceUse";
-
-    private void markFreeUse(MembershipChangeRequest request) {
-        try {
-            var node = request.getProposal() == null || request.getProposal().isBlank()
-                    ? objectMapper.createObjectNode()
-                    : (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(request.getProposal());
-            node.put(FREE_SERVICE_USE, true);
-            request.setProposal(objectMapper.writeValueAsString(node));
-            changeRequestRepository.save(request);
-        } catch (java.io.IOException | ClassCastException e) {
-            log.warn("Change request {}: could not record the free use in the proposal", request.getId());
-        }
-    }
 
     private boolean isFreeUse(MembershipChangeRequest request) {
         try {
-            return request.getProposal() != null && !request.getProposal().isBlank()
-                    && objectMapper.readTree(request.getProposal()).path(FREE_SERVICE_USE).asBoolean(false);
+            if (request.getProposal() != null && !request.getProposal().isBlank()
+                    && objectMapper.readTree(request.getProposal()).path(FREE_SERVICE_USE).asBoolean(false)) {
+                return true;
+            }
         } catch (java.io.IOException e) {
             return false;
         }
+        return "upgrade".equals(request.getRequestType()) && phiYeuCau.freeUseRecorded(
+                request.getTenant().getId(), "MembershipChangeRequest", request.getId());
     }
 
     private ChangeRequestResponse toResponse(TenantUserPrincipal principal,
