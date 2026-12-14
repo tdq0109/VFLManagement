@@ -126,14 +126,9 @@ public class PhiYeuCauService {
      */
     @Transactional
     public Order lapChoYeuCau(Long tenantId, MembershipChangeRequest yc, String loai, int soLuong, BigDecimal donGia) {
-        /* One fee order of this kind per request. An upgrade has two orders (top-up + upgrade fee), so the
-           check looks at the fee product's kind, not just at the request. */
         Long daCo = em.createQuery("select count(o) from Order o where o.tenant.id = :t "
-                        + "and o.changeRequestId = :y and o.status <> 'cancelled' and exists ("
-                        + "select 1 from OrderItem i where i.order = o "
-                        + "and i.productVersion.product.serviceFeeKind = :k)", Long.class)
-                .setParameter("t", tenantId).setParameter("y", yc.getId()).setParameter("k", loai)
-                .getSingleResult();
+                        + "and o.changeRequestId = :y and o.status <> 'cancelled'", Long.class)
+                .setParameter("t", tenantId).setParameter("y", yc.getId()).getSingleResult();
         if (daCo > 0) return null;
         Membership goi = yc.getMembership();
         Order goc = donGoc(goi);
@@ -168,12 +163,24 @@ public class PhiYeuCauService {
                 "MembershipChangeRequest", yc.getId(), goc)) {
             return null;
         }
-        if (sanPhamPhi(tenantId, LOAI_NANG_CAP, goc.getBranch().getId()).isEmpty()) {
+        if (!upgradeFeeOrderIds(tenantId, yc.getId()).isEmpty()) return null;
+        Optional<ProductVersion> pv = sanPhamPhi(tenantId, LOAI_NANG_CAP, goc.getBranch().getId());
+        if (pv.isEmpty()) {
             log.info("Nâng cấp {} của gói {}: công ty chưa khai sản phẩm phí nâng cấp — không thu phí",
                     yc.getId(), goi.getMembershipNo());
             return null;
         }
-        return lapChoYeuCau(tenantId, yc, LOAI_NANG_CAP, 1, null);
+        /* Not on change_request_id: that column holds one order per request (ux_orders_change_request), the
+           top-up. The fee order points back through upgrade_fee_request_id. */
+        Order o = don.taoDon(goc.getBranch().getId(), goc.getCustomer().getId(), null,
+                DonKhongHopDongService.KIND_SERVICE_FEE, null,
+                tenLoai(LOAI_NANG_CAP) + " gói " + goi.getMembershipNo() + " (yêu cầu #" + yc.getId() + ")",
+                List.of(new DonKhongHopDongService.Dong(pv.get(), 1)));
+        em.flush();
+        em.createNativeQuery("update orders set upgrade_fee_request_id = :y where tenant_id = :t and id = :o")
+                .setParameter("y", yc.getId()).setParameter("t", tenantId).setParameter("o", o.getId())
+                .executeUpdate();
+        return o;
     }
 
     /** Tạm khoá đã thu đủ phí chưa — không có đơn phí (miễn phí / khoá theo) là đã đủ. */
@@ -187,11 +194,13 @@ public class PhiYeuCauService {
     /** BR-53 / AC-043: còn đơn phí chưa thu đủ thì thay đổi chưa áp dụng được. */
     @Transactional(readOnly = true)
     public void kiemDaThuYeuCau(Long tenantId, Long changeRequestId) {
-        List<Long> dons = em.createQuery("select o.id from Order o where o.tenant.id = :t "
+        List<Long> dons = new java.util.ArrayList<>(em.createQuery("select o.id from Order o where o.tenant.id = :t "
                         + "and o.changeRequestId = :y and o.status <> 'cancelled'", Long.class)
-                .setParameter("t", tenantId).setParameter("y", changeRequestId).getResultList();
+                .setParameter("t", tenantId).setParameter("y", changeRequestId).getResultList());
+        dons.addAll(upgradeFeeOrderIds(tenantId, changeRequestId));
         if (!daThuDu(dons)) {
-            Long id = dons.get(0);
+            Long id = dons.stream().filter(d -> don.daThu(d).compareTo(don.tongPhaiThu(d)) < 0)
+                    .findFirst().orElse(dons.get(0));
             throw new ProblemException(409, "Đơn phí chưa thu đủ (còn "
                     + don.tongPhaiThu(id).subtract(don.daThu(id)).stripTrailingZeros().toPlainString()
                     + "đ) — thu xong mới áp dụng được.", null, "FEE_NOT_PAID");
@@ -200,25 +209,28 @@ public class PhiYeuCauService {
 
     /**
      * Đơn phí (chưa huỷ) gắn với một yêu cầu — để màn yêu cầu hiện số còn phải thu. For an upgrade this is
-     * the top-up order (the one the upgrade grants the new package from), never the upgrade fee order.
+     * the top-up order; the upgrade fee order hangs on {@code orders.upgrade_fee_request_id} instead (V86).
      */
     @Transactional(readOnly = true)
     public Optional<Order> donPhiCuaYeuCau(Long tenantId, Long changeRequestId) {
         return em.createQuery("select o from Order o where o.tenant.id = :t and o.changeRequestId = :y "
-                        + "and o.status <> 'cancelled' and not exists (select 1 from OrderItem i where i.order = o "
-                        + "and i.productVersion.product.serviceFeeKind = :k) order by o.id", Order.class)
-                .setParameter("t", tenantId).setParameter("y", changeRequestId).setParameter("k", LOAI_NANG_CAP)
+                        + "and o.status <> 'cancelled'", Order.class)
+                .setParameter("t", tenantId).setParameter("y", changeRequestId)
                 .getResultStream().findFirst();
     }
 
     /** V86: the upgrade fee order of a request, if one was raised. */
     @Transactional(readOnly = true)
     public Optional<Order> phiNangCapCuaYeuCau(Long tenantId, Long changeRequestId) {
-        return em.createQuery("select o from Order o where o.tenant.id = :t and o.changeRequestId = :y "
-                        + "and o.status <> 'cancelled' and exists (select 1 from OrderItem i where i.order = o "
-                        + "and i.productVersion.product.serviceFeeKind = :k) order by o.id", Order.class)
-                .setParameter("t", tenantId).setParameter("y", changeRequestId).setParameter("k", LOAI_NANG_CAP)
-                .getResultStream().findFirst();
+        return upgradeFeeOrderIds(tenantId, changeRequestId).stream().findFirst().map(id -> em.find(Order.class, id));
+    }
+
+    private List<Long> upgradeFeeOrderIds(Long tenantId, Long changeRequestId) {
+        @SuppressWarnings("unchecked")
+        List<Number> ids = em.createNativeQuery("select id from orders where tenant_id = :t"
+                        + " and upgrade_fee_request_id = :y and status <> 'cancelled' order by id")
+                .setParameter("t", tenantId).setParameter("y", changeRequestId).getResultList();
+        return ids.stream().map(Number::longValue).toList();
     }
 
     @Transactional(readOnly = true)

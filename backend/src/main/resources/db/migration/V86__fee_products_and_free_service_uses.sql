@@ -1,7 +1,8 @@
 -- =============================================================================
 -- V86 — Fee products for transfer / upgrade / freeze, and free uses per package (decision of 15/12/2026).
 --
--- 1. service_fee_kind gains 'upgrade': the upgrade fee is its own fee order, next to the top-up order.
+-- 1. service_fee_kind gains 'upgrade': the upgrade fee is its own fee order, next to the top-up order
+--    (orders.upgrade_fee_request_id).
 -- 2. products.free_*_uses: how many times a membership / PT package may use the service for free.
 --    NULL = follow the company setting (tenants.settings.membership.freeServiceUses, default 1 each).
 -- 3. Each company gets the three fee products (prices exclude VAT; 8% VAT gives the sheet prices):
@@ -16,6 +17,17 @@ ALTER TABLE public.products DROP CONSTRAINT IF EXISTS ck_products_service_fee_ki
 ALTER TABLE public.products ADD CONSTRAINT ck_products_service_fee_kind CHECK (
     service_fee_kind IS NULL
     OR (product_type = 'service_fee' AND service_fee_kind IN ('freeze', 'transfer', 'extension', 'upgrade')));
+
+-- The upgrade fee order points back to its request here; orders.change_request_id keeps one order per
+-- request (ux_orders_change_request), which for an upgrade is the top-up.
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS upgrade_fee_request_id bigint
+    REFERENCES public.membership_change_requests (id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_upgrade_fee_request
+    ON public.orders (tenant_id, upgrade_fee_request_id)
+    WHERE upgrade_fee_request_id IS NOT NULL AND status <> 'cancelled';
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS ck_orders_upgrade_fee_kind;
+ALTER TABLE public.orders ADD CONSTRAINT ck_orders_upgrade_fee_kind
+    CHECK (upgrade_fee_request_id IS NULL OR order_kind = 'service_fee');
 
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS free_transfer_uses smallint;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS free_upgrade_uses smallint;
