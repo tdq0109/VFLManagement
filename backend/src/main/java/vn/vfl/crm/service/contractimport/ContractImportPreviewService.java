@@ -1,0 +1,447 @@
+package vn.vfl.crm.service.contractimport;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.vfl.crm.config.TenantContext;
+import vn.vfl.crm.dto.contractimport.ContractImportViews;
+import vn.vfl.crm.dto.contractimport.ContractImportViews.Customer;
+import vn.vfl.crm.dto.contractimport.ContractImportViews.Duplicate;
+import vn.vfl.crm.dto.contractimport.ContractImportViews.Field;
+import vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow;
+import vn.vfl.crm.dto.contractimport.ContractImportViews.PreviewRow;
+import vn.vfl.crm.dto.contractimport.ContractImportViews.Product;
+import vn.vfl.crm.dto.contractimport.ContractImportViews.Seller;
+import vn.vfl.crm.entity.product.ProductVersion;
+import vn.vfl.crm.exception.ProblemException;
+import vn.vfl.crm.security.authorization.PermissionEvaluator;
+import vn.vfl.crm.service.sales.DonKhongHopDongService;
+import vn.vfl.crm.service.sales.contract.QuyenHopDong;
+
+import java.math.BigDecimal;
+import java.text.Normalizer;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Checks the rows of a "DOANH SỐ" sheet before anything is written (Excel import, wave 1: membership and PT
+ * contracts). Nothing here changes data.
+ *
+ * <ul>
+ *   <li>Rows with the same contract number become one contract (several lines, e.g. two months of MBSG01).</li>
+ *   <li>A deposit row ("ĐẶT CỌC") joins the completion row ("HOÀN THIỆN HỢP ĐỒNG") of the same phone, package
+ *       code and start date: one contract, two receipts.</li>
+ *   <li>Only "KÍCH HOẠT" (sold) and "BẢO LƯU" rows are imported; an empty contract status is an error.</li>
+ *   <li>Retail (BÁN LẺ), fee rows (CN / NÂNG CẤP / BL) and upgrades are skipped until wave 2.</li>
+ *   <li>A contract number already in the system is a duplicate: both versions are compared field by field.</li>
+ * </ul>
+ */
+@Service
+@RequiredArgsConstructor
+public class ContractImportPreviewService {
+
+    static final int MAX_ROWS = 2000;
+    /** Values typed in the contract-number column that are not contract numbers. */
+    private static final Set<String> NOT_A_NUMBER = Set.of("", "X", "DAT COC", "CN", "NC", "BL", "NANG CAP", "NONE");
+    private static final Set<String> FEE_CODES = Set.of("CN", "NC", "BL", "NANG CAP");
+
+    @PersistenceContext
+    private EntityManager em;
+
+    private final PermissionEvaluator permissionEvaluator;
+    private final DonKhongHopDongService orders;
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("isAuthenticated()")
+    public ContractImportViews.Preview preview(ContractImportViews.PreviewRequest req) {
+        Long branchId = branch(req == null ? null : req.branchId());
+        List<ImportRow> rows = req.rows() == null ? List.of() : req.rows();
+        if (rows.isEmpty()) throw new ProblemException(400, "File không có dòng dữ liệu nào.");
+        if (rows.size() > MAX_ROWS) {
+            throw new ProblemException(400, "Mỗi lần nhập tối đa " + MAX_ROWS + " dòng — chia file ra.");
+        }
+        Context ctx = new Context(branchId);
+        List<Draft> drafts = rows.stream().map(r -> check(r, ctx)).toList();
+        group(drafts);
+        markDuplicates(drafts);
+
+        List<PreviewRow> out = drafts.stream().map(Draft::view).toList();
+        int ready = (int) out.stream().filter(r -> "ready".equals(r.status())).count();
+        int dup = (int) out.stream().filter(r -> "duplicate".equals(r.status())).count();
+        int err = (int) out.stream().filter(r -> "error".equals(r.status())).count();
+        int skip = (int) out.stream().filter(r -> "skipped".equals(r.status())).count();
+        List<ContractImportViews.EmployeeOption> people = ctx.employees.stream()
+                .map(e -> new ContractImportViews.EmployeeOption(String.valueOf(e.id), e.label())).toList();
+        return new ContractImportViews.Preview(String.valueOf(branchId), out.size(), ready, dup, err, skip, out, people);
+    }
+
+    /** The club, after checking the caller may create contracts there. */
+    Long branch(String raw) {
+        long id;
+        try {
+            id = Long.parseLong(raw == null ? "" : raw.trim());
+        } catch (NumberFormatException e) {
+            throw ProblemException.field(400, "Chọn CLB nhập hợp đồng.", "branchId", "Chọn CLB.");
+        }
+        QuyenHopDong.doiHoi(permissionEvaluator, TenantContext.getCurrentPrincipal(), QuyenHopDong.TAO, id);
+        return id;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // One row
+    // ---------------------------------------------------------------------------------------------------------
+
+    private Draft check(ImportRow r, Context ctx) {
+        Draft d = new Draft(r);
+        String card = norm(r.cardType());
+        String code = norm(r.productCode());
+        String type = norm(r.contractType());
+        String pay = norm(r.paymentStatus());
+        d.contractNo = NOT_A_NUMBER.contains(norm(r.contractNo())) ? null : r.contractNo().trim();
+        d.kind = pay.startsWith("DAT COC") ? "deposit" : pay.startsWith("HOAN THIEN") ? "completion" : "contract";
+
+        if (card.equals("BAN LE") || FEE_CODES.contains(code) || type.equals("CHUYEN NHUONG")
+                || type.equals("BAO LUU") || type.equals("UPGRADE")) {
+            d.skip("Đợt 2: bán lẻ, phí chuyển nhượng / nâng cấp / bảo lưu chưa nhập ở đợt này.");
+            return d;
+        }
+        String status = norm(r.contractStatus());
+        if (status.isEmpty()) d.error("Thiếu TRẠNG THÁI HỢP ĐỒNG — chỉ nhập dòng KÍCH HOẠT.");
+        else if (!status.equals("KICH HOAT") && !status.equals("BAO LUU")) {
+            d.error("Trạng thái \"" + r.contractStatus().trim() + "\" chưa nhập được — chỉ nhập KÍCH HOẠT.");
+        } else if (status.equals("BAO LUU")) {
+            d.warn("Gói đang bảo lưu theo sheet: nhập xong thì bảo lưu gói trên app.");
+        }
+
+        if (date(r.soldOn()) == null) d.error("Thiếu hoặc sai ngày bán (cột DD/MM/YYYY).");
+        if (blank(r.fullName())) d.error("Thiếu họ tên khách.");
+        String phone = digits(r.phone());
+        if (phone.length() < 8) d.error("Thiếu hoặc sai số điện thoại.");
+        if (d.contractNo == null && !d.kind.equals("deposit")) d.error("Thiếu SỐ HỢP ĐỒNG.");
+        if (r.revenue() == null || r.revenue().signum() <= 0) d.error("Thiếu DOANH SỐ.");
+        LocalDate start = date(r.startOn());
+        if (start == null) d.error("Thiếu hoặc sai NGÀY BẮT ĐẦU.");
+
+        d.contractType = switch (type) {
+            case "RENEW" -> "renew";
+            case "GIA HAN" -> "extension";
+            default -> "new";
+        };
+        if (!type.isEmpty() && !Set.of("NEW", "RENEW", "GIA HAN").contains(type)) {
+            d.warn("LOẠI HĐ \"" + r.contractType().trim() + "\" chưa có — nhập như hợp đồng mới.");
+        }
+
+        if (code.isEmpty()) {
+            d.error("Thiếu MÃ GÓI.");
+        } else {
+            ProductHit p = ctx.product(code);
+            if (p.error != null) d.error(p.error);
+            else {
+                d.product = p.view;
+                if (d.contractType.equals("extension") && !"pt_package".equals(p.view.type())) {
+                    d.contractType = "renew";
+                    d.warn("GIA HẠN chỉ áp cho gói PT — gói này nhập như RENEW.");
+                }
+                if (r.revenue() != null && !d.kind.equals("deposit")
+                        && r.revenue().compareTo(BigDecimal.valueOf(p.view.listPrice())) > 0) {
+                    d.warn("DOANH SỐ cao hơn giá niêm yết hiện tại (" + p.view.listPrice() + ").");
+                }
+            }
+        }
+        if (phone.length() >= 8 && !blank(r.fullName())) d.customer = ctx.customer(r.customerCode(), phone, r.fullName(), d);
+
+        for (var s : List.of(new String[] {r.sale1(), "sale"}, new String[] {r.sale2(), "sale"},
+                new String[] {r.pt1(), "pt"}, new String[] {r.pt2(), "pt"})) {
+            if (blank(s[0])) continue;
+            Emp e = ctx.employee(s[0]);
+            d.sellers.add(new Seller(s[0].trim(), s[1], e == null ? null : String.valueOf(e.id), e == null ? null : e.label()));
+            if (e == null) d.warn("Chưa khớp nhân viên \"" + s[0].trim() + "\" — chọn người bán trước khi nhập.");
+        }
+        if (d.sellers.isEmpty()) d.warn("Không có SALE / PT — hợp đồng chưa gán người bán.");
+        if (date(r.dateOfBirth()) == null && !blank(r.dateOfBirth())) d.warn("Ngày sinh không đọc được — bỏ qua.");
+        return d;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Grouping and duplicates
+    // ---------------------------------------------------------------------------------------------------------
+
+    /** Same contract number → one group; a deposit joins its completion; same customer across a group. */
+    private static void group(List<Draft> drafts) {
+        Map<String, Draft> completions = new HashMap<>();
+        for (Draft d : drafts) {
+            if (d.isLive() && d.kind.equals("completion")) completions.putIfAbsent(d.depositKey(), d);
+        }
+        for (Draft d : drafts) {
+            if (!d.isLive()) continue;
+            if (d.kind.equals("deposit")) {
+                Draft c = completions.get(d.depositKey());
+                if (c != null) {
+                    d.groupKey = "HD:" + c.contractNo.toUpperCase(Locale.ROOT);
+                    d.contractNo = c.contractNo;
+                } else {
+                    d.groupKey = "COC:" + d.row.rowNo();
+                    d.warn("Chỉ có tiền cọc, không thấy dòng HOÀN THIỆN HỢP ĐỒNG: hợp đồng thu một phần, chưa kích hoạt.");
+                }
+            } else {
+                d.groupKey = "HD:" + d.contractNo.toUpperCase(Locale.ROOT);
+                if (d.kind.equals("completion") && drafts.stream().noneMatch(x -> x != d && x.isLive()
+                        && x.kind.equals("deposit") && x.depositKey().equals(d.depositKey()))) {
+                    d.warn("Không thấy dòng ĐẶT CỌC trong file (cọc ở file trước?) — hợp đồng chỉ ghi số tiền của dòng này.");
+                }
+            }
+        }
+        Map<String, List<Draft>> groups = new LinkedHashMap<>();
+        for (Draft d : drafts) if (d.isLive()) groups.computeIfAbsent(d.groupKey, k -> new ArrayList<>()).add(d);
+        for (List<Draft> g : groups.values()) {
+            String phone = digits(g.get(0).row.phone());
+            if (g.stream().anyMatch(x -> !digits(x.row.phone()).equals(phone))) {
+                g.forEach(x -> x.error("Cùng SỐ HỢP ĐỒNG nhưng khác khách — kiểm lại số hợp đồng."));
+            }
+        }
+    }
+
+    private void markDuplicates(List<Draft> drafts) {
+        Map<String, List<Draft>> byNo = new LinkedHashMap<>();
+        for (Draft d : drafts) if (d.isLive() && d.contractNo != null) {
+            byNo.computeIfAbsent(d.contractNo.toUpperCase(Locale.ROOT), k -> new ArrayList<>()).add(d);
+        }
+        if (byNo.isEmpty()) return;
+        @SuppressWarnings("unchecked")
+        List<Object[]> found = em.createNativeQuery("""
+                        select c.id, c.contract_no, c.workflow_status, k.full_name, k.phone,
+                               (select string_agg(p.name, ', ' order by i.id) from order_items i
+                                  join product_versions v on v.id = i.product_version_id
+                                  join products p on p.id = v.product_id where i.order_id = o.id),
+                               (select sum(i.gross_amount) from order_items i where i.order_id = o.id),
+                               (select to_char(min(m.valid_from) at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')
+                                  from memberships m join order_items i on i.id = m.order_item_id
+                                 where i.order_id = o.id),
+                               (select string_agg(distinct coalesce(e.display_name, e.full_name), ', ')
+                                  from sales_attributions s join employees e on e.id = s.employee_id
+                                  join order_items i on i.id = s.order_item_id where i.order_id = o.id)
+                          from contracts c join orders o on o.id = c.order_id join customers k on k.id = o.customer_id
+                         where c.tenant_id = :t and upper(c.contract_no) in (:nos)""")
+                .setParameter("t", TenantContext.getCurrentTenantId()).setParameter("nos", byNo.keySet())
+                .getResultList();
+        for (Object[] f : found) {
+            List<Draft> group = byNo.get(((String) f[1]).toUpperCase(Locale.ROOT));
+            if (group == null) continue;
+            Draft first = group.get(0);
+            BigDecimal fileValue = group.stream().map(x -> x.row.revenue()).filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            String fileProducts = String.join(", ", group.stream().filter(x -> x.product != null)
+                    .map(x -> x.product.name()).distinct().toList());
+            String fileSellers = String.join(", ", first.sellers.stream()
+                    .map(s -> s.employeeName() != null ? s.employeeName() : s.name()).toList());
+            String sysStart = (String) f[7];
+            List<Field> fields = List.of(
+                    field("Khách", (String) f[3], first.row.fullName()),
+                    field("Số điện thoại", digits((String) f[4]), digits(first.row.phone())),
+                    field("Gói", (String) f[5], fileProducts),
+                    field("Giá trị hợp đồng", money(f[6]), money(fileValue)),
+                    field("Ngày bắt đầu", sysStart, iso(first.row.startOn())),
+                    field("Người bán", (String) f[8], fileSellers));
+            Duplicate dup = new Duplicate(String.valueOf(f[0]), (String) f[1], (String) f[2], fields);
+            for (Draft d : group) d.duplicate = dup;
+        }
+    }
+
+    private static Field field(String label, String system, String file) {
+        String s = system == null || system.isBlank() ? null : system.trim();
+        String f = file == null || file.isBlank() ? null : file.trim();
+        return new Field(label, s, f, Objects.equals(s == null ? null : norm(s), f == null ? null : norm(f)));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Lookups, loaded once per preview
+    // ---------------------------------------------------------------------------------------------------------
+
+    record ProductHit(Product view, String error) {}
+
+    record Emp(long id, String fullName, String displayName) {
+        String label() {
+            return displayName == null || displayName.isBlank() ? fullName : fullName + " (" + displayName + ")";
+        }
+    }
+
+    private final class Context {
+        final Long branchId;
+        final Long tenantId = TenantContext.getCurrentTenantId();
+        final Map<String, ProductHit> products = new HashMap<>();
+        final List<Emp> employees;
+        final Map<String, Long> productIds = new HashMap<>();
+
+        Context(Long branchId) {
+            this.branchId = branchId;
+            @SuppressWarnings("unchecked")
+            List<Object[]> ps = em.createNativeQuery("select id, code from products where tenant_id = :t and is_active")
+                    .setParameter("t", tenantId).getResultList();
+            for (Object[] p : ps) productIds.putIfAbsent(norm((String) p[1]), ((Number) p[0]).longValue());
+            @SuppressWarnings("unchecked")
+            List<Object[]> es = em.createNativeQuery("select id, full_name, display_name from employees "
+                            + "where tenant_id = :t order by full_name")
+                    .setParameter("t", tenantId).getResultList();
+            employees = es.stream().map(e -> new Emp(((Number) e[0]).longValue(), (String) e[1], (String) e[2])).toList();
+        }
+
+        ProductHit product(String code) {
+            return products.computeIfAbsent(code, c -> {
+                Long id = productIds.get(c);
+                if (id == null) return new ProductHit(null, "MÃ GÓI \"" + c + "\" chưa có trong Sản phẩm.");
+                try {
+                    String type = (String) em.createNativeQuery("select product_type from products where id = :p")
+                            .setParameter("p", id).getSingleResult();
+                    ProductVersion v = orders.phienBanDangBan(id, branchId, type, "productCode");
+                    return new ProductHit(new Product(String.valueOf(v.getId()), v.getProduct().getCode(),
+                            v.getProduct().getName(), v.getListPriceGross().longValue(), type), null);
+                } catch (ProblemException e) {
+                    return new ProductHit(null, "Gói " + c + ": " + e.getMessage());
+                }
+            });
+        }
+
+        /** Exact display name or full name; else a unique employee whose given name(s) end with the text. */
+        Emp employee(String name) {
+            String n = norm(name);
+            List<Emp> exact = employees.stream()
+                    .filter(e -> n.equals(norm(e.displayName)) || n.equals(norm(e.fullName))).toList();
+            if (exact.size() == 1) return exact.get(0);
+            if (!exact.isEmpty()) return null;
+            List<Emp> tail = employees.stream().filter(e -> norm(e.fullName).endsWith(" " + n)).toList();
+            return tail.size() == 1 ? tail.get(0) : null;
+        }
+
+        Customer customer(String code, String phone, String name, Draft d) {
+            if (!blank(code) && !norm(code).equals("X")) {
+                @SuppressWarnings("unchecked")
+                List<Object[]> byCode = em.createNativeQuery("select id, customer_code, full_name, phone from customers "
+                                + "where tenant_id = :t and upper(customer_code) = upper(:c) and archived_at is null")
+                        .setParameter("t", tenantId).setParameter("c", code.trim()).getResultList();
+                if (!byCode.isEmpty()) {
+                    Object[] k = byCode.get(0);
+                    if (!digits((String) k[3]).endsWith(phone.substring(phone.length() - 8))) {
+                        d.warn("MÃ KHÁCH HÀNG " + code.trim() + " là của " + k[2] + " (SĐT khác) — kiểm lại.");
+                    }
+                    return new Customer(String.valueOf(k[0]), (String) k[1], (String) k[2], (String) k[3], false);
+                }
+                d.warn("MÃ KHÁCH HÀNG " + code.trim() + " chưa có — tìm theo số điện thoại.");
+            }
+            @SuppressWarnings("unchecked")
+            List<Object[]> byPhone = em.createNativeQuery("select id, customer_code, full_name, phone from customers "
+                            + "where tenant_id = :t and archived_at is null "
+                            + "and right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = :p order by id")
+                    .setParameter("t", tenantId).setParameter("p", phone.substring(Math.max(0, phone.length() - 9)))
+                    .getResultList();
+            if (byPhone.isEmpty()) return new Customer(null, null, name.trim(), phone, true);
+            Object[] k = byPhone.stream().filter(x -> norm((String) x[2]).equals(norm(name))).findFirst()
+                    .orElse(null);
+            if (k == null) {
+                d.warn("SĐT " + phone + " đã có khách khác tên (" + byPhone.get(0)[2]
+                        + ") — sẽ tạo khách mới dùng chung SĐT.");
+                return new Customer(null, null, name.trim(), phone, true);
+            }
+            return new Customer(String.valueOf(k[0]), (String) k[1], (String) k[2], (String) k[3], false);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Row draft
+    // ---------------------------------------------------------------------------------------------------------
+
+    static final class Draft {
+        final ImportRow row;
+        final List<String> errors = new ArrayList<>();
+        final List<String> warnings = new ArrayList<>();
+        final List<Seller> sellers = new ArrayList<>();
+        String kind;
+        String contractNo;
+        String contractType;
+        String groupKey;
+        boolean skipped;
+        Customer customer;
+        Product product;
+        Duplicate duplicate;
+
+        Draft(ImportRow row) {
+            this.row = row;
+        }
+
+        void error(String m) {
+            if (!errors.contains(m)) errors.add(m);
+        }
+
+        void warn(String m) {
+            if (!warnings.contains(m)) warnings.add(m);
+        }
+
+        void skip(String m) {
+            skipped = true;
+            warnings.add(m);
+        }
+
+        /** Still a candidate for import (not skipped; errors are added later and keep it in its group). */
+        boolean isLive() {
+            return !skipped && errors.isEmpty();
+        }
+
+        String depositKey() {
+            return digits(row.phone()) + "|" + norm(row.productCode()) + "|" + iso(row.startOn());
+        }
+
+        PreviewRow view() {
+            String status = skipped ? "skipped" : !errors.isEmpty() ? "error" : duplicate != null ? "duplicate" : "ready";
+            return new PreviewRow(row.rowNo(), kind, status, skipped || !errors.isEmpty() ? null : groupKey, contractNo,
+                    skipped ? null : contractType, List.copyOf(errors), List.copyOf(warnings), customer, product,
+                    List.copyOf(sellers), duplicate);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+
+    /** Upper case, no accents, single spaces: "Đặt  cọc" → "DAT COC". */
+    static String norm(String s) {
+        if (s == null) return "";
+        String n = Normalizer.normalize(s.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+        return n.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+    }
+
+    static String digits(String s) {
+        return s == null ? "" : s.replaceAll("\\D", "");
+    }
+
+    static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    static LocalDate date(String iso) {
+        if (iso == null || iso.isBlank()) return null;
+        try {
+            return LocalDate.parse(iso.trim());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    static String iso(String s) {
+        LocalDate d = date(s);
+        return d == null ? null : d.toString();
+    }
+
+    private static String money(Object v) {
+        if (v == null) return null;
+        return String.format(Locale.ROOT, "%,d", new BigDecimal(String.valueOf(v)).longValue()).replace(',', '.');
+    }
+}

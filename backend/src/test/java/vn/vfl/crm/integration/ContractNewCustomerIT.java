@@ -44,6 +44,7 @@ class ContractNewCustomerIT {
     @Autowired private HopDongCommandService commandService;
     @Autowired private CustomerService customerService;
     @Autowired private vn.vfl.crm.service.sales.contract.HopDongQueryService queryService;
+    @Autowired private vn.vfl.crm.service.contractimport.ContractImportPreviewService importPreview;
 
     private CustomerScopeFixtures world;
     private long sourceId;
@@ -275,6 +276,54 @@ class ContractNewCustomerIT {
         assertThat(queryService.detail(Long.valueOf(hd.id())).thongTinKhachThieu())
                 .contains("số CCCD", "ngày cấp CCCD", "email")
                 .doesNotContain("họ tên", "số điện thoại");
+    }
+
+    @Test
+    @DisplayName("nhập Excel — xem trước: dòng sẵn sàng, lỗi, bỏ qua, ghép cọc + hoàn thiện, trùng số hợp đồng")
+    void nhapExcelXemTruoc() throws Exception {
+        var hd = commandService.tao(yeuCau("Khách Đã Có", "0977000111"), null);
+        String daCo;
+        String tenSale;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            daCo = chuoi(st, "SELECT contract_no FROM contracts WHERE id = " + hd.id());
+            tenSale = chuoi(st, "SELECT full_name FROM employees WHERE id = "
+                    + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        }
+        String b1 = String.valueOf(world.branch1(TENANT));
+        var rows = List.of(
+                dong(1, "Khách Mới Một", "0901000001", "HD-NHAP-1", "MBS", "SP-NC", "PAY FULL", "KÍCH HOẠT", tenSale),
+                dong(2, "Khách Thiếu TT", "0901000002", "HD-NHAP-2", "MBS", "SP-NC", "PAY FULL", null, tenSale),
+                dong(3, "DAILY", "X", "x", "BÁN LẺ", "DAILY", "PAY FULL", "KÍCH HOẠT", null),
+                dong(4, "Khách Cọc", "0901000004", "ĐẶT CỌC", "MBS", "SP-NC", "ĐẶT CỌC", "KÍCH HOẠT", tenSale),
+                dong(5, "Khách Cọc", "0901000004", "HD-NHAP-5", "MBS", "SP-NC", "HOÀN THIỆN HỢP ĐỒNG", "KÍCH HOẠT", tenSale),
+                dong(6, "Khách Đã Có", "0977000111", daCo, "MBS", "SP-NC", "PAY FULL", "KÍCH HOẠT", tenSale),
+                dong(7, "Khách Sai Mã", "0901000007", "HD-NHAP-7", "MBS", "KHONG-CO", "PAY FULL", "KÍCH HOẠT", tenSale));
+
+        var kq = importPreview.preview(new vn.vfl.crm.dto.contractimport.ContractImportViews.PreviewRequest(b1, rows));
+
+        var theoDong = new java.util.HashMap<Integer, vn.vfl.crm.dto.contractimport.ContractImportViews.PreviewRow>();
+        kq.rows().forEach(r -> theoDong.put(r.rowNo(), r));
+        assertThat(theoDong.get(1).status()).isEqualTo("ready");
+        assertThat(theoDong.get(1).customer().isNew()).isTrue();
+        assertThat(theoDong.get(1).sellers()).singleElement().satisfies(x -> assertThat(x.employeeId()).isNotNull());
+        assertThat(theoDong.get(2).status()).isEqualTo("error");
+        assertThat(theoDong.get(3).status()).isEqualTo("skipped");
+        assertThat(theoDong.get(4).groupKey()).as("cọc ghép với hoàn thiện").isEqualTo(theoDong.get(5).groupKey());
+        assertThat(theoDong.get(4).contractNo()).isEqualTo("HD-NHAP-5");
+        assertThat(theoDong.get(6).status()).isEqualTo("duplicate");
+        assertThat(theoDong.get(6).customer().isNew()).as("khách cũ tìm theo SĐT").isFalse();
+        assertThat(theoDong.get(6).duplicate().fields()).filteredOn(f -> f.label().equals("Khách"))
+                .singleElement().satisfies(f -> assertThat(f.same()).isTrue());
+        assertThat(theoDong.get(7).errors()).anySatisfy(e -> assertThat(e).contains("KHONG-CO"));
+        assertThat(kq.ready()).isEqualTo(3);
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow dong(int no, String ten, String sdt,
+            String soHd, String loaiThe, String maGoi, String thanhToan, String trangThai, String sale) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(no, "2026-11-02", ten, sdt, null, null,
+                "WALK IN", "BẢNG BIỂN", "100" + no, soHd, loaiThe, maGoi, "NEW", thanhToan, "CHUYỂN KHOẢN",
+                new java.math.BigDecimal("1000000"), new java.math.BigDecimal("900000"), sale, null, null, null,
+                null, null, null, "2026-11-03", null, null, trangThai, null, null, null);
     }
 
     @Test

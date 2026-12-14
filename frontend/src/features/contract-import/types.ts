@@ -1,0 +1,102 @@
+/* Shapes of the contract import. Backend: dto/contractimport/ContractImportViews.java. */
+
+/** One sheet row as sent to the server. Dates are ISO yyyy-MM-dd, null when the cell is not a date. */
+export interface ImportRow {
+  rowNo: number;
+  soldOn: string | null;
+  fullName: string | null;
+  phone: string | null;
+  idNumber: string | null;
+  customerCode: string | null;
+  source: string | null;
+  sourceDetail: string | null;
+  receiptNo: string | null;
+  contractNo: string | null;
+  cardType: string | null;
+  productCode: string | null;
+  contractType: string | null;
+  paymentStatus: string | null;
+  paymentMethod: string | null;
+  listPrice: number | null;
+  revenue: number | null;
+  sale1: string | null;
+  sale2: string | null;
+  pt1: string | null;
+  pt2: string | null;
+  bonusSessions: number | null;
+  bonusDays: number | null;
+  bonusMonths: number | null;
+  startOn: string | null;
+  endOn: string | null;
+  note: string | null;
+  contractStatus: string | null;
+  dateOfBirth: string | null;
+  address: string | null;
+  staffNote: string | null;
+}
+
+export type RowStatus = 'ready' | 'duplicate' | 'error' | 'skipped';
+export type RowKind = 'contract' | 'deposit' | 'completion';
+
+export interface PreviewCustomer {
+  id?: string;
+  code?: string;
+  name: string;
+  phone: string;
+  isNew: boolean;
+}
+
+export interface PreviewProduct {
+  versionId: string;
+  code: string;
+  name: string;
+  listPrice: number;
+  type: string;
+}
+
+export interface PreviewSeller {
+  name: string;
+  role: 'sale' | 'pt';
+  employeeId?: string;
+  employeeName?: string;
+}
+
+export interface CompareField {
+  label: string;
+  system: string | null;
+  file: string | null;
+  same: boolean;
+}
+
+export interface Duplicate {
+  contractId: string;
+  contractNo: string;
+  status: string;
+  fields: CompareField[];
+}
+
+export interface PreviewRow {
+  rowNo: number;
+  kind: RowKind;
+  status: RowStatus;
+  groupKey?: string;
+  contractNo?: string;
+  contractType?: string;
+  errors: string[];
+  warnings: string[];
+  customer?: PreviewCustomer;
+  product?: PreviewProduct;
+  sellers: PreviewSeller[];
+  duplicate?: Duplicate;
+}
+
+export interface Preview {
+  branchId: string;
+  total: number;
+  ready: number;
+  duplicates: number;
+  errors: number;
+  skipped: number;
+  rows: PreviewRow[];
+  employees: { id: string; name: string }[];
+}
