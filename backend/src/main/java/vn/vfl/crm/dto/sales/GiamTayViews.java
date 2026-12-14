@@ -22,7 +22,7 @@ public final class GiamTayViews {
      *
      * @param giaNiemYet tổng giá niêm yết của đơn — mẫu số của {@code tyLe}
      * @param giamKhac   khuyến mại + voucher đã áp trước giảm tay (để người duyệt thấy trần còn lại)
-     * @param duocDuyet  người đang xem duyệt / từ chối được (đúng cấp, khác người lập, còn chờ)
+     * @param duocDuyet  người đang xem duyệt / từ chối được (đúng cấp tại CLB, còn chờ; người lập cũng duyệt được từ 14/12)
      * @param duocRut    người đang xem là người lập và yêu cầu còn chờ
      * @param conHieuLuc yêu cầu khớp báo giá hiện tại (vân tay + số tiền); false = báo giá đã sửa
      */

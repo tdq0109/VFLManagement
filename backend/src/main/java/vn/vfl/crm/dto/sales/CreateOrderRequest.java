@@ -135,8 +135,8 @@ public class CreateOrderRequest {
     private String quoteDigest;
     /**
      * Set only by the contract import (sheet "DOANH SỐ"), never from JSON: the price is what the sheet says was
-     * sold, so recording it needs no manual-discount permission (CS / Lễ tân import, chủ repo 14/12). The
-     * discount limits and their four-eyes approval still apply.
+     * sold, so recording it needs no manual-discount permission (CS / Lễ tân import) and the company ceiling does
+     * not apply (chủ repo 14/12). An over-limit request is approved by the import itself, with an audit line.
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     private boolean importFromSheet;

@@ -41,7 +41,7 @@ export interface YeuCauDuyetGiam {
   nguoiDuyet?: NguoiRutGon;
   lucDuyet?: string;
   ghiChu?: string;
-  /** Người đang xem duyệt / từ chối được (đúng cấp, khác người lập, còn chờ). */
+  /** Người đang xem duyệt / từ chối được (đúng cấp, còn chờ; người lập cũng duyệt được, có ghi nhật ký). */
   duocDuyet: boolean;
   /** Người đang xem là người lập và yêu cầu còn chờ. */
   duocRut: boolean;

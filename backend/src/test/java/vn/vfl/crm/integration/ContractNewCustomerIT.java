@@ -328,7 +328,7 @@ class ContractNewCustomerIT {
     }
 
     @Test
-    @DisplayName("nhập Excel — ghi: hợp đồng đã bán xong (thu tự xác nhận, gói chạy từ ngày bắt đầu), cọc + hoàn thiện, trùng giữ nguyên, giảm vượt hạn mức không nhập")
+    @DisplayName("nhập Excel — ghi: hợp đồng đã bán xong (thu tự xác nhận, gói chạy từ ngày bắt đầu), cọc + hoàn thiện, trùng giữ nguyên, giảm vượt hạn mức lệnh nhập tự duyệt có nhật ký")
     void nhapExcelGhi() throws Exception {
         var daCoHd = commandService.tao(yeuCau("Khách Trùng Số", "0977000222"), null);
         String daCo;
@@ -361,7 +361,7 @@ class ContractNewCustomerIT {
                 String.valueOf(world.branch1(TENANT)), rows, java.util.Map.of(), java.util.Map.of()));
 
         assertThat(kq.groups()).extracting(g -> g.contractNo() + "=" + g.status())
-                .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=blocked");
+                .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=created");
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             assertThat(chuoi(st, "SELECT c.workflow_status || '|' || c.signature_mode FROM contracts c"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
@@ -380,9 +380,16 @@ class ContractNewCustomerIT {
                     + " JOIN contracts c ON c.order_id = p.order_id"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-3' AND p.status = 'confirmed'"))
                     .as("cọc + hoàn thiện = một hợp đồng, hai phiếu").isEqualTo("2|900000");
-            assertThat(chuoi(st, "SELECT count(*) FROM contracts WHERE tenant_id = " + TENANT
-                    + " AND contract_no = 'HD-GHI-5'"))
-                    .as("giảm 50% vượt hạn mức tự áp: cần người khác duyệt, không nhập").isEqualTo("0");
+            assertThat(chuoi(st, "SELECT c.workflow_status || '|' || r.status || '|' || (r.decided_by = r.requested_by)"
+                    + " FROM contracts c JOIN discount_approval_requests r ON r.order_id = c.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-5'"))
+                    .as("giảm 50% vượt hạn mức: lệnh nhập tự duyệt (cùng người lập)").isEqualTo("completed|approved|true");
+            assertThat(chuoi(st, "SELECT count(*) FROM audit_logs a JOIN discount_approval_requests r ON r.id = a.entity_id"
+                    + " JOIN contracts c ON c.order_id = r.order_id WHERE c.tenant_id = " + TENANT
+                    + " AND c.contract_no = 'HD-GHI-5' AND a.action = 'DISCOUNT_APPROVE'"
+                    + " AND a.entity_type = 'DiscountApprovalRequest'"
+                    + " AND (a.after_data ->> 'selfDecision')::boolean AND a.after_data ->> 'source' = 'contract_import'"))
+                    .as("tự duyệt có nhật ký để kiểm sau").isEqualTo("1");
         }
 
         var lai = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(

@@ -232,9 +232,8 @@ public class ContractImportPreviewService {
     }
 
     /**
-     * The sheet price below list price is a manual discount like any other: above the self-apply limit it needs
-     * a second person's approval (four-eyes, ck_dar_four_eyes), which an import cannot give. Such a contract is
-     * flagged here so the person importing sees it before writing, and raises the limit or enters it by hand.
+     * The sheet price below list price is a manual discount. Above the self-apply limit the import approves the
+     * request itself (allowed since 14/12, logged); the row says so, so the person importing knows before writing.
      */
     private static void checkDiscount(List<Draft> drafts, vn.vfl.crm.service.thamso.ThamSoTien.HanMucGiam limits) {
         Map<String, List<Draft>> groups = new LinkedHashMap<>();
@@ -252,9 +251,8 @@ public class ContractImportPreviewService {
             BigDecimal rate = list.subtract(sold).divide(list, 4, java.math.RoundingMode.HALF_UP);
             if (rate.compareTo(limits.tuApToiDa()) > 0) {
                 String msg = "Giảm " + pct(rate) + " so với giá niêm yết, vượt hạn mức tự áp " + pct(limits.tuApToiDa())
-                        + " — cần người khác duyệt nên không nhập được. Nâng hạn mức ở Bán hàng › Duyệt giảm rồi"
-                        + " kiểm lại, hoặc lập hợp đồng này qua Lead.";
-                g.forEach(d -> d.error(msg));
+                        + " — lệnh nhập tự duyệt theo DOANH SỐ, có ghi nhật ký.";
+                g.forEach(d -> d.warn(msg));
             }
         }
     }

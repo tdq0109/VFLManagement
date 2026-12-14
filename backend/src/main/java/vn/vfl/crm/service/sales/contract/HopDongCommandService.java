@@ -604,7 +604,7 @@ public class HopDongCommandService {
 
     /**
      * Contract import (sheet "DOANH SỐ", chủ repo 14/12): finishes a freshly created quote as the sale that
-     * already happened — sheet contract number, discount within the self-apply limit, sale confirmed and signed on
+     * already happened — sheet contract number, discount approved by the import (audited), sale confirmed and signed on
      * paper on the sale date (no PDF; "Phát hành lại" prints one later), one receipt per sheet payment,
      * confirmed by the import. Confirming grants and activates the packages from their start dates; a
      * deposit-only contract stays partly paid. Needs PAYMENT_COLLECT at the club like any receipt.
@@ -620,11 +620,7 @@ public class HopDongCommandService {
             throw new StateConflictException("INVALID_TRANSITION", "Hợp đồng nhập phải còn là báo giá.");
         }
         if (soHopDong != null && !soHopDong.isBlank()) c.setContractNo(soHopDong.trim());
-        if (duyetGiamTay.tinhTrang(principal.getActiveTenantId(), o.getId())
-                != vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.TinhTrang.KHONG_CAN) {
-            throw new vn.vfl.crm.exception.ProblemException(409, "Giảm giá vượt hạn mức tự áp — cần người khác duyệt, lệnh nhập không"
-                    + " tự duyệt được. Nâng hạn mức ở Bán hàng › Duyệt giảm hoặc lập hợp đồng này qua Lead.");
-        }
+        duyetGiamTay.approveFromImport(principal.getActiveTenantId(), o.getId(), principal.getUserId(), ghiChuNhap);
 
         o.setStatus("confirmed");
         o.setSoldAt(ngayBan);

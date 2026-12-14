@@ -2,7 +2,7 @@
 
 /* ĐIỂM MÓC ĐỢT C (giám sát) — khu "giảm tay chờ duyệt" trên chi tiết hợp đồng (ORD-01, việc 17):
    hiện yêu cầu đang chờ / đã duyệt / bị từ chối, và nút Duyệt / Từ chối cho người có
-   DISCOUNT_APPROVE_L1 / _L2 (người duyệt khác người lập).
+   DISCOUNT_APPROVE_L1 / _L2 (người lập cũng duyệt được, nhật ký ghi lại).
    Thân do c_donhang viết; chữ ký props do giám sát chốt, chỉ được THÊM prop tuỳ chọn.
    Đã gắn sẵn trong HopDongDetail.tsx (dưới bảng tổng tiền). */
 
