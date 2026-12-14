@@ -495,7 +495,10 @@ class ContractNewCustomerIT {
             /* Thứ tự theo khoá ngoại: lead_sources bị cả leads lẫn customers trỏ tới, nên gỡ hai
                chỗ đó trước rồi mới xoá được nguồn — removeWorld không biết bảng nguồn. */
             for (String sql : List.of(
-                    // Bước nhập Excel ghi phiếu thu và cấp gói: gỡ chúng trước hợp đồng / đơn.
+                    // Bước nhập Excel ghi phiếu thu và cấp gói: gỡ chúng trước hợp đồng / đơn; lead thắng
+                    // trỏ ngược tới đơn / phiếu thu nên tháo liên kết đó trước.
+                    "UPDATE leads SET won_payment_id = NULL, won_order_id = NULL, source_membership_id = NULL"
+                            + " WHERE tenant_id = " + TENANT,
                     "DELETE FROM notifications WHERE tenant_id = " + TENANT,
                     "DELETE FROM receipts WHERE tenant_id = " + TENANT,
                     "DELETE FROM discount_approval_requests WHERE tenant_id = " + TENANT,
@@ -507,7 +510,6 @@ class ContractNewCustomerIT {
                     "DELETE FROM membership_changes WHERE tenant_id = " + TENANT,
                     "DELETE FROM memberships WHERE tenant_id = " + TENANT,
                     "DELETE FROM members WHERE tenant_id = " + TENANT,
-                    "UPDATE leads SET won_payment_id = NULL WHERE tenant_id = " + TENANT,
                     "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,
                     "DELETE FROM payment_installments WHERE tenant_id = " + TENANT,
                     "DELETE FROM payments WHERE tenant_id = " + TENANT,
