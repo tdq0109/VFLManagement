@@ -165,7 +165,7 @@ public class HopDongCommandService {
         if (req.getNewCustomer() != null) {
             taoKhachVaLeadMoi(req);
         }
-        /* Hotfix 03/12: a contract needs party B's full personal details (emergency contact optional). */
+        /* A contract needs party B's name and phone; other details may come later (Business 14/12). */
         hoSoKhach.kiemDuThongTinHopDong(req.getCustomerId() == null ? null
                 : customerRepository.findByTenantIdAndId(tenantId, req.getCustomerId()).orElse(null));
         taoNguoiThamGiaMoi(req);

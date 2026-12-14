@@ -263,22 +263,18 @@ class ContractNewCustomerIT {
     }
 
     @Test
-    @DisplayName("khách mới thiếu CCCD / ngày cấp: 422 nêu rõ trường thiếu, không tạo gì")
-    void thieuThongTinCaNhanBiChan() throws Exception {
+    @DisplayName("khách mới thiếu CCCD / ngày cấp / email: vẫn lập được hợp đồng, chi tiết liệt kê phần bổ sung sau")
+    void thieuThongTinCaNhanBoSungSau() throws Exception {
         var req = yeuCau("Khách Thiếu", "0955000111");
         req.getNewCustomer().setCccd(null);
         req.getNewCustomer().setNgayCapCccd(null);
+        req.getNewCustomer().setEmail(null);
 
-        assertThatThrownBy(() -> commandService.tao(req, null))
-                .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(422);
-                    assertThat(e.getMessage()).contains("số CCCD").contains("ngày cấp CCCD")
-                            .doesNotContain("liên hệ");
-                });
-        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
-            assertThat(chuoi(st, "SELECT count(*) FROM customers WHERE tenant_id = " + TENANT
-                    + " AND phone LIKE '%955000111'")).as("cả lệnh lùi").isEqualTo("0");
-        }
+        var hd = commandService.tao(req, null);
+
+        assertThat(queryService.detail(Long.valueOf(hd.id())).thongTinKhachThieu())
+                .contains("số CCCD", "ngày cấp CCCD", "email")
+                .doesNotContain("họ tên", "số điện thoại");
     }
 
     @Test

@@ -230,7 +230,9 @@ public final class HopDongViews {
              */
             Long nguongPhatHanh,
             /** 03/11 — lịch kỳ góp kèm tình trạng; rỗng = không chia kỳ hoặc không có quyền tiền. */
-            List<KyTraGop> lichTraGop) {
+            List<KyTraGop> lichTraGop,
+            /** 14/12 — party B details still empty (email, date of birth, ID card…), to add later; empty = complete. */
+            List<String> thongTinKhachThieu) {
     }
 
     /**
