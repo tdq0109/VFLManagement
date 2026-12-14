@@ -431,7 +431,7 @@ public class ContractImportPreviewService {
 
         /**
          * Fee product: a product with the sheet code (CN, NC, BL — "NÂNG CẤP" also tries NC), else the service
-         * fee configured for that kind (transfer, freeze).
+         * fee configured for that kind (transfer, upgrade, freeze — V86 creates all three).
          */
         ProductHit feeProduct(String code, String contractNo) {
             String c = FEE_CODES.contains(code) ? code : contractNo;
@@ -441,6 +441,7 @@ public class ContractImportPreviewService {
             String kind = switch (c) {
                 case "CN" -> "transfer";
                 case "BL" -> "freeze";
+                case "NC", "NANG CAP" -> "upgrade";
                 default -> null;
             };
             if (kind != null) {

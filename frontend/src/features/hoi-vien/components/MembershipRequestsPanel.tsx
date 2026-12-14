@@ -138,13 +138,16 @@ export function MembershipRequestsPanel({
       ? { membershipId: membership.id, type: 'transfer', amount: phiChuyen > 0 ? transferFeeAmount : undefined }
       : { membershipId: membership.id, type: 'extension', days: ngayHopLe ? ngayThem : undefined, reason: lyDoGiaHan || undefined },
     queryScope,
-    showChange && (changeType === 'extension' || (changeType === 'transfer' && phiChuyen > 0)),
+    showChange && (changeType === 'extension' || changeType === 'transfer'),
   );
+  /* 15/12/2026: one of the package's free transfers — no fee, the fee field is hidden. */
+  const chuyenMienPhi = changeType === 'transfer' && baoPhi.data?.free === true;
   const biChanPhi = Boolean(baoPhi.data?.lyDoKhongDuoc) || baoPhi.data?.thieuSanPhamPhi === true;
   const khungPhi = (
     <>
       {baoPhi.data?.lyDoKhongDuoc ? <p className="text-sm text-warn">{baoPhi.data.lyDoKhongDuoc}</p> : null}
       {baoPhi.data?.hanMoi ? <p className="text-sm text-muted">{t('membership.field.validUntil')}: {fmtDate(baoPhi.data.hanCu)} → <span className="font-semibold text-ink">{fmtDate(baoPhi.data.hanMoi)}</span></p> : null}
+      {chuyenMienPhi ? <p className="text-sm font-semibold text-ok">{t('membership.xemPhi.mienPhi')}</p> : null}
       {baoPhi.data?.phi != null ? <p className="text-sm font-semibold text-ink">{t('membership.xemPhi.tong')}: {money(baoPhi.data.phi)}</p> : null}
       {baoPhi.data?.thieuSanPhamPhi ? <p className="text-sm text-warn">{t('membership.xemPhi.thieuSanPham')}</p> : null}
     </>
@@ -165,7 +168,7 @@ export function MembershipRequestsPanel({
     changeType === 'extension' ? ngayHopLe && lyDoGiaHan !== '' && !biChanPhi :
       changeType === 'transfer' ? oldParticipantId !== ''
         && (nguoiNhanMoi ? moiHoTen.trim() !== '' : newCustomerId !== '')
-        && (phiChuyen === 0 || (transferFeeReason.trim() !== '' && !biChanPhi)) :
+        && (chuyenMienPhi || phiChuyen === 0 || (transferFeeReason.trim() !== '' && !biChanPhi)) :
         changeType === 'upgrade' ? goiDich !== undefined :
           changeType === 'cancellation' ? benKhoiXuong !== '' && ngayHuy >= homNay() : true;
   const changeReady = hasVersion && reason.trim() !== '' && typeReady && changeAllowed?.allowed === true;
@@ -309,8 +312,8 @@ export function MembershipRequestsPanel({
                 <FormField label={t('membership.change.findCustomer')} htmlFor="change-customer-search"><input id="change-customer-search" className="field" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} /></FormField>
                 <QueryState isLoading={customerOptions.isLoading} isError={customerOptions.isError} error={customerOptions.error} onRetry={() => customerOptions.refetch()}><FormField label={t('membership.change.newCustomer')} htmlFor="change-new-customer" error={changeFields.newCustomerId} required><select id="change-new-customer" className="field" value={newCustomerId} onChange={(event) => { setNewCustomerId(event.target.value); changePayloadChanged(); }}><option value="">{t('membership.change.chooseCustomer')}</option>{(customerOptions.data ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.customerCode} · {customer.fullName}</option>)}</select></FormField></QueryState>
               </>}
-              <FormField label={t('membership.change.transferFeeAmount')} htmlFor="change-transfer-fee" error={changeFields.transferFeeAmount} hint={t('membership.change.transferFeeHint')}><input id="change-transfer-fee" type="number" min="0" step="1000" className="field" value={transferFeeAmount} onChange={(event) => { setTransferFeeAmount(event.target.value); changePayloadChanged(); }} /></FormField>
-              {Number(transferFeeAmount || '0') > 0 ? <FormField label={t('membership.change.transferFeeReason')} htmlFor="change-transfer-fee-reason" error={changeFields.transferFeeReason} required><input id="change-transfer-fee-reason" className="field" value={transferFeeReason} onChange={(event) => { setTransferFeeReason(event.target.value); changePayloadChanged(); }} /></FormField> : null}
+              {chuyenMienPhi ? null : <FormField label={t('membership.change.transferFeeAmount')} htmlFor="change-transfer-fee" error={changeFields.transferFeeAmount} hint={t('membership.change.transferFeeHint')}><input id="change-transfer-fee" type="number" min="0" step="1000" className="field" value={transferFeeAmount} onChange={(event) => { setTransferFeeAmount(event.target.value); changePayloadChanged(); }} /></FormField>}
+              {!chuyenMienPhi && Number(transferFeeAmount || '0') > 0 ? <FormField label={t('membership.change.transferFeeReason')} htmlFor="change-transfer-fee-reason" error={changeFields.transferFeeReason} required><input id="change-transfer-fee-reason" className="field" value={transferFeeReason} onChange={(event) => { setTransferFeeReason(event.target.value); changePayloadChanged(); }} /></FormField> : null}
               {phiChuyen > 0 ? khungPhi : null}
             </> : null}
             {changeType === 'upgrade' ? (
@@ -350,7 +353,7 @@ export function MembershipRequestsPanel({
             {changeAllowed && !changeAllowed.allowed ? <p className="text-xs text-warn">{lyDoKhongDuoc(t, changeAllowed.reason)}</p> : null}
             <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={resetChange}>{t('action.huy')}</Button><Button data-nut-luu size="sm" disabled={!changeReady || changeMut.isPending} onClick={() => {
               if (!membership.updatedAt) return;
-              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: changeType === 'cancellation' ? (ngayHuy === homNay() ? undefined : ngayIso(ngayHuy)) : changeType === 'upgrade' || changeType === 'extension' ? undefined : toIsoOffset(effectiveAt), cancelInitiator: changeType === 'cancellation' && benKhoiXuong !== '' ? benKhoiXuong : undefined, extensionReason: changeType === 'extension' && lyDoGiaHan !== '' ? lyDoGiaHan : undefined, extensionDays: changeType === 'extension' ? ngayThem : undefined, newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: changeType === 'upgrade' ? targetProductVersionId : undefined, transferFeeAmount: changeType === 'transfer' && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
+              changeMut.mutate({ requestType: changeType, membershipId: membership.id, reason: reason.trim(), expectedVersion: membership.updatedAt, idempotencyKey: changeKey, effectiveAt: changeType === 'cancellation' ? (ngayHuy === homNay() ? undefined : ngayIso(ngayHuy)) : changeType === 'upgrade' || changeType === 'extension' ? undefined : toIsoOffset(effectiveAt), cancelInitiator: changeType === 'cancellation' && benKhoiXuong !== '' ? benKhoiXuong : undefined, extensionReason: changeType === 'extension' && lyDoGiaHan !== '' ? lyDoGiaHan : undefined, extensionDays: changeType === 'extension' ? ngayThem : undefined, newCustomerId: changeType === 'transfer' && nguoiNhanMoi ? undefined : newCustomerId || undefined, newRecipient: changeType === 'transfer' && nguoiNhanMoi ? { fullName: moiHoTen.trim(), phone: moiSdt.trim() || undefined, dateOfBirth: moiNgaySinh || undefined } : undefined, oldParticipantId: oldParticipantId || undefined, targetProductVersionId: changeType === 'upgrade' ? targetProductVersionId : undefined, transferFeeAmount: changeType === 'transfer' && !chuyenMienPhi && transferFeeAmount !== '' ? transferFeeAmount : undefined, transferFeeReason: changeType === 'transfer' && !chuyenMienPhi && transferFeeReason.trim() !== '' ? transferFeeReason.trim() : undefined }, { onSuccess: resetChange });
             }}><Send className="h-4 w-4" />{t('action.gui')}</Button></div>
           </VungNhap>
         ) : null}

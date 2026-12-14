@@ -44,11 +44,22 @@ public class PhiYeuCauService {
     public static final String LOAI_TAM_KHOA = "freeze";
     public static final String LOAI_CHUYEN_NHUONG = "transfer";
     public static final String LOAI_GIA_HAN = "extension";
+    /** V86: the upgrade fee, a fee order of its own next to the top-up order. */
+    public static final String LOAI_NANG_CAP = "upgrade";
+    /** V86: the freeze fee is priced per month of freeze (a started month counts as one). */
+    public static final int DAYS_PER_FREEZE_MONTH = 30;
 
     @PersistenceContext
     private EntityManager em;
 
     private final DonKhongHopDongService don;
+
+    /** Free uses per package (15/12/2026). Field, not constructor: unit tests build this service without it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.membership.FreeServiceUses freeUses;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.AuditService auditService;
 
     /** Phiên bản đang bán của sản phẩm phí loại {@code loai} tại CLB, nếu công ty đã khai. */
     @Transactional(readOnly = true)
@@ -68,16 +79,43 @@ public class PhiYeuCauService {
                 .setParameter("t", tenantId).setParameter("f", freeze.getId()).getSingleResult();
         if (daCo > 0) return null;
         Order goc = donGoc(goi);
+        if (freeUse(tenantId, goi, vn.vfl.crm.service.membership.FreeServiceUses.FREEZE, freeze.getId(),
+                "MembershipFreeze", freeze.getId(), goc)) {
+            return null;
+        }
         Optional<ProductVersion> pv = sanPhamPhi(tenantId, LOAI_TAM_KHOA, goc.getBranch().getId());
         if (pv.isEmpty()) {
             log.info("Tạm khoá {} của gói {}: công ty chưa khai sản phẩm phí tạm khoá — không thu phí",
                     freeze.getId(), goi.getMembershipNo());
             return null;
         }
+        int thang = freezeMonths(freeze.getStartsAt(), freeze.getEndsAt());
         return don.taoDon(goc.getBranch().getId(), goc.getCustomer().getId(), null,
                 DonKhongHopDongService.KIND_SERVICE_FEE, null, freeze.getId(),
-                "Phí tạm khoá gói " + goi.getMembershipNo(),
-                List.of(new DonKhongHopDongService.Dong(pv.get(), 1)));
+                "Phí tạm khoá gói " + goi.getMembershipNo() + " (" + thang + " tháng)",
+                List.of(new DonKhongHopDongService.Dong(pv.get(), thang)));
+    }
+
+    /** Months charged for a freeze: started months, at least one. */
+    public static int freezeMonths(java.time.OffsetDateTime startsAt, java.time.OffsetDateTime endsAt) {
+        long days = vn.vfl.crm.service.membership.freeze.LuatBaoLuu.soNgay(startsAt, endsAt);
+        return (int) Math.max(1, (days + DAYS_PER_FREEZE_MONTH - 1) / DAYS_PER_FREEZE_MONTH);
+    }
+
+    /**
+     * Whether this use of the service is one of the package's free uses; if so, says why in the audit log
+     * (the fee simply is not raised).
+     */
+    public boolean freeUse(Long tenantId, Membership goi, String kind, Long beforeId, String entity, Long entityId,
+                           Order goc) {
+        if (freeUses == null || !freeUses.isFree(tenantId, goi.getId(), kind, beforeId)) return false;
+        log.info("{} {} of package {}: free use, no fee", kind, entityId, goi.getMembershipNo());
+        if (auditService != null) {
+            auditService.log(entity, entityId, "FREE_SERVICE_USE", null,
+                    java.util.Map.of("kind", kind, "membershipNo", String.valueOf(goi.getMembershipNo())),
+                    goc == null || goc.getBranch() == null ? null : goc.getBranch().getId());
+        }
+        return true;
     }
 
     /**
@@ -88,9 +126,14 @@ public class PhiYeuCauService {
      */
     @Transactional
     public Order lapChoYeuCau(Long tenantId, MembershipChangeRequest yc, String loai, int soLuong, BigDecimal donGia) {
+        /* One fee order of this kind per request. An upgrade has two orders (top-up + upgrade fee), so the
+           check looks at the fee product's kind, not just at the request. */
         Long daCo = em.createQuery("select count(o) from Order o where o.tenant.id = :t "
-                        + "and o.changeRequestId = :y and o.status <> 'cancelled'", Long.class)
-                .setParameter("t", tenantId).setParameter("y", yc.getId()).getSingleResult();
+                        + "and o.changeRequestId = :y and o.status <> 'cancelled' and exists ("
+                        + "select 1 from OrderItem i where i.order = o "
+                        + "and i.productVersion.product.serviceFeeKind = :k)", Long.class)
+                .setParameter("t", tenantId).setParameter("y", yc.getId()).setParameter("k", loai)
+                .getSingleResult();
         if (daCo > 0) return null;
         Membership goi = yc.getMembership();
         Order goc = donGoc(goi);
@@ -101,6 +144,27 @@ public class PhiYeuCauService {
                 DonKhongHopDongService.KIND_SERVICE_FEE, yc.getId(),
                 tenLoai(loai) + " gói " + goi.getMembershipNo(),
                 List.of(new DonKhongHopDongService.Dong(pv, Math.max(1, soLuong), donGia)));
+    }
+
+    /**
+     * Upgrade fee (V86): its own fee order next to the top-up, unless this is one of the package's free
+     * upgrades. A company without an upgrade fee product charges none (like the freeze fee): the top-up is
+     * still collected, so the upgrade itself is never given away.
+     */
+    @Transactional
+    public Order lapPhiNangCap(Long tenantId, MembershipChangeRequest yc) {
+        Membership goi = yc.getMembership();
+        Order goc = donGoc(goi);
+        if (freeUse(tenantId, goi, vn.vfl.crm.service.membership.FreeServiceUses.UPGRADE, yc.getId(),
+                "MembershipChangeRequest", yc.getId(), goc)) {
+            return null;
+        }
+        if (sanPhamPhi(tenantId, LOAI_NANG_CAP, goc.getBranch().getId()).isEmpty()) {
+            log.info("Nâng cấp {} của gói {}: công ty chưa khai sản phẩm phí nâng cấp — không thu phí",
+                    yc.getId(), goi.getMembershipNo());
+            return null;
+        }
+        return lapChoYeuCau(tenantId, yc, LOAI_NANG_CAP, 1, null);
     }
 
     /** Tạm khoá đã thu đủ phí chưa — không có đơn phí (miễn phí / khoá theo) là đã đủ. */
@@ -125,12 +189,26 @@ public class PhiYeuCauService {
         }
     }
 
-    /** Đơn phí (chưa huỷ) gắn với một yêu cầu — để màn yêu cầu hiện số còn phải thu. */
+    /**
+     * Đơn phí (chưa huỷ) gắn với một yêu cầu — để màn yêu cầu hiện số còn phải thu. For an upgrade this is
+     * the top-up order (the one the upgrade grants the new package from), never the upgrade fee order.
+     */
     @Transactional(readOnly = true)
     public Optional<Order> donPhiCuaYeuCau(Long tenantId, Long changeRequestId) {
         return em.createQuery("select o from Order o where o.tenant.id = :t and o.changeRequestId = :y "
-                        + "and o.status <> 'cancelled'", Order.class)
-                .setParameter("t", tenantId).setParameter("y", changeRequestId)
+                        + "and o.status <> 'cancelled' and not exists (select 1 from OrderItem i where i.order = o "
+                        + "and i.productVersion.product.serviceFeeKind = :k) order by o.id", Order.class)
+                .setParameter("t", tenantId).setParameter("y", changeRequestId).setParameter("k", LOAI_NANG_CAP)
+                .getResultStream().findFirst();
+    }
+
+    /** V86: the upgrade fee order of a request, if one was raised. */
+    @Transactional(readOnly = true)
+    public Optional<Order> phiNangCapCuaYeuCau(Long tenantId, Long changeRequestId) {
+        return em.createQuery("select o from Order o where o.tenant.id = :t and o.changeRequestId = :y "
+                        + "and o.status <> 'cancelled' and exists (select 1 from OrderItem i where i.order = o "
+                        + "and i.productVersion.product.serviceFeeKind = :k) order by o.id", Order.class)
+                .setParameter("t", tenantId).setParameter("y", changeRequestId).setParameter("k", LOAI_NANG_CAP)
                 .getResultStream().findFirst();
     }
 
@@ -187,6 +265,7 @@ public class PhiYeuCauService {
             case LOAI_TAM_KHOA -> "Phí tạm khoá";
             case LOAI_CHUYEN_NHUONG -> "Phí chuyển nhượng";
             case LOAI_GIA_HAN -> "Phí gia hạn";
+            case LOAI_NANG_CAP -> "Phí nâng cấp";
             default -> "Phí dịch vụ";
         };
     }

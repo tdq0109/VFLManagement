@@ -97,9 +97,9 @@ public final class SanPhamFlow {
     /* ───────── Phí dịch vụ dùng cho (V37) ───────── */
 
     private static final Map<String, String> PHI_DUNG_RA =
-            Map.of("freeze", "tam-khoa", "transfer", "chuyen-nhuong", "extension", "gia-han");
+            Map.of("freeze", "tam-khoa", "transfer", "chuyen-nhuong", "extension", "gia-han", "upgrade", "nang-cap");
     private static final Map<String, String> PHI_DUNG_VAO =
-            Map.of("tam-khoa", "freeze", "chuyen-nhuong", "transfer", "gia-han", "extension");
+            Map.of("tam-khoa", "freeze", "chuyen-nhuong", "transfer", "gia-han", "extension", "nang-cap", "upgrade");
 
     public static String phiDungRa(String db) {
         return db == null ? null : PHI_DUNG_RA.get(db);

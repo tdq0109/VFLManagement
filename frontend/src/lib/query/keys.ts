@@ -126,6 +126,8 @@ export const keys = {
     detail: (id: string) => ['san-pham', 'detail', id] as const,
     /* PRD-02: lịch sử phiên bản giá của một sản phẩm. */
     phienBan: (id: string) => ['san-pham', 'phien-ban', id] as const,
+    /* Free transfer / upgrade / freeze uses of one product. */
+    freeServiceUses: (id: string) => ['san-pham', 'free-service-uses', id] as const,
     bangGia: ['san-pham', 'bang-gia'] as const,
     /* Đếm trên toàn danh mục và doanh số theo sản phẩm — nằm dưới cùng tiền tố
        'san-pham' nên `all` quét hết khi giá hay trạng thái đổi. */

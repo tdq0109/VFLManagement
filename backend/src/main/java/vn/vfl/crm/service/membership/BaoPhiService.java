@@ -28,6 +28,7 @@ public class BaoPhiService {
     private final PhiYeuCauService phiYeuCau;
     private final ThamSoGoi thamSoGoi;
     private final PermissionEvaluator permissionEvaluator;
+    private final FreeServiceUses freeUses;
 
     @Transactional(readOnly = true)
     public CaiDatGoiDtos.BaoPhi baoPhi(Long membershipId, String loai, Integer soNgay, String lyDo, BigDecimal soTien) {
@@ -41,6 +42,9 @@ public class BaoPhiService {
         permissionEvaluator.requirePermission(p, "PACKAGE_CHANGE_REQUEST", branchId);
 
         if ("transfer".equals(loai)) {
+            if (freeUses.isFree(tenantId, m.getId(), FreeServiceUses.TRANSFER, null)) {
+                return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false, true);
+            }
             if (soTien == null || soTien.signum() <= 0) {
                 return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false);
             }

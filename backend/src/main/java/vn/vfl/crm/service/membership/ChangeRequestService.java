@@ -90,6 +90,10 @@ public class ChangeRequestService {
     @org.springframework.beans.factory.annotation.Autowired
     private NangCapGoiService nangCap;
 
+    /** Free transfer / upgrade uses per package (15/12/2026). Field: unit tests build the service without it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FreeServiceUses freeUses;
+
     /** RV-T27: hạn mức gia hạn miễn phí Quản lý CLB tự duyệt. */
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.thamso.ThamSoGoi thamSoGoi;
@@ -315,7 +319,11 @@ public class ChangeRequestService {
                     throw new FieldValidationException("newCustomerId",
                             "Chuyển nhượng cần khách hàng nhận");
                 }
-                if (chinhSach.feeApplies() && cmd.getTransferFeeAmount() == null) {
+                /* 15/12/2026: the package's free transfers come first — no fee, whatever was typed. */
+                boolean free = freeUses != null
+                        && freeUses.isFree(tenantId, cmd.getMembershipId(), FreeServiceUses.TRANSFER, null);
+                if (free) proposal.put(FREE_SERVICE_USE, true);
+                if (!free && chinhSach.feeApplies() && cmd.getTransferFeeAmount() == null) {
                     throw new FieldValidationException("transferFeeAmount",
                             "Chuyển nhượng có thu phí: nhập phí (0 nếu miễn phí).");
                 }
@@ -354,7 +362,7 @@ public class ChangeRequestService {
                 /* Phí chuyển nhượng: số tiền NHẬP TAY (P05 đã được chốt là nhập, không tính
                    bằng công thức). Kiểm ở đây để lỗi chỉ đúng field, thay vì để ràng buộc DB
                    ck_mcr_transfer_fee ném ra một thông điệp không ai đọc được. */
-                transferFee = cmd.getTransferFeeAmount();
+                transferFee = free ? java.math.BigDecimal.ZERO : cmd.getTransferFeeAmount();
                 if (transferFee != null) {
                     if (transferFee.signum() < 0) {
                         throw new FieldValidationException("transferFeeAmount",
@@ -556,9 +564,13 @@ public class ChangeRequestService {
     }
 
     private void lapDonPhiNeuCo(Long tenantId, MembershipChangeRequest request) {
-        if ("upgrade".equals(request.getRequestType()) && nangCap != null
-                && phiYeuCau.donPhiCuaYeuCau(tenantId, request.getId()).isEmpty()) {
-            nangCap.lapDon(request);
+        if ("upgrade".equals(request.getRequestType()) && nangCap != null) {
+            if (phiYeuCau.donPhiCuaYeuCau(tenantId, request.getId()).isEmpty()) nangCap.lapDon(request);
+            /* V86: the upgrade fee is a second order, unless this is one of the package's free upgrades. */
+            if (phiYeuCau.lapPhiNangCap(tenantId, request) == null
+                    && phiYeuCau.phiNangCapCuaYeuCau(tenantId, request.getId()).isEmpty()) {
+                markFreeUse(request);
+            }
         }
         if ("extension".equals(request.getRequestType()) && GiaHanLuat.CO_PHI.equals(request.getExtensionReason())) {
             /* MEM-09 (c) / AC-104: gia hạn có phí — đơn phí theo bảng phí gia hạn (đơn giá ngày × số
@@ -610,6 +622,31 @@ public class ChangeRequestService {
     // Mapping
     // ═══════════════════════════════════════════════════════════════
 
+    /** Proposal flag: this transfer / upgrade was one of the package's free uses (no fee raised). */
+    static final String FREE_SERVICE_USE = "freeServiceUse";
+
+    private void markFreeUse(MembershipChangeRequest request) {
+        try {
+            var node = request.getProposal() == null || request.getProposal().isBlank()
+                    ? objectMapper.createObjectNode()
+                    : (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(request.getProposal());
+            node.put(FREE_SERVICE_USE, true);
+            request.setProposal(objectMapper.writeValueAsString(node));
+            changeRequestRepository.save(request);
+        } catch (java.io.IOException | ClassCastException e) {
+            log.warn("Change request {}: could not record the free use in the proposal", request.getId());
+        }
+    }
+
+    private boolean isFreeUse(MembershipChangeRequest request) {
+        try {
+            return request.getProposal() != null && !request.getProposal().isBlank()
+                    && objectMapper.readTree(request.getProposal()).path(FREE_SERVICE_USE).asBoolean(false);
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
     private ChangeRequestResponse toResponse(TenantUserPrincipal principal,
                                              MembershipChangeRequest request) {
         ChangeRequestResponse response = mapper.toResponse(request);
@@ -623,6 +660,14 @@ public class ChangeRequestService {
             response.setFeeTotal(phiYeuCau.tongPhaiThu(o.getId()));
             response.setFeeOutstanding(phiYeuCau.tongPhaiThu(o.getId()).subtract(phiYeuCau.daThu(o.getId())).max(java.math.BigDecimal.ZERO));
         });
+        phiYeuCau.phiNangCapCuaYeuCau(principal.getActiveTenantId(), request.getId()).ifPresent(o -> {
+            response.setUpgradeFeeOrderId(String.valueOf(o.getId()));
+            response.setUpgradeFeeOrderNo(o.getOrderNo());
+            response.setUpgradeFeeTotal(phiYeuCau.tongPhaiThu(o.getId()));
+            response.setUpgradeFeeOutstanding(phiYeuCau.tongPhaiThu(o.getId()).subtract(phiYeuCau.daThu(o.getId()))
+                    .max(java.math.BigDecimal.ZERO));
+        });
+        response.setFreeServiceUse(isFreeUse(request));
         response.setAllowedActions(allowedActions(principal, request));
         response.setPreview(preview(principal, request));
         return response;

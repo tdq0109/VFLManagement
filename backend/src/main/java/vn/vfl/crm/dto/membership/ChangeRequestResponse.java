@@ -60,6 +60,15 @@ public class ChangeRequestResponse {
     private java.math.BigDecimal feeTotal;
     private java.math.BigDecimal feeOutstanding;
 
+    /** V86: an upgrade's own fee order, next to the top-up order above; null when free or not charged. */
+    private String upgradeFeeOrderId;
+    private String upgradeFeeOrderNo;
+    private java.math.BigDecimal upgradeFeeTotal;
+    private java.math.BigDecimal upgradeFeeOutstanding;
+
+    /** 15/12/2026: this transfer / upgrade was one of the package's free uses — no fee raised. */
+    private boolean freeServiceUse;
+
     /**
      * [BE-09] What this caller may do with the request right now. Every {@code allowed:false}
      * carries a reason code. The backend rechecks on every command regardless.

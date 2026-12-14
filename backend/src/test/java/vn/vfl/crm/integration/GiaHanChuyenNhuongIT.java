@@ -125,13 +125,50 @@ class GiaHanChuyenNhuongIT {
                 + " ON e.id = l.entitlement_id WHERE e.membership_id = " + goi)).isEqualTo(12);
     }
 
+    @Test
+    @DisplayName("transfer: the package's free transfer needs no fee; a product set to 0 free transfers asks for it")
+    void freeTransferUse() throws Exception {
+        nhu(CustomerScopeFixtures.ROLE_ADMIN);
+        caiDat.luu(new CaiDatGoiDtos.CaiDat(
+                new CaiDatGoiDtos.ChuyenNhuong(true, true, false, "BLOCK_TRANSFER"),
+                new CaiDatGoiDtos.GiaHan(true, 30), true, new CaiDatGoiDtos.FreeServiceUses(1, 1, 2)));
+        assertThat(caiDat.xem().freeServiceUses()).isEqualTo(new CaiDatGoiDtos.FreeServiceUses(1, 1, 2));
+
+        long goi = goi("active", -60);
+        assertThat(baoPhi.baoPhi(goi, "transfer", null, null, null).free()).isTrue();
+        var yc = transfer(goi, "NHAN955A");
+        assertThat(yc.isFreeServiceUse()).isTrue();
+        assertThat(yc.getTransferFeeAmount()).isEqualByComparingTo("0");
+
+        long goi2 = goi("active", -60);
+        chen("UPDATE products SET free_transfer_uses = 0 WHERE id = (SELECT v.product_id FROM memberships m"
+                + " JOIN order_items i ON i.id = m.order_item_id JOIN product_versions v ON v.id = i.product_version_id"
+                + " WHERE m.id = " + goi2 + ") RETURNING id");
+        assertThat(baoPhi.baoPhi(goi2, "transfer", null, null, null).free()).isFalse();
+        assertThatThrownBy(() -> transfer(goi2, "NHAN955B"))
+                .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class)
+                .satisfies(e -> assertThat(((vn.vfl.crm.exception.FieldValidationException) e).getErrors())
+                        .containsKey("transferFeeAmount"));
+    }
+
+    private ChangeRequestResponse transfer(long goi, String maNhan) throws Exception {
+        long ghe = chen("SELECT id FROM membership_participants WHERE membership_id = " + goi);
+        long nhan = chen("INSERT INTO customers (tenant_id, customer_code, full_name) VALUES ("
+                + T + ", '" + maNhan + "', 'Người nhận " + maNhan + "') RETURNING id");
+        var m = memberships.findByTenantIdAndId(T, goi).orElseThrow();
+        return yeuCau.submit(ChangeRequestSubmitCommand.builder()
+                .requestType("transfer").membershipId(goi).reason("Chuyển cho người nhà")
+                .expectedVersion(m.getUpdatedAt()).idempotencyKey("it955-" + (++so))
+                .newCustomerId(nhan).oldParticipantId(ghe).build());
+    }
+
     // ── dữ liệu ─────────────────────────────────────────────
 
     private void luuCaiDat(boolean choHetHan, int ngay) {
         nhu(CustomerScopeFixtures.ROLE_ADMIN);
         caiDat.luu(new CaiDatGoiDtos.CaiDat(
                 new CaiDatGoiDtos.ChuyenNhuong(true, false, false, "BLOCK_TRANSFER"),
-                new CaiDatGoiDtos.GiaHan(choHetHan, ngay), true));
+                new CaiDatGoiDtos.GiaHan(choHetHan, ngay), true, null));
     }
 
     private ChangeRequestResponse giaHan(long goi, int ngay) {

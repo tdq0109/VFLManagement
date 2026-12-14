@@ -113,6 +113,55 @@ class NangCapGoiIT {
     }
 
     @Test
+    @DisplayName("upgrade fee: the first upgrade of a package (and its chain) is free, the second raises its own fee order")
+    void upgradeFeeAfterFreeUse() throws Exception {
+        long cu = goiDaBan(phienBan("membership", 1_000_000, 12, "access", null), 10, null);
+        long moi = phienBan("membership", 3_000_000, 12, "class", null);
+        long moi2 = phienBan("membership", 6_000_000, 12, "class", null);
+        long phi = chen("INSERT INTO products (tenant_id, code, name, product_type, revenue_category,"
+                + " requires_contract, service_fee_kind) VALUES (" + T + ", 'PHI-NC', 'Phí nâng cấp', 'service_fee',"
+                + " 'RETAIL', false, 'upgrade') RETURNING id");
+        chen("INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from, list_price_gross, tax_rate,"
+                + " duration_months, duration_days) VALUES (" + T + ", " + phi
+                + ", 1, now() - interval '1 day', 1000000, 0.08, 0, 0) RETURNING id");
+        thu(cu);
+
+        var yc = gui(cu, moi);
+        var duyet = approve(yc);
+        assertThat(duyet.isFreeServiceUse()).as("first upgrade is free").isTrue();
+        assertThat(duyet.getUpgradeFeeOrderId()).isNull();
+        nhu(CustomerScopeFixtures.ROLE_ADMIN);
+        don.thuTien(Long.parseLong(String.valueOf(duyet.getFeeOrderId())), "bank_transfer", null, "FT953a", null,
+                "it953-free-bu");
+        assertThat(apDung.apply(Long.parseLong(yc.getId())).getStatus()).isEqualTo("applied");
+
+        long goiMoi = chen("SELECT id FROM memberships WHERE previous_membership_id = " + cu);
+        var yc2 = gui(goiMoi, moi2);
+        var duyet2 = approve(yc2);
+        assertThat(duyet2.isFreeServiceUse()).as("the upgraded package continues the chain").isFalse();
+        assertThat(duyet2.getUpgradeFeeTotal()).isEqualByComparingTo("1080000");
+        assertThat(duyet2.getFeeOrderId()).as("top-up order stays separate").isNotEqualTo(duyet2.getUpgradeFeeOrderId());
+
+        nhu(CustomerScopeFixtures.ROLE_ADMIN);
+        don.thuTien(Long.parseLong(String.valueOf(duyet2.getFeeOrderId())), "bank_transfer", null, "FT953b", null,
+                "it953-bu2");
+        assertThatThrownBy(() -> apDung.apply(Long.parseLong(yc2.getId()))).isInstanceOf(ProblemException.class)
+                .satisfies(e -> assertThat(((ProblemException) e).getCode()).isEqualTo("FEE_NOT_PAID"));
+        don.thuTien(Long.parseLong(duyet2.getUpgradeFeeOrderId()), "bank_transfer", null, "FT953c", null,
+                "it953-phi2");
+        assertThat(apDung.apply(Long.parseLong(yc2.getId())).getStatus()).isEqualTo("applied");
+        assertThat(chen("SELECT count(*) FROM memberships m JOIN membership_entitlements e ON e.membership_id = m.id"
+                + " WHERE m.previous_membership_id = " + goiMoi + " AND m.status = 'active'"))
+                .as("the new package comes from the top-up line, not the fee line").isEqualTo(1);
+    }
+
+    private vn.vfl.crm.dto.membership.ChangeRequestResponse approve(vn.vfl.crm.dto.membership.ChangeRequestResponse yc) {
+        nhu(CustomerScopeFixtures.ROLE_LEADER);
+        return yeuCau.approve(Long.parseLong(yc.getId()), ChangeRequestDecisionCommand.builder()
+                .expectedVersion(yeuCauRepo.findById(Long.parseLong(yc.getId())).orElseThrow().getUpdatedAt()).build());
+    }
+
+    @Test
     @DisplayName("gói PT: giá trị theo số buổi mua còn lại")
     void giaTriGoiPt() throws Exception {
         long cu = goiDaBan(phienBan("pt_package", 1_200_000, 2, "pt", 12), 10, 12);

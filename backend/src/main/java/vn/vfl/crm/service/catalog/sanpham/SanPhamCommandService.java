@@ -637,7 +637,7 @@ public class SanPhamCommandService {
         if (PHI_DICH_VU.equals(k.loai) && trimToNull(in.phiDung()) != null) {
             k.phiDung = phiDungVao(trimToNull(in.phiDung()));
             if (k.phiDung == null) {
-                errors.add("phiDung", "Chọn: phí tạm khoá, phí chuyển nhượng hoặc phí gia hạn.");
+                errors.add("phiDung", "Chọn: phí tạm khoá, phí chuyển nhượng, phí gia hạn hoặc phí nâng cấp.");
             } else {
                 var q = em.createQuery("select p.name from Product p where p.tenant.id = :t "
                                 + "and p.serviceFeeKind = :k and p.isActive = true"
