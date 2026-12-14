@@ -288,6 +288,20 @@ public class DuyetGiamTayService {
         return motYeuCau(p, r.getId());
     }
 
+    /**
+     * Contract import (sheet "DOANH SỐ"): the discount was already agreed when the sale happened, so the open
+     * over-limit request of the order is approved by the import, in the caller's transaction, with an audit line.
+     */
+    public void duyetTuLenhNhap(Long tenantId, Long orderId, Long userId, String ghiChu) {
+        for (DiscountApprovalRequest r : repository.findByTenantIdAndOrderIdOrderByRequestedAtDesc(tenantId, orderId)) {
+            if (!"pending".equals(r.getStatus())) continue;
+            quyet(r, userId, "approved", ghiChu);
+            auditService.log("DiscountApprovalRequest", r.getId(), "DISCOUNT_APPROVE", "pending",
+                    Map.of("status", "approved", "ghiChu", ghiChu), r.getBranchId());
+            if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("giam_tay", r.getId());
+        }
+    }
+
     @Transactional
     public GiamTayViews.YeuCau tuChoi(String id, GiamTayViews.GhiChu in) {
         TenantUserPrincipal p = TenantContext.getCurrentPrincipal();

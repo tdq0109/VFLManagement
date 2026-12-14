@@ -100,3 +100,34 @@ export interface Preview {
   rows: PreviewRow[];
   employees: { id: string; name: string }[];
 }
+
+/** Which version wins for a contract number already in the system. */
+export type DuplicateChoice = 'system' | 'file';
+
+export interface CommitRequest {
+  branchId: string;
+  rows: ImportRow[];
+  /** Sheet seller name → employee id, for names the check could not match. */
+  sellers: Record<string, string>;
+  /** Contract number → version chosen on the compare dialog; missing = keep the system's. */
+  duplicates: Record<string, DuplicateChoice>;
+}
+
+export type GroupStatus = 'created' | 'updated' | 'kept' | 'failed' | 'blocked';
+
+export interface GroupResult {
+  groupKey: string;
+  contractNo?: string;
+  rowNos: number[];
+  status: GroupStatus;
+  contractId?: string;
+  message?: string;
+}
+
+export interface CommitResult {
+  created: number;
+  updated: number;
+  kept: number;
+  failed: number;
+  groups: GroupResult[];
+}

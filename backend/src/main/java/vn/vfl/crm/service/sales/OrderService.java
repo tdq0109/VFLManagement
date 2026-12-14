@@ -752,13 +752,17 @@ public class OrderService {
                 /* DISCOUNT_MANUAL (SRS) hoặc mã cũ CONTRACT_DISCOUNT_MANUAL: vai trò giữ mã cũ đã
                    được coi như giữ mã SRS (MaQuyenSrs.moRong), nhưng Sale theo bộ quyền SRS chỉ có
                    mã mới — kiểm riêng mã cũ thì Sale bị 403 khi giảm tay. */
-                permissionEvaluator.hasPermission(principal,
+                req.isImportFromSheet()
+                        || permissionEvaluator.hasPermission(principal,
                         vn.vfl.crm.security.authorization.MaQuyenSrs.DISCOUNT_MANUAL, branchId)
                         || permissionEvaluator.hasPermission(principal, "CONTRACT_DISCOUNT_MANUAL", branchId),
                 false,
                 soIdKm);
 
-        var limits = duyetGiamTay.limits(tenantId);
+        /* Contract import (sheet DOANH SỐ): the sold value stands, no company ceiling (see CreateOrderRequest). */
+        var limits = req.isImportFromSheet()
+                ? new vn.vfl.crm.service.thamso.ThamSoTien.HanMucGiam(new BigDecimal("0.9999"), new BigDecimal("0.9999"))
+                : duyetGiamTay.limits(tenantId);
         var ketQua = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
                 .tinhCongDon(pricingReq, programs, voucherDaTieu, limits.tuApToiDa(), limits.tranTong());
         var breakdown = ketQua.tong();

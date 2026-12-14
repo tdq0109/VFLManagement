@@ -62,11 +62,22 @@ public class ContractImportPreviewService {
     private final PermissionEvaluator permissionEvaluator;
     private final DonKhongHopDongService orders;
 
+    /** What the commit needs from the check: the club, every row's draft, and the lookups. */
+    record Analysis(Long branchId, List<Draft> drafts, Context ctx) {}
+
     @Transactional(readOnly = true)
     @PreAuthorize("isAuthenticated()")
     public ContractImportViews.Preview preview(ContractImportViews.PreviewRequest req) {
-        Long branchId = branch(req == null ? null : req.branchId());
-        List<ImportRow> rows = req.rows() == null ? List.of() : req.rows();
+        Analysis a = analyse(req == null ? null : req.branchId(), req == null ? null : req.rows());
+        return view(a);
+    }
+
+    /** Checks and groups the rows; read-only, also used by the commit so both always agree. */
+    @Transactional(readOnly = true)
+    @PreAuthorize("isAuthenticated()")
+    public Analysis analyse(String rawBranch, List<ImportRow> input) {
+        Long branchId = branch(rawBranch);
+        List<ImportRow> rows = input == null ? List.of() : input;
         if (rows.isEmpty()) throw new ProblemException(400, "File không có dòng dữ liệu nào.");
         if (rows.size() > MAX_ROWS) {
             throw new ProblemException(400, "Mỗi lần nhập tối đa " + MAX_ROWS + " dòng — chia file ra.");
@@ -75,7 +86,13 @@ public class ContractImportPreviewService {
         List<Draft> drafts = rows.stream().map(r -> check(r, ctx)).toList();
         group(drafts);
         markDuplicates(drafts);
+        return new Analysis(branchId, drafts, ctx);
+    }
 
+    private ContractImportViews.Preview view(Analysis a) {
+        Long branchId = a.branchId();
+        Context ctx = a.ctx();
+        List<Draft> drafts = a.drafts();
         List<PreviewRow> out = drafts.stream().map(Draft::view).toList();
         int ready = (int) out.stream().filter(r -> "ready".equals(r.status())).count();
         int dup = (int) out.stream().filter(r -> "duplicate".equals(r.status())).count();
@@ -276,7 +293,7 @@ public class ContractImportPreviewService {
         }
     }
 
-    private final class Context {
+    final class Context {
         final Long branchId;
         final Long tenantId = TenantContext.getCurrentTenantId();
         final Map<String, ProductHit> products = new HashMap<>();
@@ -350,6 +367,7 @@ public class ContractImportPreviewService {
             if (k == null) {
                 d.warn("SĐT " + phone + " đã có khách khác tên (" + byPhone.get(0)[2]
                         + ") — sẽ tạo khách mới dùng chung SĐT.");
+                d.sharedPhone = true;
                 return new Customer(null, null, name.trim(), phone, true);
             }
             return new Customer(String.valueOf(k[0]), (String) k[1], (String) k[2], (String) k[3], false);
@@ -370,6 +388,8 @@ public class ContractImportPreviewService {
         String contractType;
         String groupKey;
         boolean skipped;
+        /** The phone belongs to a customer with another name: a new customer shares it. */
+        boolean sharedPhone;
         Customer customer;
         Product product;
         Duplicate duplicate;
@@ -394,6 +414,11 @@ public class ContractImportPreviewService {
         /** Still a candidate for import (not skipped; errors are added later and keep it in its group). */
         boolean isLive() {
             return !skipped && errors.isEmpty();
+        }
+
+        /** Idempotency part of the group: the contract number, or for a deposit alone its phone + package + start. */
+        String groupKeyStable() {
+            return groupKey != null && groupKey.startsWith("COC:") ? "COC:" + depositKey() : groupKey;
         }
 
         String depositKey() {

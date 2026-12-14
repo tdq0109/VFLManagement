@@ -50,4 +50,19 @@ public final class ContractImportViews {
 
     public record Preview(String branchId, int total, int ready, int duplicates, int errors, int skipped,
                           List<PreviewRow> rows, List<EmployeeOption> employees) {}
+
+    /**
+     * Import the checked rows. sellers: sheet seller name → employee id chosen for names the preview could not
+     * match. duplicates: contract number → "file" to apply the file's sellers to the existing contract, anything
+     * else keeps the system version.
+     */
+    public record CommitRequest(String branchId, List<ImportRow> rows, java.util.Map<String, String> sellers,
+                                java.util.Map<String, String> duplicates) {}
+
+    /** status: created | updated | kept | failed | blocked. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record GroupResult(String groupKey, String contractNo, List<Integer> rowNos, String status,
+                              String contractId, String message) {}
+
+    public record CommitResult(int created, int updated, int kept, int failed, List<GroupResult> groups) {}
 }
