@@ -507,6 +507,7 @@ class ContractNewCustomerIT {
                     "DELETE FROM membership_changes WHERE tenant_id = " + TENANT,
                     "DELETE FROM memberships WHERE tenant_id = " + TENANT,
                     "DELETE FROM members WHERE tenant_id = " + TENANT,
+                    "UPDATE leads SET won_payment_id = NULL WHERE tenant_id = " + TENANT,
                     "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,
                     "DELETE FROM payment_installments WHERE tenant_id = " + TENANT,
                     "DELETE FROM payments WHERE tenant_id = " + TENANT,
