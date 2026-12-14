@@ -36,7 +36,8 @@ export interface ImportRow {
 }
 
 export type RowStatus = 'ready' | 'duplicate' | 'error' | 'skipped';
-export type RowKind = 'contract' | 'deposit' | 'completion';
+/** retail / fee: one paid sale order per row (wave 2), not a contract. */
+export type RowKind = 'contract' | 'deposit' | 'completion' | 'retail' | 'fee';
 
 export interface PreviewCustomer {
   id?: string;
@@ -117,6 +118,7 @@ export type GroupStatus = 'created' | 'updated' | 'kept' | 'failed' | 'blocked';
 
 export interface GroupResult {
   groupKey: string;
+  kind: RowKind;
   contractNo?: string;
   rowNos: number[];
   status: GroupStatus;

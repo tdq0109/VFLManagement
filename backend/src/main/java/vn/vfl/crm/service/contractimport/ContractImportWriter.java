@@ -44,6 +44,14 @@ public class ContractImportWriter {
     private EntityManager em;
 
     private final HopDongCommandService contracts;
+    private final vn.vfl.crm.repository.OrderRepository orderRepository;
+    private final vn.vfl.crm.repository.PaymentRepository paymentRepository;
+    private final vn.vfl.crm.service.finance.PhanBoThanhToan allocation;
+    private final vn.vfl.crm.service.sales.contract.SaleBanHopDong saleSellers;
+    private final vn.vfl.crm.service.AuditService auditService;
+    /** Receipt document (biên nhận) for a confirmed payment; optional like in the other sale flows. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.SuKienTien moneyEvents;
 
     /** A new contract for the group (deposit + completion, or the lines of one contract number). */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -135,7 +143,7 @@ public class ContractImportWriter {
         if ("Bao luu".equalsIgnoreCase(ContractImportPreviewService.norm(first.row.contractStatus()))) {
             notes.add("Sheet ghi BẢO LƯU — bảo lưu gói trên màn Hội viên.");
         }
-        return new GroupResult(first.groupKey, first.contractNo, rowNos(group), "created", String.valueOf(contractId),
+        return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "created", String.valueOf(contractId),
                 notes.isEmpty() ? null : String.join(" ", notes));
     }
 
@@ -151,12 +159,117 @@ public class ContractImportWriter {
         String msg = "Đã đổi người bán theo file."
                 + (other.isEmpty() ? "" : " Chưa đổi " + String.join(", ", other).toLowerCase()
                 + " — hợp đồng đã chốt không sửa từ file được.");
-        return new GroupResult(first.groupKey, first.contractNo, rowNos(group), "updated", first.duplicate.contractId(), msg);
+        return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "updated", first.duplicate.contractId(), msg);
     }
 
     // ---------------------------------------------------------------------------------------------------------
 
     /** Up to two sellers in sheet order (SALE1, SALE2, PT1, PT2), matched or chosen on the preview. */
+    /**
+     * Wave 2: a retail or fee row as one paid sale order (channel pos), dated on the sheet's sale date. The price
+     * is the sheet's DOANH SỐ (VAT included), so the line's pre-tax unit price is worked back from it. The
+     * receipt stays out of today's cash session (the money was counted that day). Nothing else happens: no
+     * package, no transfer / upgrade / freeze — those are done on the member.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public GroupResult createSale(Long branchId, Draft d, Map<String, String> sellerChoice) {
+        Long tenantId = vn.vfl.crm.config.TenantContext.getCurrentTenantId();
+        Long userId = vn.vfl.crm.config.TenantContext.getCurrentUserId();
+        boolean fee = "fee".equals(d.kind);
+        ImportRow r = d.row;
+        var tenant = em.getReference(vn.vfl.crm.entity.tenant.Tenant.class, tenantId);
+        var actor = em.getReference(vn.vfl.crm.entity.platform.User.class, userId);
+        var pv = em.find(vn.vfl.crm.entity.product.ProductVersion.class, Long.valueOf(d.product.versionId()));
+        OffsetDateTime at = midday(r.soldOn());
+
+        StringBuilder note = new StringBuilder();
+        if (d.customer == null && !ContractImportPreviewService.blank(r.fullName())
+                && !Set.of("DAILY", "X").contains(ContractImportPreviewService.norm(r.fullName()))) {
+            // Same format as the counter sale, so the receipt shows the walk-in's name (BienNhanService).
+            note.append("Khách vãng lai: ").append(r.fullName().trim()).append(" · ")
+                    .append(ContractImportPreviewService.blank(r.phone()) ? "" : r.phone().trim()).append('\n');
+        }
+        note.append(NOTE).append(" — dòng ").append(r.rowNo());
+        if (!ContractImportPreviewService.blank(r.receiptNo())) note.append(", BN ").append(r.receiptNo().trim());
+        if (!ContractImportPreviewService.blank(r.contractNo())) note.append(", HĐ ").append(r.contractNo().trim());
+        if (!ContractImportPreviewService.blank(r.note())) note.append(". ").append(r.note().trim());
+
+        Integer maxOrder = orderRepository.findMaxOrderNoSequence(tenantId);
+        var order = vn.vfl.crm.entity.sales.Order.builder()
+                .tenant(tenant)
+                .orderNo(String.format("ORD-%05d", (maxOrder != null ? maxOrder : 0) + 1))
+                .branch(em.getReference(vn.vfl.crm.entity.platform.Branch.class, branchId))
+                .customer(d.customer == null ? null
+                        : em.getReference(vn.vfl.crm.entity.customer.Customer.class, Long.valueOf(d.customer.id())))
+                .createdBy(actor)
+                .channel("pos")
+                .orderKind(fee ? vn.vfl.crm.service.sales.DonKhongHopDongService.KIND_SERVICE_FEE
+                        : vn.vfl.crm.service.sales.DonKhongHopDongService.KIND_SALE)
+                .status("confirmed")
+                .soldAt(at)
+                .notes(note.toString())
+                .build();
+        order = orderRepository.save(order);
+
+        BigDecimal taxRate = pv.getTaxRate() == null ? BigDecimal.ZERO : pv.getTaxRate();
+        BigDecimal unit = r.revenue().divide(BigDecimal.ONE.add(taxRate), 2, RoundingMode.HALF_UP);
+        var money = vn.vfl.crm.service.sales.pricing.ThueVat.dongDon(unit, 1, BigDecimal.ZERO, BigDecimal.ZERO, taxRate);
+        em.persist(vn.vfl.crm.entity.sales.OrderItem.builder()
+                .tenant(tenant).order(order).lineNo(1)
+                .productVersion(pv)
+                .saleType("new")
+                .descriptionSnapshot(pv.getProduct().getName() + " v" + pv.getVersionNo())
+                .quantity(1)
+                .unitPriceGross(unit)
+                .discountRate(BigDecimal.ZERO)
+                .discountAmount(BigDecimal.ZERO)
+                .taxRate(taxRate)
+                .grossAmount(money.gross())
+                .taxAmount(money.tax())
+                .netAmount(money.net())
+                .priceIncludesTax(false)
+                .isGift(false)
+                .bonusSessions(0).bonusDays(0).bonusMonths(0)
+                .build());
+        em.flush();
+
+        Integer maxReceipt = paymentRepository.findMaxReceiptNoSequence(tenantId);
+        var payment = paymentRepository.save(vn.vfl.crm.entity.sales.Payment.builder()
+                .tenant(tenant)
+                .receiptNo(String.format("RCP-%05d", (maxReceipt != null ? maxReceipt : 0) + 1))
+                .order(order)
+                .direction("receipt")
+                .method(method(r.paymentMethod()))
+                .status("confirmed")
+                .amount(money.gross())
+                .paidAt(at)
+                .confirmedAt(at)
+                .receivedBy(actor)
+                .confirmedBy(actor)
+                .idempotencyKey(ContractImportPreviewService.saleKey(branchId, d))
+                .notes(NOTE + " — dòng " + r.rowNo()
+                        + (ContractImportPreviewService.blank(r.receiptNo()) ? "" : ", BN " + r.receiptNo().trim()))
+                .build());
+        paymentRepository.flush();
+        allocation.phanBo(payment, order);
+        vn.vfl.crm.service.tien.SuKienTien.phat(moneyEvents,
+                new vn.vfl.crm.service.tien.KhoanThuDaXacNhan(tenantId, payment.getId(), order.getId()));
+
+        List<String> ids = sellers(List.of(d), sellerChoice);
+        if (!ids.isEmpty()) {
+            saleSellers.ghi(tenantId, order.getId(), saleSellers.chuanHoa(tenantId, order, ids));
+        }
+        auditService.log("Order", order.getId(), "IMPORT_FROM_SHEET", null,
+                Map.of("row", r.rowNo(), "kind", d.kind, "amount", money.gross().toPlainString()), branchId);
+
+        String msg = order.getOrderNo() + " · " + payment.getReceiptNo() + " · " + d.product.code()
+                + (d.customer == null ? "" : " · " + d.customer.name());
+        if (money.gross().compareTo(r.revenue()) != 0) {
+            msg += " (thu " + money.gross().toBigInteger() + "đ: làm tròn VAT)";
+        }
+        return new GroupResult(d.groupKey, d.kind, null, List.of(r.rowNo()), "created", null, msg);
+    }
+
     static List<String> sellers(List<Draft> group, Map<String, String> choice) {
         Set<String> ids = new LinkedHashSet<>();
         for (Draft d : group) {

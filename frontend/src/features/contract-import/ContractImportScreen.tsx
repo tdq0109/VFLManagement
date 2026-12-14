@@ -373,10 +373,10 @@ function ResultView({ result }: { result: CommitResult }) {
                 <Td>
                   {g.contractId ? (
                     <Link className="font-medium text-brand-ink underline underline-offset-2" href={hrefHopDong(g.contractId)}>
-                      {g.contractNo ?? t('contractImport.kind.deposit')}
+                      {g.contractNo ?? t(`contractImport.kind.${g.kind}`)}
                     </Link>
                   ) : (
-                    <span className="text-ink">{g.contractNo ?? t('contractImport.kind.deposit')}</span>
+                    <span className="text-ink">{g.contractNo ?? t(`contractImport.kind.${g.kind}`)}</span>
                   )}
                 </Td>
                 <Td className="tabular-nums text-muted">{g.rowNos.join(', ')}</Td>

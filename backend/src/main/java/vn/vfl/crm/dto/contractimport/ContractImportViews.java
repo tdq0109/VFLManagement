@@ -61,7 +61,8 @@ public final class ContractImportViews {
 
     /** status: created | updated | kept | failed | blocked. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record GroupResult(String groupKey, String contractNo, List<Integer> rowNos, String status,
+    /** @param kind contract / deposit / retail / fee — retail and fee are a sale order, not a contract */
+    public record GroupResult(String groupKey, String kind, String contractNo, List<Integer> rowNos, String status,
                               String contractId, String message) {}
 
     public record CommitResult(int created, int updated, int kept, int failed, List<GroupResult> groups) {}

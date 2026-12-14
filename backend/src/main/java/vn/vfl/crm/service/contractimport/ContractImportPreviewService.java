@@ -87,6 +87,7 @@ public class ContractImportPreviewService {
         List<Draft> drafts = rows.stream().map(r -> check(r, ctx)).toList();
         group(drafts);
         markDuplicates(drafts);
+        markImported(branchId, drafts);
         checkDiscount(drafts, discountLimits.limits(TenantContext.getCurrentTenantId()));
         return new Analysis(branchId, drafts, ctx);
     }
@@ -130,9 +131,11 @@ public class ContractImportPreviewService {
         d.contractNo = NOT_A_NUMBER.contains(norm(r.contractNo())) ? null : r.contractNo().trim();
         d.kind = pay.startsWith("DAT COC") ? "deposit" : pay.startsWith("HOAN THIEN") ? "completion" : "contract";
 
-        if (card.equals("BAN LE") || FEE_CODES.contains(code) || type.equals("CHUYEN NHUONG")
-                || type.equals("BAO LUU") || type.equals("UPGRADE")) {
-            d.skip("Đợt 2: bán lẻ, phí chuyển nhượng / nâng cấp / bảo lưu chưa nhập ở đợt này.");
+        boolean fee = FEE_CODES.contains(code) || FEE_CODES.contains(norm(r.contractNo()));
+        if (fee || card.equals("BAN LE")) return checkSale(d, ctx, fee);
+        if (type.equals("CHUYEN NHUONG") || type.equals("BAO LUU") || type.equals("UPGRADE")) {
+            d.skip("Hợp đồng " + r.contractType().trim() + " có gói: làm trên màn Hội viên (chuyển nhượng / bảo lưu /"
+                    + " nâng cấp gói), lệnh nhập chưa áp được.");
             return d;
         }
         String status = norm(r.contractStatus());
@@ -192,6 +195,69 @@ public class ContractImportPreviewService {
         return d;
     }
 
+    /**
+     * Wave 2: a retail row (BÁN LẺ: DAILY, COMBO…) or a fee row (CN / NC / NÂNG CẤP / BL) becomes one sale order
+     * on its own, paid in full on the sale date. Retail may be a walk-in; a fee belongs to a customer already in
+     * the system. The fee only records the revenue: the transfer / upgrade / freeze itself is done on the member.
+     */
+    private Draft checkSale(Draft d, Context ctx, boolean fee) {
+        ImportRow r = d.row;
+        d.kind = fee ? "fee" : "retail";
+        d.contractNo = null;
+        d.groupKey = "DON:" + r.rowNo();
+        if (date(r.soldOn()) == null) d.error("Thiếu hoặc sai ngày bán (cột DD/MM/YYYY).");
+        if (r.revenue() == null || r.revenue().signum() <= 0) d.error("Thiếu DOANH SỐ.");
+
+        ProductHit p = fee ? ctx.feeProduct(norm(r.productCode()), norm(r.contractNo())) : ctx.product(norm(r.productCode()));
+        if (p.error != null) d.error(p.error);
+        else d.product = p.view;
+
+        String phone = digits(r.phone());
+        boolean named = !blank(r.fullName()) && !Set.of("DAILY", "X", "KHACH LE").contains(norm(r.fullName()));
+        if (phone.length() >= 8 && named) {
+            Customer k = ctx.customer(r.customerCode(), phone, r.fullName(), d);
+            if (!k.isNew()) d.customer = k;
+        }
+        if (fee && d.customer == null) {
+            d.error("Phí phải gắn khách đã có trong hệ thống — không thấy khách " + (named ? r.fullName().trim() : "")
+                    + (phone.isEmpty() ? "" : " · " + phone) + ".");
+        }
+        if (fee) {
+            d.warn("Chỉ ghi doanh thu phí" + (blank(r.contractNo()) || FEE_CODES.contains(norm(r.contractNo())) ? ""
+                    : " (HĐ " + r.contractNo().trim() + ")") + ". Chuyển nhượng / nâng cấp / bảo lưu gói làm trên màn"
+                    + " Hội viên.");
+        }
+        for (var s : List.of(new String[] {r.sale1(), "sale"}, new String[] {r.sale2(), "sale"},
+                new String[] {r.pt1(), "pt"}, new String[] {r.pt2(), "pt"})) {
+            if (blank(s[0])) continue;
+            Emp e = ctx.employee(s[0]);
+            d.sellers.add(new Seller(s[0].trim(), s[1], e == null ? null : String.valueOf(e.id), e == null ? null : e.label()));
+            if (e == null) d.warn("Chưa khớp nhân viên \"" + s[0].trim() + "\" — chọn người bán trước khi nhập.");
+        }
+        return d;
+    }
+
+    /** Idempotency key of a retail / fee row: the same file imported again finds the receipt it wrote. */
+    static String saleKey(Long branchId, Draft d) {
+        return "import:" + branchId + ":" + iso(d.row.soldOn()) + ":" + d.row.rowNo() + ":"
+                + norm(d.row.productCode()).replace(' ', '_') + ":"
+                + (d.row.revenue() == null ? "" : d.row.revenue().toBigInteger());
+    }
+
+    /** Retail / fee rows already imported (their receipt exists) are skipped. */
+    private void markImported(Long branchId, List<Draft> drafts) {
+        Map<String, Draft> byKey = new LinkedHashMap<>();
+        for (Draft d : drafts) {
+            if (d.isLive() && ("retail".equals(d.kind) || "fee".equals(d.kind))) byKey.put(saleKey(branchId, d), d);
+        }
+        if (byKey.isEmpty()) return;
+        @SuppressWarnings("unchecked")
+        List<String> found = em.createNativeQuery("select idempotency_key from payments where tenant_id = :t"
+                        + " and idempotency_key in (:k)")
+                .setParameter("t", TenantContext.getCurrentTenantId()).setParameter("k", byKey.keySet()).getResultList();
+        for (String k : found) byKey.get(k).skip("Dòng này đã nhập trước đó.");
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // Grouping and duplicates
     // ---------------------------------------------------------------------------------------------------------
@@ -203,7 +269,7 @@ public class ContractImportPreviewService {
             if (d.isLive() && d.kind.equals("completion")) completions.putIfAbsent(d.depositKey(), d);
         }
         for (Draft d : drafts) {
-            if (!d.isLive()) continue;
+            if (!d.isLive() || d.kind.equals("retail") || d.kind.equals("fee")) continue;
             if (d.kind.equals("deposit")) {
                 Draft c = completions.get(d.depositKey());
                 if (c != null) {
@@ -238,7 +304,9 @@ public class ContractImportPreviewService {
     private static void checkDiscount(List<Draft> drafts, vn.vfl.crm.service.thamso.ThamSoTien.HanMucGiam limits) {
         Map<String, List<Draft>> groups = new LinkedHashMap<>();
         for (Draft d : drafts) {
-            if (d.isLive() && d.duplicate == null) groups.computeIfAbsent(d.groupKey, k -> new ArrayList<>()).add(d);
+            if (d.isLive() && d.duplicate == null && !"retail".equals(d.kind) && !"fee".equals(d.kind)) {
+                groups.computeIfAbsent(d.groupKey, k -> new ArrayList<>()).add(d);
+            }
         }
         for (List<Draft> g : groups.values()) {
             List<Draft> lines = g.stream().filter(d -> !"deposit".equals(d.kind)).toList();
@@ -359,6 +427,31 @@ public class ContractImportPreviewService {
                     return new ProductHit(null, "Gói " + c + ": " + e.getMessage());
                 }
             });
+        }
+
+        /**
+         * Fee product: a product with the sheet code (CN, NC, BL — "NÂNG CẤP" also tries NC), else the service
+         * fee configured for that kind (transfer, freeze).
+         */
+        ProductHit feeProduct(String code, String contractNo) {
+            String c = FEE_CODES.contains(code) ? code : contractNo;
+            String alt = c.equals("NANG CAP") ? "NC" : c.equals("NC") ? "NANG CAP" : c;
+            if (productIds.containsKey(c)) return product(c);
+            if (productIds.containsKey(alt)) return product(alt);
+            String kind = switch (c) {
+                case "CN" -> "transfer";
+                case "BL" -> "freeze";
+                default -> null;
+            };
+            if (kind != null) {
+                @SuppressWarnings("unchecked")
+                List<String> codes = em.createNativeQuery("select code from products where tenant_id = :t and is_active"
+                                + " and product_type = 'service_fee' and service_fee_kind = :k order by id")
+                        .setParameter("t", tenantId).setParameter("k", kind).getResultList();
+                if (!codes.isEmpty()) return product(norm(codes.get(0)));
+            }
+            return new ProductHit(null, "Chưa có sản phẩm phí cho \"" + c + "\" — tạo ở Sản phẩm (loại Phí dịch vụ, mã "
+                    + (c.equals("NANG CAP") ? "NC" : c) + ") rồi kiểm lại.");
         }
 
         /** Exact display name or full name; else a unique employee whose given name(s) end with the text. */

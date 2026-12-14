@@ -308,7 +308,7 @@ class ContractNewCustomerIT {
         assertThat(theoDong.get(1).customer().isNew()).isTrue();
         assertThat(theoDong.get(1).sellers()).singleElement().satisfies(x -> assertThat(x.employeeId()).isNotNull());
         assertThat(theoDong.get(2).status()).isEqualTo("error");
-        assertThat(theoDong.get(3).status()).isEqualTo("skipped");
+        assertThat(theoDong.get(3).kind()).as("bán lẻ nhập ở đợt 2").isEqualTo("retail");
         assertThat(theoDong.get(4).groupKey()).as("cọc ghép với hoàn thiện").isEqualTo(theoDong.get(5).groupKey());
         assertThat(theoDong.get(4).contractNo()).isEqualTo("HD-NHAP-5");
         assertThat(theoDong.get(6).status()).isEqualTo("duplicate");
@@ -342,6 +342,18 @@ class ContractNewCustomerIT {
                     + " VALUES (" + TENANT + ", 'CLASS', 'Lớp nhóm', true, now(), now()) RETURNING id");
             st.executeUpdate("INSERT INTO plan_benefits (tenant_id, product_version_id, service_type_id, usage_kind,"
                     + " total_units) VALUES (" + TENANT + ", " + versionId + ", " + dichVu + ", 'class', 10)");
+            // Đợt 2: vé ngày bán lẻ và phí chuyển nhượng (tìm theo loại phí, không theo mã).
+            long daily = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category)"
+                    + " VALUES (" + TENANT + ", 'DAILY', 'Vé ngày', 'day_pass', 'RETAIL') RETURNING id");
+            st.executeUpdate("INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
+                    + " list_price_gross, tax_rate) VALUES (" + TENANT + ", " + daily
+                    + ", 1, now() - interval '1 day', 150000, 0.08)");
+            long phi = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category,"
+                    + " service_fee_kind) VALUES (" + TENANT + ", 'PHI-CN', 'Phí chuyển nhượng', 'service_fee', 'MBS',"
+                    + " 'transfer') RETURNING id");
+            st.executeUpdate("INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
+                    + " list_price_gross, tax_rate) VALUES (" + TENANT + ", " + phi
+                    + ", 1, now() - interval '1 day', 500000, 0.08)");
             daCo = chuoi(st, "SELECT contract_no FROM contracts WHERE id = " + daCoHd.id());
             tenSale = chuoi(st, "SELECT full_name FROM employees WHERE id = "
                     + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF));
@@ -352,7 +364,10 @@ class ContractNewCustomerIT {
                 dongGhi(2, "Khách Nhập Cọc", "0902000002", "ĐẶT CỌC", "ĐẶT CỌC", "300000", ngay, tenSale),
                 dongGhi(3, "Khách Nhập Cọc", "0902000002", "HD-GHI-3", "HOÀN THIỆN HỢP ĐỒNG", "600000", ngay.plusDays(1), tenSale),
                 dongGhi(4, "Khách Trùng Số", "0977000222", daCo, "PAY FULL", "900000", ngay, tenSale),
-                dongGhi(5, "Khách Giảm Sâu", "0902000005", "HD-GHI-5", "PAY FULL", "500000", ngay, tenSale));
+                dongGhi(5, "Khách Giảm Sâu", "0902000005", "HD-GHI-5", "PAY FULL", "500000", ngay, tenSale),
+                dongBan(6, "DAILY", "x", "x", "BÁN LẺ", "DAILY", "162000", ngay, "TIỀN MẶT", null),
+                dongBan(7, "Khách Trùng Số", "0977000222", "CN", "MBS", "CN", "540000", ngay, "CHUYỂN KHOẢN", tenSale),
+                dongBan(8, "Người Lạ", "0902000099", "CN", "BÁN LẺ", "CN", "540000", ngay, "CHUYỂN KHOẢN", null));
         // The deposit and its completion share the start date (the sale date differs).
         rows = new java.util.ArrayList<>(rows);
         rows.set(2, doiNgayBatDau(rows.get(2), ngay));
@@ -360,8 +375,10 @@ class ContractNewCustomerIT {
         var kq = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
                 String.valueOf(world.branch1(TENANT)), rows, java.util.Map.of(), java.util.Map.of()));
 
-        assertThat(kq.groups()).extracting(g -> g.contractNo() + "=" + g.status())
-                .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=created");
+        assertThat(kq.groups()).extracting(g -> (g.contractNo() != null ? g.contractNo() : g.kind() + g.rowNos())
+                        + "=" + g.status())
+                .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=created",
+                        "retail[6]=created", "fee[7]=created", "fee[8]=blocked");
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             assertThat(chuoi(st, "SELECT c.workflow_status || '|' || c.signature_mode FROM contracts c"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
@@ -390,6 +407,17 @@ class ContractNewCustomerIT {
                     + " AND a.entity_type = 'DiscountApprovalRequest'"
                     + " AND (a.after_data ->> 'selfDecision')::boolean AND a.after_data ->> 'source' = 'contract_import'"))
                     .as("tự duyệt có nhật ký để kiểm sau").isEqualTo("1");
+            assertThat(chuoi(st, "SELECT o.order_kind || '|' || coalesce(o.customer_id::text, '-') || '|' || p.method"
+                    + " || '|' || p.amount::bigint || '|' || p.status || '|' || coalesce(p.cash_session_id::text, '-')"
+                    + " || '|' || to_char(o.sold_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')"
+                    + " FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.tenant_id = " + TENANT
+                    + " AND p.idempotency_key LIKE 'import:%:6:DAILY:%'"))
+                    .as("vé ngày: đơn bán khách vãng lai, tiền mặt không vào ca hôm nay, ngày theo sheet")
+                    .isEqualTo("sale|-|cash|162000|confirmed|-|" + ngay);
+            assertThat(chuoi(st, "SELECT o.order_kind || '|' || k.full_name || '|' || p.amount::bigint"
+                    + " FROM payments p JOIN orders o ON o.id = p.order_id JOIN customers k ON k.id = o.customer_id"
+                    + " WHERE p.tenant_id = " + TENANT + " AND p.idempotency_key LIKE 'import:%:7:CN:%'"))
+                    .as("phí chuyển nhượng gắn khách đang có").isEqualTo("service_fee|Khách Trùng Số|540000");
         }
 
         var lai = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
@@ -403,6 +431,15 @@ class ContractNewCustomerIT {
                 "WALK IN", "BẢNG BIỂN", "200" + no, soHd, "MBS", "SP-NC", "NEW", thanhToan, "CHUYỂN KHOẢN",
                 new java.math.BigDecimal("1000000"), new java.math.BigDecimal(doanhSo), sale, null, null, null,
                 null, null, null, ngay.toString(), null, null, "KÍCH HOẠT", null, null, "T.Test");
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow dongBan(int no, String ten, String sdt,
+            String soHd, String loaiThe, String maGoi, String doanhSo, java.time.LocalDate ngay, String hinhThuc,
+            String sale) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(no, ngay.toString(), ten, sdt, null, null,
+                null, null, "x", soHd, loaiThe, maGoi, "NEW", "PAY FULL", hinhThuc,
+                new java.math.BigDecimal(doanhSo), new java.math.BigDecimal(doanhSo), sale, null, null, null,
+                null, null, null, null, null, null, "KÍCH HOẠT", null, null, null);
     }
 
     private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow doiNgayBatDau(

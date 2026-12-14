@@ -21,10 +21,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Imports the checked rows of a "DOANH SỐ" sheet (wave 1). The rows are checked again exactly as on the preview,
+ * Imports the checked rows of a "DOANH SỐ" sheet. The rows are checked again exactly as on the preview,
  * then each group is written by {@link ContractImportWriter} in its own transaction:
  * <ul>
  *   <li>ready → a new contract, finished as sold (receipts confirmed by the import, signed on paper);</li>
+ *   <li>retail / fee row → one paid sale order (wave 2);</li>
  *   <li>duplicate → kept as in the system, or with "file" chosen the file's sellers are applied;</li>
  *   <li>a contract number with any row in error is not imported at all.</li>
  * </ul>
@@ -87,7 +88,8 @@ public class ContractImportService {
                             : result(g, "kept", first.duplicate.contractId(), "Giữ bản trong hệ thống."));
                     continue;
                 }
-                out.add(writer.create(branchId, g, sellers));
+                boolean sale = "retail".equals(first.kind) || "fee".equals(first.kind);
+                out.add(sale ? writer.createSale(branchId, first, sellers) : writer.create(branchId, g, sellers));
             } catch (RuntimeException e) {
                 log.info("Contract import group {} failed: {}", first.groupKey, e.toString());
                 out.add(result(g, "failed", null, message(e)));
@@ -102,7 +104,7 @@ public class ContractImportService {
 
     private static GroupResult result(List<Draft> g, String status, String contractId, String message) {
         Draft first = g.get(0);
-        return new GroupResult(first.groupKey, first.contractNo, ContractImportWriter.rowNos(g), status, contractId,
+        return new GroupResult(first.groupKey, first.kind, first.contractNo, ContractImportWriter.rowNos(g), status, contractId,
                 message);
     }
 

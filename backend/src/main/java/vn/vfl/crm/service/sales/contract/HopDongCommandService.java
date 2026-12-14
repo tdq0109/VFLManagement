@@ -635,7 +635,7 @@ public class HopDongCommandService {
         contractRepository.saveAndFlush(c);
 
         for (KhoanNhap k : khoan) {
-            KhoanThuMoi m = ghiKhoanThu(principal, contractId, k.soTien(), k.phuongThuc(), k.ghiChu(), k.khoa());
+            KhoanThuMoi m = ghiKhoanThu(principal, contractId, k.soTien(), k.phuongThuc(), k.ghiChu(), k.khoa(), false);
             if (!m.moi()) continue;
             m.payment().setPaidAt(k.ngayThu());
             paymentRepository.save(m.payment());
@@ -713,6 +713,16 @@ public class HopDongCommandService {
     @Transactional
     public KhoanThuMoi ghiKhoanThu(TenantUserPrincipal principal, Long contractId, Long soTienVao, String phuongThuc,
                                    String ghiChu, String idempotencyKey) {
+        return ghiKhoanThu(principal, contractId, soTienVao, phuongThuc, ghiChu, idempotencyKey, true);
+    }
+
+    /**
+     * @param intoCashSession false only for the contract import: a past receipt was already counted in that
+     *                        day's cash drawer, so it must not land in today's cash session (nor be refused
+     *                        outside cash hours).
+     */
+    private KhoanThuMoi ghiKhoanThu(TenantUserPrincipal principal, Long contractId, Long soTienVao, String phuongThuc,
+                                    String ghiChu, String idempotencyKey, boolean intoCashSession) {
         Contract c = nap(contractId, principal);
         Order o = c.getOrder();
         Long branchId = o.getBranch().getId();
@@ -792,8 +802,10 @@ public class HopDongCommandService {
                 .notes(ghiChu)
                 .build());
         /* PAY-15: tiền mặt phải vào két — CLB chưa mở ca thì không thu tiền mặt. */
-        ganCa.ganPhieuMoi(principal.getActiveTenantId(), o.getBranch().getId(), phieu.getId(), phuongThuc,
-                "receipt");
+        if (intoCashSession) {
+            ganCa.ganPhieuMoi(principal.getActiveTenantId(), o.getBranch().getId(), phieu.getId(), phuongThuc,
+                    "receipt");
+        }
 
         /* Chia phiếu xuống các dòng đơn. Thiếu bước này thì tiền đã về vẫn không đẩy được gói
            qua ngưỡng kích hoạt — phần kích hoạt đọc `payment_allocations`, không đọc
