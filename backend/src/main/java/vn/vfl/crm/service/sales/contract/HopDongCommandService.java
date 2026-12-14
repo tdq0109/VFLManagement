@@ -604,7 +604,7 @@ public class HopDongCommandService {
 
     /**
      * Contract import (sheet "DOANH SỐ", chủ repo 14/12): finishes a freshly created quote as the sale that
-     * already happened — sheet contract number, discount approved by the import, sale confirmed and signed on
+     * already happened — sheet contract number, discount within the self-apply limit, sale confirmed and signed on
      * paper on the sale date (no PDF; "Phát hành lại" prints one later), one receipt per sheet payment,
      * confirmed by the import. Confirming grants and activates the packages from their start dates; a
      * deposit-only contract stays partly paid. Needs PAYMENT_COLLECT at the club like any receipt.
@@ -620,7 +620,11 @@ public class HopDongCommandService {
             throw new StateConflictException("INVALID_TRANSITION", "Hợp đồng nhập phải còn là báo giá.");
         }
         if (soHopDong != null && !soHopDong.isBlank()) c.setContractNo(soHopDong.trim());
-        duyetGiamTay.duyetTuLenhNhap(principal.getActiveTenantId(), o.getId(), principal.getUserId(), ghiChuNhap);
+        if (duyetGiamTay.tinhTrang(principal.getActiveTenantId(), o.getId())
+                != vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService.TinhTrang.KHONG_CAN) {
+            throw new vn.vfl.crm.exception.ProblemException(409, "Giảm giá vượt hạn mức tự áp — cần người khác duyệt, lệnh nhập không"
+                    + " tự duyệt được. Nâng hạn mức ở Bán hàng › Duyệt giảm hoặc lập hợp đồng này qua Lead.");
+        }
 
         o.setStatus("confirmed");
         o.setSoldAt(ngayBan);
@@ -639,7 +643,8 @@ public class HopDongCommandService {
             if (!m.moi()) continue;
             m.payment().setPaidAt(k.ngayThu());
             paymentRepository.save(m.payment());
-            var kh = o.getCustomer();
+            // The order holds only an id stub of the customer (OrderService), so read the name from the record.
+            var kh = o.getCustomer() == null ? null : customerRepository.findById(o.getCustomer().getId()).orElse(null);
             long ph = phieuThuGhi.tao(new vn.vfl.crm.service.tien.PhieuThuGhi.DauPhieu(
                     principal.getActiveTenantId(), o.getBranch().getId(),
                     kh == null ? null : kh.getId(), kh == null ? "Khách lẻ" : kh.getFullName(),

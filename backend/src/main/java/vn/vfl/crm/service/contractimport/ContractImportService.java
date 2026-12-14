@@ -61,15 +61,22 @@ public class ContractImportService {
         for (Draft d : a.drafts()) {
             if (!d.errors.isEmpty() && d.contractNo != null) blockedNos.add(d.contractNo.toUpperCase(Locale.ROOT));
         }
+        /* Grouped rows, including those that failed a group-level check (discount, mixed customers), so the
+           result lists them too; rows refused before grouping have no group and stay on the preview. */
         Map<String, List<Draft>> groups = new LinkedHashMap<>();
         for (Draft d : a.drafts()) {
-            if (d.isLive()) groups.computeIfAbsent(d.groupKey, k -> new ArrayList<>()).add(d);
+            if (!d.skipped && d.groupKey != null) groups.computeIfAbsent(d.groupKey, k -> new ArrayList<>()).add(d);
         }
 
         List<GroupResult> out = new ArrayList<>();
         for (List<Draft> g : groups.values()) {
             Draft first = g.get(0);
             String no = first.contractNo == null ? null : first.contractNo.toUpperCase(Locale.ROOT);
+            var error = g.stream().flatMap(d -> d.errors.stream()).findFirst();
+            if (error.isPresent()) {
+                out.add(result(g, "blocked", null, error.get()));
+                continue;
+            }
             if (no != null && blockedNos.contains(no)) {
                 out.add(result(g, "blocked", null, "Số hợp đồng có dòng lỗi — sửa sheet rồi nhập lại cả hợp đồng."));
                 continue;

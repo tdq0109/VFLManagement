@@ -759,10 +759,7 @@ public class OrderService {
                 false,
                 soIdKm);
 
-        /* Contract import (sheet DOANH SỐ): the sold value stands, no company ceiling (see CreateOrderRequest). */
-        var limits = req.isImportFromSheet()
-                ? new vn.vfl.crm.service.thamso.ThamSoTien.HanMucGiam(new BigDecimal("0.9999"), new BigDecimal("0.9999"))
-                : duyetGiamTay.limits(tenantId);
+        var limits = duyetGiamTay.limits(tenantId);
         var ketQua = vn.vfl.crm.service.sales.pricing.ContractPricingCalculator
                 .tinhCongDon(pricingReq, programs, voucherDaTieu, limits.tuApToiDa(), limits.tranTong());
         var breakdown = ketQua.tong();

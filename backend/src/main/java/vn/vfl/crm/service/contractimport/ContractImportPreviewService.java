@@ -61,6 +61,7 @@ public class ContractImportPreviewService {
 
     private final PermissionEvaluator permissionEvaluator;
     private final DonKhongHopDongService orders;
+    private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService discountLimits;
 
     /** What the commit needs from the check: the club, every row's draft, and the lookups. */
     record Analysis(Long branchId, List<Draft> drafts, Context ctx) {}
@@ -86,6 +87,7 @@ public class ContractImportPreviewService {
         List<Draft> drafts = rows.stream().map(r -> check(r, ctx)).toList();
         group(drafts);
         markDuplicates(drafts);
+        checkDiscount(drafts, discountLimits.limits(TenantContext.getCurrentTenantId()));
         return new Analysis(branchId, drafts, ctx);
     }
 
@@ -227,6 +229,38 @@ public class ContractImportPreviewService {
                 g.forEach(x -> x.error("Cùng SỐ HỢP ĐỒNG nhưng khác khách — kiểm lại số hợp đồng."));
             }
         }
+    }
+
+    /**
+     * The sheet price below list price is a manual discount like any other: above the self-apply limit it needs
+     * a second person's approval (four-eyes, ck_dar_four_eyes), which an import cannot give. Such a contract is
+     * flagged here so the person importing sees it before writing, and raises the limit or enters it by hand.
+     */
+    private static void checkDiscount(List<Draft> drafts, vn.vfl.crm.service.thamso.ThamSoTien.HanMucGiam limits) {
+        Map<String, List<Draft>> groups = new LinkedHashMap<>();
+        for (Draft d : drafts) {
+            if (d.isLive() && d.duplicate == null) groups.computeIfAbsent(d.groupKey, k -> new ArrayList<>()).add(d);
+        }
+        for (List<Draft> g : groups.values()) {
+            List<Draft> lines = g.stream().filter(d -> !"deposit".equals(d.kind)).toList();
+            if (lines.isEmpty()) continue; // a deposit alone keeps the list price
+            BigDecimal list = lines.stream().map(d -> BigDecimal.valueOf(d.product.listPrice()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal sold = g.stream().map(d -> d.row.revenue()).filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (list.signum() <= 0 || sold.compareTo(list) >= 0) continue;
+            BigDecimal rate = list.subtract(sold).divide(list, 4, java.math.RoundingMode.HALF_UP);
+            if (rate.compareTo(limits.tuApToiDa()) > 0) {
+                String msg = "Giảm " + pct(rate) + " so với giá niêm yết, vượt hạn mức tự áp " + pct(limits.tuApToiDa())
+                        + " — cần người khác duyệt nên không nhập được. Nâng hạn mức ở Bán hàng › Duyệt giảm rồi"
+                        + " kiểm lại, hoặc lập hợp đồng này qua Lead.";
+                g.forEach(d -> d.error(msg));
+            }
+        }
+    }
+
+    private static String pct(BigDecimal rate) {
+        return rate.movePointRight(2).stripTrailingZeros().toPlainString() + "%";
     }
 
     private void markDuplicates(List<Draft> drafts) {

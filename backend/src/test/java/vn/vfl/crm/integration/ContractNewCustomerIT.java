@@ -328,7 +328,7 @@ class ContractNewCustomerIT {
     }
 
     @Test
-    @DisplayName("nhập Excel — ghi: hợp đồng đã bán xong (giảm sâu tự duyệt, thu tự xác nhận, gói chạy từ ngày bắt đầu), cọc + hoàn thiện, trùng giữ nguyên")
+    @DisplayName("nhập Excel — ghi: hợp đồng đã bán xong (thu tự xác nhận, gói chạy từ ngày bắt đầu), cọc + hoàn thiện, trùng giữ nguyên, giảm vượt hạn mức không nhập")
     void nhapExcelGhi() throws Exception {
         var daCoHd = commandService.tao(yeuCau("Khách Trùng Số", "0977000222"), null);
         String daCo;
@@ -348,10 +348,11 @@ class ContractNewCustomerIT {
         }
         java.time.LocalDate ngay = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(10);
         var rows = List.of(
-                dongGhi(1, "Khách Nhập Một", "0902000001", "HD-GHI-1", "PAY FULL", "500000", ngay, tenSale),
+                dongGhi(1, "Khách Nhập Một", "0902000001", "HD-GHI-1", "PAY FULL", "800000", ngay, tenSale),
                 dongGhi(2, "Khách Nhập Cọc", "0902000002", "ĐẶT CỌC", "ĐẶT CỌC", "300000", ngay, tenSale),
                 dongGhi(3, "Khách Nhập Cọc", "0902000002", "HD-GHI-3", "HOÀN THIỆN HỢP ĐỒNG", "600000", ngay.plusDays(1), tenSale),
-                dongGhi(4, "Khách Trùng Số", "0977000222", daCo, "PAY FULL", "900000", ngay, tenSale));
+                dongGhi(4, "Khách Trùng Số", "0977000222", daCo, "PAY FULL", "900000", ngay, tenSale),
+                dongGhi(5, "Khách Giảm Sâu", "0902000005", "HD-GHI-5", "PAY FULL", "500000", ngay, tenSale));
         // The deposit and its completion share the start date (the sale date differs).
         rows = new java.util.ArrayList<>(rows);
         rows.set(2, doiNgayBatDau(rows.get(2), ngay));
@@ -360,7 +361,7 @@ class ContractNewCustomerIT {
                 String.valueOf(world.branch1(TENANT)), rows, java.util.Map.of(), java.util.Map.of()));
 
         assertThat(kq.groups()).extracting(g -> g.contractNo() + "=" + g.status())
-                .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept");
+                .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=blocked");
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             assertThat(chuoi(st, "SELECT c.workflow_status || '|' || c.signature_mode FROM contracts c"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
@@ -369,7 +370,7 @@ class ContractNewCustomerIT {
                     + " || '|' || to_char(min(p.paid_at) at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')"
                     + " FROM payments p JOIN contracts c ON c.order_id = p.order_id"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
-                    .as("một phiếu, đã xác nhận, ngày theo sheet").isEqualTo("1|500000|confirmed|" + ngay);
+                    .as("một phiếu, đã xác nhận, ngày theo sheet").isEqualTo("1|800000|confirmed|" + ngay);
             assertThat(chuoi(st, "SELECT m.status || '|' || to_char(m.valid_from at time zone 'Asia/Ho_Chi_Minh',"
                     + " 'YYYY-MM-DD') FROM memberships m JOIN order_items i ON i.id = m.order_item_id"
                     + " JOIN contracts c ON c.order_id = i.order_id"
@@ -379,10 +380,9 @@ class ContractNewCustomerIT {
                     + " JOIN contracts c ON c.order_id = p.order_id"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-3' AND p.status = 'confirmed'"))
                     .as("cọc + hoàn thiện = một hợp đồng, hai phiếu").isEqualTo("2|900000");
-            assertThat(chuoi(st, "SELECT count(*) FROM discount_approval_requests r JOIN contracts c"
-                    + " ON c.order_id = r.order_id WHERE c.tenant_id = " + TENANT
-                    + " AND c.contract_no = 'HD-GHI-1' AND r.status = 'approved'"))
-                    .as("giảm 50% vượt hạn mức: lệnh nhập tự duyệt").isEqualTo("1");
+            assertThat(chuoi(st, "SELECT count(*) FROM contracts WHERE tenant_id = " + TENANT
+                    + " AND contract_no = 'HD-GHI-5'"))
+                    .as("giảm 50% vượt hạn mức tự áp: cần người khác duyệt, không nhập").isEqualTo("0");
         }
 
         var lai = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
