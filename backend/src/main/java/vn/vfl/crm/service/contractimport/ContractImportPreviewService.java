@@ -240,6 +240,7 @@ public class ContractImportPreviewService {
         if (fee && d.customer != null) {
             /* 15/12/2026: the fee row also applies its change; the person importing confirms the package (and the
                recipient / the new package) on the screen. Without a choice only the money is recorded. */
+            String code = norm(r.productCode());
             String c = FEE_CODES.contains(code) ? code : norm(r.contractNo());
             d.change = switch (c) {
                 case "CN" -> "transfer";
