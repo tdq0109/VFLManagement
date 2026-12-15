@@ -239,6 +239,9 @@ public class UserProfileService {
      * <p>Không phải là bỏ kiểm tra: {@code crm.tenant_id} và {@code crm.user_id} vẫn được đặt,
      * với đúng giá trị aspect sẽ dùng, nên RLS vẫn lọc như thường.
      */
+    /** V87: personal screens a shared desk account does not show (they need an employee profile). */
+    static final List<String> DESK_HIDDEN_SCREENS = List.of("/lead/cua-toi", "/lead/cua-toi/lam-viec", "/me");
+
     @Transactional(readOnly = true)
     public TokenResponse.UserInfo enrich(TokenResponse.UserInfo info, TenantUserPrincipal principal) {
         Long tenantId = principal.getActiveTenantId();
@@ -301,6 +304,16 @@ public class UserProfileService {
         info.setAnManHinh(mh.an());
         info.setManMoDau(mh.moDau());
         info.setLocations(branches.stream().map(UserProfileService::locationSummary).toList());
+        Long desk = user == null ? null : user.getDeskBranchId();
+        if (desk != null) {
+            /* V87: the desk account is shared — no personal screens, and it shows as "Quầy <club>". */
+            info.setDeskLocationId(String.valueOf(desk));
+            branches.stream().filter(b -> desk.equals(b.getId())).findFirst()
+                    .ifPresent(b -> info.setFullName("Quầy " + b.getName()));
+            List<String> hidden = new java.util.ArrayList<>(mh.an() == null ? List.of() : mh.an());
+            hidden.addAll(DESK_HIDDEN_SCREENS);
+            info.setAnManHinh(hidden.stream().distinct().toList());
+        }
         return info;
     }
 }

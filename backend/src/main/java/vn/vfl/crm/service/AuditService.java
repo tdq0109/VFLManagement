@@ -33,6 +33,9 @@ public class AuditService {
 
     private final AuditLogRepository auditLogRepository;
     private final ObjectMapper objectMapper;
+    /** V87: receptionist on duty behind a desk account. A field, not a constructor argument. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.desk.DeskOperatorContext deskOperators;
 
     public AuditService(AuditLogRepository auditLogRepository, ObjectMapper objectMapper) {
         this.auditLogRepository = auditLogRepository;
@@ -86,6 +89,7 @@ public class AuditService {
                     .action(action)
                     .beforeData(maskAndSerialize(beforeState))
                     .afterData(maskAndSerialize(afterState))
+                    .operatorEmployeeId(deskOperators == null ? null : deskOperators.currentEmployeeId())
                     .build();
 
             if (branchId != null) {

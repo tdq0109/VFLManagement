@@ -291,6 +291,10 @@ export const keys = {
     tapThu: (params: object) => ['lich-pt', 'tap-thu', params] as const,
     ratings: (params: object) => ['lich-pt', 'ratings', params] as const,
   },
+  /** V87: who is on duty on the club's shared desk account. */
+  desk: {
+    roster: ['desk', 'roster'] as const,
+  },
   hopDong: {
     all: ['hop-dong'] as const,
     list: (params: object) => ['hop-dong', 'list', params] as const,
