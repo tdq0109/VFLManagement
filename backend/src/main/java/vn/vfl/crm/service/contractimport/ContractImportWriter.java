@@ -59,7 +59,7 @@ public class ContractImportWriter {
     /** A new contract for the group (deposit + completion, or the lines of one contract number). */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public GroupResult create(Long branchId, List<Draft> group, Map<String, String> sellerChoice,
-                              Map<String, ContractImportViews.RowAction> actions) {
+                              Map<String, vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction> actions) {
         Draft first = group.get(0);
         Long sourceId = first.customer.isNew() ? sourceId(first.row.source()) : null;
         List<Draft> lines = group.stream().filter(d -> !"deposit".equals(d.kind)).toList();
@@ -196,7 +196,7 @@ public class ContractImportWriter {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public GroupResult createSale(Long branchId, Draft d, Map<String, String> sellerChoice,
-                                  ContractImportViews.RowAction action) {
+                                  vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction action) {
         Long tenantId = vn.vfl.crm.config.TenantContext.getCurrentTenantId();
         Long userId = vn.vfl.crm.config.TenantContext.getCurrentUserId();
         boolean fee = "fee".equals(d.kind);
@@ -311,7 +311,7 @@ public class ContractImportWriter {
      * The package change of a fee row, in the same transaction as its money (both or neither). Returns what
      * was done; with no package chosen (or "money only" ticked) the row stays a fee and says so.
      */
-    private String applyChange(Draft d, ContractImportViews.RowAction a, String oldPackage,
+    private String applyChange(Draft d, vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction a, String oldPackage,
                                vn.vfl.crm.entity.sales.OrderItem upgradeLine, Long orderId, BigDecimal paid,
                                String key) {
         var sug = d.suggestion;
@@ -363,7 +363,7 @@ public class ContractImportWriter {
     }
 
     /** The old / affected package: the one chosen on the screen, else the suggestion; none when skipped. */
-    static String chosenPackage(Draft d, ContractImportViews.RowAction a) {
+    static String chosenPackage(Draft d, vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction a) {
         if (a != null && Boolean.TRUE.equals(a.skip())) return null;
         return pick(a == null ? null : a.membershipId(), d.suggestion == null ? null : d.suggestion.membershipId());
     }

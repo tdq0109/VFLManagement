@@ -99,12 +99,13 @@ public class ImportedMembershipChanges {
                     Boolean.TRUE, "Nhập người nhận chuyển nhượng từ sheet (không chọn hồ sơ có sẵn)")).getId();
         }
         OffsetDateTime when = moment(at, outgoing.getValidFrom());
+        final Long recipientFinal = recipient;
 
         Map<String, Object> proposal = new LinkedHashMap<>();
         proposal.put("oldParticipantId", outgoing.getId());
         proposal.put("source", "contract_import");
         var request = lifecycleStart(tenantId, principal, m, "transfer", when, note, key, proposal, b -> b
-                .newCustomer(customerRepository.getReferenceById(recipient))
+                .newCustomer(customerRepository.getReferenceById(recipientFinal))
                 .oldParticipant(outgoing)
                 .transferFeeAmount(fee == null ? null : fee.max(BigDecimal.ZERO))
                 .transferFeeReason(fee == null || fee.signum() == 0 ? null : "Đã thu theo sheet DOANH SỐ"));
