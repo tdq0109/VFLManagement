@@ -161,6 +161,13 @@ public class HopDongQueryService {
      * Null khi khách không có lead nào đang mở. Quyền như lập hợp đồng tại CLB đang chọn.
      */
     @Transactional(readOnly = true)
+    /** 15/12/2026: seller pre-filled on "Bán thêm gói" — the customer's take-care Sale, else latest seller. */
+    public SaleBanHopDong.SuggestedSeller suggestedSeller(Long customerId, Long branchId) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.TAO, branchId);
+        return saleBan.suggest(principal.getActiveTenantId(), customerId);
+    }
+
     public HopDongViews.LeadDangMo leadDangMo(Long customerId, Long branchId) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.TAO, branchId);

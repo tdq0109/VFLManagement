@@ -13,6 +13,7 @@ import type {
   TaiLieuHopDong,
   ThanhToanInput,
   LeadDangMoCuaKhach,
+  SuggestedSeller,
 } from './types';
 import type { KetQuaXacNhanThanhToan, PreviewGia, PreviewGiaInput } from './giaHopDong';
 
@@ -176,7 +177,8 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
     manualReason: input.manualReason,
     quoteDigest: input.quoteDigest,
     /* 30/10: sale bán (tối đa 2). Backend kiểm sale phụ trách lead có trong danh sách. */
-    ...(input.saleBanIds && input.saleBanIds.length > 0 ? { saleBanIds: input.saleBanIds } : {}),
+    /* 15/12/2026: an empty list is sent on purpose — no seller (the customer came on their own). */
+    ...(input.saleBanIds ? { saleBanIds: input.saleBanIds } : {}),
   };
 }
 
@@ -322,6 +324,11 @@ export const hopDongApi = {
     if (p.loaiHopDong) q.set('loaiHopDong', p.loaiHopDong);
     for (const id of p.sanPhamIds) q.append('sanPhamIds', id);
     return (await api.get<string[] | undefined>(`/v1/khuyen-mai/ap-dung?${q}`)) ?? [];
+  },
+
+  /** 15/12/2026: seller pre-filled for a customer's new contract (take-care Sale, else latest seller). */
+  suggestedSeller(customerId: string, locationId?: string): Promise<SuggestedSeller> {
+    return api.get<SuggestedSeller>(`${BASE}/suggested-seller`, { query: { customerId, locationId } });
   },
 
   async leadDangMo(customerId: string, locationId?: string): Promise<LeadDangMoCuaKhach | null> {

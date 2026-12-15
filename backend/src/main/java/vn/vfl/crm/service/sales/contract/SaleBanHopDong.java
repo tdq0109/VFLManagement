@@ -29,8 +29,9 @@ import java.util.Set;
  *       {@code ex_lead_owner_period}). Hợp đồng thì ghi được <b>tối đa 2 nhân viên tư vấn</b> —
  *       Sale hoặc PT. Nhóm ghi là {@code SALE} ("người bán") bất kể chức danh: đây là phần ghi
  *       doanh số bán, không phải nhóm {@code PT} của buổi dạy.</li>
- *   <li>Lead có sale phụ trách thì người đó phải là một trong các sale bán — người còn lại là
- *       sale đồng bán.</li>
+ *   <li>15/12/2026: người phụ trách lead (hoặc Sale take care / người bán gần nhất của khách) chỉ là
+ *       gợi ý điền sẵn, đổi được; lập hợp đồng mà bỏ người gợi ý thì ghi nhật ký
+ *       {@code SALE_DEFAULT_OVERRIDE}. Gửi danh sách rỗng = khách tự đến, không ghi người bán.</li>
  *   <li>Tỷ lệ chia tự tính theo số người: {@code 1 / n}. Ai lập hợp đồng cũng thêm được.</li>
  *   <li>Không gửi danh sách thì lấy sale phụ trách lead — hợp đồng cũ / client cũ vẫn ra đúng người
  *       như trước. Lead chưa có sale và không gửi ai → lỗi: <b>hợp đồng bắt buộc có người bán</b>
@@ -59,6 +60,15 @@ public class SaleBanHopDong {
      */
     @Transactional(readOnly = true)
     public List<Long> chuanHoa(Long tenantId, Order order, List<String> saleBanIds) {
+        return chuanHoa(tenantId, order, saleBanIds, false);
+    }
+
+    /**
+     * @param allowNone an explicit empty list means "no seller" (the customer came on their own); a missing list
+     *                  still falls back to the lead's owner
+     */
+    @Transactional(readOnly = true)
+    public List<Long> chuanHoa(Long tenantId, Order order, List<String> saleBanIds, boolean allowNone) {
         Set<Long> ds = new LinkedHashSet<>();
         if (saleBanIds != null) {
             for (String s : saleBanIds) {
@@ -72,6 +82,7 @@ public class SaleBanHopDong {
         }
         Long saleLead = order.getLead() == null || order.getLead().getAssignedSale() == null
                 ? null : order.getLead().getAssignedSale().getId();
+        if (ds.isEmpty() && allowNone && saleBanIds != null) return List.of();
         if (ds.isEmpty()) {
             /* 31/10: hợp đồng PHẢI có người bán. Người lập (admin, lễ tân) không tự động là người bán —
                trước đây doanh số rơi về người lập khi lead chưa có sale. */
@@ -83,10 +94,6 @@ public class SaleBanHopDong {
         }
         if (ds.size() > TOI_DA) {
             throw new FieldValidationException("saleBanIds", "Hợp đồng ghi tối đa " + TOI_DA + " nhân viên tư vấn.");
-        }
-        if (saleLead != null && !ds.contains(saleLead)) {
-            throw new FieldValidationException("saleBanIds",
-                    "Người phụ trách lead phải là một trong các nhân viên tư vấn của hợp đồng.");
         }
         for (Long id : ds) {
             Long co = em.createQuery("select count(e) from Employee e where e.id = :id and e.tenant.id = :t",
@@ -185,6 +192,53 @@ public class SaleBanHopDong {
         Set<Long> out = new LinkedHashSet<>();
         for (Number n : rows) out.add(n.longValue());
         return out;
+    }
+
+    /** Seller suggested for a customer's new contract; null fields = none. source: take_care / last_sale / lead. */
+    public record SuggestedSeller(String employeeId, String name, String source) {
+        static final SuggestedSeller NONE = new SuggestedSeller(null, null, null);
+    }
+
+    /**
+     * 15/12/2026: the Sale taking care of the customer (care_sale on one of their packages, running packages
+     * first), else the first seller of their latest contract.
+     */
+    @Transactional(readOnly = true)
+    public SuggestedSeller suggest(Long tenantId, Long customerId) {
+        if (customerId == null) return SuggestedSeller.NONE;
+        @SuppressWarnings("unchecked")
+        List<Object[]> care = em.createNativeQuery("""
+                        select e.id, coalesce(e.display_name, e.full_name)
+                          from membership_participants pa
+                          join memberships ms on ms.tenant_id = pa.tenant_id and ms.id = pa.membership_id
+                          join membership_staff_assignments a on a.tenant_id = ms.tenant_id and a.membership_id = ms.id
+                          join employees e on e.id = a.employee_id
+                         where pa.tenant_id = :t and pa.customer_id = :c and a.assignment_role = 'care_sale'
+                           and ms.status <> 'cancelled'
+                           and a.valid_from <= now() and (a.valid_until is null or a.valid_until > now())
+                         order by (ms.status in ('active', 'frozen') and ms.valid_until > now()) desc,
+                                  ms.valid_until desc nulls last, a.valid_from desc, a.id desc
+                         limit 1""")
+                .setParameter("t", tenantId).setParameter("c", customerId).getResultList();
+        if (!care.isEmpty()) {
+            return new SuggestedSeller(String.valueOf(care.get(0)[0]), (String) care.get(0)[1], "take_care");
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> last = em.createNativeQuery("""
+                        select e.id, coalesce(e.display_name, e.full_name)
+                          from sales_attributions s
+                          join order_items i on i.id = s.order_item_id
+                          join orders o on o.id = i.order_id
+                          join employees e on e.id = s.employee_id
+                         where s.tenant_id = :t and o.customer_id = :c and s.credit_group = 'SALE'
+                           and o.status <> 'cancelled'
+                         order by o.created_at desc, o.id desc, s.id
+                         limit 1""")
+                .setParameter("t", tenantId).setParameter("c", customerId).getResultList();
+        if (!last.isEmpty()) {
+            return new SuggestedSeller(String.valueOf(last.get(0)[0]), (String) last.get(0)[1], "last_sale");
+        }
+        return SuggestedSeller.NONE;
     }
 
     /** {@code 1 / n} với 6 chữ số (numeric(7,6)). */

@@ -57,11 +57,12 @@ class SaleBanHopDongTest {
     }
 
     @Test
-    @DisplayName("Lead có sale phụ trách thì người đó phải là một trong các sale bán")
-    void phaiCoSaleCuaLead() {
-        assertThatThrownBy(() -> service.chuanHoa(1L, donCuaLead(7L), List.of("1", "2")))
-                .isInstanceOf(FieldValidationException.class)
-                .hasMessageContaining("Người phụ trách lead");
+    @DisplayName("contract screens may send an empty list on purpose: the customer came on their own, no seller")
+    void emptyListMeansNoSeller() {
+        assertThat(service.chuanHoa(1L, donCuaLead(7L), List.of(), true)).isEmpty();
+        assertThat(service.chuanHoa(1L, new Order(), List.of(), true)).isEmpty();
+        assertThat(service.chuanHoa(1L, donCuaLead(7L), null, true))
+                .as("no list at all still takes the lead's owner").containsExactly(7L);
     }
 
     @Test

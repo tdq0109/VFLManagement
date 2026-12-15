@@ -8,8 +8,9 @@ import { useT } from '@/components/shell/NgonNguProvider';
 /* Nhân viên tư vấn (người bán) của hợp đồng (phản hồi 30/10/2026).
 
    Lead chỉ có MỘT người phụ trách; hợp đồng thì ghi được tối đa HAI nhân viên tư vấn — Sale hoặc PT.
-   Doanh số chia đều theo số người, mỗi người được tính 1 hợp đồng chốt. Người phụ trách lead (nếu có)
-   luôn đứng đầu và không gỡ được — backend kiểm lại (`saleBanIds`). Ai lập hợp đồng cũng thêm được. */
+   Doanh số chia đều theo số người, mỗi người được tính 1 hợp đồng chốt. Ai lập hợp đồng cũng thêm được.
+   15/12/2026: người điền sẵn (phụ trách lead, Sale take care, người bán gần nhất) chỉ là gợi ý — gỡ / đổi
+   được; backend ghi nhật ký khi hợp đồng bỏ người gợi ý. */
 
 export const SALE_BAN_TOI_DA = 2;
 
@@ -39,15 +40,29 @@ interface Props {
   onChange: (ids: string[]) => void;
   /** Danh sách sale chọn được. */
   options: readonly NguoiBan[];
-  /** Sale phụ trách lead — khoá, không gỡ được. */
+  /** Suggested seller (lead owner, take-care Sale…): labelled, still removable. */
   saleChinhId?: string;
+  /** Label next to the suggested seller; default "phụ trách lead". */
+  nhanSaleChinh?: string;
+  /** Hint under the field, replacing the default one when nobody is chosen. */
+  goiYTrong?: string;
   /** Tên của các id không nằm trong `options` (vd sale đã nghỉ, ghi từ trước). */
   tenDaBiet?: readonly NguoiBan[];
   error?: string;
   disabled?: boolean;
 }
 
-export function SaleBanChon({ value, onChange, options, saleChinhId, tenDaBiet = [], error, disabled }: Props) {
+export function SaleBanChon({
+  value,
+  onChange,
+  options,
+  saleChinhId,
+  nhanSaleChinh,
+  goiYTrong,
+  tenDaBiet = [],
+  error,
+  disabled,
+}: Props) {
   const t = useT();
   const uid = useId();
   const nhan = (o: NguoiBan) => (o.nhom === 'pt' ? `${o.hoTen} · PT` : o.hoTen);
@@ -63,30 +78,35 @@ export function SaleBanChon({ value, onChange, options, saleChinhId, tenDaBiet =
       label={t('hopDong.saleBan.nhan')}
       htmlFor={`${uid}-them`}
       error={error}
-      hint={value.length > 1 ? t('hopDong.saleBan.chiaDeu', { so: value.length }) : t('hopDong.saleBan.goiY')}
+      hint={
+        value.length > 1
+          ? t('hopDong.saleBan.chiaDeu', { so: value.length })
+          : value.length === 0 && goiYTrong
+            ? goiYTrong
+            : t('hopDong.saleBan.goiY')
+      }
     >
       <div className="flex flex-wrap items-center gap-1.5">
         {value.map((id) => {
-          const khoa = id === saleChinhId;
+          const goiY = id === saleChinhId;
           return (
             <span
               key={id}
               className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink"
             >
               {ten(id)}
-              {khoa ? (
-                <span className="text-2xs font-normal text-muted">{t('hopDong.saleBan.phuTrachLead')}</span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  aria-label={t('hopDong.saleBan.go', { ten: ten(id) })}
-                  className="text-muted hover:text-bad"
-                  onClick={() => onChange(value.filter((x) => x !== id))}
-                >
-                  <X className="h-3 w-3" aria-hidden />
-                </button>
-              )}
+              {goiY ? (
+                <span className="text-2xs font-normal text-muted">{nhanSaleChinh ?? t('hopDong.saleBan.phuTrachLead')}</span>
+              ) : null}
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={t('hopDong.saleBan.go', { ten: ten(id) })}
+                className="text-muted hover:text-bad"
+                onClick={() => onChange(value.filter((x) => x !== id))}
+              >
+                <X className="h-3 w-3" aria-hidden />
+              </button>
             </span>
           );
         })}

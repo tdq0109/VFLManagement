@@ -1,14 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { Button, Drawer } from '@/components/ui';
+import { Button, Drawer, QueryState } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { coQuyenBatKy } from '@/lib/auth/capabilities';
+import { keys } from '@/lib/query/keys';
+import { hopDongApi } from '../api';
 import { useDanhMucLead } from '@/features/lead/hooks/useLead';
 import { hrefHopDong } from '../duongDan';
 import { useCreateHopDong } from '../hooks/useHopDongMutations';
@@ -82,12 +85,24 @@ function BanThemForm({
   onChuaLuu,
   onHuy,
 }: Props & { phien: string; onChuaLuu: (v: boolean) => void; onHuy: () => void }) {
+  const t = useT();
   const router = useRouter();
   const { current, options } = useLocationScope();
   const clb = locationId ?? (current !== ALL_LOCATIONS ? current : undefined);
   const danhMuc = useDanhMucLead(clb);
   const khuyenMai = useKhuyenMaiDangChay(true);
   const tao = useCreateHopDong();
+  /* 15/12/2026: pre-fill the take-care Sale, else the customer's latest seller — removable, may stay empty. */
+  const goiY = useQuery({
+    queryKey: keys.hopDong.suggestedSeller(khach.id, clb),
+    queryFn: () => hopDongApi.suggestedSeller(khach.id, clb),
+  });
+  const nguoiGoiY = goiY.data?.employeeId
+    ? { id: goiY.data.employeeId, hoTen: goiY.data.name ?? goiY.data.employeeId }
+    : undefined;
+
+  /* Wait for the suggestion: the form reads it once, as initial state. A failed lookup just leaves it empty. */
+  if (goiY.isLoading) return <QueryState isLoading isError={false}>{null}</QueryState>;
 
   return (
     <HopDongForm
@@ -99,6 +114,9 @@ function BanThemForm({
       locations={options}
       locationMacDinh={clb}
       saleOptions={nguoiTuVanTuDanhMuc(danhMuc.data)}
+      saleChinh={nguoiGoiY}
+      nhanSaleChinh={goiY.data?.source === 'take_care' ? t('hopDong.saleBan.takeCare') : t('hopDong.saleBan.banGanNhat')}
+      nguoiBanTuyChon
       fieldErrors={tao.error instanceof ApiError ? tao.error.fieldErrors : undefined}
       loiLuu={tao.error}
       submitting={tao.isPending}

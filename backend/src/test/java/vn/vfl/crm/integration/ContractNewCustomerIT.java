@@ -40,6 +40,7 @@ class ContractNewCustomerIT {
 
     private static final long TENANT = 907L;
 
+    @Autowired private vn.vfl.crm.service.sales.contract.SaleBanHopDong saleSellers;
     @Autowired private TenantFixtures tenants;
     @Autowired private HopDongCommandService commandService;
     @Autowired private CustomerService customerService;
@@ -427,6 +428,14 @@ class ContractNewCustomerIT {
                     .as("contract marked BẢO LƯU: its package is frozen from the import day for 30 days")
                     .isEqualTo("frozen|approved|30|" + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
         }
+
+        long khachMot;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            khachMot = mot(st, "SELECT id FROM customers WHERE tenant_id = " + TENANT + " AND phone = '0902000001'");
+        }
+        var goiY = saleSellers.suggest(TENANT, khachMot);
+        assertThat(goiY.source()).as("no take-care Sale yet: the seller of the latest contract").isEqualTo("last_sale");
+        assertThat(goiY.employeeId()).isEqualTo(String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF)));
 
         var lai = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
                 String.valueOf(world.branch1(TENANT)), rows, java.util.Map.of(), java.util.Map.of()));
