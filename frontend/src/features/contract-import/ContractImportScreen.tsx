@@ -24,6 +24,7 @@ import { ApiError } from '@/lib/api';
 import { money } from '@/lib/format';
 import { hrefHopDong } from '@/features/hop-dong/duongDan';
 import { contractImportApi } from './api';
+import { PackageChangeDialog, changeSummary } from './PackageChangeDialog';
 import { SheetFormatError, readSalesSheet } from './readSheet';
 import type {
   CommitResult,
@@ -32,6 +33,7 @@ import type {
   GroupStatus,
   ImportRow,
   PreviewRow,
+  RowAction,
   RowStatus,
 } from './types';
 
@@ -71,6 +73,8 @@ export function ContractImportScreen() {
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [sellers, setSellers] = useState<Record<string, string>>({});
   const [choices, setChoices] = useState<Record<string, DuplicateChoice>>({});
+  const [actions, setActions] = useState<Record<string, RowAction>>({});
+  const [editing, setEditing] = useState<PreviewRow | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<CommitResult | null>(null);
 
@@ -100,12 +104,13 @@ export function ContractImportScreen() {
       setPage(1);
       setSellers({});
       setChoices({});
+      setActions({});
     },
   });
 
   const commit = useMutation({
     mutationFn: () =>
-      contractImportApi.commit({ branchId: check.data!.branchId, rows, sellers, duplicates: choices }),
+      contractImportApi.commit({ branchId: check.data!.branchId, rows, sellers, duplicates: choices, actions }),
     onSuccess: (r) => {
       setConfirming(false);
       setResult(r);
@@ -274,7 +279,9 @@ export function ContractImportScreen() {
                     key={r.rowNo}
                     row={r}
                     choice={r.contractNo ? choices[r.contractNo] : undefined}
+                    action={actions[String(r.rowNo)]}
                     onCompare={setCompare}
+                    onChange={setEditing}
                   />
                 ))}
               </tbody>
@@ -333,6 +340,16 @@ export function ContractImportScreen() {
           </div>
         ) : null}
       </HopThoai>
+
+      {editing ? (
+        <PackageChangeDialog
+          row={editing}
+          action={actions[String(editing.rowNo)]}
+          products={preview?.upgradeProducts ?? []}
+          onSave={(a) => setActions((cur) => ({ ...cur, [String(editing.rowNo)]: a }))}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={confirming}
@@ -398,11 +415,15 @@ function ResultView({ result }: { result: CommitResult }) {
 function ImportRowView({
   row: r,
   choice,
+  action,
   onCompare,
+  onChange,
 }: {
   row: PreviewRow;
   choice?: DuplicateChoice;
+  action?: RowAction;
   onCompare: (d: Duplicate) => void;
+  onChange: (r: PreviewRow) => void;
 }) {
   const t = useT();
   return (
@@ -456,6 +477,14 @@ function ImportRowView({
             {w}
           </div>
         ))}
+        {r.change && r.status === 'ready' ? (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="font-medium text-ink">{changeSummary(t, r, action)}</span>
+            <Button size="sm" variant="ghost" onClick={() => onChange(r)}>
+              {t('contractImport.change.edit')}
+            </Button>
+          </div>
+        ) : null}
       </Td>
     </tr>
   );

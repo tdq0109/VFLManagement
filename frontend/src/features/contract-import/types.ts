@@ -89,6 +89,52 @@ export interface PreviewRow {
   product?: PreviewProduct;
   sellers: PreviewSeller[];
   duplicate?: Duplicate;
+  /** Package change the row carries (fee rows CN / NC / BL, UPGRADE contracts). */
+  change?: PackageChange;
+  /** The customer's running packages, to pick the one the change applies to. */
+  packages?: PackageOption[];
+  /** What the import does when nothing is chosen on the screen. */
+  suggestion?: ChangeSuggestion;
+}
+
+export type PackageChange = 'transfer' | 'upgrade' | 'freeze';
+
+export interface PackageOption {
+  id: string;
+  membershipNo: string;
+  productName: string;
+  status: string;
+  validFrom?: string;
+  validUntil?: string;
+  contractNo?: string;
+}
+
+export interface ChangeSuggestion {
+  membershipId?: string;
+  freezeFrom?: string;
+  freezeTo?: string;
+  validUntil?: string;
+}
+
+export interface ProductOption {
+  versionId: string;
+  code: string;
+  name: string;
+  type: string;
+}
+
+/** The change chosen for one row on the screen; unset parts take the suggestion. */
+export interface RowAction {
+  membershipId?: string;
+  recipientCustomerId?: string;
+  recipientName?: string;
+  recipientPhone?: string;
+  targetVersionId?: string;
+  validUntil?: string;
+  freezeFrom?: string;
+  freezeTo?: string;
+  /** Record only the money of the row. */
+  skip?: boolean;
 }
 
 export interface Preview {
@@ -100,6 +146,8 @@ export interface Preview {
   skipped: number;
   rows: PreviewRow[];
   employees: { id: string; name: string }[];
+  /** Membership / PT packages on sale: targets of an upgrade fee row. */
+  upgradeProducts: ProductOption[];
 }
 
 /** Which version wins for a contract number already in the system. */
@@ -112,6 +160,8 @@ export interface CommitRequest {
   sellers: Record<string, string>;
   /** Contract number → version chosen on the compare dialog; missing = keep the system's. */
   duplicates: Record<string, DuplicateChoice>;
+  /** Row number → package change chosen on the screen. */
+  actions: Record<string, RowAction>;
 }
 
 export type GroupStatus = 'created' | 'updated' | 'kept' | 'failed' | 'blocked';

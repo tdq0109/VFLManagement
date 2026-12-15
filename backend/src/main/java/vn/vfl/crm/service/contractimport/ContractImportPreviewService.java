@@ -103,7 +103,9 @@ public class ContractImportPreviewService {
         int skip = (int) out.stream().filter(r -> "skipped".equals(r.status())).count();
         List<ContractImportViews.EmployeeOption> people = ctx.employees.stream()
                 .map(e -> new ContractImportViews.EmployeeOption(String.valueOf(e.id), e.label())).toList();
-        return new ContractImportViews.Preview(String.valueOf(branchId), out.size(), ready, dup, err, skip, out, people);
+        boolean upgrades = drafts.stream().anyMatch(d -> "upgrade".equals(d.change) && "fee".equals(d.kind));
+        return new ContractImportViews.Preview(String.valueOf(branchId), out.size(), ready, dup, err, skip, out, people,
+                upgrades ? ctx.upgradeProducts(branchId) : List.of());
     }
 
     /** The club, after checking the caller may create contracts there. */
@@ -133,7 +135,8 @@ public class ContractImportPreviewService {
 
         boolean fee = FEE_CODES.contains(code) || FEE_CODES.contains(norm(r.contractNo()));
         if (fee || card.equals("BAN LE")) return checkSale(d, ctx, fee);
-        if (type.equals("CHUYEN NHUONG") || type.equals("BAO LUU") || type.equals("UPGRADE")) {
+        if (type.equals("UPGRADE")) d.change = "upgrade";
+        else if (type.equals("CHUYEN NHUONG") || type.equals("BAO LUU")) {
             d.skip("Hợp đồng " + r.contractType().trim() + " có gói: làm trên màn Hội viên (chuyển nhượng / bảo lưu /"
                     + " nâng cấp gói), lệnh nhập chưa áp được.");
             return d;
@@ -158,9 +161,10 @@ public class ContractImportPreviewService {
         d.contractType = switch (type) {
             case "RENEW" -> "renew";
             case "GIA HAN" -> "extension";
+            case "UPGRADE" -> "upgrade";
             default -> "new";
         };
-        if (!type.isEmpty() && !Set.of("NEW", "RENEW", "GIA HAN").contains(type)) {
+        if (!type.isEmpty() && !Set.of("NEW", "RENEW", "GIA HAN", "UPGRADE").contains(type)) {
             d.warn("LOẠI HĐ \"" + r.contractType().trim() + "\" chưa có — nhập như hợp đồng mới.");
         }
 
@@ -182,6 +186,17 @@ public class ContractImportPreviewService {
             }
         }
         if (phone.length() >= 8 && !blank(r.fullName())) d.customer = ctx.customer(r.customerCode(), phone, r.fullName(), d);
+        if ("upgrade".equals(d.change)) {
+            /* 15/12/2026: an UPGRADE contract is sold like a new one; the person importing picks the old package
+               it replaces (closed from the new package's start), or none. */
+            if (d.customer != null && !d.customer.isNew()) {
+                d.packages = ctx.packages(Long.valueOf(d.customer.id()));
+                d.suggestion = new ContractImportViews.Suggestion(onlyActive(d.packages), null, null, null);
+            } else {
+                d.packages = List.of();
+            }
+            d.warn("Hợp đồng nâng cấp: chọn gói cũ để đóng từ ngày bắt đầu gói mới (bỏ trống = giữ gói cũ).");
+        }
 
         for (var s : List.of(new String[] {r.sale1(), "sale"}, new String[] {r.sale2(), "sale"},
                 new String[] {r.pt1(), "pt"}, new String[] {r.pt2(), "pt"})) {
@@ -222,10 +237,38 @@ public class ContractImportPreviewService {
             d.error("Phí phải gắn khách đã có trong hệ thống — không thấy khách " + (named ? r.fullName().trim() : "")
                     + (phone.isEmpty() ? "" : " · " + phone) + ".");
         }
-        if (fee) {
-            d.warn("Chỉ ghi doanh thu phí" + (blank(r.contractNo()) || FEE_CODES.contains(norm(r.contractNo())) ? ""
-                    : " (HĐ " + r.contractNo().trim() + ")") + ". Chuyển nhượng / nâng cấp / bảo lưu gói làm trên màn"
-                    + " Hội viên.");
+        if (fee && d.customer != null) {
+            /* 15/12/2026: the fee row also applies its change; the person importing confirms the package (and the
+               recipient / the new package) on the screen. Without a choice only the money is recorded. */
+            String c = FEE_CODES.contains(code) ? code : norm(r.contractNo());
+            d.change = switch (c) {
+                case "CN" -> "transfer";
+                case "BL" -> "freeze";
+                default -> "upgrade";
+            };
+            d.packages = ctx.packages(Long.valueOf(d.customer.id()));
+            String sheetNo = blank(r.contractNo()) || FEE_CODES.contains(norm(r.contractNo())) ? null : r.contractNo().trim();
+            String pick = sheetNo == null ? onlyActive(d.packages) : d.packages.stream()
+                    .filter(k -> sheetNo.equalsIgnoreCase(k.contractNo())).map(ContractImportViews.PackageOption::id)
+                    .findFirst().orElse(null);
+            LocalDate sold = date(r.soldOn());
+            String from = null, to = null, until = null;
+            if ("freeze".equals(d.change) && sold != null) {
+                int months = r.bonusMonths() != null && r.bonusMonths() > 0 ? r.bonusMonths() : 1;
+                from = sold.toString();
+                to = sold.plusDays(30L * months).toString();
+            }
+            if ("upgrade".equals(d.change) && date(r.endOn()) != null) until = date(r.endOn()).toString();
+            d.suggestion = new ContractImportViews.Suggestion(pick, from, to, until);
+            d.warn(switch (d.change) {
+                case "transfer" -> "Chuyển nhượng: chọn gói của " + r.fullName().trim()
+                        + " và người nhận; bỏ trống thì chỉ ghi doanh thu phí.";
+                case "freeze" -> "Bảo lưu: kiểm gói và ngày (mặc định từ ngày bán, số tháng = CỘNG THÁNG); bỏ trống"
+                        + " thì chỉ ghi doanh thu phí.";
+                default -> "Nâng cấp: chọn gói cũ và gói mới" + (sheetNo == null ? "" : " (HĐ " + sheetNo + ")")
+                        + "; bỏ trống thì chỉ ghi doanh thu phí.";
+            });
+            if (d.packages.isEmpty()) d.warn("Khách chưa có gói hội viên / PT nào đang chạy để áp.");
         }
         for (var s : List.of(new String[] {r.sale1(), "sale"}, new String[] {r.sale2(), "sale"},
                 new String[] {r.pt1(), "pt"}, new String[] {r.pt2(), "pt"})) {
@@ -235,6 +278,12 @@ public class ContractImportPreviewService {
             if (e == null) d.warn("Chưa khớp nhân viên \"" + s[0].trim() + "\" — chọn người bán trước khi nhập.");
         }
         return d;
+    }
+
+    /** The only running package, as the default choice; null when there are none or several. */
+    private static String onlyActive(List<ContractImportViews.PackageOption> packages) {
+        var active = packages.stream().filter(k -> "active".equals(k.status()) || "frozen".equals(k.status())).toList();
+        return active.size() == 1 ? active.get(0).id() : null;
     }
 
     /** Idempotency key of a retail / fee row: the same file imported again finds the receipt it wrote. */
@@ -433,6 +482,48 @@ public class ContractImportPreviewService {
          * Fee product: a product with the sheet code (CN, NC, BL — "NÂNG CẤP" also tries NC), else the service
          * fee configured for that kind (transfer, upgrade, freeze — V86 creates all three).
          */
+        /** Running membership / PT packages the customer uses (a seat on them), newest end first. */
+        List<ContractImportViews.PackageOption> packages(Long customerId) {
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = em.createNativeQuery("""
+                            select distinct m.id, m.membership_no, p.name, m.status,
+                                   to_char(m.valid_from at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'),
+                                   to_char(m.valid_until at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'),
+                                   c.contract_no, m.valid_until
+                              from memberships m
+                              join membership_participants mp on mp.tenant_id = m.tenant_id and mp.membership_id = m.id
+                                   and mp.customer_id = :c and (mp.valid_until is null or mp.valid_until > now())
+                              join order_items i on i.id = m.order_item_id
+                              join product_versions v on v.id = i.product_version_id
+                              join products p on p.id = v.product_id
+                              left join contracts c on c.tenant_id = m.tenant_id and c.order_id = i.order_id
+                             where m.tenant_id = :t and m.status in ('active', 'frozen', 'pending')
+                               and p.product_type in ('membership', 'pt_package')
+                             order by m.valid_until desc nulls last, m.id desc""")
+                    .setParameter("t", tenantId).setParameter("c", customerId).getResultList();
+            return rows.stream().map(x -> new ContractImportViews.PackageOption(String.valueOf(x[0]), (String) x[1],
+                    (String) x[2], (String) x[3], (String) x[4], (String) x[5], (String) x[6])).toList();
+        }
+
+        /** Membership / PT packages on sale now: the targets of an upgrade. */
+        List<ContractImportViews.ProductOption> upgradeProducts(Long branchId) {
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = em.createNativeQuery("""
+                            select v.id, p.code, p.name, p.product_type
+                              from products p
+                              join product_versions v on v.product_id = p.id and v.tenant_id = p.tenant_id
+                             where p.tenant_id = :t and p.is_active and p.product_type in ('membership', 'pt_package')
+                               and v.valid_from <= now() and (v.valid_to is null or v.valid_to > now())
+                             order by p.product_type, p.name, v.id desc""")
+                    .setParameter("t", tenantId).getResultList();
+            Map<String, ContractImportViews.ProductOption> one = new LinkedHashMap<>();
+            for (Object[] x : rows) {
+                one.putIfAbsent((String) x[1], new ContractImportViews.ProductOption(String.valueOf(x[0]),
+                        (String) x[1], (String) x[2], (String) x[3]));
+            }
+            return List.copyOf(one.values());
+        }
+
         ProductHit feeProduct(String code, String contractNo) {
             String c = FEE_CODES.contains(code) ? code : contractNo;
             String alt = c.equals("NANG CAP") ? "NC" : c.equals("NC") ? "NANG CAP" : c;
@@ -516,6 +607,10 @@ public class ContractImportPreviewService {
         boolean skipped;
         /** The phone belongs to a customer with another name: a new customer shares it. */
         boolean sharedPhone;
+        /** transfer / upgrade / freeze: the package change this row carries (15/12/2026); null = none. */
+        String change;
+        List<ContractImportViews.PackageOption> packages;
+        ContractImportViews.Suggestion suggestion;
         Customer customer;
         Product product;
         Duplicate duplicate;
@@ -555,7 +650,7 @@ public class ContractImportPreviewService {
             String status = skipped ? "skipped" : !errors.isEmpty() ? "error" : duplicate != null ? "duplicate" : "ready";
             return new PreviewRow(row.rowNo(), kind, status, skipped || !errors.isEmpty() ? null : groupKey, contractNo,
                     skipped ? null : contractType, List.copyOf(errors), List.copyOf(warnings), customer, product,
-                    List.copyOf(sellers), duplicate);
+                    List.copyOf(sellers), duplicate, change, packages, suggestion);
         }
     }
 
