@@ -75,6 +75,7 @@ public class HopDongQueryService {
     /** 30/10: sale bán của hợp đồng (tối đa 2). */
     private final SaleBanHopDong saleBan;
     private final TraGopHopDong traGop;
+    private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
 
     /**
      * Bộ lọc thêm của màn Hợp đồng (04/11/2026). Mọi trường tuỳ chọn.
@@ -321,7 +322,8 @@ public class HopDongQueryService {
                         .map(d -> String.valueOf(d.getPromotion().getId())).toList(),
                 !thayTien || o == null ? null
                         : TraGopHopDong.vnd(traGop.nguongPhatHanh(c.getTenant().getId(), o.getId())),
-                !thayTien || o == null ? List.of() : lichTraGop(c, o, payments));
+                !thayTien || o == null ? List.of() : lichTraGop(c, o, payments),
+                khach == null ? List.of() : hoSoKhach.thieuThongTinHopDong(khach));
     }
 
     /** Tổng hợp đồng còn lớn hơn tiền đã thu + đang chờ xác minh (03/11 — thu tiếp sau phát hành). */

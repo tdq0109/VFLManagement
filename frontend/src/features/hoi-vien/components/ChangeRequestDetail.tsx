@@ -39,6 +39,8 @@ export function ChangeRequestDetail({ request, onDone }: { request: MembershipCh
         {request.requestType === 'transfer' ? <Row label={t('membership.change.transferFeeAmount')}>{request.transferFeeAmount === undefined ? '—' : money(Number(request.transferFeeAmount))}</Row> : null}
         {request.lyDoGiaHan ? <Row label={t('membership.giaHan.lyDo')}>{t(`membership.giaHan.lyDo.${request.lyDoGiaHan}`)}{request.soNgayGiaHan ? ` · ${t('membership.giaHan.soNgay', { so: request.soNgayGiaHan })}` : ''}</Row> : null}
         {request.phi ? <Row label={t('membership.phi.nhan')}><DonPhiYeuCauDong phi={request.phi} /></Row> : null}
+        {request.phiNangCap ? <Row label={t('membership.phi.nangCap')}><DonPhiYeuCauDong phi={request.phiNangCap} /></Row> : null}
+        {request.mienPhi ? <Row label={t('membership.phi.mienPhiNhan')}>{t('membership.phi.mienPhi')}</Row> : null}
         {request.transferFeeReason ? <Row label={t('membership.change.transferFeeReason')}>{request.transferFeeReason}</Row> : null}
         <Row label={t('membership.management.decision')}>{request.decidedByName ? `${request.decidedByName} · ${fmtDateTime(request.decidedAt)}` : '—'}</Row>
         <Row label={t('membership.management.result')}>{request.appliedAt ? fmtDateTime(request.appliedAt) : t('membership.management.notApplied')}</Row>

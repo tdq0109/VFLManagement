@@ -94,12 +94,12 @@ public class HoSoKhachService {
         this.json = json;
     }
 
-    /** Error code when a contract is created / issued for a customer with an incomplete profile. */
+    /** Error code when a contract is created / issued for a customer without a name or phone. */
     public static final String MA_THIEU_THONG_TIN = "CUSTOMER_PROFILE_INCOMPLETE";
 
     /**
-     * Personal details the contract prints as party B that are still empty. The emergency contact
-     * is deliberately not required.
+     * Personal details the contract prints as party B that are still empty (shown as "to add later" on the
+     * contract). The emergency contact is deliberately not listed.
      */
     public List<String> thieuThongTinHopDong(Customer k) {
         List<String> thieu = new ArrayList<>();
@@ -115,9 +115,19 @@ public class HoSoKhachService {
         return thieu;
     }
 
-    /** Refuses (422) when the customer's personal details are not complete enough for a contract. */
+    /**
+     * Refuses (422) a contract whose customer has no name or phone. Business 14/12/2026: the other details
+     * ({@link #thieuThongTinHopDong}) may be added later — the contract is created and issued with those boxes
+     * empty, and its detail screen lists what is still missing.
+     */
     public void kiemDuThongTinHopDong(Customer k) {
-        List<String> thieu = thieuThongTinHopDong(k);
+        List<String> thieu = new ArrayList<>();
+        if (k == null) {
+            thieu.add("khách hàng");
+        } else {
+            if (trimToNull(k.getFullName()) == null) thieu.add("họ tên");
+            if (trimToNull(k.getPhone()) == null) thieu.add("số điện thoại");
+        }
         if (thieu.isEmpty()) return;
         String cau = "Khách còn thiếu: " + String.join(", ", thieu)
                 + ". Bổ sung hồ sơ khách (Lead → Sửa hồ sơ hoặc Khách hàng → Sửa) rồi làm lại.";

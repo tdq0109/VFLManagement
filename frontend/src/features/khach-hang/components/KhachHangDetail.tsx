@@ -6,6 +6,7 @@ import { fmtDate } from '@/lib/format';
 import { CongNoKhachHang } from '@/features/tien';
 import type { GoiCuaKhachHang, KhachHang } from '../types';
 import { HoSoSrsKhu } from './HoSoSrsKhu';
+import { BanThemGoi } from '@/features/hop-dong/components/BanThemGoi';
 
 interface Props {
   khachHang: KhachHang;
@@ -63,10 +64,13 @@ export function KhachHangDetail({
         {dong(t('chung.ngayCapCccd'), kh.ngayCapCccd ? fmtDate(kh.ngayCapCccd) : null)}
         {dong(t('khachHang.nguon'), kh.nguon)}
         {dong(t('chung.ghiChu'), kh.ghiChu)}
-        {canEdit && !kh.ngungDung ? <div className="pt-3">
-          <Button variant="ghost" size="sm" onClick={onEdit}>
-            {t('action.sua')}
-          </Button>
+        {!kh.ngungDung ? <div className="flex flex-wrap gap-2 pt-3">
+          <BanThemGoi khach={{ id: kh.id, hoTen: kh.hoTen, soDienThoai: kh.soDienThoai }} />
+          {canEdit ? (
+            <Button variant="ghost" size="sm" onClick={onEdit}>
+              {t('action.sua')}
+            </Button>
+          ) : null}
         </div> : null}
       </Card>
 

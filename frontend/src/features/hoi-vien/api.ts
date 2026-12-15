@@ -211,7 +211,7 @@ interface EligibilityWire {
   allowedActions?: Record<string, { allowed: boolean; reason?: string | null }> | null;
 }
 
-interface FreezeWire {
+export interface FreezeWire {
   id: string | number;
   membershipId: string | number;
   startsAt: string;
@@ -254,7 +254,7 @@ function mapPhi(wire: PhiWire): DonPhiYeuCau | undefined {
 
 const LY_DO_GIA_HAN = new Set<string>(['den-bu', 'cham-soc', 'mua-them', 'khac']);
 
-interface ChangeRequestWire {
+export interface ChangeRequestWire {
   id: string | number;
   membershipId: string | number;
   requestType: string;
@@ -284,6 +284,11 @@ interface ChangeRequestWire {
   feeOrderNo?: string | null;
   feeTotal?: string | number | null;
   feeOutstanding?: string | number | null;
+  upgradeFeeOrderId?: string | number | null;
+  upgradeFeeOrderNo?: string | null;
+  upgradeFeeTotal?: string | number | null;
+  upgradeFeeOutstanding?: string | number | null;
+  freeServiceUse?: boolean | null;
   allowedActions?: Record<string, { allowed: boolean; reason?: string | null }> | null;
   preview?: {
     currentValidUntil?: string | null;
@@ -541,7 +546,7 @@ function mapEligibility(wire: EligibilityWire): MembershipEligibility {
   };
 }
 
-function mapFreeze(wire: FreezeWire): MembershipFreeze {
+export function mapFreeze(wire: FreezeWire): MembershipFreeze {
   const status =
     wire.status === 'requested' || wire.status === 'approved' || wire.status === 'rejected' || wire.status === 'cancelled'
       ? wire.status
@@ -583,7 +588,7 @@ function mapChangeStatus(value: string): MembershipChangeStatus {
   return 'unknown';
 }
 
-function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
+export function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
   return {
     id: String(wire.id),
     membershipId: String(wire.membershipId),
@@ -611,6 +616,13 @@ function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
     lyDoGiaHan: wire.extensionReason && LY_DO_GIA_HAN.has(wire.extensionReason) ? (wire.extensionReason as LyDoGiaHan) : undefined,
     soNgayGiaHan: wire.extensionDays ?? undefined,
     phi: mapPhi(wire),
+    phiNangCap: mapPhi({
+      feeOrderId: wire.upgradeFeeOrderId,
+      feeOrderNo: wire.upgradeFeeOrderNo,
+      feeTotal: wire.upgradeFeeTotal,
+      feeOutstanding: wire.upgradeFeeOutstanding,
+    }),
+    mienPhi: wire.freeServiceUse === true,
     allowedActions: Object.fromEntries(
       Object.entries(wire.allowedActions ?? {}).map(([key, value]) => [key, { allowed: value.allowed, reason: value.reason ?? undefined }]),
     ),

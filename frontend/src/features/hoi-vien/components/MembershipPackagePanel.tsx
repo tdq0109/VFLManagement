@@ -13,7 +13,6 @@ import {
   useMembershipEligibility,
   useMembershipEmployees,
   useMembershipEntitlements,
-  useMembershipFreezes,
   useMembershipPackage,
   useMembershipParticipants,
   useMembershipUsage,
@@ -54,13 +53,12 @@ export function MembershipPackagePanel({
   const canAdjustUsage = permissions.canAdjustUsage(memberLocationId);
   const eligibilityNeeded = tab === 'overview' || (tab === 'requests' && canManage);
   const eligibility = useMembershipEligibility(effectiveSelectedId, queryScope, eligibilityNeeded);
-  const participantsNeeded = tab === 'participants' || (tab === 'requests' && canManage);
+  const participantsNeeded = tab === 'participants';
   const participants = useMembershipParticipants(effectiveSelectedId, queryScope, participantsNeeded);
   const entitlementsNeeded = tab === 'entitlements' || (tab === 'usage' && canReadUsage);
   const entitlements = useMembershipEntitlements(effectiveSelectedId, queryScope, entitlementsNeeded);
   const branches = useMembershipBranchAccess(effectiveSelectedId, queryScope, tab === 'entitlements');
   const usage = useMembershipUsage(effectiveSelectedId, queryScope, usagePage, tab === 'usage' && canReadUsage);
-  const freezes = useMembershipFreezes(effectiveSelectedId, queryScope, tab === 'requests' && canManage);
   const changes = useMembershipChanges(effectiveSelectedId, queryScope, 1, tab === 'requests' && canManage);
   const assignments = useMembershipAssignments(effectiveSelectedId, queryScope, tab === 'assignments' && canManage);
   const employees = useMembershipEmployees(queryScope, tab === 'assignments' && canManage);
@@ -112,7 +110,7 @@ export function MembershipPackagePanel({
                 {tab === 'participants' ? <MembershipParticipants data={participants.data} isLoading={participants.isLoading} error={participants.error} onRetry={() => participants.refetch()} /> : null}
                 {tab === 'entitlements' ? <MembershipEntitlements data={entitlements.data} branches={branches.data} isLoading={entitlements.isLoading || branches.isLoading} error={entitlements.error ?? branches.error} onRetry={() => { entitlements.refetch(); branches.refetch(); }} /> : null}
                 {tab === 'usage' && canReadUsage ? <MembershipUsagePanel membershipId={selected.data.id} entitlements={entitlements.data ?? []} data={usage.data} page={usagePage} onPageChange={setUsagePage} isLoading={usage.isLoading || entitlements.isLoading} error={usage.error ?? entitlements.error} onRetry={() => { usage.refetch(); entitlements.refetch(); }} canAdjust={canAdjustUsage && eligibility.data?.allowedActions.adjustUsage?.allowed === true} /> : null}
-                {tab === 'requests' && canManage ? <MembershipRequestsPanel membership={selected.data} eligibility={eligibility.data} freezes={freezes.data} freezesLoading={freezes.isLoading} freezesError={freezes.error} onRetryFreezes={() => freezes.refetch()} changes={changes.data?.items} changesLoading={changes.isLoading} changesError={changes.error} onRetryChanges={() => changes.refetch()} participants={participants.data ?? []} queryScope={queryScope} /> : null}
+                {tab === 'requests' && canManage ? <MembershipRequestsPanel membership={selected.data} eligibility={eligibility.data} changes={changes.data?.items} changesLoading={changes.isLoading} changesError={changes.error} onRetryChanges={() => changes.refetch()} queryScope={queryScope} /> : null}
                 {tab === 'assignments' && canManage ? <MembershipAssignmentsPanel membershipId={selected.data.id} assignments={assignments.data} employees={employees.data} isLoading={assignments.isLoading || employees.isLoading} error={assignments.error ?? employees.error} onRetry={() => { assignments.refetch(); employees.refetch(); }} canManage={canManage} /> : null}
               </div>
             ) : null}

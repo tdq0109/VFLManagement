@@ -26,6 +26,9 @@ export const keys = {
 
   hoiVien: {
     all: ['hoi-vien'] as const,
+    /* Transfers / upgrades / freezes on Bán hàng › Đơn phí dịch vụ — under hoi-vien so package mutations refresh it. */
+    packageServices: (params: object) => ['hoi-vien', 'package-services', params] as const,
+    packageSearch: (search: string, scope: object) => ['hoi-vien', 'package-search', scope, search] as const,
     grants: (scope: object) => ['hoi-vien', 'grants', scope] as const,
     list: (params: object, scope: object) => ['hoi-vien', 'list', scope, params] as const,
     detail: (id: string, scope: object) => ['hoi-vien', 'detail', scope, id] as const,
@@ -126,6 +129,8 @@ export const keys = {
     detail: (id: string) => ['san-pham', 'detail', id] as const,
     /* PRD-02: lịch sử phiên bản giá của một sản phẩm. */
     phienBan: (id: string) => ['san-pham', 'phien-ban', id] as const,
+    /* Free transfer / upgrade / freeze uses of one product. */
+    freeServiceUses: (id: string) => ['san-pham', 'free-service-uses', id] as const,
     bangGia: ['san-pham', 'bang-gia'] as const,
     /* Đếm trên toàn danh mục và doanh số theo sản phẩm — nằm dưới cùng tiền tố
        'san-pham' nên `all` quét hết khi giá hay trạng thái đổi. */

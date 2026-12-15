@@ -31,9 +31,19 @@ function Hop({ banDau, onClose }: { banDau: CaiDatGoi; onClose: () => void }) {
   const [cn, setCn] = useState(banDau.chuyenNhuong);
   const [choHetHan, setChoHetHan] = useState(banDau.giaHan.choGiaHanHetHan);
   const [ngay, setNgay] = useState(String(banDau.giaHan.hetHanTrongNgay));
+  const mien = banDau.freeServiceUses ?? { transfer: 1, upgrade: 1, freeze: 1 };
+  const [mienPhi, setMienPhi] = useState({
+    transfer: String(mien.transfer),
+    upgrade: String(mien.upgrade),
+    freeze: String(mien.freeze),
+  });
   const luu = useSavePackageSettings();
   const so = ngay.trim() === '' ? NaN : Number(ngay);
-  const hopLe = Number.isInteger(so) && so >= 0 && so <= 3650;
+  const soLan = (v: string) => (v.trim() === '' ? NaN : Number(v));
+  const lanHopLe = (v: string) => Number.isInteger(soLan(v)) && soLan(v) >= 0 && soLan(v) <= 99;
+  const hopLe = Number.isInteger(so) && so >= 0 && so <= 3650
+    && lanHopLe(mienPhi.transfer) && lanHopLe(mienPhi.upgrade) && lanHopLe(mienPhi.freeze);
+  const loiO = luu.error instanceof ApiError ? luu.error.fieldErrors : {};
   const o = (id: keyof Pick<typeof cn, 'bat' | 'coPhi' | 'nguoiNhanCungClb'>, nhan: string) => (
     <label className="flex items-center gap-2 text-sm text-ink">
       <input type="checkbox" checked={cn[id]} onChange={(e) => setCn({ ...cn, [id]: e.target.checked })} />
@@ -49,7 +59,19 @@ function Hop({ banDau, onClose }: { banDau: CaiDatGoi; onClose: () => void }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (!hopLe) return;
-            luu.mutate({ chuyenNhuong: cn, giaHan: { choGiaHanHetHan: choHetHan, hetHanTrongNgay: so }, duocSua: true }, { onSuccess: onClose });
+            luu.mutate(
+              {
+                chuyenNhuong: cn,
+                giaHan: { choGiaHanHetHan: choHetHan, hetHanTrongNgay: so },
+                duocSua: true,
+                freeServiceUses: {
+                  transfer: soLan(mienPhi.transfer),
+                  upgrade: soLan(mienPhi.upgrade),
+                  freeze: soLan(mienPhi.freeze),
+                },
+              },
+              { onSuccess: onClose },
+            );
           }}
         >
           <fieldset className="space-y-2">
@@ -79,6 +101,32 @@ function Hop({ banDau, onClose }: { banDau: CaiDatGoi; onClose: () => void }) {
                 <input id="cd-ngay" type="number" min={0} max={3650} step={1} className="field" value={ngay} onChange={(e) => setNgay(e.target.value)} />
               </FormField>
             ) : null}
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-ink">{t('membership.caiDat.mienPhi')}</legend>
+            <p className="text-xs text-muted">{t('membership.caiDat.mienPhiGoiY')}</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {(['transfer', 'upgrade', 'freeze'] as const).map((k) => (
+                <FormField
+                  key={k}
+                  label={t(`membership.caiDat.mienPhi.${k}`)}
+                  htmlFor={`cd-mien-${k}`}
+                  error={loiO[`freeServiceUses.${k}`]}
+                  required
+                >
+                  <input
+                    id={`cd-mien-${k}`}
+                    type="number"
+                    min={0}
+                    max={99}
+                    step={1}
+                    className="field"
+                    value={mienPhi[k]}
+                    onChange={(e) => setMienPhi({ ...mienPhi, [k]: e.target.value })}
+                  />
+                </FormField>
+              ))}
+            </div>
           </fieldset>
           {luu.error ? <p className="text-sm text-bad">{luu.error instanceof ApiError ? luu.error.message : String(luu.error)}</p> : null}
           <div className="flex justify-end gap-2">

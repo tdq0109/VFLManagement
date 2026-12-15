@@ -5,6 +5,7 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { useSession } from '@/components/auth/SessionProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { fmtDate } from '@/lib/format';
+import { BanThemGoi } from '@/features/hop-dong/components/BanThemGoi';
 import {
   GIOI_TINH_KHOA,
   HOI_VIEN_STATUS_KHOA,
@@ -116,11 +117,19 @@ export function HoiVienDetail({
           <TrangThaiPill status={hoiVien.trangThai} />
           <span className="text-sm text-muted">{hoiVien.maHoiVien}</span>
         </div>
-        {canEdit ? (
-          <Button size="sm" variant="ghost" onClick={onEdit}>
-            {t('action.sua')}
-          </Button>
-        ) : null}
+        <div className="flex items-center gap-2">
+          {hoiVien.customerId ? (
+            <BanThemGoi
+              khach={{ id: hoiVien.customerId, hoTen: hoiVien.hoTen, soDienThoai: hoiVien.soDienThoai }}
+              locationId={hoiVien.locationId}
+            />
+          ) : null}
+          {canEdit ? (
+            <Button size="sm" variant="ghost" onClick={onEdit}>
+              {t('action.sua')}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <ThanhTab

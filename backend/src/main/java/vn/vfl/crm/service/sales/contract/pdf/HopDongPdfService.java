@@ -128,7 +128,7 @@ public class HopDongPdfService {
     /** In bản phát hành đúng lúc phát hành. */
     @Transactional(propagation = Propagation.MANDATORY)
     public ContractDocument phatHanh(Contract c, Long userId) {
-        /* Hotfix 03/12: no issued contract with an incomplete party B. */
+        /* No issued contract without party B's name and phone; missing details print as empty boxes. */
         hoSoKhach.kiemDuThongTinHopDong(c.getOrder() == null ? null : c.getOrder().getCustomer());
         return phatHanh(c, userId, false);
     }

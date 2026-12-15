@@ -248,7 +248,7 @@ public class LeadHopDongService {
             throw ProblemException.field(400, "Hợp đồng chưa có sản phẩm.", "dong", "Chọn ít nhất một sản phẩm.");
         }
         Branch branch = clbChot(actor, lead, in == null ? null : in.locationId());
-        /* Hotfix 03/12: a contract needs party B's full personal details (emergency contact optional). */
+        /* A contract needs party B's name and phone; other details may come later (Business 14/12). */
         hoSoKhach.kiemDuThongTinHopDong(lead.getCustomer());
         /* DISCOUNT_MANUAL (SRS) hoặc mã cũ — Sale theo bộ quyền SRS chỉ giữ mã mới. */
         boolean duocGiamTay = TenantContext.hasPermission(

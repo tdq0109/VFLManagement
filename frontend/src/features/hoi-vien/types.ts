@@ -444,6 +444,10 @@ export interface MembershipChangeRequest {
   lyDoGiaHan?: LyDoGiaHan;
   soNgayGiaHan?: number;
   phi?: DonPhiYeuCau;
+  /** Upgrade: its own fee order, next to the top-up order in `phi`. */
+  phiNangCap?: DonPhiYeuCau;
+  /** This transfer / upgrade was one of the package's free uses. */
+  mienPhi?: boolean;
 }
 
 export interface StaffAssignment {
@@ -529,6 +533,14 @@ export interface CaiDatGoi {
   chuyenNhuong: { bat: boolean; coPhi: boolean; nguoiNhanCungClb: boolean; lichDaDat: 'BLOCK_TRANSFER' | 'LEAVE_WITH_OUTGOING' };
   giaHan: { choGiaHanHetHan: boolean; hetHanTrongNgay: number };
   duocSua: boolean;
+  /** Free uses of each service per membership / PT package (company setting; a product may override). */
+  freeServiceUses?: FreeServiceUses;
+}
+
+export interface FreeServiceUses {
+  transfer: number;
+  upgrade: number;
+  freeze: number;
 }
 
 /** Xem trước hạn mới và phí (gồm VAT) của yêu cầu gia hạn / chuyển nhượng. */
@@ -538,11 +550,14 @@ export interface BaoPhiThayDoi {
   hanMoi?: string | null;
   phi?: number | null;
   thieuSanPhamPhi: boolean;
+  /** One of the package's free uses: no fee will be raised. */
+  free?: boolean;
 }
 
 export interface ThamSoBaoPhi {
   membershipId: string;
-  type: 'extension' | 'transfer';
+  type: 'extension' | 'transfer' | 'upgrade' | 'freeze';
+  /** Extension: days added. Freeze: days frozen (the fee is per started month). */
   days?: number;
   reason?: string;
   amount?: string;

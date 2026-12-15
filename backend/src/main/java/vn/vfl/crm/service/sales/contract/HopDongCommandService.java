@@ -165,7 +165,7 @@ public class HopDongCommandService {
         if (req.getNewCustomer() != null) {
             taoKhachVaLeadMoi(req);
         }
-        /* Hotfix 03/12: a contract needs party B's full personal details (emergency contact optional). */
+        /* A contract needs party B's name and phone; other details may come later (Business 14/12). */
         hoSoKhach.kiemDuThongTinHopDong(req.getCustomerId() == null ? null
                 : customerRepository.findByTenantIdAndId(tenantId, req.getCustomerId()).orElse(null));
         taoNguoiThamGiaMoi(req);
@@ -599,6 +599,60 @@ public class HopDongCommandService {
         return queryService.detail(contractId);
     }
 
+    /** One payment of an imported contract: amount (VND), DB method (cash | bank_transfer | card), date, note. */
+    public record KhoanNhap(long soTien, String phuongThuc, OffsetDateTime ngayThu, String ghiChu, String khoa) {}
+
+    /**
+     * Contract import (sheet "DOANH SỐ", chủ repo 14/12): finishes a freshly created quote as the sale that
+     * already happened — sheet contract number, discount approved by the import (audited), sale confirmed and signed on
+     * paper on the sale date (no PDF; "Phát hành lại" prints one later), one receipt per sheet payment,
+     * confirmed by the import. Confirming grants and activates the packages from their start dates; a
+     * deposit-only contract stays partly paid. Needs PAYMENT_COLLECT at the club like any receipt.
+     */
+    @Transactional
+    public void hoanTatTuLenhNhap(Long contractId, String soHopDong, OffsetDateTime ngayBan, List<KhoanNhap> khoan,
+                                  String ghiChuNhap) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        Order o = c.getOrder();
+        String truoc = c.getWorkflowStatus();
+        if (!ContractWorkflow.DRAFT.equals(truoc)) {
+            throw new StateConflictException("INVALID_TRANSITION", "Hợp đồng nhập phải còn là báo giá.");
+        }
+        if (soHopDong != null && !soHopDong.isBlank()) c.setContractNo(soHopDong.trim());
+        duyetGiamTay.approveFromImport(principal.getActiveTenantId(), o.getId(), principal.getUserId(), ghiChuNhap);
+
+        o.setStatus("confirmed");
+        o.setSoldAt(ngayBan);
+        orderRepository.save(o);
+        c.setConfirmedAt(ngayBan);
+        c.setIssuedAt(ngayBan);
+        c.setSignedAt(ngayBan);
+        c.setSignatureMode("paper");
+        c.setWorkflowStatus(ContractWorkflow.AWAITING_PAYMENT);
+        c.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.AWAITING_PAYMENT));
+        c.setUpdatedBy(principal.getUserId());
+        contractRepository.saveAndFlush(c);
+
+        for (KhoanNhap k : khoan) {
+            KhoanThuMoi m = ghiKhoanThu(principal, contractId, k.soTien(), k.phuongThuc(), k.ghiChu(), k.khoa(), false);
+            if (!m.moi()) continue;
+            m.payment().setPaidAt(k.ngayThu());
+            paymentRepository.save(m.payment());
+            // The order holds only an id stub of the customer (OrderService), so read the name from the record.
+            var kh = o.getCustomer() == null ? null : customerRepository.findById(o.getCustomer().getId()).orElse(null);
+            long ph = phieuThuGhi.tao(new vn.vfl.crm.service.tien.PhieuThuGhi.DauPhieu(
+                    principal.getActiveTenantId(), o.getBranch().getId(),
+                    kh == null ? null : kh.getId(), kh == null ? "Khách lẻ" : kh.getFullName(),
+                    kh == null ? null : kh.getPhone(), k.phuongThuc(), null, m.payment().getAmount(),
+                    m.loaiThanhToan(), k.ghiChu(), principal.getUserId(), "ph:" + m.payment().getIdempotencyKey(),
+                    null));
+            phieuThuGhi.gan(principal.getActiveTenantId(), ph, List.of(m.payment().getId()));
+        }
+        confirmationService.xacNhanTuLenhNhap(contractId, "nhap:" + contractId);
+        auditService.log("Contract", contractId, "IMPORT_FROM_SHEET", truoc, ghiChuNhap);
+    }
+
     /**
      * Người thu có {@code PAYMENT_CONFIRM} tại CLB bán → xác nhận ngay trong cùng giao dịch (SRS v2.2:
      * "sale / thu ngân xác nhận, cuối tháng kế toán đối soát — không chờ kế toán").
@@ -659,6 +713,16 @@ public class HopDongCommandService {
     @Transactional
     public KhoanThuMoi ghiKhoanThu(TenantUserPrincipal principal, Long contractId, Long soTienVao, String phuongThuc,
                                    String ghiChu, String idempotencyKey) {
+        return ghiKhoanThu(principal, contractId, soTienVao, phuongThuc, ghiChu, idempotencyKey, true);
+    }
+
+    /**
+     * @param intoCashSession false only for the contract import: a past receipt was already counted in that
+     *                        day's cash drawer, so it must not land in today's cash session (nor be refused
+     *                        outside cash hours).
+     */
+    private KhoanThuMoi ghiKhoanThu(TenantUserPrincipal principal, Long contractId, Long soTienVao, String phuongThuc,
+                                    String ghiChu, String idempotencyKey, boolean intoCashSession) {
         Contract c = nap(contractId, principal);
         Order o = c.getOrder();
         Long branchId = o.getBranch().getId();
@@ -738,8 +802,10 @@ public class HopDongCommandService {
                 .notes(ghiChu)
                 .build());
         /* PAY-15: tiền mặt phải vào két — CLB chưa mở ca thì không thu tiền mặt. */
-        ganCa.ganPhieuMoi(principal.getActiveTenantId(), o.getBranch().getId(), phieu.getId(), phuongThuc,
-                "receipt");
+        if (intoCashSession) {
+            ganCa.ganPhieuMoi(principal.getActiveTenantId(), o.getBranch().getId(), phieu.getId(), phuongThuc,
+                    "receipt");
+        }
 
         /* Chia phiếu xuống các dòng đơn. Thiếu bước này thì tiền đã về vẫn không đẩy được gói
            qua ngưỡng kích hoạt — phần kích hoạt đọc `payment_allocations`, không đọc
@@ -785,8 +851,9 @@ public class HopDongCommandService {
                 "Lập hợp đồng trực tiếp", null,
                 String.valueOf(req.getBranchId()), null, false, null,
                 /* SYS-01: form hợp đồng không có lựa chọn "người khác" — SĐT trùng vẫn trả 409
-                   DUPLICATE_PHONE_WARNING để người bán chọn lại khách có sẵn. */
-                null, null)).lead();
+                   DUPLICATE_PHONE_WARNING để người bán chọn lại khách có sẵn. Riêng lệnh nhập từ sheet
+                   (lyDoNguoiKhac do máy chủ đặt) xác nhận người khác dùng chung SĐT. */
+                moi.getLyDoNguoiKhac() == null ? null : Boolean.TRUE, moi.getLyDoNguoiKhac())).lead();
         Long customerId = Long.valueOf(lead.khachHang().id());
 
         customerService.completeNewCustomer(customerId, req.getBranchId(), moi.getEmail(),

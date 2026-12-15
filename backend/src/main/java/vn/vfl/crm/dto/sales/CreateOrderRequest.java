@@ -50,6 +50,12 @@ public class CreateOrderRequest {
         /** Nguồn khách (lead_sources.id). Bắt buộc — lead luôn có nguồn. */
         private String sourceId;
         private String sourceDetailId;
+        /**
+         * Contract import only, never from JSON: the phone already belongs to a customer with another name and the
+         * sheet row is a different person sharing it (SYS-01 "người khác"); the text is the recorded reason.
+         */
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        private String lyDoNguoiKhac;
     }
     private String channel; // in_store, online
     private String notes;
@@ -127,4 +133,11 @@ public class CreateOrderRequest {
      * số người dùng nhìn thấy là con số được ghi.
      */
     private String quoteDigest;
+    /**
+     * Set only by the contract import (sheet "DOANH SỐ"), never from JSON: the price is what the sheet says was
+     * sold, so recording it needs no manual-discount permission (CS / Lễ tân import) and the company ceiling does
+     * not apply (chủ repo 14/12). An over-limit request is approved by the import itself, with an audit line.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean importFromSheet;
 }

@@ -161,6 +161,13 @@ export function HopDongDetail({
 
       <StepHopDong trangThai={hopDong.trangThai} />
 
+      {/* Business 14/12: a contract may be created and printed without these; staff add them later. */}
+      {hopDong.thongTinKhachThieu && hopDong.thongTinKhachThieu.length > 0 ? (
+        <div role="status" className="rounded-control bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg">
+          {t('hopDong.thieuThongTinKhach', { truong: hopDong.thongTinKhachThieu.join(', ') })}
+        </div>
+      ) : null}
+
       <dl className="grid grid-cols-2 gap-3">
         <Muc label={t('chung.cauLacBo')}>{hopDong.locationName ?? '—'}</Muc>
         <Muc label={t('hopDong.nguoiLap')}>{hopDong.nguoiLapTen}</Muc>

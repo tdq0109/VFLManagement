@@ -38,8 +38,23 @@ export const LOAI_SAN_PHAM_ORDER: LoaiSanPham[] = ['mbs', 'pt', 'ban-le', 'phi-d
 /* Phí dịch vụ (ORD-06) và vé trải nghiệm (CRM-08) KHÔNG đi qua hợp đồng và không
    sinh gói — form hợp đồng phải lọc hai loại này ra. */
 /** ORD-06: sản phẩm Phí dịch vụ dùng cho loại yêu cầu nào (mỗi loại một sản phẩm đang bán). */
-export type PhiDung = 'tam-khoa' | 'chuyen-nhuong' | 'gia-han';
-export const PHI_DUNG_ORDER: PhiDung[] = ['tam-khoa', 'chuyen-nhuong', 'gia-han'];
+export type PhiDung = 'tam-khoa' | 'chuyen-nhuong' | 'gia-han' | 'nang-cap';
+export const PHI_DUNG_ORDER: PhiDung[] = ['tam-khoa', 'chuyen-nhuong', 'gia-han', 'nang-cap'];
+
+/** Free transfer / upgrade / freeze uses of a membership or PT product; null = company setting. */
+export interface FreeServiceUsesInput {
+  transfer: number | null;
+  upgrade: number | null;
+  freeze: number | null;
+}
+
+export interface FreeServiceUsesView {
+  productId: string;
+  /** False for products that are not a membership or PT package. */
+  applies: boolean;
+  own: FreeServiceUsesInput;
+  company: { transfer: number; upgrade: number; freeze: number };
+}
 
 export const LOAI_KHONG_HOP_DONG: LoaiSanPham[] = ['phi-dich-vu', 've-trai-nghiem'];
 

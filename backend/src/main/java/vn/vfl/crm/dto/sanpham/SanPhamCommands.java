@@ -46,7 +46,7 @@ public final class SanPhamCommands {
             /* ngay-cap | lan-dau */
             String veTinhTu,
             Integer veHanDung,
-            /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han | bỏ trống (phí khác). V37. */
+            /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han | nang-cap (V86) | bỏ trống (phí khác). V37. */
             String phiDung,
             /* 03/11 — đặt cọc / trả góp: % tối thiểu phải thu để phát hành, ký và kích hoạt gói
                (product_versions.activation_payment_ratio). Bỏ trống = giữ nguyên (gói mới: 100%). */

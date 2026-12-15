@@ -3,6 +3,8 @@ import type { Paged } from '@/lib/api/types';
 import type {
   ActivationThresholdInput,
   ActivationThresholdResult,
+  FreeServiceUsesInput,
+  FreeServiceUsesView,
   KhuyenMai,
   KhuyenMaiInput,
   PhienBanGia,
@@ -77,6 +79,15 @@ export const sanPhamApi = {
 
   detail(id: string): Promise<SanPham> {
     return api.get<SanPham>(`${BASE}/${id}`);
+  },
+
+  /** Free transfer / upgrade / freeze uses of a membership or PT product. */
+  freeServiceUses(id: string): Promise<FreeServiceUsesView> {
+    return api.get<FreeServiceUsesView>(`${BASE}/${id}/free-service-uses`);
+  },
+
+  setFreeServiceUses(id: string, input: FreeServiceUsesInput): Promise<FreeServiceUsesView> {
+    return api.put<FreeServiceUsesView>(`${BASE}/${id}/free-service-uses`, input);
   },
 
   create(input: SanPhamInput): Promise<SanPham> {

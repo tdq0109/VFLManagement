@@ -1,10 +1,11 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { Button, Drawer, FormField, Pagination, Pill, QueryState, Table, Td, Th, VungNhap } from '@/components/ui';
+import { Button, Drawer, FormField, Pagination, Pill, QueryState, Table, Td, Th, ThanhTab, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { ApiError } from '@/lib/api';
@@ -12,6 +13,7 @@ import { money } from '@/lib/format';
 import { keys } from '@/lib/query/keys';
 import { khachHangApi } from '@/features/khach-hang/api';
 import { sanPhamApi } from '@/features/san-pham';
+import { PackageServiceList } from '@/features/package-services/PackageServiceList';
 import { khoaChongLap } from './api';
 import { useDonPhiList, useHuyDonPhi, useTaoDonPhi, useThuTienDonPhi } from './hooks';
 import { PHUONG_THUC_THU, type DonPhi, type PhuongThucThu, type ThanhToanDonPhi } from './types';
@@ -31,7 +33,34 @@ const TONE: Record<ThanhToanDonPhi, 'ok' | 'warn' | 'default'> = {
   'da-thu-du': 'ok',
 };
 
+type Tab = 'don' | 'goi';
+
+/* 15/12/2026: transfers / upgrades / freezes are started and handled here (tab "goi"), no longer in the
+   package's Requests tab. Tab on the URL (?tab=). */
 export function DonPhiDichVuScreen() {
+  const t = useT();
+  const router = useRouter();
+  const pathname = usePathname();
+  const tab: Tab = useSearchParams().get('tab') === 'goi' ? 'goi' : 'don';
+  const setTab = (x: Tab) => router.replace(x === 'don' ? pathname : `${pathname}?tab=${x}`, { scroll: false });
+
+  return (
+    <div className="space-y-3">
+      <ThanhTab
+        aria-label={t('trang.donPhiTieuDe')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'don', label: t('packageServices.tab.orders') },
+          { id: 'goi', label: t('packageServices.tab.services') },
+        ]}
+      />
+      {tab === 'goi' ? <PackageServiceList /> : <FeeOrders />}
+    </div>
+  );
+}
+
+function FeeOrders() {
   const t = useT();
   const { current } = useLocationScope();
   /* Trang + số dòng trên URL (CHUAN_UI §5); đổi CLB về trang 1. */

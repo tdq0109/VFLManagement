@@ -297,6 +297,8 @@ export interface HopDong {
   nguongPhatHanh?: Vnd | null;
   /** 03/11 — lịch kỳ góp kèm tình trạng; rỗng = không chia kỳ. */
   lichTraGop?: KyTraGop[];
+  /** 14/12 — party B details still empty (email, date of birth, ID card…), to add later. Empty = complete. */
+  thongTinKhachThieu?: string[];
   /** CRM-12: ngày và lý do chấm dứt (mọi gói đã huỷ). */
   ngayChamDut?: IsoDateTime;
   lyDoChamDut?: string;

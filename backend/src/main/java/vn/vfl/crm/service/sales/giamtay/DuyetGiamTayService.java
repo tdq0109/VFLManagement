@@ -49,8 +49,9 @@ import java.util.Objects;
  * {@link ThamSoTien#hanMucGiam}; the ceiling itself is enforced by the price calculator.
  *
  * <h2>Duyệt</h2>
- * L1: người có L1 hoặc L2 tại CLB của đơn; L2 (only requests made before 03/12/2026): chỉ L2. Người duyệt ≠ người lập (BR-29 — CHECK
- * {@code ck_dar_four_eyes} chặn lại ở DB). Từ chối bắt buộc ghi chú. Người lập được rút khi còn chờ.
+ * L1: người có L1 hoặc L2 tại CLB của đơn; L2 (only requests made before 03/12/2026): chỉ L2. Since 14/12/2026 the
+ * requester may decide their own request (four-eyes dropped, V85); such a decision is flagged
+ * {@code selfDecision} in the audit log for later review. Từ chối bắt buộc ghi chú. Người lập được rút khi còn chờ.
  */
 @Service
 public class DuyetGiamTayService {
@@ -282,10 +283,25 @@ public class DuyetGiamTayService {
         String ghiChu = gon(in == null ? null : in.ghiChu());
         quyet(r, p.getUserId(), "approved", ghiChu);
         auditService.log("DiscountApprovalRequest", r.getId(), "DISCOUNT_APPROVE", "pending",
-                ghiChu == null ? Map.of("status", "approved") : Map.of("status", "approved", "ghiChu", ghiChu),
-                r.getBranchId());
+                decision(r, "approved", ghiChu), r.getBranchId());
         if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("giam_tay", r.getId());
         return motYeuCau(p, r.getId());
+    }
+
+    /**
+     * Contract import (sheet "DOANH SỐ"): the discount was agreed when the sale happened, so the import approves
+     * the order's open request itself, in the caller's transaction. No approval level is checked (the person
+     * importing may be CS); the audit line says it came from the import so it can be reviewed later.
+     */
+    public void approveFromImport(Long tenantId, Long orderId, Long userId, String note) {
+        for (DiscountApprovalRequest r : repository.findByTenantIdAndOrderIdOrderByRequestedAtDesc(tenantId, orderId)) {
+            if (!"pending".equals(r.getStatus())) continue;
+            quyet(r, userId, "approved", note);
+            Map<String, Object> m = decision(r, "approved", note);
+            m.put("source", "contract_import");
+            auditService.log("DiscountApprovalRequest", r.getId(), "DISCOUNT_APPROVE", "pending", m, r.getBranchId());
+            if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("giam_tay", r.getId());
+        }
     }
 
     @Transactional
@@ -300,7 +316,7 @@ public class DuyetGiamTayService {
         kiemNguoiQuyet(p, r);
         quyet(r, p.getUserId(), "rejected", ghiChu);
         auditService.log("DiscountApprovalRequest", r.getId(), "DISCOUNT_REJECT", "pending",
-                Map.of("status", "rejected", "ghiChu", ghiChu), r.getBranchId());
+                decision(r, "rejected", ghiChu), r.getBranchId());
         if (thongBaoGhi != null) thongBaoGhi.dongViecDuyet("giam_tay", r.getId());
         return motYeuCau(p, r.getId());
     }
@@ -333,11 +349,16 @@ public class DuyetGiamTayService {
         return r;
     }
 
+    /** Audit payload of a decision; a requester deciding their own request is flagged for later review. */
+    private static Map<String, Object> decision(DiscountApprovalRequest r, String status, String ghiChu) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("status", status);
+        if (ghiChu != null) m.put("ghiChu", ghiChu);
+        if (Objects.equals(r.getRequestedBy(), r.getDecidedBy())) m.put("selfDecision", true);
+        return m;
+    }
+
     private void kiemNguoiQuyet(TenantUserPrincipal p, DiscountApprovalRequest r) {
-        if (Objects.equals(r.getRequestedBy(), p.getUserId())) {
-            throw new ProblemException(403, "Người duyệt phải khác người lập yêu cầu.", null,
-                    "SELF_APPROVAL_NOT_ALLOWED");
-        }
         if (!duocQuyet(p, r.getBranchId(), r.getRequiredLevel())) {
             throw new ProblemException(403, L2.equals(r.getRequiredLevel())
                     ? "Yêu cầu cấp L2 (vượt 15%) cần Ban điều hành duyệt (DISCOUNT_APPROVE_L2)."
@@ -505,7 +526,7 @@ public class DuyetGiamTayService {
             String cap = (String) r[12];
             long nguoiLap = ((Number) r[14]).longValue();
             boolean cho = "pending".equals(status);
-            boolean duoc = cho && nguoiLap != p.getUserId()
+            boolean duoc = cho
                     && quyenTheoClb.computeIfAbsent(branch + ":" + cap, k -> duocQuyet(p, branch, cap));
             boolean conHieuLuc = r[21] != null && r[21].equals(r[22]) && r[23] != null
                     && new BigDecimal(r[23].toString()).compareTo(new BigDecimal(r[9].toString())) == 0;
