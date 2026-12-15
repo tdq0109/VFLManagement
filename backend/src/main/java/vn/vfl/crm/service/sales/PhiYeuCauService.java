@@ -98,7 +98,11 @@ public class PhiYeuCauService {
 
     /** Months charged for a freeze: started months, at least one. */
     public static int freezeMonths(java.time.OffsetDateTime startsAt, java.time.OffsetDateTime endsAt) {
-        long days = vn.vfl.crm.service.membership.freeze.LuatBaoLuu.soNgay(startsAt, endsAt);
+        return freezeMonthsForDays(vn.vfl.crm.service.membership.freeze.LuatBaoLuu.soNgay(startsAt, endsAt));
+    }
+
+    /** Months charged for a freeze of {@code days} days: started months, at least one. */
+    public static int freezeMonthsForDays(long days) {
         return (int) Math.max(1, (days + DAYS_PER_FREEZE_MONTH - 1) / DAYS_PER_FREEZE_MONTH);
     }
 

@@ -27,6 +27,7 @@ import {
   useSubmitMembershipFreeze,
 } from '@/features/hoi-vien/hooks/useMembershipMutations';
 import { packageServicesApi } from './api';
+import type { BaoPhiThayDoi } from '@/features/hoi-vien/types';
 import type { PackageOption, PackageServiceKind } from './types';
 
 /* Transfer / upgrade / freeze of a package, started from Bán hàng › Đơn phí dịch vụ (15/12/2026) instead of the
@@ -42,6 +43,11 @@ function dayIso(value: string, addDays = 0): string | undefined {
   if (Number.isNaN(date.getTime())) return undefined;
   date.setDate(date.getDate() + addDays);
   return date.toISOString();
+}
+
+/* Whole days from one 'YYYY-MM-DD' to another. */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 function today(): string {
@@ -152,8 +158,6 @@ function ServiceForm({
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newDob, setNewDob] = useState('');
-  const [fee, setFee] = useState('');
-  const [feeReason, setFeeReason] = useState('');
   // upgrade
   const [targetVersionId, setTargetVersionId] = useState('');
   // freeze
@@ -164,14 +168,13 @@ function ServiceForm({
   const customers = useCustomerOptions(customerSearch, scope, kind === 'transfer' && !newRecipient);
   const upgrade = useUpgradeOptions(pkg.id, scope, kind === 'upgrade');
   const target = upgrade.data?.goi.find((g) => g.versionId === targetVersionId);
-  const feeNumber = Number(fee || '0');
+  const freezeDays = kind === 'freeze' && from !== '' && to >= from ? daysBetween(from, to) + 1 : undefined;
+  /* The fee of this service (a service-fee product), or that it is one of the package's free uses. */
   const quote = useFeeQuote(
-    { membershipId: pkg.id, type: 'transfer', amount: feeNumber > 0 ? fee : undefined },
+    { membershipId: pkg.id, type: kind, days: freezeDays },
     scope,
-    kind === 'transfer',
+    kind !== 'freeze' || freezeDays !== undefined,
   );
-  const free = kind === 'transfer' && quote.data?.free === true;
-  const blockedFee = Boolean(quote.data?.lyDoKhongDuoc) || quote.data?.thieuSanPhamPhi === true;
 
   const submitChange = useSubmitMembershipChange();
   const decideChange = useDecideMembershipChange();
@@ -191,7 +194,7 @@ function ServiceForm({
     (kind === 'transfer'
       ? oldParticipantId !== '' &&
         (newRecipient ? newName.trim() !== '' : newCustomerId !== '') &&
-        (free || feeNumber === 0 || (feeReason.trim() !== '' && !blockedFee))
+        !(quote.data?.free !== true && quote.data?.thieuSanPhamPhi === true)
       : kind === 'upgrade'
         ? target !== undefined
         : from !== '' && to !== '' && to >= from);
@@ -228,8 +231,6 @@ function ServiceForm({
             ? { fullName: newName.trim(), phone: newPhone.trim() || undefined, dateOfBirth: newDob || undefined }
             : undefined,
         targetProductVersionId: kind === 'upgrade' ? targetVersionId : undefined,
-        transferFeeAmount: kind === 'transfer' && !free && fee !== '' ? fee : undefined,
-        transferFeeReason: kind === 'transfer' && !free && feeReason.trim() !== '' ? feeReason.trim() : undefined,
       },
       {
         onSuccess: (res) => {
@@ -352,27 +353,6 @@ function ServiceForm({
                 </FormField>
               </>
             )}
-            {free ? (
-              <p className="text-sm font-semibold text-ok">{t('membership.xemPhi.mienPhi')}</p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label={t('membership.change.transferFeeAmount')} htmlFor="ps-fee" error={fields.transferFeeAmount} hint={t('membership.change.transferFeeHint')}>
-                  <input id="ps-fee" type="number" min="0" step="1000" className="field" value={fee} onChange={(e) => { setFee(e.target.value); changed(); }} />
-                </FormField>
-                {feeNumber > 0 ? (
-                  <FormField label={t('membership.change.transferFeeReason')} htmlFor="ps-fee-reason" error={fields.transferFeeReason} required>
-                    <input id="ps-fee-reason" className="field" value={feeReason} onChange={(e) => { setFeeReason(e.target.value); changed(); }} />
-                  </FormField>
-                ) : null}
-              </div>
-            )}
-            {quote.data?.lyDoKhongDuoc ? <p className="text-sm text-warn">{quote.data.lyDoKhongDuoc}</p> : null}
-            {quote.data?.phi != null ? (
-              <p className="text-sm font-semibold text-ink">
-                {t('membership.xemPhi.tong')}: {money(quote.data.phi)}
-              </p>
-            ) : null}
-            {quote.data?.thieuSanPhamPhi ? <p className="text-sm text-warn">{t('membership.xemPhi.thieuSanPham')}</p> : null}
           </>
         ) : null}
 
@@ -411,7 +391,6 @@ function ServiceForm({
                     {t('membership.management.priceDifference')}: {money(target.tienBu)}
                   </p>
                 ) : null}
-                <p className="text-xs text-muted">{t('packageServices.upgradeFeeHint')}</p>
               </>
             )}
           </QueryState>
@@ -425,9 +404,15 @@ function ServiceForm({
             <FormField label={t('dcGoi.baoLuu.denHetNgay')} htmlFor="ps-to" error={fields.freezeTo} hint={t('dcGoi.baoLuu.luat')} required>
               <NgayInput className="field" id="ps-to" min={from || today()} value={to} onChange={(e) => { setTo(e.target.value); changed(); }} />
             </FormField>
-            <p className="text-xs text-muted sm:col-span-2">{t('packageServices.freezeFeeHint')}</p>
+            {freezeDays !== undefined ? (
+              <p className="text-xs text-muted sm:col-span-2">
+                {t('packageServices.freezeLength', { days: freezeDays, months: Math.max(1, Math.ceil(freezeDays / 30)) })}
+              </p>
+            ) : null}
           </div>
         ) : null}
+
+        <FeeLine quote={quote.data} loading={quote.isFetching} error={fields.transferFeeAmount} />
 
         <FormField label={t('membership.field.reason')} htmlFor="ps-reason" error={fields.reason} required>
           <textarea id="ps-reason" className="field min-h-20" value={reason} onChange={(e) => { setReason(e.target.value); changed(); }} />
@@ -444,5 +429,23 @@ function ServiceForm({
         </div>
       </form>
     </VungNhap>
+  );
+}
+
+/* What the service will cost, before sending: free (one of the package's free uses), the service-fee product's
+   price, or nothing to charge. */
+function FeeLine({ quote, loading, error }: { quote?: BaoPhiThayDoi; loading: boolean; error?: string }) {
+  const t = useT();
+  if (error) return <p className="text-sm text-bad">{error}</p>;
+  if (!quote) return loading ? <p className="text-sm text-muted">{t('packageServices.feeLoading')}</p> : null;
+  if (quote.lyDoKhongDuoc) return <p className="text-sm text-warn">{quote.lyDoKhongDuoc}</p>;
+  if (quote.free) return <p className="text-sm font-semibold text-ok">{t('packageServices.feeFree')}</p>;
+  if (quote.thieuSanPhamPhi) return <p className="text-sm text-warn">{t('membership.xemPhi.thieuSanPham')}</p>;
+  if (quote.phi == null) return <p className="text-sm text-muted">{t('packageServices.feeNone')}</p>;
+  return (
+    <p className="text-sm font-semibold text-ink">
+      {t('packageServices.feeAmount')}: {money(quote.phi)}
+      <span className="block text-xs font-normal text-muted">{t('packageServices.feeHint')}</span>
+    </p>
   );
 }

@@ -151,6 +151,27 @@ class GiaHanChuyenNhuongIT {
                 .isInstanceOf(vn.vfl.crm.exception.FieldValidationException.class)
                 .satisfies(e -> assertThat(((vn.vfl.crm.exception.FieldValidationException) e).getErrors())
                         .containsKey("transferFeeAmount"));
+
+        // With the transfer service-fee product, the fee is its price — nothing typed.
+        phiDichVu("CN955", "transfer", 500000); // pre-tax, as V86 seeds
+        assertThat(baoPhi.baoPhi(goi2, "transfer", null, null, null).phi()).isEqualByComparingTo("540000");
+        var co = transfer(goi2, "NHAN955C");
+        assertThat(co.getTransferFeeAmount()).as("pre-tax unit price; the fee order adds VAT").isEqualByComparingTo("500000");
+        assertThat(co.isFreeServiceUse()).isFalse();
+
+        // Upgrade and freeze say before sending whether this use is free, else what it costs.
+        assertThat(baoPhi.baoPhi(goi, "upgrade", null, null, null).free()).isTrue();
+        assertThat(baoPhi.baoPhi(goi, "freeze", 45, null, null).free()).isTrue();
+        chen("UPDATE products SET free_freeze_uses = 0, free_upgrade_uses = 0 WHERE id = (SELECT v.product_id"
+                + " FROM memberships m JOIN order_items i ON i.id = m.order_item_id JOIN product_versions v"
+                + " ON v.id = i.product_version_id WHERE m.id = " + goi2 + ") RETURNING id");
+        assertThat(baoPhi.baoPhi(goi2, "freeze", 45, null, null).thieuSanPhamPhi()).isTrue();
+        phiDichVu("BL955", "freeze", 200000);
+        phiDichVu("NC955", "upgrade", 1000000);
+        var bl = baoPhi.baoPhi(goi2, "freeze", 45, null, null);
+        assertThat(bl.free()).isFalse();
+        assertThat(bl.phi()).as("45 days = 2 started months").isEqualByComparingTo("432000");
+        assertThat(baoPhi.baoPhi(goi2, "upgrade", null, null, null).phi()).isEqualByComparingTo("1080000");
     }
 
     @Test

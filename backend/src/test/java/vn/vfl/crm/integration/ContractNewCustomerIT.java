@@ -367,7 +367,8 @@ class ContractNewCustomerIT {
                 dongGhi(5, "Khách Giảm Sâu", "0902000005", "HD-GHI-5", "PAY FULL", "500000", ngay, tenSale),
                 dongBan(6, "DAILY", "x", "x", "BÁN LẺ", "DAILY", "162000", ngay, "TIỀN MẶT", null),
                 dongBan(7, "Khách Trùng Số", "0977000222", "CN", "MBS", "CN", "540000", ngay, "CHUYỂN KHOẢN", tenSale),
-                dongBan(8, "Người Lạ", "0902000099", "CN", "BÁN LẺ", "CN", "540000", ngay, "CHUYỂN KHOẢN", null));
+                dongBan(8, "Người Lạ", "0902000099", "CN", "BÁN LẺ", "CN", "540000", ngay, "CHUYỂN KHOẢN", null),
+                baoLuu(dongGhi(9, "Khách Nhập Bảo Lưu", "0902000009", "HD-GHI-9", "PAY FULL", "800000", ngay, tenSale)));
         // The deposit and its completion share the start date (the sale date differs).
         rows = new java.util.ArrayList<>(rows);
         rows.set(2, doiNgayBatDau(rows.get(2), ngay));
@@ -378,7 +379,7 @@ class ContractNewCustomerIT {
         assertThat(kq.groups()).extracting(g -> (g.contractNo() != null ? g.contractNo() : g.kind() + g.rowNos())
                         + "=" + g.status())
                 .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=created",
-                        "retail[6]=created", "fee[7]=created", "fee[8]=blocked");
+                        "retail[6]=created", "fee[7]=created", "fee[8]=blocked", "HD-GHI-9=created");
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             assertThat(chuoi(st, "SELECT c.workflow_status || '|' || c.signature_mode FROM contracts c"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
@@ -418,6 +419,13 @@ class ContractNewCustomerIT {
                     + " FROM payments p JOIN orders o ON o.id = p.order_id JOIN customers k ON k.id = o.customer_id"
                     + " WHERE p.tenant_id = " + TENANT + " AND p.idempotency_key LIKE 'import:%:7:CN:%'"))
                     .as("phí chuyển nhượng gắn khách đang có").isEqualTo("service_fee|Khách Trùng Số|540000");
+            assertThat(chuoi(st, "SELECT m.status || '|' || f.status || '|' || (f.ends_at::date - f.starts_at::date)"
+                    + " || '|' || to_char(f.starts_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')"
+                    + " FROM membership_freezes f JOIN memberships m ON m.id = f.membership_id"
+                    + " JOIN order_items i ON i.id = m.order_item_id JOIN contracts c ON c.order_id = i.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-9'"))
+                    .as("contract marked BẢO LƯU: its package is frozen from the import day for 30 days")
+                    .isEqualTo("frozen|approved|30|" + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
         }
 
         var lai = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
@@ -440,6 +448,15 @@ class ContractNewCustomerIT {
                 null, null, "x", soHd, loaiThe, maGoi, "NEW", "PAY FULL", hinhThuc,
                 new java.math.BigDecimal(doanhSo), new java.math.BigDecimal(doanhSo), sale, null, null, null,
                 null, null, null, null, null, null, "KÍCH HOẠT", null, null, null);
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow baoLuu(
+            vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow r) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(r.rowNo(), r.soldOn(), r.fullName(),
+                r.phone(), r.idNumber(), r.customerCode(), r.source(), r.sourceDetail(), r.receiptNo(), r.contractNo(),
+                r.cardType(), r.productCode(), r.contractType(), r.paymentStatus(), r.paymentMethod(), r.listPrice(),
+                r.revenue(), r.sale1(), r.sale2(), r.pt1(), r.pt2(), r.bonusSessions(), r.bonusDays(), r.bonusMonths(),
+                r.startOn(), r.endOn(), r.note(), "BẢO LƯU", r.dateOfBirth(), r.address(), r.staffNote());
     }
 
     private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow doiNgayBatDau(
@@ -552,6 +569,7 @@ class ContractNewCustomerIT {
                     "DELETE FROM membership_participants WHERE tenant_id = " + TENANT,
                     "DELETE FROM membership_staff_assignments WHERE tenant_id = " + TENANT,
                     "DELETE FROM membership_changes WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_freezes WHERE tenant_id = " + TENANT,
                     "DELETE FROM memberships WHERE tenant_id = " + TENANT,
                     "DELETE FROM members WHERE tenant_id = " + TENANT,
                     "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,

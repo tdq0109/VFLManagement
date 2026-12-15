@@ -481,7 +481,7 @@ function ImportRowView({
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <span className="font-medium text-ink">{changeSummary(t, r, action)}</span>
             <Button size="sm" variant="ghost" onClick={() => onChange(r)}>
-              {t('contractImport.change.edit')}
+              {r.change === 'freeze' && r.kind !== 'fee' ? t('contractImport.change.editDates') : t('contractImport.change.edit')}
             </Button>
           </div>
         ) : null}

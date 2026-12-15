@@ -556,7 +556,8 @@ export interface BaoPhiThayDoi {
 
 export interface ThamSoBaoPhi {
   membershipId: string;
-  type: 'extension' | 'transfer';
+  type: 'extension' | 'transfer' | 'upgrade' | 'freeze';
+  /** Extension: days added. Freeze: days frozen (the fee is per started month). */
   days?: number;
   reason?: string;
   amount?: string;

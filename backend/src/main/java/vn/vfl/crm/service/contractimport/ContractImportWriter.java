@@ -145,8 +145,11 @@ public class ContractImportWriter {
 
         List<String> notes = new ArrayList<>(endDateNotes(contractId, lines));
         if (depositOnly) notes.add("Mới thu tiền cọc — thu tiếp phần còn lại trên màn Hợp đồng.");
-        if ("Bao luu".equalsIgnoreCase(ContractImportPreviewService.norm(first.row.contractStatus()))) {
-            notes.add("Sheet ghi BẢO LƯU — bảo lưu gói trên màn Hội viên.");
+        /* 15/12/2026: a contract the sheet marks BẢO LƯU freezes its new package. */
+        Draft fr = lines.stream().filter(d -> "freeze".equals(d.change)).findFirst().orElse(null);
+        if (fr != null) {
+            notes.add(freezeNew(contractId, fr, actions == null ? null : actions.get(String.valueOf(fr.row.rowNo())),
+                    depositOnly, first.contractNo));
         }
         /* 15/12/2026: an UPGRADE contract closes the old package the person importing picked. */
         Draft up = lines.stream().filter(d -> "upgrade".equals(d.change)).findFirst().orElse(null);
@@ -155,11 +158,7 @@ public class ContractImportWriter {
             if (old == null) {
                 notes.add("Chưa chọn gói cũ — gói cũ giữ nguyên.");
             } else {
-                @SuppressWarnings("unchecked")
-                List<Number> itemIds = em.createNativeQuery("select i.id from order_items i join contracts c"
-                                + " on c.order_id = i.order_id where c.id = :c order by i.line_no")
-                        .setParameter("c", contractId).getResultList();
-                var line = em.find(vn.vfl.crm.entity.sales.OrderItem.class, itemIds.get(0).longValue());
+                var line = firstLine(contractId);
                 var fresh = memberships.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(
                         vn.vfl.crm.config.TenantContext.getCurrentTenantId(), line.getId()).getFirst();
                 notes.add("Đã " + packageChanges.closeForUpgrade(Long.valueOf(old), fresh, line,
@@ -168,6 +167,42 @@ public class ContractImportWriter {
         }
         return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "created", String.valueOf(contractId),
                 notes.isEmpty() ? null : String.join(" ", notes));
+    }
+
+    private vn.vfl.crm.entity.sales.OrderItem firstLine(Long contractId) {
+        @SuppressWarnings("unchecked")
+        List<Number> itemIds = em.createNativeQuery("select i.id from order_items i join contracts c"
+                        + " on c.order_id = i.order_id where c.id = :c order by i.line_no")
+                .setParameter("c", contractId).getResultList();
+        return em.find(vn.vfl.crm.entity.sales.OrderItem.class, itemIds.get(0).longValue());
+    }
+
+    /**
+     * Freezes the package a BẢO LƯU contract just created, over the dates chosen on the screen (else the
+     * suggestion: from the import day, 30 days). Anything that stops it becomes a note, never a failed group:
+     * the contract and its money are already right.
+     */
+    private String freezeNew(Long contractId, Draft d,
+                             vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction a, boolean depositOnly,
+                             String contractNo) {
+        if (a != null && Boolean.TRUE.equals(a.skip())) return "Sheet ghi BẢO LƯU — đã chọn không bảo lưu.";
+        if (depositOnly) return "Sheet ghi BẢO LƯU — mới thu cọc, chưa bảo lưu gói.";
+        var sug = d.suggestion;
+        String from = pick(a == null ? null : a.freezeFrom(), sug == null ? null : sug.freezeFrom());
+        String to = pick(a == null ? null : a.freezeTo(), sug == null ? null : sug.freezeTo());
+        if (from == null || to == null) return "Sheet ghi BẢO LƯU — chưa có ngày, bảo lưu ở màn Đơn phí dịch vụ.";
+        OffsetDateTime start = startOfDay(from), end = startOfDay(to);
+        if (start == null || end == null || !end.isAfter(start)) {
+            return "Sheet ghi BẢO LƯU — ngày bảo lưu không hợp lệ (" + from + " → " + to + "), chưa bảo lưu.";
+        }
+        var fresh = memberships.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(
+                vn.vfl.crm.config.TenantContext.getCurrentTenantId(), firstLine(contractId).getId()).getFirst();
+        if (!"active".equals(fresh.getStatus())) {
+            return "Sheet ghi BẢO LƯU — gói " + fresh.getMembershipNo() + " đang " + fresh.getStatus()
+                    + ", chưa bảo lưu được; bảo lưu ở màn Đơn phí dịch vụ.";
+        }
+        var f = freezes.recordFromImport(fresh.getId(), start, end, null, NOTE + " — HĐ " + contractNo + " ghi BẢO LƯU");
+        return "Đã bảo lưu gói " + fresh.getMembershipNo() + " " + from + " → " + to + " (#" + f.getId() + ").";
     }
 
     /** "Use the file version" for an existing contract: the file's sellers replace the contract's. */

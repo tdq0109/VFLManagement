@@ -323,9 +323,19 @@ public class ChangeRequestService {
                 boolean free = freeUses != null
                         && freeUses.isFree(tenantId, cmd.getMembershipId(), FreeServiceUses.TRANSFER, null);
                 if (free) proposal.put(FREE_SERVICE_USE, true);
+                /* 15/12/2026: no fee typed and Cài đặt gói charges transfers → the fee is the price of the
+                   transfer service-fee product. */
                 if (!free && chinhSach.feeApplies() && cmd.getTransferFeeAmount() == null) {
-                    throw new FieldValidationException("transferFeeAmount",
-                            "Chuyển nhượng có thu phí: nhập phí (0 nếu miễn phí).");
+                    var sp = phiYeuCau == null ? java.util.Optional.<vn.vfl.crm.entity.product.ProductVersion>empty()
+                            : phiYeuCau.sanPhamPhi(tenantId,
+                                    vn.vfl.crm.service.sales.PhiYeuCauService.LOAI_CHUYEN_NHUONG, branchId);
+                    if (sp.isEmpty() || sp.get().getListPriceGross() == null) {
+                        throw new FieldValidationException("transferFeeAmount",
+                                "Chuyển nhượng có thu phí nhưng công ty chưa khai sản phẩm phí chuyển nhượng"
+                                        + " (Sản phẩm › Phí dịch vụ).");
+                    }
+                    cmd.setTransferFeeAmount(sp.get().getListPriceGross());
+                    cmd.setTransferFeeReason("Phí dịch vụ chuyển nhượng");
                 }
                 if (cmd.getNewRecipient() != null) {
                     /* Người nhận mới: tạo hồ sơ khách ở CLB bán gói, cùng transaction với yêu

@@ -242,8 +242,8 @@ class ChangeRequestServiceTest {
     }
 
     @Test
-    @DisplayName("P05 có thu phí: gửi chuyển nhượng thiếu phí bị từ chối NGAY lúc gửi")
-    void coThuPhiThiBatBuocNhapPhi() {
+    @DisplayName("charged transfers without a transfer fee product are refused when sent")
+    void chargedTransferNeedsFeeProduct() {
         given(transferPolicyProvider.forTenant(any())).willReturn(Optional.of(
                 new vn.vfl.crm.service.membership.transfer.TransferPolicy(false,
                         vn.vfl.crm.service.membership.transfer.TransferPolicy.FutureBookingHandling.LEAVE_WITH_OUTGOING,
@@ -253,8 +253,30 @@ class ChangeRequestServiceTest {
 
         assertThatThrownBy(() -> service.submit(cmd))
                 .isInstanceOf(FieldValidationException.class)
-                .hasMessageContaining("nhập phí");
+                .satisfies(e -> assertThat(((FieldValidationException) e).getErrors()).containsKey("transferFeeAmount"));
         verify(changeRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("charged transfers take the transfer fee product's price when no fee is typed")
+    void chargedTransferPricedFromFeeProduct() {
+        given(transferPolicyProvider.forTenant(any())).willReturn(Optional.of(
+                new vn.vfl.crm.service.membership.transfer.TransferPolicy(false,
+                        vn.vfl.crm.service.membership.transfer.TransferPolicy.FutureBookingHandling.LEAVE_WITH_OUTGOING,
+                        true)));
+        ProductVersion fee = ProductVersion.builder().listPriceGross(new java.math.BigDecimal("500000")).build();
+        given(phiYeuCau.sanPhamPhi(eq(TENANT), eq("transfer"), any())).willReturn(Optional.of(fee));
+        given(customerRepository.findByTenantIdAndId(TENANT, 901L))
+                .willReturn(Optional.of(Customer.builder().id(901L).fullName("Nguoi nhan").build()));
+        ChangeRequestSubmitCommand cmd = transferCommand();
+        cmd.setNewCustomerId(901L);
+
+        service.submit(cmd);
+
+        ArgumentCaptor<MembershipChangeRequest> saved = ArgumentCaptor.forClass(MembershipChangeRequest.class);
+        verify(changeRequestRepository).save(saved.capture());
+        assertThat(saved.getValue().getTransferFeeAmount()).isEqualByComparingTo("500000");
+        assertThat(saved.getValue().getTransferFeeReason()).isEqualTo("Phí dịch vụ chuyển nhượng");
     }
 
     @Test

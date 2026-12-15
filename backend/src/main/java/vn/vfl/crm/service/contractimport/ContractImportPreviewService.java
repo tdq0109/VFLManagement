@@ -124,6 +124,9 @@ public class ContractImportPreviewService {
     // One row
     // ---------------------------------------------------------------------------------------------------------
 
+    /** Freeze length for a contract the sheet marks BẢO LƯU (no dates in the sheet). */
+    static final int FREEZE_DAYS = 30;
+
     private Draft check(ImportRow r, Context ctx) {
         Draft d = new Draft(r);
         String card = norm(r.cardType());
@@ -146,7 +149,19 @@ public class ContractImportPreviewService {
         else if (!status.equals("KICH HOAT") && !status.equals("BAO LUU")) {
             d.error("Trạng thái \"" + r.contractStatus().trim() + "\" chưa nhập được — chỉ nhập KÍCH HOẠT.");
         } else if (status.equals("BAO LUU")) {
-            d.warn("Gói đang bảo lưu theo sheet: nhập xong thì bảo lưu gói trên app.");
+            if (d.change == null) {
+                /* 15/12/2026: the new package is frozen right after the import. The sheet has no freeze dates:
+                   from the import day, 30 days (end exclusive), editable on the screen. */
+                d.change = "freeze";
+                LocalDate today = LocalDate.now(vn.vfl.crm.service.membership.freeze.LuatBaoLuu.GIO_CLB);
+                d.suggestion = new ContractImportViews.Suggestion(null, today.toString(),
+                        today.plusDays(FREEZE_DAYS).toString(), null);
+                d.warn("Gói đang bảo lưu theo sheet: nhập xong tự bảo lưu gói từ " + today + ", " + FREEZE_DAYS
+                        + " ngày (sửa ngày trên màn).");
+            } else {
+                d.warn("Gói đang bảo lưu theo sheet: hợp đồng nâng cấp không tự bảo lưu — bảo lưu ở màn Đơn phí"
+                        + " dịch vụ.");
+            }
         }
 
         if (date(r.soldOn()) == null) d.error("Thiếu hoặc sai ngày bán (cột DD/MM/YYYY).");

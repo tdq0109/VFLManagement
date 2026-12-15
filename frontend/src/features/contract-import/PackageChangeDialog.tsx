@@ -6,8 +6,9 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { useEnterChuyenO } from '@/lib/hooks/useEnterChuyenO';
 import type { PreviewRow, ProductOption, RowAction } from './types';
 
-/* The package change of one row (fee CN / NC / BL, UPGRADE contract): which package, and the recipient / new
-   package / freeze dates. Nothing chosen = the suggestion; "money only" = record the row's money, no change. */
+/* The package change of one row (fee CN / NC / BL, UPGRADE contract, contract marked BẢO LƯU): which package,
+   and the recipient / new package / freeze dates. Nothing chosen = the suggestion; "money only" = record the
+   row's money, no change. A BẢO LƯU contract freezes the package it creates, so only the dates are asked. */
 export function PackageChangeDialog({
   row,
   action,
@@ -34,6 +35,7 @@ export function PackageChangeDialog({
     freezeTo: action?.freezeTo ?? sug.freezeTo ?? '',
   });
   const upgradeFee = row.change === 'upgrade' && row.kind === 'fee';
+  const newPackage = row.change === 'freeze' && row.kind !== 'fee';
   const goi = (row.packages ?? []).map((p) => ({
     giaTri: p.id,
     nhan: `${p.membershipNo} · ${p.productName}`,
@@ -71,20 +73,24 @@ export function PackageChangeDialog({
             onChange={(v) => setSkip(v === 'skip')}
             options={[
               { value: 'apply', label: t('contractImport.change.apply') },
-              { value: 'skip', label: t('contractImport.change.skip') },
+              { value: 'skip', label: newPackage ? t('contractImport.change.noFreeze') : t('contractImport.change.skip') },
             ]}
           />
           {skip ? null : (
             <>
-              <FormField label={t(`contractImport.change.package.${row.change}`)} htmlFor={`goi-${row.rowNo}`} required>
-                <ChonMot
-                  id={`goi-${row.rowNo}`}
-                  muc={goi}
-                  giaTri={a.membershipId ?? ''}
-                  onChange={(v) => set({ membershipId: v ?? '' })}
-                  placeholder={t('contractImport.change.pickPackage')}
-                />
-              </FormField>
+              {newPackage ? (
+                <p className="text-sm text-muted">{t('contractImport.change.freezeNewHint')}</p>
+              ) : (
+                <FormField label={t(`contractImport.change.package.${row.change}`)} htmlFor={`goi-${row.rowNo}`} required>
+                  <ChonMot
+                    id={`goi-${row.rowNo}`}
+                    muc={goi}
+                    giaTri={a.membershipId ?? ''}
+                    onChange={(v) => set({ membershipId: v ?? '' })}
+                    placeholder={t('contractImport.change.pickPackage')}
+                  />
+                </FormField>
+              )}
               {row.change === 'transfer' ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <FormField label={t('contractImport.change.recipientName')} htmlFor={`nn-${row.rowNo}`} required>
@@ -178,6 +184,13 @@ export function changeSummary(
   row: PreviewRow,
   action: RowAction | undefined,
 ): string {
+  if (row.change === 'freeze' && row.kind !== 'fee') {
+    if (action?.skip) return t('contractImport.change.noFreeze');
+    return t('contractImport.change.will.freezeNew', {
+      from: action?.freezeFrom ?? row.suggestion?.freezeFrom ?? '—',
+      to: action?.freezeTo ?? row.suggestion?.freezeTo ?? '—',
+    });
+  }
   if (action?.skip) return t('contractImport.change.moneyOnly');
   const id = action?.membershipId ?? row.suggestion?.membershipId;
   const p = (row.packages ?? []).find((x) => x.id === id);
