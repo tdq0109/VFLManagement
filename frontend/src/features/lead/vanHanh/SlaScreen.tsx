@@ -7,9 +7,10 @@ import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProv
 import { useT } from '@/components/shell/NgonNguProvider';
 import { Button, Card, FormField, HopThoai, Pill, QueryState, Table, Td, Th } from '@/components/ui';
 import { hasMinRole } from '@/lib/auth/permissions';
-import { fmtDateTime } from '@/lib/format';
+import { fmtDateTime, normalize } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ChiaBaiModal } from '../components/ChiaBaiModal';
+import { nguoiPhuTrachCua } from '../flow';
 import { LeadDetailDrawer } from '../components/LeadDetailDrawer';
 import { StagePill } from '../components/NhanLead';
 import { useDanhMucLead } from '../hooks/useLead';
@@ -49,15 +50,15 @@ export function SlaScreen() {
   }, [q.data]);
 
   const items = useMemo(() => {
-    const s = search.trim().toLowerCase();
+    const s = normalize(search);
     return (q.data?.items ?? []).filter(
       (i) =>
         (loc === 'tat-ca' || i.loai === loc) &&
         (!chiNang || i.mucDo === 'critical') &&
         (!s ||
-          i.khachTen.toLowerCase().includes(s) ||
+          normalize(i.khachTen).includes(s) ||
           (i.soDienThoai ?? '').includes(s) ||
-          (i.saleTen ?? '').toLowerCase().includes(s)),
+          normalize(i.saleTen ?? '').includes(s)),
     );
   }, [q.data, loc, chiNang, search]);
 
@@ -167,7 +168,7 @@ export function SlaScreen() {
           }}
           leadIds={chiaBai.ids}
           saleHienTai={chiaBai.saleHienTai}
-          sale={danhMuc.data?.sale ?? []}
+          nguoiNhan={nguoiPhuTrachCua(danhMuc.data)}
           onDone={() => undefined}
         />
       ) : null}

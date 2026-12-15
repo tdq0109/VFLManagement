@@ -71,6 +71,11 @@ public final class HieuSuatViews {
             List<DoanhSoTuan> theoTuan,
             Hang hang) {}
 
+    /** GET /lead/hieu-suat/quay-lai (S-30B): manual returns to an earlier step, per person who did them. */
+    public record QuayLaiTheoNguoi(String nguoiId, String hoTen, long soLan, String lanCuoi) {}
+
+    public record BaoCaoQuayLai(String ky, long tong, List<QuayLaiTheoNguoi> nguoi) {}
+
     /** PUT /lead/hieu-suat/chi-tieu — chiTieu null hoặc 0 = xoá chỉ tiêu tháng đó. */
     public record DatChiTieu(String nguoiBanId, String ky, Long chiTieu) {}
 

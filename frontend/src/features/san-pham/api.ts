@@ -1,6 +1,10 @@
 import { api } from '@/lib/api';
 import type { Paged } from '@/lib/api/types';
 import type {
+  ActivationThresholdInput,
+  ActivationThresholdResult,
+  FreeServiceUsesInput,
+  FreeServiceUsesView,
   KhuyenMai,
   KhuyenMaiInput,
   PhienBanGia,
@@ -77,6 +81,15 @@ export const sanPhamApi = {
     return api.get<SanPham>(`${BASE}/${id}`);
   },
 
+  /** Free transfer / upgrade / freeze uses of a membership or PT product. */
+  freeServiceUses(id: string): Promise<FreeServiceUsesView> {
+    return api.get<FreeServiceUsesView>(`${BASE}/${id}/free-service-uses`);
+  },
+
+  setFreeServiceUses(id: string, input: FreeServiceUsesInput): Promise<FreeServiceUsesView> {
+    return api.put<FreeServiceUsesView>(`${BASE}/${id}/free-service-uses`, input);
+  },
+
   create(input: SanPhamInput): Promise<SanPham> {
     return api.post<SanPham>(BASE, input);
   },
@@ -85,6 +98,10 @@ export const sanPhamApi = {
     return api.put<SanPham>(`${BASE}/${id}`, input);
   },
 
+  /** S-15: set the activation threshold of many products at once; products that cannot take it are skipped. */
+  setActivationThreshold(input: ActivationThresholdInput): Promise<ActivationThresholdResult> {
+    return api.put<ActivationThresholdResult>(`${BASE}/activation-threshold`, input);
+  },
   doiTrangThai(id: string, trangThai: SanPhamStatus): Promise<SanPham> {
     return api.patch<SanPham>(`${BASE}/${id}/trang-thai`, { trangThai });
   },

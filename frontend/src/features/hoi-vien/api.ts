@@ -1,6 +1,9 @@
 import { api } from '@/lib/api';
 import type { Paged } from '@/lib/api/types';
 import type {
+  BulkExtension,
+  BulkExtensionInput,
+  BulkExtensionPreview,
   ChangeDecisionCommand,
   ChangeRequestSubmitCommand,
   ConfirmedOrderOption,
@@ -139,6 +142,7 @@ interface MembershipWire {
   membershipNo: string;
   orderItemId?: string | number | null;
   productName: string;
+  productType?: string | null;
   status?: string | null;
   activatedAt?: string | null;
   validFrom?: string | null;
@@ -207,7 +211,7 @@ interface EligibilityWire {
   allowedActions?: Record<string, { allowed: boolean; reason?: string | null }> | null;
 }
 
-interface FreezeWire {
+export interface FreezeWire {
   id: string | number;
   membershipId: string | number;
   startsAt: string;
@@ -250,7 +254,7 @@ function mapPhi(wire: PhiWire): DonPhiYeuCau | undefined {
 
 const LY_DO_GIA_HAN = new Set<string>(['den-bu', 'cham-soc', 'mua-them', 'khac']);
 
-interface ChangeRequestWire {
+export interface ChangeRequestWire {
   id: string | number;
   membershipId: string | number;
   requestType: string;
@@ -280,6 +284,11 @@ interface ChangeRequestWire {
   feeOrderNo?: string | null;
   feeTotal?: string | number | null;
   feeOutstanding?: string | number | null;
+  upgradeFeeOrderId?: string | number | null;
+  upgradeFeeOrderNo?: string | null;
+  upgradeFeeTotal?: string | number | null;
+  upgradeFeeOutstanding?: string | number | null;
+  freeServiceUse?: boolean | null;
   allowedActions?: Record<string, { allowed: boolean; reason?: string | null }> | null;
   preview?: {
     currentValidUntil?: string | null;
@@ -453,6 +462,7 @@ export function mapMembershipPackage(wire: MembershipWire): MembershipPackage {
     membershipNo: wire.membershipNo,
     orderItemId: wire.orderItemId == null ? undefined : String(wire.orderItemId),
     productName: wire.productName,
+    productType: wire.productType ?? undefined,
     status: mapPackageStatus(wire.status),
     activatedAt: wire.activatedAt ?? undefined,
     validFrom: wire.validFrom ?? undefined,
@@ -536,7 +546,7 @@ function mapEligibility(wire: EligibilityWire): MembershipEligibility {
   };
 }
 
-function mapFreeze(wire: FreezeWire): MembershipFreeze {
+export function mapFreeze(wire: FreezeWire): MembershipFreeze {
   const status =
     wire.status === 'requested' || wire.status === 'approved' || wire.status === 'rejected' || wire.status === 'cancelled'
       ? wire.status
@@ -578,7 +588,7 @@ function mapChangeStatus(value: string): MembershipChangeStatus {
   return 'unknown';
 }
 
-function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
+export function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
   return {
     id: String(wire.id),
     membershipId: String(wire.membershipId),
@@ -606,6 +616,13 @@ function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
     lyDoGiaHan: wire.extensionReason && LY_DO_GIA_HAN.has(wire.extensionReason) ? (wire.extensionReason as LyDoGiaHan) : undefined,
     soNgayGiaHan: wire.extensionDays ?? undefined,
     phi: mapPhi(wire),
+    phiNangCap: mapPhi({
+      feeOrderId: wire.upgradeFeeOrderId,
+      feeOrderNo: wire.upgradeFeeOrderNo,
+      feeTotal: wire.upgradeFeeTotal,
+      feeOutstanding: wire.upgradeFeeOutstanding,
+    }),
+    mienPhi: wire.freeServiceUse === true,
     allowedActions: Object.fromEntries(
       Object.entries(wire.allowedActions ?? {}).map(([key, value]) => [key, { allowed: value.allowed, reason: value.reason ?? undefined }]),
     ),
@@ -848,7 +865,22 @@ export const hoiVienApi = {
     const wire = unwrap(await api.get<ApiEnvelope<SpringPageWire<MembershipWire>>>(`${PACKAGE_BASE}/expiring-soon`, { query: { withinDays, page: page - 1, size: pageSize } }));
     return mapSpringPage(wire, mapMembershipPackage);
   },
+  /* Bulk extension (bug log #40), admin only. */
+  bulkExtensionPreview(input: BulkExtensionInput): Promise<BulkExtensionPreview> {
+    return api.post<BulkExtensionPreview>(`${BULK_EXTENSION_BASE}/preview`, input);
+  },
+  runBulkExtension(input: BulkExtensionInput): Promise<BulkExtension> {
+    return api.post<BulkExtension>(BULK_EXTENSION_BASE, input);
+  },
+  bulkExtensions(page: number, pageSize: number): Promise<Paged<BulkExtension>> {
+    return api.get<Paged<BulkExtension>>(BULK_EXTENSION_BASE, { query: { page, pageSize } });
+  },
+  revertBulkExtension(id: string, reason: string): Promise<BulkExtension> {
+    return api.post<BulkExtension>(`${BULK_EXTENSION_BASE}/${id}/revert`, { reason });
+  },
 };
+
+const BULK_EXTENSION_BASE = '/v1/bulk-extensions';
 
 export function isHoiVienProfileStatus(status: HoiVien['trangThai']): status is HoiVienProfileStatus {
   return status === 'dang-hoat-dong' || status === 'bi-khoa' || status === 'luu-tru';

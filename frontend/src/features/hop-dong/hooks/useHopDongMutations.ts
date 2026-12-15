@@ -12,6 +12,7 @@ import {
   type HopDong,
   type HopDongInput,
   type KyTraGopNhap,
+  type OnlineProvider,
   type ThanhToanInput,
 } from '../types';
 import type { KetQuaXacNhanThanhToan } from '../giaHopDong';
@@ -257,4 +258,30 @@ export function useLuuLichTraGop() {
       onError: baoLoi,
     }),
   );
+}
+
+/** Tạo link / QR VNPAY hoặc MoMo cho khách (V82). Chưa ghi gì vào sổ: tiền về mới ghi phiếu thu. */
+export function useCreateOnlinePayment() {
+  const baoLoi = useBaoLoiGhi();
+  return useMutation({
+    mutationFn: (vars: { id: string; amount: number; provider: OnlineProvider }) =>
+      hopDongApi.createOnlinePayment(vars.id, vars.amount, vars.provider),
+    onError: baoLoi,
+  });
+}
+
+/** Cổng đã báo tiền về → ghi phiếu thu BN-. Khoá là mã giao dịch nên gọi lại không ghi hai lần. */
+export function useRecordOnlineReceipt() {
+  const luu = useLuuVaLamMoi();
+  const baoLoi = useBaoLoiGhi();
+  const t = useT();
+  return useMutation({
+    mutationFn: (vars: { id: string; txnRef: string; amount: number }) =>
+      hopDongApi.recordOnlineReceipt(vars.id, vars.txnRef),
+    onSuccess: async (hd: HopDong, vars) => {
+      await luu(hd);
+      toast.ok(t('hopDong.daGhiNhan', { soTien: money(vars.amount) }));
+    },
+    onError: baoLoi,
+  });
 }

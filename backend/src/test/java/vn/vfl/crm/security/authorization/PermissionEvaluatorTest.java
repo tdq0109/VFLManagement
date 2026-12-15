@@ -398,4 +398,52 @@ class PermissionEvaluatorTest {
                     .doesNotContain("LEAD_VIEW");
         }
     }
+
+    @Nested
+    @DisplayName("Role held at tenant level and at a branch")
+    class RoleAtBothLevels {
+
+        private TenantUserPrincipal directorAtBoth(Set<String> tenantRoles) {
+            return new TenantUserPrincipal(
+                    USER_ID, "director", null, true,
+                    List.of(), TENANT_ID, "VFL",
+                    Set.of("DIRECTOR"), Set.of(),
+                    Map.of(BRANCH_Q1, Set.of("DIRECTOR")),
+                    false, Set.of(), tenantRoles);
+        }
+
+        @Test
+        @DisplayName("Session listing the tenant roles keeps the tenant-wide grant")
+        void tenantRolesClaimGrantsTenantWide() {
+            stubRolePermissions("DIRECTOR", "RECONCILIATION_VIEW");
+            TenantUserPrincipal principal = directorAtBoth(Set.of("DIRECTOR"));
+
+            assertThat(evaluator.hasPermission(principal, "RECONCILIATION_VIEW", null)).isTrue();
+            assertThat(evaluator.hasPermission(principal, "RECONCILIATION_VIEW", BRANCH_Q7)).isTrue();
+            assertThat(evaluator.resolveEffectiveGrants(principal))
+                    .anyMatch(g -> g.permissionCode().equals("RECONCILIATION_VIEW")
+                            && g.scopeLevel() == ScopeLevel.TENANT);
+        }
+
+        @Test
+        @DisplayName("Branch-only role stays branch-only even when the session lists tenant roles")
+        void branchOnlyRoleStaysBranchOnly() {
+            stubRolePermissions("DIRECTOR", "RECONCILIATION_VIEW");
+            TenantUserPrincipal principal = directorAtBoth(Set.of());
+
+            assertThat(evaluator.hasPermission(principal, "RECONCILIATION_VIEW", null)).isFalse();
+            assertThat(evaluator.hasPermission(principal, "RECONCILIATION_VIEW", BRANCH_Q1)).isTrue();
+            assertThat(evaluator.hasPermission(principal, "RECONCILIATION_VIEW", BRANCH_Q7)).isFalse();
+        }
+
+        @Test
+        @DisplayName("Older session without the claim keeps the previous inference")
+        void missingClaimKeepsInference() {
+            stubRolePermissions("DIRECTOR", "RECONCILIATION_VIEW");
+            TenantUserPrincipal principal = directorAtBoth(null);
+
+            assertThat(evaluator.hasPermission(principal, "RECONCILIATION_VIEW", null)).isFalse();
+            assertThat(evaluator.hasPermission(principal, "RECONCILIATION_VIEW", BRANCH_Q1)).isTrue();
+        }
+    }
 }

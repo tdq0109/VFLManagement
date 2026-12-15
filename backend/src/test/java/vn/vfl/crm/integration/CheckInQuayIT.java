@@ -356,8 +356,24 @@ class CheckInQuayIT {
         assertThat(chuoi("SELECT status FROM bookings WHERE id = " + xa)).isEqualTo("checked_in");
         assertThat(so("SELECT count(*) FROM booking_events WHERE booking_id = " + xa + " AND to_status = 'checked_in'"))
                 .isEqualTo(1);
+        assertThat(chuoi("SELECT reason FROM booking_events WHERE booking_id = " + xa + " AND to_status = 'checked_in'"))
+                .isEqualTo("Vào cửa tại quầy");
         assertThat(so("SELECT count(*) FROM access_visits WHERE tenant_id = " + TENANT + " AND booking_id = " + xa))
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Sổ lỗi #8: khách đến muộn quá ân hạn nhưng buổi chưa hết giờ → vẫn ghi nhận buổi PT")
+    void latePtCustomerStillCheckedIn() throws Exception {
+        clubTimeNearNoon();
+        long a = khach("Khách PT muộn", "0909971602");
+        long[] pt = goi(a, b1, "active", "now() + interval '100 day'", 12, "pt");
+        long muon = lich(a, pt, "now() - interval '30 minute'");
+
+        CheckInQuayViews.KetQua kq = quay.vaoCua(new CheckInQuayViews.VaoCua(String.valueOf(a), String.valueOf(b1), null, null));
+        assertThat(kq.ketQua()).isEqualTo("cho-vao");
+        assertThat(kq.lichPtCheckIn()).isEqualTo(String.valueOf(muon));
+        assertThat(chuoi("SELECT status FROM bookings WHERE id = " + muon)).isEqualTo("checked_in");
     }
 
     @Test

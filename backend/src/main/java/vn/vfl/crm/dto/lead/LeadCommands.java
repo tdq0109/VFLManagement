@@ -198,4 +198,8 @@ public final class LeadCommands {
     /** CRM-10. ngayDuKienChot dạng YYYY-MM-DD; giaTriDuKien = 0 là xoá ước tính. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ChuyenGiaiDoan(String giaiDoan, String lyDo, Long giaTriDuKien, String ngayDuKienChot) {}
+
+    /** S-30B: go back one step. The reason is required. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record QuayLai(String lyDo) {}
 }

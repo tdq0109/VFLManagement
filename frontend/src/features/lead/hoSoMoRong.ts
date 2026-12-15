@@ -38,6 +38,10 @@ export const O_HO_SO: readonly OHoSo[] = [
   // Cá nhân
   { khoa: 'gioiTinh', buoc: 1, nhom: 'caNhan', kieu: 'select', luaChon: ['nam', 'nu', 'khac'] },
   { khoa: 'namSinh', buoc: 1, nhom: 'caNhan', kieu: 'number', goiY: true },
+  /* The contract requires the full date of birth (HoSoKhachService), so it sits next to the birth
+     year in the always-reached Personal group instead of the collapsed pre-trial group. Still
+     step 3, so the completeness percentages do not move. */
+  { khoa: 'ngaySinh', buoc: 3, nhom: 'caNhan', kieu: 'date' },
   { khoa: 'quocTich', buoc: 1, nhom: 'caNhan', kieu: 'select', luaChon: ['Việt Nam', 'Nước ngoài'] },
   { khoa: 'khuVuc', buoc: 1, nhom: 'caNhan', kieu: 'text', goiY: true },
   { khoa: 'ngheNghiep', buoc: 2, nhom: 'caNhan', kieu: 'text', goiY: true },
@@ -59,7 +63,6 @@ export const O_HO_SO: readonly OHoSo[] = [
   { khoa: 'soThichKhac', buoc: 2, nhom: 'thoiQuen', kieu: 'text', goiY: true },
   { khoa: 'ghiChuTuVan', buoc: 2, nhom: 'thoiQuen', kieu: 'textarea', goiY: true },
   // Trước buổi tập thử
-  { khoa: 'ngaySinh', buoc: 3, nhom: 'tapThu', kieu: 'date' },
   { khoa: 'sucKhoe', buoc: 3, nhom: 'tapThu', kieu: 'text', goiY: true },
   { khoa: 'benhLy', buoc: 3, nhom: 'tapThu', kieu: 'text', goiY: true },
   { khoa: 'nguoiLienHeKhanCap', buoc: 3, nhom: 'tapThu', kieu: 'text', goiY: true },

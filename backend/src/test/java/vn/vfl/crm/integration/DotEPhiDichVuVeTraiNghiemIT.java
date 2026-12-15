@@ -233,7 +233,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
         String mai = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1).toString();
         var sua = sanPham.update(sp.id(), new SanPhamCommands.SanPhamInput("Phí chuyển nhượng", "phi-dich-vu",
                 null, 1_200_000L, 0.08, null, null, null, null, null, null, null, List.of(),
-                null, mai, null, null, null, null, null, null, null, null));
+                null, mai, null, null, null, null, null, null, null, null, null, null));
         assertThat(sua.giaNiemYet()).as("giá đang bán chưa đổi").isEqualTo(1_000_000L);
         assertThat(sua.phienBanTrangThai()).isEqualTo("dang-hieu-luc");
         assertThat(sua.phienBanNhap()).isNotNull();
@@ -336,10 +336,10 @@ class DotEPhiDichVuVeTraiNghiemIT {
     void quyenLoiDungLoai() throws Exception {
         String mbs = sanPham.create(new SanPhamCommands.SanPhamInput("Gym + lớp 3 tháng", "mbs", null, 3_000_000L, 0.08,
                 "gym-class", null, 3, null, null, 1, null, List.of(), null, null,
-                null, null, null, null, null, null, null, null)).id();
+                null, null, null, null, null, null, null, null, null, null)).id();
         String pt = sanPham.create(new SanPhamCommands.SanPhamInput("PT 8 buổi", "pt", null, 4_000_000L, 0.08,
                 null, "pt-1-1", null, 90, 8, null, null, List.of(), null, null,
-                null, null, null, null, null, null, null, null)).id();
+                null, null, null, null, null, null, null, null, null, null)).id();
         assertThat(loaiQuyenLoi(mbs)).isEqualTo("access,class");
         assertThat(loaiQuyenLoi(pt)).isEqualTo("pt");
         // Gói PT: hạn dùng = số buổi × 4 ngày, bỏ qua tháng / ngày nhập tay (8 buổi → 32 ngày).
@@ -351,13 +351,13 @@ class DotEPhiDichVuVeTraiNghiemIT {
     void goiNhieuNguoiCoQuota() throws Exception {
         String family = sanPham.create(new SanPhamCommands.SanPhamInput("Family 2 người 12 tháng", "mbs", null,
                 9_000_000L, 0.08, "gym", null, 12, null, null, 2, null, List.of(), null, null,
-                null, null, null, null, null, null, null, null)).id();
+                null, null, null, null, null, null, null, null, null, null)).id();
         String pt2 = sanPham.create(new SanPhamCommands.SanPhamInput("PT 1 kèm 2 - 12 buổi", "pt", null,
                 6_000_000L, 0.08, null, "pt-1-2", null, null, 12, 2, null, List.of(), null, null,
-                null, null, null, null, null, null, null, null)).id();
+                null, null, null, null, null, null, null, null, null, null)).id();
         String le = sanPham.create(new SanPhamCommands.SanPhamInput("Gym 1 người 1 tháng", "mbs", null,
                 500_000L, 0.08, "gym", null, 1, null, null, 1, null, List.of(), null, null,
-                null, null, null, null, null, null, null, null)).id();
+                null, null, null, null, null, null, null, null, null, null)).id();
         assertThat(quota(family)).isEqualTo("per_person");
         assertThat(quota(pt2)).isEqualTo("shared");
         assertThat(quota(le)).as("gói một người không cần chính sách quota").isNull();
@@ -376,7 +376,7 @@ class DotEPhiDichVuVeTraiNghiemIT {
     void goiPtBatBuocSoBuoi() {
         assertThatThrownBy(() -> sanPham.create(new SanPhamCommands.SanPhamInput("PT thiếu buổi", "pt", null,
                 4_000_000L, 0.08, null, "pt-1-1", 3, null, null, null, null, List.of(), null, null,
-                null, null, null, null, null, null, null, null)))
+                null, null, null, null, null, null, null, null, null, null)))
                 .isInstanceOf(ProblemException.class);
     }
 
@@ -426,12 +426,12 @@ class DotEPhiDichVuVeTraiNghiemIT {
                                                    Integer soBuoi, Integer soNgay, String tinhTu) {
         return new SanPhamCommands.SanPhamInput(ten, "ve-trai-nghiem", null, gia, 0.0, null, null,
                 null, null, null, null, null, List.of(), null, null,
-                dichVu, cachTinh, soBuoi, soNgay, tinhTu, null, null, null);
+                dichVu, cachTinh, soBuoi, soNgay, tinhTu, null, null, null, null, null);
     }
 
     private static SanPhamCommands.SanPhamInput phi(String ten, long gia, Boolean canHopDong) {
         return new SanPhamCommands.SanPhamInput(ten, "phi-dich-vu", null, gia, 0.08, null, null,
                 null, null, null, null, null, List.of(), canHopDong, null,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 }

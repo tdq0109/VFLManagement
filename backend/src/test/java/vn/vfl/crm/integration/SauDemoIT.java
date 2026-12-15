@@ -62,6 +62,7 @@ class SauDemoIT {
     @Autowired private DoiSoatThangService doiSoat;
     @Autowired private HuyPhieuThuService huy;
     @Autowired private HopDongCommandService hopDongCommand;
+    @Autowired private vn.vfl.crm.service.catalog.sanpham.SanPhamCommandService sanPhamCommand;
     @Autowired private LichPtService lichPt;
     @Autowired private LopNhomService lopNhom;
     @Autowired private BaoCaoChotNgayService baoCao;
@@ -222,6 +223,35 @@ class SauDemoIT {
     }
 
     @Test
+    @DisplayName("S-15: activation threshold by minimum amount, set in bulk; percent mode clears it")
+    void activationMinAmountInBulk() throws Exception {
+        long pv = sanPham("SP-991-NK", "membership");
+        long cheap = sanPham("SP-991-RE", "membership");
+        sql("UPDATE product_versions SET list_price_gross = 200000 WHERE id = " + cheap);
+        long hd = hopDong(khach1, pv, "HD-991-NK");
+        String productId = String.valueOf(soLong("SELECT product_id FROM product_versions WHERE id = " + pv));
+        String cheapId = String.valueOf(soLong("SELECT product_id FROM product_versions WHERE id = " + cheap));
+        lamNguoi(world.principal(TENANT, CustomerScopeFixtures.ROLE_ADMIN));
+        var empty = new vn.vfl.crm.dto.sales.HopDongViews.LuuLichTraGop(List.of());
+
+        var result = sanPhamCommand.setActivationThreshold(new vn.vfl.crm.dto.sanpham.SanPhamCommands
+                .ActivationThresholdInput(List.of(productId, cheapId), "amount", 300_000L, null));
+        assertThat(result.updated()).isEqualTo(1);
+        assertThat(result.skipped()).extracting(vn.vfl.crm.dto.sanpham.SanPhamViews.SkippedProduct::productId)
+                .as("the minimum amount is above this product's price").containsExactly(cheapId);
+        assertThat(hopDongCommand.luuLichTraGop(hd, empty).nguongPhatHanh()).isEqualTo(300_000L);
+
+        sanPhamCommand.setActivationThreshold(new vn.vfl.crm.dto.sanpham.SanPhamCommands
+                .ActivationThresholdInput(List.of(productId), "percent", null, 50));
+        assertThat(soLong("SELECT count(*) FROM product_versions WHERE activation_min_amount IS NOT NULL AND id = " + pv))
+                .isZero();
+        assertThat(hopDongCommand.luuLichTraGop(hd, empty).nguongPhatHanh()).isEqualTo(500_000L);
+
+        assertThatThrownBy(() -> sanPhamCommand.setActivationThreshold(new vn.vfl.crm.dto.sanpham.SanPhamCommands
+                .ActivationThresholdInput(List.of(), "amount", null, null))).isInstanceOf(ProblemException.class);
+    }
+
+    @Test
     @DisplayName("03/11 đặt cọc / trả góp: ngưỡng theo % của gói, lịch kỳ góp (kiểm tổng, tình trạng), quá hạn báo Sale")
     void datCocTraGop() throws Exception {
         long pv = sanPham("SP-991-TG", "membership");
@@ -309,7 +339,7 @@ class SauDemoIT {
     // ═══════════════════════════════ PTB-02 loại hình ═══════════════════════════════
 
     @Test
-    @DisplayName("PTB-02: buổi tặng trừ vào số buổi tặng của gói; hết buổi tặng thì chặn")
+    @DisplayName("PTB-02: gift sessions are booked first, then paid sessions of the package")
     void buoiTang() throws Exception {
         long pv = sanPham("PT-991", "pt_package");
         long[] g = goi(khach1, pv, "now() + interval '60 day'", 10, 1);
@@ -326,16 +356,19 @@ class SauDemoIT {
         assertThat(goiPt.buoiTang()).isEqualTo(1);
         assertThat(goiPt.buoiTangConLai()).isEqualTo(1);
 
+        // Staff ask for a paid session, the server still uses the gift one first.
         var buoi = lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
-                mai.atTime(9, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "tang"));
+                mai.atTime(9, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "goi"));
         assertThat(buoi.loaiBuoi()).isEqualTo("tang");
-        assertThatThrownBy(() -> lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
-                mai.atTime(11, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, "tang")))
-                .hasMessageContaining("buổi tặng");
-        // Buổi trong gói vẫn đặt được.
+        // Gift sessions used up: the next booking takes a paid session.
         assertThat(lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
                 mai.atTime(13, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, null)).loaiBuoi())
                 .isEqualTo("goi");
+        // Cancelling the gift booking gives the gift session back.
+        lichPt.huy(buoi.id(), new LichPtViews.GhiChu("CLB đổi lịch HLV", true));
+        assertThat(lichPt.datLich(new LichPtViews.DatLich(String.valueOf(g[3]), null, String.valueOf(hlv),
+                mai.atTime(15, 0).atZone(VN).toOffsetDateTime().toString(), 60, null, null, null)).loaiBuoi())
+                .isEqualTo("tang");
     }
 
     // ═══════════════════════════════ CLS-01…03 ═══════════════════════════════

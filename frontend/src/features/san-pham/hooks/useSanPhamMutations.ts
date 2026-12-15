@@ -6,6 +6,7 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { invalidateAffected, keys } from '@/lib/query/keys';
 import { sanPhamApi } from '../api';
 import type {
+  ActivationThresholdInput,
   KhuyenMai,
   KhuyenMaiInput,
   SanPham,
@@ -26,6 +27,21 @@ export function useCreateSanPham() {
       onSuccess: async () => {
         await invalidateAffected(qc, 'sanPhamThayDoi');
         toast.ok(t('sanPham.daThem'));
+      },
+      onError: baoLoi,
+    }),
+  );
+}
+
+/** S-15: bulk activation threshold. Field errors stay on the dialog; other errors go to a toast. */
+export function useSetActivationThreshold() {
+  const qc = useQueryClient();
+  const baoLoi = useBaoLoiGhi();
+  return useMotLuot(
+    useMutation({
+      mutationFn: (input: ActivationThresholdInput) => sanPhamApi.setActivationThreshold(input),
+      onSuccess: async () => {
+        await invalidateAffected(qc, 'sanPhamThayDoi');
       },
       onError: baoLoi,
     }),

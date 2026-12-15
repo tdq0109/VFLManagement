@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.vfl.crm.dto.sanpham.SanPhamCommands;
 import vn.vfl.crm.dto.sanpham.SanPhamViews;
+import vn.vfl.crm.dto.product.FreeServiceUsesViews;
+import vn.vfl.crm.service.catalog.product.FreeServiceUsesProductService;
 import vn.vfl.crm.service.catalog.sanpham.SanPhamCommandService;
 import vn.vfl.crm.service.catalog.sanpham.SanPhamQueryService;
 
@@ -37,10 +39,13 @@ public class SanPhamController {
 
     private final SanPhamQueryService queries;
     private final SanPhamCommandService commands;
+    private final FreeServiceUsesProductService freeServiceUses;
 
-    public SanPhamController(SanPhamQueryService queries, SanPhamCommandService commands) {
+    public SanPhamController(SanPhamQueryService queries, SanPhamCommandService commands,
+                             FreeServiceUsesProductService freeServiceUses) {
         this.queries = queries;
         this.commands = commands;
+        this.freeServiceUses = freeServiceUses;
     }
 
     /* ───────────── Đọc ───────────── */
@@ -106,6 +111,25 @@ public class SanPhamController {
     public SanPhamViews.SanPham update(@PathVariable String id,
                                        @RequestBody SanPhamCommands.SanPhamInput input) {
         return commands.update(id, input);
+    }
+
+    /** Free transfer / upgrade / freeze uses of a membership or PT product; empty = company setting. */
+    @GetMapping("/{id}/free-service-uses")
+    public FreeServiceUsesViews.View freeServiceUses(@PathVariable String id) {
+        return freeServiceUses.get(id);
+    }
+
+    @PutMapping("/{id}/free-service-uses")
+    public FreeServiceUsesViews.View setFreeServiceUses(@PathVariable String id,
+                                                        @RequestBody FreeServiceUsesViews.Input input) {
+        return freeServiceUses.set(id, input);
+    }
+
+    /** S-15: set the activation threshold (minimum amount or percentage) of many products at once. */
+    @PutMapping("/activation-threshold")
+    public SanPhamViews.ActivationThresholdResult setActivationThreshold(
+            @RequestBody SanPhamCommands.ActivationThresholdInput input) {
+        return commands.setActivationThreshold(input);
     }
 
     /**

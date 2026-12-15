@@ -125,9 +125,8 @@ public class PermissionEvaluator {
         //    only at the branch where they're assigned. If they're ALSO tenant-level, the
         //    tenant-level path catches them already (since the permission would be in the flat set).
 
-        // Tenant-level roles: roles present in principal.roles that are NOT in any branch's role set
-        Set<String> tenantLevelRoles = new HashSet<>(allRoleCodes);
-        tenantLevelRoles.removeAll(branchOnlyRoleCodes);
+        // Tenant-level roles: from the session when it carries them, else the inference above.
+        Set<String> tenantLevelRoles = tenantLevelRoles(principal, allRoleCodes, branchOnlyRoleCodes);
 
         // Check tenant-level roles for the permission
         for (String roleCode : tenantLevelRoles) {
@@ -217,8 +216,7 @@ public class PermissionEvaluator {
         if (branchRoles != null) {
             branchRoles.values().forEach(branchOnlyRoleCodes::addAll);
         }
-        Set<String> tenantLevelRoles = new HashSet<>(allRoleCodes);
-        tenantLevelRoles.removeAll(branchOnlyRoleCodes);
+        Set<String> tenantLevelRoles = tenantLevelRoles(principal, allRoleCodes, branchOnlyRoleCodes);
 
         // Tenant-level grants
         for (String roleCode : tenantLevelRoles) {
@@ -307,6 +305,25 @@ public class PermissionEvaluator {
     // ═══════════════════════════════════════════════════════════════
     // INTERNAL
     // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * Roles that grant at tenant level. Sessions issued since the {@code tenantRoles} claim carry the
+     * exact list from {@code tenant_user_roles}, so a role held both at tenant level and at a branch
+     * (e.g. DIRECTOR for the company and for one club) keeps its tenant-wide grants. Older sessions
+     * fall back to "held in no branch", which dropped such a role to branch-only.
+     */
+    private static Set<String> tenantLevelRoles(TenantUserPrincipal principal, Set<String> allRoleCodes,
+                                                Set<String> branchRoleCodes) {
+        Set<String> exact = principal.getTenantRoles();
+        if (exact != null) {
+            Set<String> out = new HashSet<>(exact);
+            out.retainAll(allRoleCodes);
+            return out;
+        }
+        Set<String> inferred = new HashSet<>(allRoleCodes);
+        inferred.removeAll(branchRoleCodes);
+        return inferred;
+    }
 
     /**
      * Load role→permission mappings from DB for the given role codes.

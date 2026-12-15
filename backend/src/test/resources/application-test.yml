@@ -75,6 +75,11 @@ crm:
       enabled: false
     # V73: tự mở / đóng ca thu ngân cho MỌI CLB đang hoạt động — giữa bộ IT nó mở ca ở CLB của fixture khác.
     # IT gọi thẳng CashSessionAutomation khi cần.
+    # V84: gửi thông báo đẩy và nhắc nhật ký theo lịch — IT gọi thẳng service khi cần.
+    push:
+      enabled: false
+    work-log-reminder:
+      enabled: false
     cash-session:
       enabled: false
       # Giờ mở = giờ đóng: không có khung "trong giờ", để IT không phụ thuộc giờ chạy (thu tiền mặt khi
@@ -90,6 +95,10 @@ app:
     refresh-token-expiry-days: 7
   cors:
     allowed-origins: http://localhost:3000
+  # Test-only VAPID key pair (not used anywhere else), so IT can save push subscriptions and queue messages.
+  push:
+    vapid-public-key: BMEcAeIyatGVnKBHBXC3ksvxsBhIDSW_8aweyeszI1RgGbLled8bSpBhUG3W7ldEcX6BVmyVj1A_Odwo6TzyS8U
+    vapid-private-key: ZmRLP9NgODjeGywrxF9JIzMqz78WMzYEKPGNDIHP5gI
 
 logging:
   level:

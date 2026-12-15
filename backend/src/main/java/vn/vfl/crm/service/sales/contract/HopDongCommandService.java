@@ -165,7 +165,7 @@ public class HopDongCommandService {
         if (req.getNewCustomer() != null) {
             taoKhachVaLeadMoi(req);
         }
-        /* Hotfix 03/12: a contract needs party B's full personal details (emergency contact optional). */
+        /* A contract needs party B's name and phone; other details may come later (Business 14/12). */
         hoSoKhach.kiemDuThongTinHopDong(req.getCustomerId() == null ? null
                 : customerRepository.findByTenantIdAndId(tenantId, req.getCustomerId()).orElse(null));
         taoNguoiThamGiaMoi(req);
@@ -174,6 +174,7 @@ public class HopDongCommandService {
            thành công (ContractPaymentConfirmationService / PaymentService → LeadService.markWon), và
            doanh thu của lead là phiếu thu của đơn gắn nó (LeadHieuSuatService). Đặt SAU vân tay
            chống lặp để bấm lại cùng khoá vẫn khớp. */
+        boolean fromLead = req.getLeadId() != null;
         if (req.getLeadId() == null && req.getNewCustomer() == null) {
             var mo = queryService.timLeadDangMo(tenantId, req.getCustomerId(), req.getBranchId());
             if (mo != null) req.setLeadId(mo.getId());
@@ -187,7 +188,9 @@ public class HopDongCommandService {
 
         /* 30/10: sale bán (tối đa 2, chia đều). Kiểm sau khi đơn đã gắn lead — lead có thể vừa được tạo
            (khách mới) hoặc tự gắn (lead đang mở). Sai thì cả lệnh lùi. */
-        saleBan.ghi(tenantId, o.getId(), saleBan.chuanHoa(tenantId, o, req.getSaleBanIds()));
+        List<Long> nguoiBan = saleBan.chuanHoa(tenantId, o, req.getSaleBanIds(), true);
+        saleBan.ghi(tenantId, o.getId(), nguoiBan);
+        logSellerOverride(tenantId, o, fromLead, nguoiBan);
 
         Contract c = contractRepository.save(Contract.builder()
                 .tenant(o.getTenant())
@@ -268,7 +271,7 @@ public class HopDongCommandService {
         Long orderId = o.getId();
         /* 30/10: kiểm sale bán theo lead của đơn TRƯỚC khi thay dòng, rồi xoá bản cũ (khoá ngoại tới
            order_items) và ghi lại cho dòng mới. */
-        List<Long> saleBanMoi = saleBan.chuanHoa(principal.getActiveTenantId(), o, req.getSaleBanIds());
+        List<Long> saleBanMoi = saleBan.chuanHoa(principal.getActiveTenantId(), o, req.getSaleBanIds(), true);
         saleBan.xoa(principal.getActiveTenantId(), orderId);
         orderService.thayDong(orderId, req);
         saleBan.ghi(principal.getActiveTenantId(), orderId, saleBanMoi);
@@ -599,6 +602,60 @@ public class HopDongCommandService {
         return queryService.detail(contractId);
     }
 
+    /** One payment of an imported contract: amount (VND), DB method (cash | bank_transfer | card), date, note. */
+    public record KhoanNhap(long soTien, String phuongThuc, OffsetDateTime ngayThu, String ghiChu, String khoa) {}
+
+    /**
+     * Contract import (sheet "DOANH SỐ", chủ repo 14/12): finishes a freshly created quote as the sale that
+     * already happened — sheet contract number, discount approved by the import (audited), sale confirmed and signed on
+     * paper on the sale date (no PDF; "Phát hành lại" prints one later), one receipt per sheet payment,
+     * confirmed by the import. Confirming grants and activates the packages from their start dates; a
+     * deposit-only contract stays partly paid. Needs PAYMENT_COLLECT at the club like any receipt.
+     */
+    @Transactional
+    public void hoanTatTuLenhNhap(Long contractId, String soHopDong, OffsetDateTime ngayBan, List<KhoanNhap> khoan,
+                                  String ghiChuNhap) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        Order o = c.getOrder();
+        String truoc = c.getWorkflowStatus();
+        if (!ContractWorkflow.DRAFT.equals(truoc)) {
+            throw new StateConflictException("INVALID_TRANSITION", "Hợp đồng nhập phải còn là báo giá.");
+        }
+        if (soHopDong != null && !soHopDong.isBlank()) c.setContractNo(soHopDong.trim());
+        duyetGiamTay.approveFromImport(principal.getActiveTenantId(), o.getId(), principal.getUserId(), ghiChuNhap);
+
+        o.setStatus("confirmed");
+        o.setSoldAt(ngayBan);
+        orderRepository.save(o);
+        c.setConfirmedAt(ngayBan);
+        c.setIssuedAt(ngayBan);
+        c.setSignedAt(ngayBan);
+        c.setSignatureMode("paper");
+        c.setWorkflowStatus(ContractWorkflow.AWAITING_PAYMENT);
+        c.setStatus(ContractWorkflow.documentStatusFor(ContractWorkflow.AWAITING_PAYMENT));
+        c.setUpdatedBy(principal.getUserId());
+        contractRepository.saveAndFlush(c);
+
+        for (KhoanNhap k : khoan) {
+            KhoanThuMoi m = ghiKhoanThu(principal, contractId, k.soTien(), k.phuongThuc(), k.ghiChu(), k.khoa(), false);
+            if (!m.moi()) continue;
+            m.payment().setPaidAt(k.ngayThu());
+            paymentRepository.save(m.payment());
+            // The order holds only an id stub of the customer (OrderService), so read the name from the record.
+            var kh = o.getCustomer() == null ? null : customerRepository.findById(o.getCustomer().getId()).orElse(null);
+            long ph = phieuThuGhi.tao(new vn.vfl.crm.service.tien.PhieuThuGhi.DauPhieu(
+                    principal.getActiveTenantId(), o.getBranch().getId(),
+                    kh == null ? null : kh.getId(), kh == null ? "Khách lẻ" : kh.getFullName(),
+                    kh == null ? null : kh.getPhone(), k.phuongThuc(), null, m.payment().getAmount(),
+                    m.loaiThanhToan(), k.ghiChu(), principal.getUserId(), "ph:" + m.payment().getIdempotencyKey(),
+                    null));
+            phieuThuGhi.gan(principal.getActiveTenantId(), ph, List.of(m.payment().getId()));
+        }
+        confirmationService.xacNhanTuLenhNhap(contractId, "nhap:" + contractId);
+        auditService.log("Contract", contractId, "IMPORT_FROM_SHEET", truoc, ghiChuNhap);
+    }
+
     /**
      * Người thu có {@code PAYMENT_CONFIRM} tại CLB bán → xác nhận ngay trong cùng giao dịch (SRS v2.2:
      * "sale / thu ngân xác nhận, cuối tháng kế toán đối soát — không chờ kế toán").
@@ -606,6 +663,45 @@ public class HopDongCommandService {
     public void xacNhanNgayNeuDuoc(TenantUserPrincipal principal, Long contractId, Long branchId, String khoaThu) {
         if (!permissionEvaluator.hasPermission(principal, "PAYMENT_CONFIRM", branchId)) return;
         confirmationService.xacNhanDaThanhToan(contractId, "xn:" + khoaThu);
+    }
+
+    /** Hợp đồng đủ điều kiện nhận thanh toán online: CLB bán, mã hợp đồng, khách, người thao tác. */
+    public record OnlineCollection(long tenantId, long branchId, String contractNo, String customerName, long userId) {}
+
+    /**
+     * Kiểm trước khi mời khách trả online (VNPAY / MoMo): quyền thu tiền tại CLB bán, hợp đồng chưa đóng và
+     * số tiền không vượt phần còn phải thu — cùng luật với {@link #ghiKhoanThu}, để tiền không về rồi mới bị
+     * từ chối ghi phiếu. {@code amount} null = chỉ kiểm quyền (xem trạng thái).
+     */
+    @Transactional(readOnly = true)
+    public OnlineCollection prepareOnlineCollection(Long contractId, Long amount) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        Order o = c.getOrder();
+        Long branchId = o.getBranch().getId();
+        permissionEvaluator.requirePermission(principal, "PAYMENT_COLLECT", branchId);
+        if (amount != null) {
+            if (amount <= 0) throw new FieldValidationException("amount", "Nhập số tiền lớn hơn 0.");
+            if (ContractWorkflow.laDiemDung(c.getWorkflowStatus())) {
+                throw new StateConflictException("INVALID_TRANSITION",
+                        "Hợp đồng " + c.getContractNo() + " đã đóng, không nhận thêm thanh toán.");
+            }
+            BigDecimal con;
+            if ("confirmed".equals(o.getStatus())) {
+                orderRepository.flush();
+                con = congNoService.conThuDuoc(principal.getActiveTenantId(), o.getId());
+            } else {
+                con = tongHopDong(o.getId()).subtract(daThu(o.getId()).add(choXacMinh(o.getId())))
+                        .max(BigDecimal.ZERO);
+            }
+            if (BigDecimal.valueOf(amount).compareTo(con) > 0) {
+                throw new FieldValidationException("amount", "Hợp đồng " + c.getContractNo()
+                        + " chỉ còn phải thu " + con.toBigInteger() + "đ.");
+            }
+        }
+        var kh = o.getCustomer();
+        return new OnlineCollection(principal.getActiveTenantId(), branchId, c.getContractNo(),
+                kh == null ? "Khách lẻ" : kh.getFullName(), principal.getUserId());
     }
 
     /** Kết quả ghi một khoản thu: khoản thu, có phải vừa tạo không, và loại thanh toán của dòng (mẫu biên nhận). */
@@ -620,6 +716,16 @@ public class HopDongCommandService {
     @Transactional
     public KhoanThuMoi ghiKhoanThu(TenantUserPrincipal principal, Long contractId, Long soTienVao, String phuongThuc,
                                    String ghiChu, String idempotencyKey) {
+        return ghiKhoanThu(principal, contractId, soTienVao, phuongThuc, ghiChu, idempotencyKey, true);
+    }
+
+    /**
+     * @param intoCashSession false only for the contract import: a past receipt was already counted in that
+     *                        day's cash drawer, so it must not land in today's cash session (nor be refused
+     *                        outside cash hours).
+     */
+    private KhoanThuMoi ghiKhoanThu(TenantUserPrincipal principal, Long contractId, Long soTienVao, String phuongThuc,
+                                    String ghiChu, String idempotencyKey, boolean intoCashSession) {
         Contract c = nap(contractId, principal);
         Order o = c.getOrder();
         Long branchId = o.getBranch().getId();
@@ -699,8 +805,10 @@ public class HopDongCommandService {
                 .notes(ghiChu)
                 .build());
         /* PAY-15: tiền mặt phải vào két — CLB chưa mở ca thì không thu tiền mặt. */
-        ganCa.ganPhieuMoi(principal.getActiveTenantId(), o.getBranch().getId(), phieu.getId(), phuongThuc,
-                "receipt");
+        if (intoCashSession) {
+            ganCa.ganPhieuMoi(principal.getActiveTenantId(), o.getBranch().getId(), phieu.getId(), phuongThuc,
+                    "receipt");
+        }
 
         /* Chia phiếu xuống các dòng đơn. Thiếu bước này thì tiền đã về vẫn không đẩy được gói
            qua ngưỡng kích hoạt — phần kích hoạt đọc `payment_allocations`, không đọc
@@ -746,8 +854,9 @@ public class HopDongCommandService {
                 "Lập hợp đồng trực tiếp", null,
                 String.valueOf(req.getBranchId()), null, false, null,
                 /* SYS-01: form hợp đồng không có lựa chọn "người khác" — SĐT trùng vẫn trả 409
-                   DUPLICATE_PHONE_WARNING để người bán chọn lại khách có sẵn. */
-                null, null)).lead();
+                   DUPLICATE_PHONE_WARNING để người bán chọn lại khách có sẵn. Riêng lệnh nhập từ sheet
+                   (lyDoNguoiKhac do máy chủ đặt) xác nhận người khác dùng chung SĐT. */
+                moi.getLyDoNguoiKhac() == null ? null : Boolean.TRUE, moi.getLyDoNguoiKhac())).lead();
         Long customerId = Long.valueOf(lead.khachHang().id());
 
         customerService.completeNewCustomer(customerId, req.getBranchId(), moi.getEmail(),
@@ -831,6 +940,29 @@ public class HopDongCommandService {
 
     /** Thân lệnh gán người bán: id nhân viên (Sale hoặc PT), tối đa {@value SaleBanHopDong#TOI_DA}. */
     public record GanNguoiBan(List<String> saleBanIds) {}
+
+    /*
+     * 15/12/2026: the suggested seller (the lead's owner for a contract from a lead, else the customer's take-care
+     * Sale / latest seller) is only pre-filled. Leaving them out is allowed and written to the audit log.
+     */
+    private void logSellerOverride(Long tenantId, Order o, boolean fromLead, List<Long> chosen) {
+        String defaultId;
+        String source;
+        if (fromLead) {
+            var owner = o.getLead() == null ? null : o.getLead().getAssignedSale();
+            defaultId = owner == null ? null : String.valueOf(owner.getId());
+            source = "lead";
+        } else {
+            var s = saleBan.suggest(tenantId, o.getCustomer() == null ? null : o.getCustomer().getId());
+            defaultId = s.employeeId();
+            source = s.source();
+        }
+        if (defaultId == null || chosen.contains(Long.valueOf(defaultId))) return;
+        auditService.log("Order", o.getId(), "SALE_DEFAULT_OVERRIDE",
+                java.util.Map.of("defaultEmployeeId", defaultId, "source", source),
+                java.util.Map.of("saleBanIds", chosen.stream().map(String::valueOf).toList()),
+                o.getBranch() == null ? null : o.getBranch().getId());
+    }
 
     /**
      * Gán / đổi người bán (nhân viên tư vấn) của một hợp đồng ở MỌI bước còn hiệu lực — 31/10: hợp đồng
@@ -970,6 +1102,12 @@ public class HopDongCommandService {
      * giảm. KHÔNG gồm {@code notes} hay {@code quoteDigest} — sửa ghi chú rồi bấm lại với
      * cùng khoá vẫn là cùng một hợp đồng, còn digest thì được đối chiếu riêng ở bộ tính.
      */
+    private static boolean coTangTay(vn.vfl.crm.dto.sales.OrderItemRequest it) {
+        return (it.getBonusMonths() != null && it.getBonusMonths() > 0)
+                || (it.getBonusDays() != null && it.getBonusDays() > 0)
+                || (it.getBonusSessions() != null && it.getBonusSessions() > 0);
+    }
+
     private static String vanTayYeuCau(vn.vfl.crm.dto.sales.CreateOrderRequest req) {
         StringBuilder sb = new StringBuilder();
         sb.append(req.getBranchId()).append('|').append(req.getCustomerId())
@@ -980,7 +1118,13 @@ public class HopDongCommandService {
                   .append(it.getQuantity()).append(':')
                   .append(it.getDiscountRate()).append(':')
                   .append(it.getDiscountAmount()).append(':')
-                  .append(it.getSaleType()).append(';');
+                  .append(it.getSaleType());
+                /* Hand-typed gifts change the contract; only appended when set so older hashes stay the same. */
+                if (coTangTay(it)) {
+                    sb.append(":tang:").append(it.getBonusMonths()).append(':').append(it.getBonusDays())
+                      .append(':').append(it.getBonusSessions());
+                }
+                sb.append(';');
             }
         }
         /* Khách mới đi vào dấu vân tay: gửi lại cùng khoá với một khách khác thì phải là

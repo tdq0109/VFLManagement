@@ -46,11 +46,23 @@ public final class SanPhamCommands {
             /* ngay-cap | lan-dau */
             String veTinhTu,
             Integer veHanDung,
-            /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han | bỏ trống (phí khác). V37. */
+            /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han | nang-cap (V86) | bỏ trống (phí khác). V37. */
             String phiDung,
             /* 03/11 — đặt cọc / trả góp: % tối thiểu phải thu để phát hành, ký và kích hoạt gói
                (product_versions.activation_payment_ratio). Bỏ trống = giữ nguyên (gói mới: 100%). */
-            Integer thuToiThieuPhanTram) {}
+            Integer thuToiThieuPhanTram,
+            /* S-15: "amount" = activationMinAmount replaces the percentage; "percent" = thuToiThieuPhanTram and
+               clears the amount. Empty = keep the threshold as it is (older clients). */
+            String activationMode,
+            /* S-15: minimum amount (VND) to collect before issuing, signing and activating; 0..list price. */
+            Long activationMinAmount) {}
+
+    /**
+     * S-15: set the activation threshold of many products at once (PUT /san-pham/activation-threshold).
+     * {@code mode} "amount" uses {@code amount} (VND), "percent" uses {@code percent} (0–100).
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ActivationThresholdInput(List<String> productIds, String mode, Long amount, Integer percent) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiTrangThai(String trangThai) {}
@@ -78,7 +90,9 @@ public final class SanPhamCommands {
             /* V48 — quà tặng kèm. Bỏ trống = 0 / không tặng. `tang-kem` phải tặng ít nhất một thứ. */
             Integer tangThang,
             Integer tangBuoi,
-            String quaTang) {}
+            String quaTang,
+            /* V80 — gift days. Null = 0. */
+            Integer tangNgay) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DoiKichHoat(Boolean kichHoat) {}

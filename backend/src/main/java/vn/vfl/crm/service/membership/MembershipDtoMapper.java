@@ -36,6 +36,7 @@ public class MembershipDtoMapper {
                 .membershipNo(m.getMembershipNo())
                 .orderItemId(orderItem != null ? id(orderItem.getId()) : null)
                 .productName(orderItem != null ? orderItem.getDescriptionSnapshot() : null)
+                .productType(productType(orderItem))
                 .status(m.getStatus())
                 .activatedAt(m.getActivatedAt())
                 .validFrom(m.getValidFrom())
@@ -51,6 +52,14 @@ public class MembershipDtoMapper {
                 .scheduledActivationAt(m.getScheduledActivationAt())
                 .updatedAt(m.getUpdatedAt())
                 .build();
+    }
+
+    private static String productType(OrderItem orderItem) {
+        if (orderItem == null || orderItem.getProductVersion() == null
+                || orderItem.getProductVersion().getProduct() == null) {
+            return null;
+        }
+        return orderItem.getProductVersion().getProduct().getProductType();
     }
 
     public MembershipFreezeResponse toResponse(MembershipFreeze f) {

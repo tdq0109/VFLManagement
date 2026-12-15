@@ -142,6 +142,12 @@ export interface DongHopDong {
   tangThang?: number;
   tangBuoi?: number;
   quaTang?: string;
+  /** V80 — gift days of the line (inside `soNgay`). */
+  tangNgay?: number;
+  /** V80 — hand-typed gifts (part of tangThang / tangNgay / tangBuoi); sent as items[].bonus*. */
+  tangTayThang?: number;
+  tangTayNgay?: number;
+  tangTayBuoi?: number;
 }
 
 export interface NguoiThamGiaHopDong {
@@ -291,6 +297,8 @@ export interface HopDong {
   nguongPhatHanh?: Vnd | null;
   /** 03/11 — lịch kỳ góp kèm tình trạng; rỗng = không chia kỳ. */
   lichTraGop?: KyTraGop[];
+  /** 14/12 — party B details still empty (email, date of birth, ID card…), to add later. Empty = complete. */
+  thongTinKhachThieu?: string[];
   /** CRM-12: ngày và lý do chấm dứt (mọi gói đã huỷ). */
   ngayChamDut?: IsoDateTime;
   lyDoChamDut?: string;
@@ -418,6 +426,31 @@ export interface ThanhToanInput {
   anhBill?: string;
 }
 
+/** Cổng thanh toán online (V82). */
+export type OnlineProvider = 'vnpay' | 'momo';
+
+/** Link / QR vừa tạo cho khách trả qua cổng. */
+export interface OnlinePayment {
+  txnRef: string;
+  provider: OnlineProvider;
+  amount: Vnd;
+  payUrl: string;
+  qrContent: string | null;
+  expiresAt: string;
+}
+
+/** Trạng thái một lần trả online: pending | paid | failed | expired. */
+export interface OnlinePaymentStatus {
+  txnRef: string;
+  provider: OnlineProvider;
+  amount: Vnd;
+  status: 'pending' | 'paid' | 'failed' | 'expired';
+  gatewayTxnNo: string | null;
+  expiresAt: string | null;
+  /** Đã ghi phiếu thu BN- cho lần trả này. */
+  recorded: boolean;
+}
+
 /** Lý do chặn một thao tác: khoá i18n + tham số, để màn dịch ra chữ.
 
     Không trả câu tiếng Việt vì hàm thuần không biết ngôn ngữ hiện hành; không
@@ -477,4 +510,11 @@ export interface KyTraGopNhap {
   hanTra: string;
   soTien: number;
   ghiChu?: string;
+}
+
+/** Seller pre-filled on a new contract; fields are null when the customer has none. */
+export interface SuggestedSeller {
+  employeeId: string | null;
+  name: string | null;
+  source: 'take_care' | 'last_sale' | null;
 }

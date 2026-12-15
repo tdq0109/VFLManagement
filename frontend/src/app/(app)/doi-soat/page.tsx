@@ -4,7 +4,7 @@ import { DoiSoatScreen } from '@/features/doi-soat';
 
 /* Server component mỏng: chỉ dựng khung, màn thật nằm trong features/.
 
-   Không chặn quyền ở đây. Màn client tự từ chối khi thiếu SETTINGS_MANAGE, và backend từ chối
+   Không chặn quyền ở đây. Màn client tự từ chối khi thiếu RECONCILIATION_VIEW, và backend từ chối
    mọi lời gọi — một `redirect()` ở tầng này chỉ giấu màn đi, và giấu luôn lý do vì sao. */
 export default async function Page() {
   const t = await tTrenServer();

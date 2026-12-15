@@ -40,10 +40,13 @@ class ContractNewCustomerIT {
 
     private static final long TENANT = 907L;
 
+    @Autowired private vn.vfl.crm.service.sales.contract.SaleBanHopDong saleSellers;
     @Autowired private TenantFixtures tenants;
     @Autowired private HopDongCommandService commandService;
     @Autowired private CustomerService customerService;
     @Autowired private vn.vfl.crm.service.sales.contract.HopDongQueryService queryService;
+    @Autowired private vn.vfl.crm.service.contractimport.ContractImportPreviewService importPreview;
+    @Autowired private vn.vfl.crm.service.contractimport.ContractImportService importer;
 
     private CustomerScopeFixtures world;
     private long sourceId;
@@ -59,7 +62,7 @@ class ContractNewCustomerIT {
         /* Sale lập hợp đồng cho khách mới cần thêm quyền Lead và bán hàng tại CLB — module Lead
            xét CLB theo GRANT trong DB, không theo authority trên token. */
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
-            for (String code : List.of("LEAD_CREATE", "LEAD_VIEW", "SALES_WRITE")) {
+            for (String code : List.of("LEAD_CREATE", "LEAD_VIEW", "SALES_WRITE", "PAYMENT_COLLECT")) {
                 st.executeUpdate("INSERT INTO permissions (code, description, created_at, updated_at)"
                         + " VALUES ('" + code + "', '" + code + "', now(), now()) ON CONFLICT (code) DO NOTHING");
                 st.executeUpdate("INSERT INTO app_role_permissions (tenant_id, role_id, permission_id)"
@@ -263,22 +266,215 @@ class ContractNewCustomerIT {
     }
 
     @Test
-    @DisplayName("khách mới thiếu CCCD / ngày cấp: 422 nêu rõ trường thiếu, không tạo gì")
-    void thieuThongTinCaNhanBiChan() throws Exception {
+    @DisplayName("khách mới thiếu CCCD / ngày cấp / email: vẫn lập được hợp đồng, chi tiết liệt kê phần bổ sung sau")
+    void thieuThongTinCaNhanBoSungSau() throws Exception {
         var req = yeuCau("Khách Thiếu", "0955000111");
         req.getNewCustomer().setCccd(null);
         req.getNewCustomer().setNgayCapCccd(null);
+        req.getNewCustomer().setEmail(null);
 
-        assertThatThrownBy(() -> commandService.tao(req, null))
-                .isInstanceOfSatisfying(vn.vfl.crm.exception.ProblemException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(422);
-                    assertThat(e.getMessage()).contains("số CCCD").contains("ngày cấp CCCD")
-                            .doesNotContain("liên hệ");
-                });
+        var hd = commandService.tao(req, null);
+
+        assertThat(queryService.detail(Long.valueOf(hd.id())).thongTinKhachThieu())
+                .contains("số CCCD", "ngày cấp CCCD", "email")
+                .doesNotContain("họ tên", "số điện thoại");
+    }
+
+    @Test
+    @DisplayName("nhập Excel — xem trước: dòng sẵn sàng, lỗi, bỏ qua, ghép cọc + hoàn thiện, trùng số hợp đồng")
+    void nhapExcelXemTruoc() throws Exception {
+        var hd = commandService.tao(yeuCau("Khách Đã Có", "0977000111"), null);
+        String daCo;
+        String tenSale;
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
-            assertThat(chuoi(st, "SELECT count(*) FROM customers WHERE tenant_id = " + TENANT
-                    + " AND phone LIKE '%955000111'")).as("cả lệnh lùi").isEqualTo("0");
+            daCo = chuoi(st, "SELECT contract_no FROM contracts WHERE id = " + hd.id());
+            tenSale = chuoi(st, "SELECT full_name FROM employees WHERE id = "
+                    + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF));
         }
+        String b1 = String.valueOf(world.branch1(TENANT));
+        var rows = List.of(
+                dong(1, "Khách Mới Một", "0901000001", "HD-NHAP-1", "MBS", "SP-NC", "PAY FULL", "KÍCH HOẠT", tenSale),
+                dong(2, "Khách Thiếu TT", "0901000002", "HD-NHAP-2", "MBS", "SP-NC", "PAY FULL", null, tenSale),
+                dong(3, "DAILY", "X", "x", "BÁN LẺ", "DAILY", "PAY FULL", "KÍCH HOẠT", null),
+                dong(4, "Khách Cọc", "0901000004", "ĐẶT CỌC", "MBS", "SP-NC", "ĐẶT CỌC", "KÍCH HOẠT", tenSale),
+                dong(5, "Khách Cọc", "0901000004", "HD-NHAP-5", "MBS", "SP-NC", "HOÀN THIỆN HỢP ĐỒNG", "KÍCH HOẠT", tenSale),
+                dong(6, "Khách Đã Có", "0977000111", daCo, "MBS", "SP-NC", "PAY FULL", "KÍCH HOẠT", tenSale),
+                dong(7, "Khách Sai Mã", "0901000007", "HD-NHAP-7", "MBS", "KHONG-CO", "PAY FULL", "KÍCH HOẠT", tenSale));
+
+        var kq = importPreview.preview(new vn.vfl.crm.dto.contractimport.ContractImportViews.PreviewRequest(b1, rows));
+
+        var theoDong = new java.util.HashMap<Integer, vn.vfl.crm.dto.contractimport.ContractImportViews.PreviewRow>();
+        kq.rows().forEach(r -> theoDong.put(r.rowNo(), r));
+        assertThat(theoDong.get(1).status()).isEqualTo("ready");
+        assertThat(theoDong.get(1).customer().isNew()).isTrue();
+        assertThat(theoDong.get(1).sellers()).singleElement().satisfies(x -> assertThat(x.employeeId()).isNotNull());
+        assertThat(theoDong.get(2).status()).isEqualTo("error");
+        assertThat(theoDong.get(3).kind()).as("bán lẻ nhập ở đợt 2").isEqualTo("retail");
+        assertThat(theoDong.get(4).groupKey()).as("cọc ghép với hoàn thiện").isEqualTo(theoDong.get(5).groupKey());
+        assertThat(theoDong.get(4).contractNo()).isEqualTo("HD-NHAP-5");
+        assertThat(theoDong.get(6).status()).isEqualTo("duplicate");
+        assertThat(theoDong.get(6).customer().isNew()).as("khách cũ tìm theo SĐT").isFalse();
+        assertThat(theoDong.get(6).duplicate().fields()).filteredOn(f -> f.label().equals("Khách"))
+                .singleElement().satisfies(f -> assertThat(f.same()).isTrue());
+        assertThat(theoDong.get(7).errors()).anySatisfy(e -> assertThat(e).contains("KHONG-CO"));
+        assertThat(kq.ready()).isEqualTo(3);
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow dong(int no, String ten, String sdt,
+            String soHd, String loaiThe, String maGoi, String thanhToan, String trangThai, String sale) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(no, "2026-11-02", ten, sdt, null, null,
+                "WALK IN", "BẢNG BIỂN", "100" + no, soHd, loaiThe, maGoi, "NEW", thanhToan, "CHUYỂN KHOẢN",
+                new java.math.BigDecimal("1000000"), new java.math.BigDecimal("900000"), sale, null, null, null,
+                null, null, null, "2026-11-03", null, null, trangThai, null, null, null);
+    }
+
+    @Test
+    @DisplayName("nhập Excel — ghi: hợp đồng đã bán xong (thu tự xác nhận, gói chạy từ ngày bắt đầu), cọc + hoàn thiện, trùng giữ nguyên, giảm vượt hạn mức lệnh nhập tự duyệt có nhật ký")
+    void nhapExcelGhi() throws Exception {
+        var daCoHd = commandService.tao(yeuCau("Khách Trùng Số", "0977000222"), null);
+        String daCo;
+        String tenSale;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            // Gói kích hoạt được: chính sách P02 tính từ lúc kích hoạt + gói có quyền lợi.
+            st.executeUpdate("UPDATE tenants SET settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object("
+                    + "'membership', jsonb_build_object('activation', jsonb_build_object('configured', true,"
+                    + " 'startDateRule', 'ACTIVATION_TIME'))) WHERE id = " + TENANT);
+            long dichVu = mot(st, "INSERT INTO service_types (tenant_id, code, name, is_active, created_at, updated_at)"
+                    + " VALUES (" + TENANT + ", 'CLASS', 'Lớp nhóm', true, now(), now()) RETURNING id");
+            st.executeUpdate("INSERT INTO plan_benefits (tenant_id, product_version_id, service_type_id, usage_kind,"
+                    + " total_units) VALUES (" + TENANT + ", " + versionId + ", " + dichVu + ", 'class', 10)");
+            // Đợt 2: vé ngày bán lẻ và phí chuyển nhượng (tìm theo loại phí, không theo mã).
+            long daily = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category)"
+                    + " VALUES (" + TENANT + ", 'DAILY', 'Vé ngày', 'day_pass', 'RETAIL') RETURNING id");
+            st.executeUpdate("INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
+                    + " list_price_gross, tax_rate) VALUES (" + TENANT + ", " + daily
+                    + ", 1, now() - interval '1 day', 150000, 0.08)");
+            long phi = mot(st, "INSERT INTO products (tenant_id, code, name, product_type, revenue_category,"
+                    + " service_fee_kind) VALUES (" + TENANT + ", 'PHI-CN', 'Phí chuyển nhượng', 'service_fee', 'MBS',"
+                    + " 'transfer') RETURNING id");
+            st.executeUpdate("INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from,"
+                    + " list_price_gross, tax_rate) VALUES (" + TENANT + ", " + phi
+                    + ", 1, now() - interval '1 day', 500000, 0.08)");
+            daCo = chuoi(st, "SELECT contract_no FROM contracts WHERE id = " + daCoHd.id());
+            tenSale = chuoi(st, "SELECT full_name FROM employees WHERE id = "
+                    + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF));
+        }
+        java.time.LocalDate ngay = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(10);
+        var rows = List.of(
+                dongGhi(1, "Khách Nhập Một", "0902000001", "HD-GHI-1", "PAY FULL", "800000", ngay, tenSale),
+                dongGhi(2, "Khách Nhập Cọc", "0902000002", "ĐẶT CỌC", "ĐẶT CỌC", "300000", ngay, tenSale),
+                dongGhi(3, "Khách Nhập Cọc", "0902000002", "HD-GHI-3", "HOÀN THIỆN HỢP ĐỒNG", "600000", ngay.plusDays(1), tenSale),
+                dongGhi(4, "Khách Trùng Số", "0977000222", daCo, "PAY FULL", "900000", ngay, tenSale),
+                dongGhi(5, "Khách Giảm Sâu", "0902000005", "HD-GHI-5", "PAY FULL", "500000", ngay, tenSale),
+                dongBan(6, "DAILY", "x", "x", "BÁN LẺ", "DAILY", "162000", ngay, "TIỀN MẶT", null),
+                dongBan(7, "Khách Trùng Số", "0977000222", "CN", "MBS", "CN", "540000", ngay, "CHUYỂN KHOẢN", tenSale),
+                dongBan(8, "Người Lạ", "0902000099", "CN", "BÁN LẺ", "CN", "540000", ngay, "CHUYỂN KHOẢN", null),
+                baoLuu(dongGhi(9, "Khách Nhập Bảo Lưu", "0902000009", "HD-GHI-9", "PAY FULL", "800000", ngay, tenSale)));
+        // The deposit and its completion share the start date (the sale date differs).
+        rows = new java.util.ArrayList<>(rows);
+        rows.set(2, doiNgayBatDau(rows.get(2), ngay));
+
+        var kq = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
+                String.valueOf(world.branch1(TENANT)), rows, java.util.Map.of(), java.util.Map.of()));
+
+        assertThat(kq.groups()).extracting(g -> (g.contractNo() != null ? g.contractNo() : g.kind() + g.rowNos())
+                        + "=" + g.status())
+                .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=created",
+                        "retail[6]=created", "fee[7]=created", "fee[8]=blocked", "HD-GHI-9=created");
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT c.workflow_status || '|' || c.signature_mode FROM contracts c"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
+                    .as("đã bán xong, ký giấy").isEqualTo("completed|paper");
+            assertThat(chuoi(st, "SELECT count(*) || '|' || sum(p.amount)::bigint || '|' || min(p.status)"
+                    + " || '|' || to_char(min(p.paid_at) at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')"
+                    + " FROM payments p JOIN contracts c ON c.order_id = p.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
+                    .as("một phiếu, đã xác nhận, ngày theo sheet").isEqualTo("1|800000|confirmed|" + ngay);
+            assertThat(chuoi(st, "SELECT m.status || '|' || to_char(m.valid_from at time zone 'Asia/Ho_Chi_Minh',"
+                    + " 'YYYY-MM-DD') FROM memberships m JOIN order_items i ON i.id = m.order_item_id"
+                    + " JOIN contracts c ON c.order_id = i.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-1'"))
+                    .as("gói chạy từ ngày bắt đầu").isEqualTo("active|" + ngay);
+            assertThat(chuoi(st, "SELECT count(*) || '|' || sum(p.amount)::bigint FROM payments p"
+                    + " JOIN contracts c ON c.order_id = p.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-3' AND p.status = 'confirmed'"))
+                    .as("cọc + hoàn thiện = một hợp đồng, hai phiếu").isEqualTo("2|900000");
+            assertThat(chuoi(st, "SELECT c.workflow_status || '|' || r.status || '|' || (r.decided_by = r.requested_by)"
+                    + " FROM contracts c JOIN discount_approval_requests r ON r.order_id = c.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-5'"))
+                    .as("giảm 50% vượt hạn mức: lệnh nhập tự duyệt (cùng người lập)").isEqualTo("completed|approved|true");
+            assertThat(chuoi(st, "SELECT count(*) FROM audit_logs a JOIN discount_approval_requests r ON r.id = a.entity_id"
+                    + " JOIN contracts c ON c.order_id = r.order_id WHERE c.tenant_id = " + TENANT
+                    + " AND c.contract_no = 'HD-GHI-5' AND a.action = 'DISCOUNT_APPROVE'"
+                    + " AND a.entity_type = 'DiscountApprovalRequest'"
+                    + " AND (a.after_data ->> 'selfDecision')::boolean AND a.after_data ->> 'source' = 'contract_import'"))
+                    .as("tự duyệt có nhật ký để kiểm sau").isEqualTo("1");
+            assertThat(chuoi(st, "SELECT o.order_kind || '|' || coalesce(o.customer_id::text, '-') || '|' || p.method"
+                    + " || '|' || p.amount::bigint || '|' || p.status || '|' || coalesce(p.cash_session_id::text, '-')"
+                    + " || '|' || to_char(o.sold_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')"
+                    + " FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.tenant_id = " + TENANT
+                    + " AND p.idempotency_key LIKE 'import:%:6:DAILY:%'"))
+                    .as("vé ngày: đơn bán khách vãng lai, tiền mặt không vào ca hôm nay, ngày theo sheet")
+                    .isEqualTo("sale|-|cash|162000|confirmed|-|" + ngay);
+            assertThat(chuoi(st, "SELECT o.order_kind || '|' || k.full_name || '|' || p.amount::bigint"
+                    + " FROM payments p JOIN orders o ON o.id = p.order_id JOIN customers k ON k.id = o.customer_id"
+                    + " WHERE p.tenant_id = " + TENANT + " AND p.idempotency_key LIKE 'import:%:7:CN:%'"))
+                    .as("phí chuyển nhượng gắn khách đang có").isEqualTo("service_fee|Khách Trùng Số|540000");
+            assertThat(chuoi(st, "SELECT m.status || '|' || f.status || '|' || (f.ends_at::date - f.starts_at::date)"
+                    + " || '|' || to_char(f.starts_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')"
+                    + " FROM membership_freezes f JOIN memberships m ON m.id = f.membership_id"
+                    + " JOIN order_items i ON i.id = m.order_item_id JOIN contracts c ON c.order_id = i.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-9'"))
+                    .as("contract marked BẢO LƯU: its package is frozen from the import day for 30 days")
+                    .isEqualTo("frozen|approved|30|" + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        }
+
+        long khachMot;
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            khachMot = mot(st, "SELECT id FROM customers WHERE tenant_id = " + TENANT + " AND phone = '0902000001'");
+        }
+        var goiY = saleSellers.suggest(TENANT, khachMot);
+        assertThat(goiY.source()).as("no take-care Sale yet: the seller of the latest contract").isEqualTo("last_sale");
+        assertThat(goiY.employeeId()).isEqualTo(String.valueOf(world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF)));
+
+        var lai = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
+                String.valueOf(world.branch1(TENANT)), rows, java.util.Map.of(), java.util.Map.of()));
+        assertThat(lai.created()).as("nhập lại cùng file không sinh trùng").isZero();
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow dongGhi(int no, String ten, String sdt,
+            String soHd, String thanhToan, String doanhSo, java.time.LocalDate ngay, String sale) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(no, ngay.toString(), ten, sdt, null, null,
+                "WALK IN", "BẢNG BIỂN", "200" + no, soHd, "MBS", "SP-NC", "NEW", thanhToan, "CHUYỂN KHOẢN",
+                new java.math.BigDecimal("1000000"), new java.math.BigDecimal(doanhSo), sale, null, null, null,
+                null, null, null, ngay.toString(), null, null, "KÍCH HOẠT", null, null, "T.Test");
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow dongBan(int no, String ten, String sdt,
+            String soHd, String loaiThe, String maGoi, String doanhSo, java.time.LocalDate ngay, String hinhThuc,
+            String sale) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(no, ngay.toString(), ten, sdt, null, null,
+                null, null, "x", soHd, loaiThe, maGoi, "NEW", "PAY FULL", hinhThuc,
+                new java.math.BigDecimal(doanhSo), new java.math.BigDecimal(doanhSo), sale, null, null, null,
+                null, null, null, null, null, null, "KÍCH HOẠT", null, null, null);
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow baoLuu(
+            vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow r) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(r.rowNo(), r.soldOn(), r.fullName(),
+                r.phone(), r.idNumber(), r.customerCode(), r.source(), r.sourceDetail(), r.receiptNo(), r.contractNo(),
+                r.cardType(), r.productCode(), r.contractType(), r.paymentStatus(), r.paymentMethod(), r.listPrice(),
+                r.revenue(), r.sale1(), r.sale2(), r.pt1(), r.pt2(), r.bonusSessions(), r.bonusDays(), r.bonusMonths(),
+                r.startOn(), r.endOn(), r.note(), "BẢO LƯU", r.dateOfBirth(), r.address(), r.staffNote());
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow doiNgayBatDau(
+            vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow r, java.time.LocalDate ngay) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(r.rowNo(), r.soldOn(), r.fullName(),
+                r.phone(), r.idNumber(), r.customerCode(), r.source(), r.sourceDetail(), r.receiptNo(), r.contractNo(),
+                r.cardType(), r.productCode(), r.contractType(), r.paymentStatus(), r.paymentMethod(), r.listPrice(),
+                r.revenue(), r.sale1(), r.sale2(), r.pt1(), r.pt2(), r.bonusSessions(), r.bonusDays(), r.bonusMonths(),
+                ngay.toString(), r.endOn(), r.note(), r.contractStatus(), r.dateOfBirth(), r.address(), r.staffNote());
     }
 
     @Test
@@ -369,6 +565,29 @@ class ContractNewCustomerIT {
             /* Thứ tự theo khoá ngoại: lead_sources bị cả leads lẫn customers trỏ tới, nên gỡ hai
                chỗ đó trước rồi mới xoá được nguồn — removeWorld không biết bảng nguồn. */
             for (String sql : List.of(
+                    // Bước nhập Excel ghi phiếu thu và cấp gói: gỡ chúng trước hợp đồng / đơn; lead thắng
+                    // trỏ ngược tới đơn / phiếu thu nên tháo liên kết đó trước.
+                    "UPDATE leads SET won_payment_id = NULL, won_order_id = NULL, source_membership_id = NULL"
+                            + " WHERE tenant_id = " + TENANT,
+                    "DELETE FROM notifications WHERE tenant_id = " + TENANT,
+                    "DELETE FROM receipts WHERE tenant_id = " + TENANT,
+                    "DELETE FROM discount_approval_requests WHERE tenant_id = " + TENANT,
+                    "DELETE FROM usage_ledger WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_branch_access WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_entitlements WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_participants WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_staff_assignments WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_changes WHERE tenant_id = " + TENANT,
+                    "DELETE FROM membership_freezes WHERE tenant_id = " + TENANT,
+                    "DELETE FROM memberships WHERE tenant_id = " + TENANT,
+                    "DELETE FROM members WHERE tenant_id = " + TENANT,
+                    "DELETE FROM payment_allocations WHERE tenant_id = " + TENANT,
+                    "DELETE FROM payment_installments WHERE tenant_id = " + TENANT,
+                    "DELETE FROM payments WHERE tenant_id = " + TENANT,
+                    "DELETE FROM phieu_thu_anh_bill WHERE tenant_id = " + TENANT,
+                    "DELETE FROM phieu_thu WHERE tenant_id = " + TENANT,
+                    "DELETE FROM phieu_thu_counters WHERE tenant_id = " + TENANT,
+                    "DELETE FROM receipt_counters WHERE tenant_id = " + TENANT,
                     "DELETE FROM contract_documents WHERE tenant_id = " + TENANT,
                     "DELETE FROM contract_discounts WHERE tenant_id = " + TENANT,
                     "DELETE FROM operation_requests WHERE tenant_id = " + TENANT,

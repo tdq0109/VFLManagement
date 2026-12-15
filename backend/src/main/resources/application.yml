@@ -123,6 +123,26 @@ app:
     tenant: ${CRM_UNG_DUNG_TENANT:}
     tai-khoan: ${CRM_UNG_DUNG_TAI_KHOAN:}
     ma-dang-nhap-thu: ${CRM_UNG_DUNG_MA_DANG_NHAP_THU:}
+  # V82: thanh toán online VNPAY / MoMo. Trống = tắt (tạo link báo "chưa cấu hình"). Một merchant cho cả công ty;
+  # khoá chỉ đặt bằng biến môi trường, không ghi vào repo. public-base-url là địa chỉ công khai của backend
+  # (cổng gọi IPN và chuyển khách về đây), ví dụ https://crm.example.vn.
+  online-payment:
+    public-base-url: ${CRM_PUBLIC_BASE_URL:}
+    vnpay:
+      tmn-code: ${CRM_VNPAY_TMN_CODE:}
+      hash-secret: ${CRM_VNPAY_HASH_SECRET:}
+      pay-url: ${CRM_VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    momo:
+      partner-code: ${CRM_MOMO_PARTNER_CODE:}
+      access-key: ${CRM_MOMO_ACCESS_KEY:}
+      secret-key: ${CRM_MOMO_SECRET_KEY:}
+      endpoint: ${CRM_MOMO_ENDPOINT:https://test-payment.momo.vn/v2/gateway/api/create}
+  # V84: thông báo đẩy (Web Push) cho bản Mobile. Trống = tắt (vẫn có thông báo trong app). Tạo cặp khoá một lần:
+  # npx web-push generate-vapid-keys. subject: mailto: hoặc https: để liên hệ; trống thì dùng public-base-url.
+  push:
+    vapid-public-key: ${CRM_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${CRM_VAPID_PRIVATE_KEY:}
+    subject: ${CRM_VAPID_SUBJECT:}
   face-webhook:
     # V60: khoá HMAC chung với face-bridge (WEBHOOK_SECRET). Trống = từ chối mọi webhook máy khuôn mặt (401).
     secret: ${CRM_FACE_WEBHOOK_SECRET:}

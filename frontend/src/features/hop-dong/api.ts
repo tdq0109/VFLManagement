@@ -6,10 +6,14 @@ import type {
   HopDongInput,
   HopDongListParams,
   KyTraGopNhap,
+  OnlinePayment,
+  OnlinePaymentStatus,
+  OnlineProvider,
   PhuLucHopDong,
   TaiLieuHopDong,
   ThanhToanInput,
   LeadDangMoCuaKhach,
+  SuggestedSeller,
 } from './types';
 import type { KetQuaXacNhanThanhToan, PreviewGia, PreviewGiaInput } from './giaHopDong';
 
@@ -143,6 +147,10 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
             }
           : {}),
         ...(chenh > 0 ? { discountAmount: chenh } : {}),
+        /* Bug log #12 — gifts typed by hand on the line; programme gifts are added by the backend. */
+        ...(d.tangTayThang ? { bonusMonths: d.tangTayThang } : {}),
+        ...(d.tangTayNgay ? { bonusDays: d.tangTayNgay } : {}),
+        ...(d.tangTayBuoi ? { bonusSessions: d.tangTayBuoi } : {}),
         /* Ngày bắt đầu hiệu lực đi kèm TỪNG DÒNG, vì mỗi dòng sinh ra một gói và ngày bắt đầu
            là thuộc tính của gói (`order_items.requested_start_at`, V16).
 
@@ -169,7 +177,8 @@ function sangDonHang(input: HopDongInput): Record<string, unknown> {
     manualReason: input.manualReason,
     quoteDigest: input.quoteDigest,
     /* 30/10: sale bán (tối đa 2). Backend kiểm sale phụ trách lead có trong danh sách. */
-    ...(input.saleBanIds && input.saleBanIds.length > 0 ? { saleBanIds: input.saleBanIds } : {}),
+    /* 15/12/2026: an empty list is sent on purpose — no seller (the customer came on their own). */
+    ...(input.saleBanIds ? { saleBanIds: input.saleBanIds } : {}),
   };
 }
 
@@ -191,6 +200,7 @@ function khoaTaoHopDong(input: HopDongInput, phien?: string): string {
       /* Ngày bắt đầu khác = hợp đồng khác: không để lần bấm sau (đã sửa ngày) nhận lại hợp đồng cũ. */
       d.ngayBatDau ?? '',
       (d.nguoiThamGia ?? []).map((n) => n.customerId).join(','),
+      `${d.tangTayThang ?? 0}/${d.tangTayNgay ?? 0}/${d.tangTayBuoi ?? 0}`,
     ].join(':'))
     .join(';');
   const phan = [
@@ -316,6 +326,11 @@ export const hopDongApi = {
     return (await api.get<string[] | undefined>(`/v1/khuyen-mai/ap-dung?${q}`)) ?? [];
   },
 
+  /** 15/12/2026: seller pre-filled for a customer's new contract (take-care Sale, else latest seller). */
+  suggestedSeller(customerId: string, locationId?: string): Promise<SuggestedSeller> {
+    return api.get<SuggestedSeller>(`${BASE}/suggested-seller`, { query: { customerId, locationId } });
+  },
+
   async leadDangMo(customerId: string, locationId?: string): Promise<LeadDangMoCuaKhach | null> {
     const q = new URLSearchParams({ customerId });
     if (locationId) q.set('locationId', locationId);
@@ -385,6 +400,20 @@ export const hopDongApi = {
     return api.post<HopDong>(`${BASE}/${id}/thanh-toan`, input, {
       headers: { 'Idempotency-Key': `thu-tien:${id}:${khoaLanThu}` },
     });
+  },
+
+  /** Tạo link + QR để khách trả qua VNPAY / MoMo (V82). */
+  createOnlinePayment(id: string, amount: number, provider: OnlineProvider): Promise<OnlinePayment> {
+    return api.post<OnlinePayment>(`${BASE}/${id}/online-payments`, { amount, provider });
+  },
+
+  onlinePaymentStatus(id: string, txnRef: string): Promise<OnlinePaymentStatus> {
+    return api.get<OnlinePaymentStatus>(`${BASE}/${id}/online-payments/${encodeURIComponent(txnRef)}`);
+  },
+
+  /** Cổng đã báo tiền về → ghi phiếu thu BN-. Gọi lại an toàn (khoá = mã giao dịch). */
+  recordOnlineReceipt(id: string, txnRef: string): Promise<HopDong> {
+    return api.post<HopDong>(`${BASE}/${id}/online-payments/${encodeURIComponent(txnRef)}/receipt`, {});
   },
 
   /**

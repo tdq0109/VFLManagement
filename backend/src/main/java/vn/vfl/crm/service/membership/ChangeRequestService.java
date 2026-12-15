@@ -90,6 +90,10 @@ public class ChangeRequestService {
     @org.springframework.beans.factory.annotation.Autowired
     private NangCapGoiService nangCap;
 
+    /** Free transfer / upgrade uses per package (15/12/2026). Field: unit tests build the service without it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FreeServiceUses freeUses;
+
     /** RV-T27: hạn mức gia hạn miễn phí Quản lý CLB tự duyệt. */
     @org.springframework.beans.factory.annotation.Autowired
     private vn.vfl.crm.service.thamso.ThamSoGoi thamSoGoi;
@@ -212,6 +216,12 @@ public class ChangeRequestService {
 
     /** Gói hết hạn chỉ gia hạn được trong khoảng cho phép; số ngày → ngày hết hạn mới. */
     private void chuanBiGiaHan(Long tenantId, Membership membership, ChangeRequestSubmitCommand cmd) {
+        /* Bug log #39: only PT packages can be extended; requests already created are left alone. */
+        if (!GiaHanLuat.laGoiPt(membership)) {
+            throw new ProblemException(409, "Chỉ gói PT mới tạo được yêu cầu gia hạn.",
+                    Map.of("requestType", List.of("Chỉ gói PT mới tạo được yêu cầu gia hạn.")),
+                    "EXTENSION_PT_ONLY");
+        }
         OffsetDateTime luc = OffsetDateTime.now();
         var thamSo = thamSoGoi == null ? vn.vfl.crm.service.thamso.ThamSoGoi.GiaHanHetHan.MAC_DINH
                 : thamSoGoi.giaHanHetHan(tenantId);
@@ -309,9 +319,23 @@ public class ChangeRequestService {
                     throw new FieldValidationException("newCustomerId",
                             "Chuyển nhượng cần khách hàng nhận");
                 }
-                if (chinhSach.feeApplies() && cmd.getTransferFeeAmount() == null) {
-                    throw new FieldValidationException("transferFeeAmount",
-                            "Chuyển nhượng có thu phí: nhập phí (0 nếu miễn phí).");
+                /* 15/12/2026: the package's free transfers come first — no fee, whatever was typed. */
+                boolean free = freeUses != null
+                        && freeUses.isFree(tenantId, cmd.getMembershipId(), FreeServiceUses.TRANSFER, null);
+                if (free) proposal.put(FREE_SERVICE_USE, true);
+                /* 15/12/2026: no fee typed and Cài đặt gói charges transfers → the fee is the price of the
+                   transfer service-fee product. */
+                if (!free && chinhSach.feeApplies() && cmd.getTransferFeeAmount() == null) {
+                    var sp = phiYeuCau == null ? java.util.Optional.<vn.vfl.crm.entity.product.ProductVersion>empty()
+                            : phiYeuCau.sanPhamPhi(tenantId,
+                                    vn.vfl.crm.service.sales.PhiYeuCauService.LOAI_CHUYEN_NHUONG, branchId);
+                    if (sp.isEmpty() || sp.get().getListPriceGross() == null) {
+                        throw new FieldValidationException("transferFeeAmount",
+                                "Chuyển nhượng có thu phí nhưng công ty chưa khai sản phẩm phí chuyển nhượng"
+                                        + " (Sản phẩm › Phí dịch vụ).");
+                    }
+                    cmd.setTransferFeeAmount(sp.get().getListPriceGross());
+                    cmd.setTransferFeeReason("Phí dịch vụ chuyển nhượng");
                 }
                 if (cmd.getNewRecipient() != null) {
                     /* Người nhận mới: tạo hồ sơ khách ở CLB bán gói, cùng transaction với yêu
@@ -348,7 +372,7 @@ public class ChangeRequestService {
                 /* Phí chuyển nhượng: số tiền NHẬP TAY (P05 đã được chốt là nhập, không tính
                    bằng công thức). Kiểm ở đây để lỗi chỉ đúng field, thay vì để ràng buộc DB
                    ck_mcr_transfer_fee ném ra một thông điệp không ai đọc được. */
-                transferFee = cmd.getTransferFeeAmount();
+                transferFee = free ? java.math.BigDecimal.ZERO : cmd.getTransferFeeAmount();
                 if (transferFee != null) {
                     if (transferFee.signum() < 0) {
                         throw new FieldValidationException("transferFeeAmount",
@@ -550,9 +574,11 @@ public class ChangeRequestService {
     }
 
     private void lapDonPhiNeuCo(Long tenantId, MembershipChangeRequest request) {
-        if ("upgrade".equals(request.getRequestType()) && nangCap != null
-                && phiYeuCau.donPhiCuaYeuCau(tenantId, request.getId()).isEmpty()) {
-            nangCap.lapDon(request);
+        if ("upgrade".equals(request.getRequestType()) && nangCap != null) {
+            if (phiYeuCau.donPhiCuaYeuCau(tenantId, request.getId()).isEmpty()) nangCap.lapDon(request);
+            /* V86: the upgrade fee is a second order, unless this is one of the package's free upgrades (then
+               the audit log records FREE_SERVICE_USE — the proposal itself is immutable once submitted). */
+            phiYeuCau.lapPhiNangCap(tenantId, request);
         }
         if ("extension".equals(request.getRequestType()) && GiaHanLuat.CO_PHI.equals(request.getExtensionReason())) {
             /* MEM-09 (c) / AC-104: gia hạn có phí — đơn phí theo bảng phí gia hạn (đơn giá ngày × số
@@ -604,6 +630,25 @@ public class ChangeRequestService {
     // Mapping
     // ═══════════════════════════════════════════════════════════════
 
+    /**
+     * Proposal flag: this transfer was one of the package's free uses (no fee). An upgrade is decided at
+     * approval, when the proposal can no longer change, so it is read from the audit log instead.
+     */
+    static final String FREE_SERVICE_USE = "freeServiceUse";
+
+    private boolean isFreeUse(MembershipChangeRequest request) {
+        try {
+            if (request.getProposal() != null && !request.getProposal().isBlank()
+                    && objectMapper.readTree(request.getProposal()).path(FREE_SERVICE_USE).asBoolean(false)) {
+                return true;
+            }
+        } catch (java.io.IOException e) {
+            return false;
+        }
+        return "upgrade".equals(request.getRequestType()) && phiYeuCau.freeUseRecorded(
+                request.getTenant().getId(), "MembershipChangeRequest", request.getId());
+    }
+
     private ChangeRequestResponse toResponse(TenantUserPrincipal principal,
                                              MembershipChangeRequest request) {
         ChangeRequestResponse response = mapper.toResponse(request);
@@ -617,6 +662,14 @@ public class ChangeRequestService {
             response.setFeeTotal(phiYeuCau.tongPhaiThu(o.getId()));
             response.setFeeOutstanding(phiYeuCau.tongPhaiThu(o.getId()).subtract(phiYeuCau.daThu(o.getId())).max(java.math.BigDecimal.ZERO));
         });
+        phiYeuCau.phiNangCapCuaYeuCau(principal.getActiveTenantId(), request.getId()).ifPresent(o -> {
+            response.setUpgradeFeeOrderId(String.valueOf(o.getId()));
+            response.setUpgradeFeeOrderNo(o.getOrderNo());
+            response.setUpgradeFeeTotal(phiYeuCau.tongPhaiThu(o.getId()));
+            response.setUpgradeFeeOutstanding(phiYeuCau.tongPhaiThu(o.getId()).subtract(phiYeuCau.daThu(o.getId()))
+                    .max(java.math.BigDecimal.ZERO));
+        });
+        response.setFreeServiceUse(isFreeUse(request));
         response.setAllowedActions(allowedActions(principal, request));
         response.setPreview(preview(principal, request));
         return response;
@@ -685,6 +738,8 @@ public class ChangeRequestService {
      *   <li>Gia hạn (MEM-09): hạn cũ → hạn mới; phí (khách mua thêm ngày) hiện ở dòng đơn phí.</li>
      *   <li>Chuyển nhượng (MEM-07): người dùng cũ → mới; báo thiếu cấu hình khi CLB chưa khai phí.</li>
      *   <li>Huỷ gói (MEM-10): hệ thống không tự tính tiền hoàn — yêu cầu hoàn lập riêng (PAY-09).</li>
+     *   <li>Huỷ / chuyển nhượng gói PT: chỉ hiện "giá trị còn lại" để tham khảo (đã trả × buổi còn ÷ tổng buổi,
+     *       gồm buổi tặng); số tiền hoàn và phí vẫn do người lập nhập.</li>
      * </ul>
      */
     private ChangeRequestResponse.Preview preview(TenantUserPrincipal principal,
@@ -713,6 +768,10 @@ public class ChangeRequestService {
                             .priceDifference(soTrongProposal(request, "tienBu"));
                 }
             }
+        }
+        if (canReadFinance && nangCap != null
+                && ("cancellation".equals(request.getRequestType()) || "transfer".equals(request.getRequestType()))) {
+            builder.remainingValue(nangCap.giaTriConLaiGoiPt(membership));
         }
         if (!canReadFinance) {
             builder.financeMasked(Boolean.TRUE);
@@ -758,7 +817,7 @@ public class ChangeRequestService {
         return request;
     }
 
-    private Optional<Set<Long>> grantedBranches(TenantUserPrincipal principal, String permission) {
+    Optional<Set<Long>> grantedBranches(TenantUserPrincipal principal, String permission) {
         var grants = permissionEvaluator.resolveEffectiveGrants(principal);
         boolean tenantWide = grants.stream().anyMatch(g -> g.permissionCode().equals(permission)
                 && g.scopeLevel() == vn.vfl.crm.security.authorization.ScopeLevel.TENANT);

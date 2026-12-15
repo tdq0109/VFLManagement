@@ -70,6 +70,7 @@ export function proxy(req: NextRequest): NextResponse {
 }
 
 export const config = {
-  // Bỏ qua route API (tự lo auth), tài nguyên tĩnh của Next, và favicon.
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+  // Bỏ qua route API (tự lo auth), tài nguyên tĩnh của Next, favicon và các tệp PWA (manifest, service worker,
+  // biểu tượng, trang mất mạng) — trình duyệt tải chúng khi chưa có phiên đăng nhập.
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|pwa/).*)'],
 };

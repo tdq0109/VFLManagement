@@ -106,6 +106,10 @@ public class LeadCommandService {
     @org.springframework.beans.factory.annotation.Autowired
     private ParqGate parqGate;
 
+    /** S-27B: tells a Sale or PT that a lead was assigned to them. Field injection keeps the constructor stable. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi thongBao;
+
     public LeadCommandService(LeadActorResolver actors, LeadQueryService query, LeadEventLog events,
                               LeadDanhMucHoSo danhMucHoSo, LeadLichSu lichSu,
                               LeadHoSoMoRong hoSoMoRong,
@@ -997,6 +1001,55 @@ public class LeadCommandService {
         return xong(actor, lead);
     }
 
+    /**
+     * S-30B — go back one step with a required reason. Blocked once the lead has a confirmed receipt or an
+     * issued contract. The history row records who, when and which step to which step.
+     */
+    @Transactional
+    @PreAuthorize(CHUYEN_GIAI_DOAN)
+    public LeadViews.LeadChiTiet quayLai(String id, LeadCommands.QuayLai in) {
+        LeadActorResolver.Actor actor = actors.current();
+        Lead lead = khoaLead(actor, id);
+        yeuCauDangMo(lead);
+        String lyDo = trimToNull(in.lyDo());
+        if (lyDo == null) {
+            throw ProblemException.field(400, "Cần lý do quay lại.", "lyDo", "Nhập lý do quay lại bước trước.");
+        }
+        String tu = lead.getStage();
+        String den = LeadFlow.buocTruoc(tu);
+        if (den == null) {
+            throw new ProblemException(409, "Lead đang ở bước đầu, không quay lại được.", null, LeadFlow.LOI_QUAY_LAI);
+        }
+        Number daThu = (Number) em.createNativeQuery("""
+                        select (select count(*) from payments p join orders o on o.id = p.order_id
+                                 where o.tenant_id = :t and o.lead_id = :l
+                                   and p.direction = 'receipt' and p.status = 'confirmed')
+                             + (select count(*) from contracts k join orders o on o.id = k.order_id
+                                 where o.tenant_id = :t and o.lead_id = :l
+                                   and k.workflow_status not in ('draft', 'awaiting_payment', 'void'))""")
+                .setParameter("t", actor.tenantId()).setParameter("l", lead.getId()).getSingleResult();
+        if (daThu.longValue() > 0) {
+            throw new ProblemException(409,
+                    "Lead đã có phiếu thu xác nhận hoặc hợp đồng đã phát hành, không quay lại bước trước được.",
+                    null, LeadFlow.LOI_QUAY_LAI_DA_THU);
+        }
+        OffsetDateTime luc = now();
+        lead.setStage(den);
+        lead.setUpdatedAt(luc);
+        em.persist(LeadStageHistory.builder()
+                .tenant(actor.tenant())
+                .lead(lead)
+                .fromStage(tu)
+                .toStage(den)
+                .changedBy(actor.user())
+                .changedAt(luc)
+                .reason(lyDo)
+                .isMigrationSnapshot(false)
+                .idempotencyKey(LeadFlow.KHOA_QUAY_LAI + UUID.randomUUID())
+                .build());
+        return xong(actor, lead);
+    }
+
     @Transactional
     @PreAuthorize(WRITE)
     public LeadViews.LeadChiTiet dongLead(String id, LeadCommands.DongLead in) {
@@ -1294,7 +1347,27 @@ public class LeadCommandService {
                 .build());
         lead.setAssignedSale(sale);
         ganPhuTrachKhach(actor, lead, sale);
+        notifyOwner(actor, lead, sale);
         return true;
+    }
+
+    /**
+     * Notifies the new owner (Sale or PT coach) through their user account. Skipped when people assign
+     * a lead to themselves, when the employee has no active account, or when the lead has no club.
+     */
+    private void notifyOwner(LeadActorResolver.Actor actor, Lead lead, Employee owner) {
+        if (lead.getId() == null || lead.getBranch() == null) return;
+        if (actor.employee() != null && actor.employee().getId().equals(owner.getId())) return;
+        @SuppressWarnings("unchecked")
+        List<Number> userIds = em.createNativeQuery("select id from users where tenant_id = :t "
+                        + "and employee_id = :e and is_active = true")
+                .setParameter("t", actor.tenantId()).setParameter("e", owner.getId()).getResultList();
+        if (userIds.isEmpty()) return;
+        String khach = lead.getCustomer() == null ? "" : lead.getCustomer().getFullName();
+        thongBao.gui(actor.tenantId(), userIds.stream().map(Number::longValue).toList(),
+                new vn.vfl.crm.service.thongbao.ThongBaoGhi.Viec("lead.duoc_giao", "lead", lead.getId(),
+                        lead.getBranch().getId(), "info", "Lead mới được giao cho bạn: " + khach,
+                        "Lead " + noiCua(lead) + ". Mở màn Lead để liên hệ khách.", now()));
     }
 
     /**

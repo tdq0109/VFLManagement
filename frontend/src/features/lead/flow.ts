@@ -1,4 +1,4 @@
-import type { BuocPheu, LeadStage, LeadStageLichSu, LeadTomTat, LocNhanh } from './types';
+import type { BuocPheu, DanhMucLead, LeadStage, LeadStageLichSu, LeadTomTat, LocNhanh, NguoiPhuTrach } from './types';
 
 /* Luật giai đoạn Lead theo SRS v1.0 (mục 6.4, CRM-10, BR-41) — hàm thuần, không React, không t().
 
@@ -223,4 +223,15 @@ export function chuanHoaSdt(input: string): string {
 export function loiSdt(input?: string): string | null {
   if (!input?.trim()) return null;
   return /^0\d{9}$/.test(chuanHoaSdt(input)) ? null : 'lead.loi.sdtSai';
+}
+
+/** People a lead can be assigned to (Sale + PT). Falls back to the two separate lists when the server has no merged one. */
+export function nguoiPhuTrachCua(danhMuc?: Pick<DanhMucLead, 'sale' | 'hlv' | 'phuTrach'>): NguoiPhuTrach[] {
+  if (!danhMuc) return [];
+  if (danhMuc.phuTrach) return danhMuc.phuTrach;
+  const thay = new Set(danhMuc.sale.map((n) => `${n.id}@${n.locationId}`));
+  return [
+    ...danhMuc.sale.map((n) => ({ ...n, nhom: 'sale' as const })),
+    ...danhMuc.hlv.filter((n) => !thay.has(`${n.id}@${n.locationId}`)).map((n) => ({ ...n, nhom: 'pt' as const })),
+  ];
 }

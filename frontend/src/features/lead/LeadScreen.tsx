@@ -8,6 +8,7 @@ import { duocXemMoiLead } from '@/lib/auth/capabilities';
 import { hasMinRole } from '@/lib/auth/permissions';
 import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { ChiaBaiModal } from './components/ChiaBaiModal';
+import { nguoiPhuTrachCua } from './flow';
 import { ChiSoLeadCards } from './components/ChiSoLeadCards';
 import { HieuSuatBanHang } from './components/HieuSuatBanHang';
 import { HieuSuatTheoNguon } from './components/HieuSuatTheoNguon';
@@ -255,7 +256,7 @@ function LeadQuanLyScreen() {
           }}
           leadIds={chiaBai.ids}
           saleHienTai={chiaBai.saleHienTai}
-          sale={danhMuc.data?.sale ?? []}
+          nguoiNhan={nguoiPhuTrachCua(danhMuc.data)}
           onDone={() => setSelectedIds([])}
         />
       ) : null}

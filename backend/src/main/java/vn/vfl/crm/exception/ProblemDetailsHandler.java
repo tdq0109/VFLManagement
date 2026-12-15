@@ -28,6 +28,9 @@ import vn.vfl.crm.controller.hr.NhanSuController;
 import vn.vfl.crm.controller.lichpt.LichPtController;
 import vn.vfl.crm.controller.hr.NhanVienController;
 import vn.vfl.crm.controller.quantri.TenantAdminController;
+import vn.vfl.crm.controller.contractimport.ContractImportController;
+import vn.vfl.crm.controller.push.PushController;
+import vn.vfl.crm.controller.worklog.WorkLogController;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,7 +57,12 @@ import java.util.Map;
         EmployeeHrController.class,
         HrParameterController.class,
         MeController.class,
+        WorkLogController.class,
+        PushController.class,
+        ContractImportController.class,
+        vn.vfl.crm.controller.membership.PackageServiceController.class,
         TenantAdminController.class,
+        vn.vfl.crm.controller.membership.BulkExtensionController.class,
         /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,
            nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */
         SanPhamController.class,
@@ -68,7 +76,10 @@ public class ProblemDetailsHandler {
     /** Tên unique index/constraint của DB → thông điệp cho người dùng. */
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
+            Map.entry("ck_products_free_uses", "Số lần miễn phí dịch vụ phải từ 0 đến 99."),
+            Map.entry("ux_orders_upgrade_fee_request", "Yêu cầu nâng cấp này đã có đơn phí nâng cấp."),
             Map.entry("uq_pt_session_reviews_booking", "Buổi này đã được xác nhận."),
+            Map.entry("uq_bulk_extension_items", "Gói đã có trong lệnh gia hạn này."),
             Map.entry("ix_v2_035", "CCCD này đã thuộc hồ sơ khách khác."),
             Map.entry("ux_departments_name", "Bộ phận này đã có."),
             Map.entry("uq_attendance_punches_key", "Lượt chấm công này đã được ghi."),

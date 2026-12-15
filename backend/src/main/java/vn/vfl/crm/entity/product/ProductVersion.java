@@ -77,6 +77,10 @@ public class ProductVersion {
     @Column(name = "activation_payment_ratio", nullable = false, precision = 7, scale = 6)
     private BigDecimal activationPaymentRatio;
 
+    /** S-15: minimum amount (VND) to collect before activation. When set it replaces activationPaymentRatio. */
+    @Column(name = "activation_min_amount", precision = 18, scale = 2)
+    private BigDecimal activationMinAmount;
+
     @Column(name = "max_freeze_count")
     private Integer maxFreezeCount;
 

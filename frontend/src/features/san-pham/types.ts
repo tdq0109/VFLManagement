@@ -38,8 +38,23 @@ export const LOAI_SAN_PHAM_ORDER: LoaiSanPham[] = ['mbs', 'pt', 'ban-le', 'phi-d
 /* Phí dịch vụ (ORD-06) và vé trải nghiệm (CRM-08) KHÔNG đi qua hợp đồng và không
    sinh gói — form hợp đồng phải lọc hai loại này ra. */
 /** ORD-06: sản phẩm Phí dịch vụ dùng cho loại yêu cầu nào (mỗi loại một sản phẩm đang bán). */
-export type PhiDung = 'tam-khoa' | 'chuyen-nhuong' | 'gia-han';
-export const PHI_DUNG_ORDER: PhiDung[] = ['tam-khoa', 'chuyen-nhuong', 'gia-han'];
+export type PhiDung = 'tam-khoa' | 'chuyen-nhuong' | 'gia-han' | 'nang-cap';
+export const PHI_DUNG_ORDER: PhiDung[] = ['tam-khoa', 'chuyen-nhuong', 'gia-han', 'nang-cap'];
+
+/** Free transfer / upgrade / freeze uses of a membership or PT product; null = company setting. */
+export interface FreeServiceUsesInput {
+  transfer: number | null;
+  upgrade: number | null;
+  freeze: number | null;
+}
+
+export interface FreeServiceUsesView {
+  productId: string;
+  /** False for products that are not a membership or PT package. */
+  applies: boolean;
+  own: FreeServiceUsesInput;
+  company: { transfer: number; upgrade: number; freeze: number };
+}
 
 export const LOAI_KHONG_HOP_DONG: LoaiSanPham[] = ['phi-dich-vu', 've-trai-nghiem'];
 
@@ -172,6 +187,8 @@ export interface SanPham {
   gioiHanMoiNguoi?: number;
   /** 03/11 — đặt cọc / trả góp: % tối thiểu phải thu để phát hành, ký, kích hoạt gói (100 = thu đủ). */
   thuToiThieuPhanTram?: number;
+  /** S-15: minimum amount to collect before activation; when set it replaces thuToiThieuPhanTram. */
+  activationMinAmount?: Vnd | null;
 
   /* PHẠM VI CLB LÀ MỘT DANH SÁCH, không phải một CLB.
 
@@ -262,6 +279,10 @@ export interface SanPhamInput {
   gioiHanMoiNguoi?: number;
   /** 03/11 — % thu tối thiểu để phát hành / kích hoạt (0–100). Bỏ trống = giữ nguyên (gói mới 100). */
   thuToiThieuPhanTram?: number;
+  /** S-15: which threshold applies; empty = keep the product's current threshold. */
+  activationMode?: ActivationMode;
+  /** S-15: minimum amount (VND) when activationMode is 'amount'. */
+  activationMinAmount?: Vnd | null;
   locationIds?: string[];
   canHopDong?: boolean;
   phiDung?: PhiDung;
@@ -333,6 +354,8 @@ export const LOAI_GIAM_ORDER: LoaiGiam[] = ['phan-tram', 'so-tien', 'tang-kem'];
 export interface QuaTangKem {
   tangThang?: number;
   tangBuoi?: number;
+  /** V80 — gift days. */
+  tangNgay?: number;
   quaTang?: string;
 }
 
@@ -393,4 +416,21 @@ export interface GiaTheoKhuyenMai {
 export interface DongBangGia {
   sanPham: SanPham;
   ap: GiaTheoKhuyenMai[];
+}
+
+/* S-15: activation threshold — a minimum amount (giá sàn) or a percentage of the line total. */
+export type ActivationMode = 'amount' | 'percent';
+
+/** PUT /san-pham/activation-threshold: the same threshold for many products. */
+export interface ActivationThresholdInput {
+  productIds: string[];
+  mode: ActivationMode;
+  amount?: Vnd;
+  percent?: number;
+}
+
+export interface ActivationThresholdResult {
+  updated: number;
+  /** Products left unchanged, with the reason (e.g. the amount is above their price). */
+  skipped: { productId: string; name: string | null; reason: string }[];
 }

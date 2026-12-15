@@ -161,6 +161,13 @@ export function HopDongDetail({
 
       <StepHopDong trangThai={hopDong.trangThai} />
 
+      {/* Business 14/12: a contract may be created and printed without these; staff add them later. */}
+      {hopDong.thongTinKhachThieu && hopDong.thongTinKhachThieu.length > 0 ? (
+        <div role="status" className="rounded-control bg-pill-warn-bg px-3 py-2 text-sm text-pill-warn-fg">
+          {t('hopDong.thieuThongTinKhach', { truong: hopDong.thongTinKhachThieu.join(', ') })}
+        </div>
+      ) : null}
+
       <dl className="grid grid-cols-2 gap-3">
         <Muc label={t('chung.cauLacBo')}>{hopDong.locationName ?? '—'}</Muc>
         <Muc label={t('hopDong.nguoiLap')}>{hopDong.nguoiLapTen}</Muc>
@@ -215,10 +222,11 @@ export function HopDongDetail({
                   </div>
                 ) : null}
                 {/* V48: quà tặng kèm của dòng (từ chương trình khuyến mãi hoặc nhập tay). */}
-                {d.tangThang || d.tangBuoi || d.quaTang ? (
+                {d.tangThang || d.tangNgay || d.tangBuoi || d.quaTang ? (
                   <div className="mt-1 text-xs font-medium text-brand-ink">
                     {[
                       d.tangThang ? t('khuyenMai.qua.thang', { n: d.tangThang }) : null,
+                      d.tangNgay ? t('khuyenMai.qua.ngay', { n: d.tangNgay }) : null,
                       d.tangBuoi ? t('khuyenMai.qua.buoi', { n: d.tangBuoi }) : null,
                       d.quaTang ?? null,
                     ]

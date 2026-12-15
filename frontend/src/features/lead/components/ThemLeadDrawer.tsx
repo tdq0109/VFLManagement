@@ -11,7 +11,7 @@ import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useEnterChuyenO } from '@/lib/hooks/useEnterChuyenO';
 import { useFocusLoiDau } from '@/lib/hooks/useFocusLoiDau';
 import { cn } from '@/lib/utils';
-import { chuanHoaSdt, loiLienHe, loiSdt } from '../flow';
+import { chuanHoaSdt, loiLienHe, loiSdt, nguoiPhuTrachCua } from '../flow';
 import { danhMucMucTieu, danhMucQuanTam, loiEmail } from '../hoSoLead';
 import { O_HO_SO, laOHoSoMoRong, tinhDayDu } from '../hoSoMoRong';
 import { useTimKhach } from '../hooks/useLead';
@@ -98,7 +98,7 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
   const nguonChon = danhMuc?.nguon.find((n) => n.id === nguonId);
   const laPage = nguonChon?.ma === 'PAGE';
   const chiTietCuaNguon = danhMuc?.nguonChiTiet.filter((c) => c.nguonId === nguonId) ?? [];
-  const saleCuaClb = danhMuc?.sale.filter((s) => !locationId || s.locationId === locationId) ?? [];
+  const nguoiCuaClb = nguoiPhuTrachCua(danhMuc).filter((s) => !locationId || s.locationId === locationId);
 
   /* Dò khách cũ */
   const sdtChuan = chuanHoaSdt(soDienThoai);
@@ -554,11 +554,11 @@ export function ThemLeadDrawer({ open, onClose, danhMuc, locations, onDaTao, onM
                 ))}
               </select>
             </FormField>
-            <FormField label={t('lead.truong.sale')} htmlFor="tl-sale" hint={saleId ? undefined : t('lead.them.saleGoiY')}>
+            <FormField label={t('lead.truong.nguoiPhuTrach')} htmlFor="tl-sale" hint={saleId ? undefined : t('lead.them.saleGoiY')}>
               {/* Danh sách người → ô chọn có tìm (CHUAN_UI §3). Bỏ chọn = chưa giao sale. */}
               <ChonMot
                 id="tl-sale"
-                muc={saleCuaClb.map((s) => ({ giaTri: s.id, nhan: s.hoTen }))}
+                muc={nguoiCuaClb.map((s) => ({ giaTri: s.id, nhan: s.hoTen, phu: t(`lead.nhom.${s.nhom}`) }))}
                 giaTri={saleId}
                 onChange={(v) => setSaleId(v ?? '')}
                 placeholder={t('lead.chuaGiaoSale')}

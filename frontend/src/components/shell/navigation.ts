@@ -108,12 +108,14 @@ export const NAV: readonly NavItem[] = [
 
      Quyền cấp ĐƠN VỊ, không cấp CLB — số liệu gộp tiền và hợp đồng của toàn đơn vị, nên một
      trưởng CLB xem được là xem được doanh thu CLB khác. Khớp `requirePermission(..., null)`
-     ở DoiSoatService. */
+     ở DoiSoatService.
+     Gated on RECONCILIATION_VIEW (V15), the code the backend checks: it used to say
+     SETTINGS_MANAGE, so holders of that code saw the menu and got refused on open. */
   {
     labelKey: 'nav.doiSoat',
     href: '/doi-soat',
     nhom: 'tongQuan',
-    permissionTenantAny: ['SETTINGS_MANAGE'],
+    permissionTenantAny: ['RECONCILIATION_VIEW'],
   },
   /* /lead là màn thống kê của Quản lý trở lên (có Hiệu suất bán hàng); Sale/PT làm việc ở
      /lead/cua-toi (LeadScreen tự chuyển họ sang đó). Cả ba mục vẫn gác bằng LEAD_VIEW (cả CLB)
@@ -197,6 +199,14 @@ export const NAV: readonly NavItem[] = [
   /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
      thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
      POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
+  /* Contract import from the "DOANH SỐ" sheet (sổ lỗi 14/12): whoever may create contracts —
+     ContractImportPreviewService checks QuyenHopDong.TAO at the chosen club. */
+  {
+    labelKey: 'nav.contractImport',
+    href: '/ban-hang/contract-import',
+    nhom: 'banHang',
+    permissionAny: ['CONTRACT_CREATE', 'ORDER_CREATE', 'SALES_WRITE'],
+  },
   {
     labelKey: 'nav.banHangQuay',
     href: '/ban-hang/quay',
@@ -262,6 +272,8 @@ export const NAV: readonly NavItem[] = [
   { labelKey: 'nav.lopNhom', href: '/lop-nhom', nhom: 'lichLop', permissionAny: ['CLASS_MANAGE', 'CLASS_BOOK'] },
   /* "Của tôi" (S-08): every signed-in employee — own leave / day off, attendance, schedule. No permission. */
   { labelKey: 'nav.me', href: '/me', nhom: 'nhanSu' },
+  /* Team work log (V83): who submitted the daily log, who has overdue tasks — managers with HR_VIEW. */
+  { labelKey: 'nav.workLogTeam', href: '/work-log/team', nhom: 'nhanSu', permissionAny: ['HR_VIEW'] },
   /* Nhóm "Nhân sự": Nhân viên · Tài khoản · Vai trò & quyền · Máy chấm công khuôn mặt. */
   {
     labelKey: 'nav.nhanVien',

@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, Settings2, Sparkles, Star } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList, Package, UserCheck, CheckCircle2, XCircle, ShieldAlert, Repeat, Ban, BadgeCheck, ScanFace, Settings2, Sparkles, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, ChonMot, Drawer, FormField, HopThoai, NgayGioInput, NhomChon, Pill, type PillProps, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -12,8 +12,10 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { leadApi } from '@/features/lead/api';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CoachWeekGrid } from './CoachWeekGrid';
+import { FaceCheckInDialog } from './FaceCheckInDialog';
 import {
   loiCua,
   useCheckInPt,
@@ -164,25 +166,25 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
 
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('lichPt.cauHinh.moCheckIn')} htmlFor="ch-mo" hint={t('lichPt.cauHinh.moCheckInGoiY')}>
-            <input id="ch-mo" type="number" min={0} max={1440} step={5} className="field text-sm" value={mo} onChange={(e) => setMo(e.target.value)} />
+            <input id="ch-mo" type="number" min={0} max={1440} step={5} className="field xl:text-sm" value={mo} onChange={(e) => setMo(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.anHan')} htmlFor="ch-an" hint={t('lichPt.cauHinh.anHanGoiY')}>
-            <input id="ch-an" type="number" min={0} max={240} step={5} className="field text-sm" value={anHan} onChange={(e) => setAnHan(e.target.value)} />
+            <input id="ch-an" type="number" min={0} max={240} step={5} className="field xl:text-sm" value={anHan} onChange={(e) => setAnHan(e.target.value)} />
           </FormField>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('lichPt.cauHinh.maxAdvance')} htmlFor="ch-max-advance" hint={t('lichPt.cauHinh.maxAdvanceHint')}>
-            <input id="ch-max-advance" type="number" min={1} max={365} className="field text-sm" value={maxAdvance} onChange={(e) => setMaxAdvance(e.target.value)} />
+            <input id="ch-max-advance" type="number" min={1} max={365} className="field xl:text-sm" value={maxAdvance} onChange={(e) => setMaxAdvance(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.maxDaily')} htmlFor="ch-max-daily" hint={t('lichPt.cauHinh.maxDailyHint')}>
-            <input id="ch-max-daily" type="number" min={1} max={20} className="field text-sm" value={maxDaily} onChange={(e) => setMaxDaily(e.target.value)} />
+            <input id="ch-max-daily" type="number" min={1} max={20} className="field xl:text-sm" value={maxDaily} onChange={(e) => setMaxDaily(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.minSession')} htmlFor="ch-min-session" hint={t('lichPt.cauHinh.minSessionHint')}>
-            <input id="ch-min-session" type="number" min={15} max={240} className="field text-sm" value={minSession} onChange={(e) => setMinSession(e.target.value)} />
+            <input id="ch-min-session" type="number" min={15} max={240} className="field xl:text-sm" value={minSession} onChange={(e) => setMinSession(e.target.value)} />
           </FormField>
           <FormField label={t('lichPt.cauHinh.gap')} htmlFor="ch-gap" hint={t('lichPt.cauHinh.gapHint')}>
-            <input id="ch-gap" type="number" min={0} max={240} className="field text-sm" value={gap} onChange={(e) => setGap(e.target.value)} />
+            <input id="ch-gap" type="number" min={0} max={240} className="field xl:text-sm" value={gap} onChange={(e) => setGap(e.target.value)} />
           </FormField>
         </div>
 
@@ -209,7 +211,7 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
               max={168}
               step={0.5}
               aria-label={t('lichPt.cauHinh.soGio')}
-              className="field h-8 w-24 py-1 text-sm"
+              className="field h-8 w-24 py-1 xl:text-sm"
               value={hanGio}
               disabled={theoGoi}
               onChange={(e) => setHanGio(e.target.value)}
@@ -236,7 +238,7 @@ function CauHinhDialog({ danhMuc, locationId, onClose }: { danhMuc: DanhMucPt; l
                 max={168}
                 step={0.5}
                 aria-label={t('lichPt.cauHinh.soGioHuy')}
-                className="field h-8 w-24 py-1 text-sm max-xl:h-10"
+                className="field h-8 w-24 py-1 xl:text-sm max-xl:h-10"
                 value={hanHuyGio}
                 onChange={(e) => setHanHuyGio(e.target.value)}
               />
@@ -288,11 +290,26 @@ const TONE: Record<TrangThaiBuoi, PillProps['tone']> = {
   cancelled: 'default',
 };
 
-export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu' | 'loaiBuoi'> }) {
+/** Training shows as "in progress" for at most 2 hours from the start (sổ lỗi #8). */
+const TAP_TOI_DA_MS = 2 * 60 * 60_000;
+
+/**
+ * Status label key. A checked-in session past its end (capped at 2 hours from the start) reads
+ * "not confirmed yet": the coach / front desk still has to mark it complete.
+ */
+export function nhanTrangThai(b: Pick<BuoiPt, 'trangThai' | 'batDau' | 'ketThuc'>, now = Date.now()): string {
+  if (b.trangThai === 'checked_in') {
+    const het = Math.min(new Date(b.ketThuc).getTime(), new Date(b.batDau).getTime() + TAP_TOI_DA_MS);
+    if (now >= het) return 'lichPt.trangThai.chuaXacNhan';
+  }
+  return `lichPt.trangThai.${b.trangThai}`;
+}
+
+export function TrangThaiPill({ b }: { b: Pick<BuoiPt, 'trangThai' | 'laTapThu' | 'loaiBuoi' | 'batDau' | 'ketThuc'> }) {
   const t = useT();
   return (
     <Pill tone={TONE[b.trangThai]} className={cn('shrink-0 whitespace-nowrap', b.trangThai === 'cancelled' && 'opacity-60')}>
-      {t(`lichPt.trangThai.${b.trangThai}`)}
+      {t(nhanTrangThai(b))}
       {b.loaiBuoi && b.loaiBuoi !== 'goi' ? ` · ${t(`lichPt.loaiBuoi.${b.loaiBuoi}`)}` : b.laTapThu ? ` · ${t('lichPt.tapThu')}` : ''}
     </Pill>
   );
@@ -362,7 +379,7 @@ function nhomTheoKhach(ds: GoiPt[]): { khach: KhachPt; goi: GoiPt[] }[] {
 }
 
 /** Tên gói, mã gói, số buổi còn đặt được, hạn dùng — đủ để phân biệt các gói PT của một khách. */
-function ThongTinGoi({ g, loai }: { g: GoiPt; loai: LoaiBuoi }) {
+function ThongTinGoi({ g }: { g: GoiPt }) {
   const t = useT();
   return (
     <div className="min-w-0 text-sm">
@@ -372,7 +389,6 @@ function ThongTinGoi({ g, loai }: { g: GoiPt; loai: LoaiBuoi }) {
         {g.buoiTang ? ` · ${t('lichPt.conBuoiTang', { so: g.buoiTangConLai ?? 0, tong: g.buoiTang })}` : ''}
         {g.hetHan ? ` · ${t('lichPt.dat.hetHan', { ngay: fmtDate(g.hetHan) })}` : ''}
       </div>
-      {loai === 'tang' && !(g.buoiTangConLai ?? 0) ? <div className="text-xs text-bad">{t('lichPt.dat.hetBuoiTang')}</div> : null}
     </div>
   );
 }
@@ -396,7 +412,7 @@ export function DatLichDialog({
   const t = useT();
   const [tim, setTim] = useState('');
   /* SRS v2.2 — loại hình tập luyện: buổi trong gói / buổi tặng (hội viên có gói PT) hoặc tập thử F0 / FA. */
-  const [loai, setLoai] = useState<LoaiBuoi>(macDinh.loai ?? (macDinh.hoiVien?.datDuoc ?? 'goi'));
+  const [loai, setLoai] = useState<LoaiBuoi>(macDinh.loai ?? (macDinh.hoiVien ? macDinh.hoiVien.datDuoc ?? 'f0' : 'goi'));
   const laThu = loai === 'f0' || loai === 'fa';
   const [doiTuong, setDoiTuong] = useState<DoiTuongThu>('hoi-vien');
   /* Buổi trong gói / tặng: chọn khách trước, rồi gói để trừ buổi (khách một gói thì tự chọn). */
@@ -423,7 +439,7 @@ export function DatLichDialog({
   });
   const hvQ = useHoiVienTapThu({ locationId, search: timTre || undefined }, laThu && doiTuong === 'hoi-vien' && !hoiVien);
 
-  const datGoiDuoc = (g: GoiPt) => g.datDuoc && (loai !== 'tang' || (g.buoiTangConLai ?? 0) > 0);
+  const datGoiDuoc = (g: GoiPt) => g.datDuoc;
   const dsKhach = nhomTheoKhach((goiQ.data ?? []).filter(datGoiDuoc));
   const dsGoiKhach = khach ? (goiKhachQ.data ?? []).filter((g) => g.khachId === khach.id && datGoiDuoc(g)) : [];
   /* Gói đã bấm chọn (còn hợp lệ với loại buổi đang chọn), không thì gói duy nhất của khách. */
@@ -473,20 +489,22 @@ export function DatLichDialog({
               batDau,
               thoiLuongPhut: thoiLuong,
               ghiChu: ghiChu.trim() || undefined,
-              loaiBuoi: loai === 'tang' ? 'tang' : 'goi',
             },
             { onSuccess: onClose },
           );
         }}
       >
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="radiogroup" aria-label={t('lichPt.loaiBuoi.nhan')}>
-          {(['goi', 'tang', 'f0', 'fa'] as const).map((x) => (
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3" role="radiogroup" aria-label={t('lichPt.loaiBuoi.nhan')}>
+          {/* Bug log #10/#11: one "package session" choice (gift sessions go first, server side); the F0/FA
+              screen shows only F0/FA and a package shows only its own sessions. */}
+          {(['goi', 'f0', 'fa'] as const)
+            .filter((x) => (macDinh.hoiVien ? x !== 'goi' : macDinh.goi ? x === 'goi' : true))
+            .map((x) => (
             <button
               key={x}
               type="button"
               role="radio"
               aria-checked={loai === x}
-              disabled={(Boolean(macDinh.goi) && (x === 'f0' || x === 'fa')) || (Boolean(macDinh.hoiVien) && (x === 'goi' || x === 'tang'))}
               onClick={() => {
                 setLoai(x);
                 setTim('');
@@ -556,7 +574,7 @@ export function DatLichDialog({
             <FormField label={t('lichPt.tapThuHv.chonHoiVien')} htmlFor="pt-tim-hv" required>
               <input
                 id="pt-tim-hv"
-                className="field text-sm"
+                className="field xl:text-sm"
                 placeholder={t('lichPt.tapThuHv.timHoiVien')}
                 value={tim}
                 onChange={(e) => setTim(e.target.value)}
@@ -606,7 +624,7 @@ export function DatLichDialog({
             <FormField label={t('lichPt.dat.chonLead')} htmlFor="pt-tim-lead" required>
               <input
                 id="pt-tim-lead"
-                className="field text-sm"
+                className="field xl:text-sm"
                 placeholder={t('lichPt.dat.timLead')}
                 value={tim}
                 onChange={(e) => setTim(e.target.value)}
@@ -640,7 +658,7 @@ export function DatLichDialog({
         ) : macDinh.goi ? (
           <div className="rounded-control border border-line bg-brand-tint px-3 py-2">
             <div className="text-sm font-semibold text-ink">{macDinh.goi.khachTen}</div>
-            <ThongTinGoi g={macDinh.goi} loai={loai} />
+            <ThongTinGoi g={macDinh.goi} />
           </div>
         ) : khach ? (
           <div className="space-y-2 rounded-control border border-line bg-brand-tint px-3 py-2">
@@ -666,7 +684,7 @@ export function DatLichDialog({
             ) : dsGoiKhach.length === 0 ? (
               <p className="text-sm text-bad">{t('lichPt.dat.khachHetGoi')}</p>
             ) : dsGoiKhach.length === 1 && goi ? (
-              <ThongTinGoi g={goi} loai={loai} />
+              <ThongTinGoi g={goi} />
             ) : (
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-ink">{t('lichPt.dat.chonGoiTru', { so: dsGoiKhach.length })}</p>
@@ -685,7 +703,7 @@ export function DatLichDialog({
                           chon ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-brand/50',
                         )}
                       >
-                        <ThongTinGoi g={g} loai={loai} />
+                        <ThongTinGoi g={g} />
                       </button>
                     );
                   })}
@@ -697,7 +715,7 @@ export function DatLichDialog({
           <FormField label={t('lichPt.dat.chonKhach')} htmlFor="pt-tim" required>
             <input
               id="pt-tim"
-              className="field text-sm"
+              className="field xl:text-sm"
               placeholder={t('lichPt.dat.timKhach')}
               value={tim}
               onChange={(e) => setTim(e.target.value)}
@@ -750,10 +768,10 @@ export function DatLichDialog({
             />
           </FormField>
           <FormField label={t('lichPt.dat.batDau')} htmlFor="pt-bd" required>
-            <NgayGioInput id="pt-bd" className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
+            <NgayGioInput id="pt-bd" className="field xl:text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} required />
           </FormField>
           <FormField label={t('lichPt.dat.thoiLuong')} htmlFor="pt-tl">
-            <select id="pt-tl" className="field text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
+            <select id="pt-tl" className="field xl:text-sm" value={thoiLuong} onChange={(e) => setThoiLuong(Number(e.target.value))}>
               {durations.map((p) => (
                 <option key={p} value={p}>
                   {t('lichPt.phut', { so: p })}
@@ -762,7 +780,7 @@ export function DatLichDialog({
             </select>
           </FormField>
           <FormField label={t('lichPt.ghiChu')} htmlFor="pt-gc">
-            <input id="pt-gc" className="field text-sm" value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
+            <input id="pt-gc" className="field xl:text-sm" value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
           </FormField>
         </div>
 
@@ -793,17 +811,28 @@ export function DatLichDialog({
 
 /* ───────────────────────── Ngăn chi tiết buổi ───────────────────────── */
 
-type Form = null | 'doi-lich' | 'huy' | 'override' | 'hoan-thanh' | 'vang';
+export type FormBuoi = null | 'check-in' | 'doi-lich' | 'huy' | 'override' | 'hoan-thanh' | 'vang';
 
-export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?: DanhMucPt; onClose: () => void }) {
+export function BuoiDrawer({
+  b,
+  danhMuc,
+  formDau = null,
+  onClose,
+}: {
+  b: BuoiPt | null;
+  danhMuc?: DanhMucPt;
+  /** Form opened right away, e.g. the quick Check-in button on the Today screen. */
+  formDau?: FormBuoi;
+  onClose: () => void;
+}) {
   const t = useT();
-  const [form, setForm] = useState<Form>(null);
-  const [boId, setBoId] = useState<string | null>(null);
+  const [form, setForm] = useState<FormBuoi>(formDau);
+  const [faceOpen, setFaceOpen] = useState(false);
+  const [boId, setBoId] = useState<string | null>(b?.id ?? null);
   if ((b?.id ?? null) !== boId) {
     setBoId(b?.id ?? null);
-    setForm(null);
+    setForm(formDau);
   }
-  const checkIn = useCheckInPt();
   const xacNhan = useXacNhanPt();
   if (!b) return null;
   const co = (k: BuoiPt['thaoTac'][number]) => b.thaoTac.includes(k);
@@ -888,9 +917,15 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
               </Button>
             ) : null}
             {co('check-in') ? (
-              <Button size="sm" disabled={checkIn.isPending} onClick={() => checkIn.mutate(b.id)}>
+              <Button size="sm" variant={form === 'check-in' ? 'subtle' : 'primary'} onClick={() => setForm('check-in')}>
                 <UserCheck className="h-3.5 w-3.5" aria-hidden />
                 {t('lichPt.tt.check-in')}
+              </Button>
+            ) : null}
+            {co('check-in') ? (
+              <Button size="sm" variant="subtle" onClick={() => setFaceOpen(true)}>
+                <ScanFace className="h-3.5 w-3.5" aria-hidden />
+                {t('lichPt.tt.check-in-face')}
               </Button>
             ) : null}
             {co('hoan-thanh') ? (
@@ -925,19 +960,21 @@ export function BuoiDrawer({ b, danhMuc, onClose }: { b: BuoiPt | null; danhMuc?
             ) : null}
           </div>
         ) : null}
-        {checkIn.error || xacNhan.error ? <p className="text-sm text-bad">{loiCua(checkIn.error ?? xacNhan.error, t)}</p> : null}
+        {xacNhan.error ? <p className="text-sm text-bad">{loiCua(xacNhan.error, t)}</p> : null}
         {b.trangThai === 'pending' ? <p className="text-xs text-muted">{t('lichPt.goiY.choXacNhan')}</p> : null}
         {/* Phản hồi 30/10: Hoàn thành chỉ mở khi buổi đã hết giờ — nói trước giờ mở để khỏi tưởng thiếu nút. */}
         {b.trangThai === 'checked_in' && !co('hoan-thanh') ? (
           <p className="text-xs text-muted">{t('lichPt.goiY.hoanThanhLuc', { gio: gio(b.ketThuc) })}</p>
         ) : null}
 
+        {form === 'check-in' ? <CheckInForm b={b} onXong={() => setForm(null)} /> : null}
         {form === 'hoan-thanh' || form === 'vang' ? (
           <KetThucForm key={form} b={b} loai={form} onXong={() => setForm(null)} />
         ) : null}
         {form === 'doi-lich' ? <DoiLichForm b={b} danhMuc={danhMuc} onXong={() => setForm(null)} /> : null}
         {form === 'huy' ? <HuyForm b={b} onXong={() => setForm(null)} /> : null}
         {form === 'override' ? <OverrideForm b={b} onXong={() => setForm(null)} /> : null}
+        {faceOpen ? <FaceCheckInDialog b={b} onClose={() => setFaceOpen(false)} /> : null}
       </div>
     </Drawer>
   );
@@ -952,6 +989,47 @@ function KhungForm({ tieuDe, children }: { tieuDe: string; children: ReactNode }
   );
 }
 
+/** Front desk confirms the customer is here (sổ lỗi #8): reason required, logged with the staff account. */
+function CheckInForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
+  const t = useT();
+  const [lyDo, setLyDo] = useState('');
+  const checkIn = useCheckInPt();
+  const du = lyDo.trim().length >= 5;
+  return (
+    <KhungForm tieuDe={t('lichPt.tt.check-in')}>
+      <FormField
+        label={t('lichPt.lyDoBatBuoc')}
+        hint={t('lichPt.goiY.checkInTay')}
+        error={checkIn.error instanceof ApiError ? checkIn.error.fieldError('lyDo') : undefined}
+      >
+        <input
+          className="field text-sm"
+          autoFocus
+          value={lyDo}
+          onChange={(e) => setLyDo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            if (du && !checkIn.isPending) checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong });
+          }}
+        />
+      </FormField>
+      {checkIn.error && !(checkIn.error instanceof ApiError && checkIn.error.fieldError('lyDo')) ? (
+        <p className="text-sm text-bad">{loiCua(checkIn.error, t)}</p>
+      ) : null}
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          disabled={checkIn.isPending || !du}
+          onClick={() => checkIn.mutate({ id: b.id, lyDo: lyDo.trim() }, { onSuccess: onXong })}
+        >
+          {t('lichPt.xacNhan')}
+        </Button>
+      </div>
+    </KhungForm>
+  );
+}
+
 function KetThucForm({ b, loai, onXong }: { b: BuoiPt; loai: 'hoan-thanh' | 'vang'; onXong: () => void }) {
   const t = useT();
   const [ghiChu, setGhiChu] = useState('');
@@ -961,7 +1039,7 @@ function KetThucForm({ b, loai, onXong }: { b: BuoiPt; loai: 'hoan-thanh' | 'van
   return (
     <KhungForm tieuDe={t(`lichPt.tt.${loai}`)}>
       <p className="text-xs text-muted">{t(loai === 'hoan-thanh' ? 'lichPt.goiY.hoanThanh' : 'lichPt.goiY.vang')}</p>
-      <input className="field text-sm" placeholder={t('lichPt.ghiChu')} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
+      <input className="field xl:text-sm" placeholder={t('lichPt.ghiChu')} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
       {m.error ? <p className="text-sm text-bad">{loiCua(m.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button
@@ -987,7 +1065,7 @@ function DoiLichForm({ b, danhMuc, onXong }: { b: BuoiPt; danhMuc?: DanhMucPt; o
   return (
     <KhungForm tieuDe={t('lichPt.tt.doi-lich')}>
       <div className="grid gap-2 sm:grid-cols-2">
-        <NgayGioInput aria-label={t('lichPt.dat.batDau')} className="field text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} />
+        <NgayGioInput aria-label={t('lichPt.dat.batDau')} className="field xl:text-sm" value={batDau} onChange={(e) => setBatDau(e.target.value)} />
         <ChonMot
           aria-label={t('lichPt.hlv')}
           giaTri={hlvId}
@@ -995,7 +1073,7 @@ function DoiLichForm({ b, danhMuc, onXong }: { b: BuoiPt; danhMuc?: DanhMucPt; o
           muc={hlv.map((h) => ({ giaTri: h.id, nhan: h.hoTen }))}
         />
       </div>
-      <input className="field text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+      <input className="field xl:text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {doi.error ? <p className="text-sm text-bad">{loiCua(doi.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button
@@ -1039,7 +1117,7 @@ function HuyForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
           />
         </div>
       ) : null}
-      <input className="field text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+      <input className="field xl:text-sm" placeholder={t('lichPt.lyDoBatBuoc')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {huy.error ? <p className="text-sm text-bad">{loiCua(huy.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button size="sm" variant="danger" disabled={huy.isPending || !lyDo.trim() || (hoiBen && !ben)} onClick={() => huy.mutate({ id: b.id, ghiChu: lyDo.trim(), clbHuy: ben === 'clb' }, { onSuccess: onXong })}>
@@ -1063,14 +1141,14 @@ function OverrideForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
     <KhungForm tieuDe={t('lichPt.tt.override')}>
       <p className="text-xs text-warn">{t('lichPt.goiY.override')}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <select aria-label={t('lichPt.cot.trangThai')} className="field text-sm" value={trangThai} onChange={(e) => setTrangThai(e.target.value as OverrideInput['trangThai'])}>
+        <select aria-label={t('lichPt.cot.trangThai')} className="field xl:text-sm" value={trangThai} onChange={(e) => setTrangThai(e.target.value as OverrideInput['trangThai'])}>
           {TT_OVERRIDE.map((s) => (
             <option key={s} value={s}>
               {t(`lichPt.trangThai.${s}`)}
             </option>
           ))}
         </select>
-        <select aria-label={t('lichPt.override.buoi')} className="field text-sm" value={buoi} onChange={(e) => setBuoi(e.target.value as OverrideInput['buoi'])}>
+        <select aria-label={t('lichPt.override.buoi')} className="field xl:text-sm" value={buoi} onChange={(e) => setBuoi(e.target.value as OverrideInput['buoi'])}>
           {cachBuoi.map((c) => (
             <option key={c} value={c}>
               {t(`lichPt.override.${c}`)}
@@ -1078,7 +1156,7 @@ function OverrideForm({ b, onXong }: { b: BuoiPt; onXong: () => void }) {
           ))}
         </select>
       </div>
-      <textarea className="field min-h-16 text-sm" placeholder={t('lichPt.override.lyDo')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+      <textarea className="field min-h-16 xl:text-sm" placeholder={t('lichPt.override.lyDo')} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
       {ovr.error ? <p className="text-sm text-bad">{loiCua(ovr.error, t)}</p> : null}
       <div className="flex justify-end">
         <Button

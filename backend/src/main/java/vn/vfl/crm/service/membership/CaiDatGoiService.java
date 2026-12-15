@@ -31,6 +31,7 @@ public class CaiDatGoiService {
     private final ThamSoGoi thamSoGoi;
     private final ObjectMapper objectMapper;
     private final AuditService auditService;
+    private final FreeServiceUses freeUses;
 
     @Transactional(readOnly = true)
     public CaiDatGoiDtos.CaiDat xem() {
@@ -45,7 +46,8 @@ public class CaiDatGoiService {
                         t.path("requireRecipientAtSameBranch").asBoolean(false),
                         t.path("futureBookingHandling").asText("BLOCK_TRANSFER")),
                 new CaiDatGoiDtos.GiaHan(giaHan.cho(), giaHan.trongNgay()),
-                duocSua);
+                duocSua,
+                freeServiceUses(freeUses.company(tenantId)));
     }
 
     @Transactional
@@ -63,6 +65,15 @@ public class CaiDatGoiService {
         if (ngay < 0 || ngay > 3650) {
             throw new FieldValidationException("hetHanTrongNgay", "Từ 0 đến 3650 ngày.");
         }
+        var free = in.freeServiceUses();
+        if (free != null) {
+            for (var e : java.util.Map.of("transfer", free.transfer(), "upgrade", free.upgrade(),
+                    "freeze", free.freeze()).entrySet()) {
+                if (e.getValue() < 0 || e.getValue() > FreeServiceUses.MAX_USES) {
+                    throw new FieldValidationException("freeServiceUses." + e.getKey(), "Từ 0 đến 99 lần.");
+                }
+            }
+        }
         Long tenantId = TenantContext.getCurrentTenantId();
         Tenant tenant = tenant(tenantId);
         ObjectNode goc = doc(tenant);
@@ -75,10 +86,20 @@ public class CaiDatGoiService {
         ObjectNode giaHan = con(con(goc, "thamSo"), "giaHan");
         giaHan.put("choGiaHanHetHan", in.giaHan().choGiaHanHetHan());
         giaHan.put("hetHanTrongNgay", ngay);
+        if (free != null) {
+            ObjectNode f = con(con(goc, "membership"), "freeServiceUses");
+            f.put(FreeServiceUses.TRANSFER, free.transfer());
+            f.put(FreeServiceUses.UPGRADE, free.upgrade());
+            f.put(FreeServiceUses.FREEZE, free.freeze());
+        }
         tenant.setSettings(goc.toString());
         tenantRepository.save(tenant);
         auditService.log("TenantSettings", tenantId, "UPDATE_SETTINGS", truoc, goc.toString());
         return xem();
+    }
+
+    private static CaiDatGoiDtos.FreeServiceUses freeServiceUses(FreeServiceUses.CompanyUses c) {
+        return new CaiDatGoiDtos.FreeServiceUses(c.transfer(), c.upgrade(), c.freeze());
     }
 
     private Tenant tenant(Long tenantId) {

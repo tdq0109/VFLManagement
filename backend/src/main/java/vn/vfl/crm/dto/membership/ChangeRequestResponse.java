@@ -60,6 +60,15 @@ public class ChangeRequestResponse {
     private java.math.BigDecimal feeTotal;
     private java.math.BigDecimal feeOutstanding;
 
+    /** V86: an upgrade's own fee order, next to the top-up order above; null when free or not charged. */
+    private String upgradeFeeOrderId;
+    private String upgradeFeeOrderNo;
+    private java.math.BigDecimal upgradeFeeTotal;
+    private java.math.BigDecimal upgradeFeeOutstanding;
+
+    /** 15/12/2026: this transfer / upgrade was one of the package's free uses — no fee raised. */
+    private boolean freeServiceUse;
+
     /**
      * [BE-09] What this caller may do with the request right now. Every {@code allowed:false}
      * carries a reason code. The backend rechecks on every command regardless.
@@ -91,8 +100,9 @@ public class ChangeRequestResponse {
         /** Product after an upgrade. */
         private String proposedProductName;
         /**
-         * Nâng cấp (MEM-08): giá trị còn lại của gói cũ = số đã trả × ngày còn lại ÷ tổng ngày mua
-         * (không tính ngày tặng). Null với loại khác hoặc khi không có quyền xem tài chính.
+         * Giá trị còn lại của gói cũ. Nâng cấp (MEM-08) gói hội viên: số đã trả × ngày còn lại ÷ tổng ngày mua
+         * (không tính ngày tặng). Gói PT (nâng cấp, huỷ, chuyển nhượng): số đã trả × buổi còn ÷ tổng buổi
+         * (gồm buổi tặng). Null với loại khác hoặc khi không có quyền xem tài chính.
          */
         private java.math.BigDecimal remainingValue;
         /** Nâng cấp: giá gói mới (đã gồm VAT — QĐ1). */

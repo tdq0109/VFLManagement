@@ -148,7 +148,8 @@ public class PromotionEligibilityService {
                 p.getDiscountKind(), p.getDiscountValue(), productIds,
                 p.getGiftMonths() == null ? 0 : p.getGiftMonths(),
                 p.getGiftSessions() == null ? 0 : p.getGiftSessions(),
-                p.getGiftItem());
+                p.getGiftItem(),
+                p.getGiftDays() == null ? 0 : p.getGiftDays());
     }
 
     /**

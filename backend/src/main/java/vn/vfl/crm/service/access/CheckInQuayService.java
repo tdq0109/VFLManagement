@@ -161,7 +161,7 @@ public class CheckInQuayService {
                 }
             } else if (!quet && tu.length() >= 2) {
                 for (Object id : em.createNativeQuery("""
-                                select c.id from customers c where c.tenant_id = :t and lower(c.full_name) like :ten
+                                select c.id from customers c where c.tenant_id = :t and vfl_fold(c.full_name) like vfl_fold(:ten)
                                  order by c.archived_at nulls first, c.id desc limit 20
                                 """)
                         .setParameter("t", n.tenantId).setParameter("ten", "%" + tu.toLowerCase() + "%")
@@ -810,14 +810,24 @@ public class CheckInQuayService {
         return visit;
     }
 
-    /** PTB-06: buổi PT đã xác nhận của khách tại CLB, đang trong khung check-in → "Khách đã vào cửa". */
+    /**
+     * PTB-06: lễ tân cho khách vào cửa tại quầy → buổi PT đã xác nhận của khách tại CLB, từ giờ mở check-in tới
+     * hết giờ buổi, chuyển "Khách đã vào cửa" (đến muộn quá ân hạn vẫn ghi nhận, vì lịch không còn tự đánh Vắng).
+     *
+     * <p>Sổ lỗi #8: quét mặt ra vào ở máy cửa KHÔNG check-in buổi PT — lễ tân check-in PT riêng ở Lịch PT
+     * (tay có lý do, hoặc nút Face ID chờ khách quét trên máy / camera).
+     */
     private String checkInLichPt(Nguoi n, AccessVisit visit, Long uuTien, OffsetDateTime now) {
+        boolean faceDevice = !em.createNativeQuery(
+                        "select 1 from face_devices where tenant_id = :t and system_user_id = :u limit 1")
+                .setParameter("t", n.tenantId).setParameter("u", n.userId).getResultList().isEmpty();
+        if (faceDevice) return null;
         LichPtService.KhungCheckIn khung = lichPtService.khungCheckIn(n.tenantId, n.branchId);
         List<?> ds = em.createNativeQuery("""
                         select b.id from bookings b join sessions s on s.tenant_id = b.tenant_id and s.id = b.session_id
                          where b.tenant_id = :t and b.customer_id = :kh and s.branch_id = :br and b.status = 'confirmed'
                            and not b.is_trial and s.session_kind = 'pt' and s.status <> 'cancelled'
-                           and s.starts_at <= :den and s.starts_at >= :tu
+                           and s.starts_at <= :den and s.ends_at > :tu
                            and not exists (select 1 from access_visits v where v.tenant_id = b.tenant_id
                                              and v.booking_id = b.id and v.id <> :visit)
                          order by (b.id = :uu) desc, s.starts_at limit 1
@@ -825,12 +835,12 @@ public class CheckInQuayService {
                 .setParameter("t", n.tenantId).setParameter("kh", visit.getCustomer().getId())
                 .setParameter("br", n.branchId)
                 .setParameter("den", now.plusMinutes(khung.moTruocPhut()))
-                .setParameter("tu", now.minusMinutes(khung.anHanPhut()))
+                .setParameter("tu", now)
                 .setParameter("uu", uuTien == null ? -1L : uuTien).setParameter("visit", visit.getId())
                 .getResultList();
         if (ds.isEmpty()) return null;
         long bookingId = lng(ds.getFirst());
-        if (lichPtService.ghiNhanVaoCuaTaiQuay(n.tenantId, n.userId, bookingId)) {
+        if (lichPtService.ghiNhanVaoCuaTaiQuay(n.tenantId, n.userId, bookingId, "Vào cửa tại quầy")) {
             if (visit.getBookingId() == null) {
                 visit.setBookingId(bookingId);
                 em.flush();

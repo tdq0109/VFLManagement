@@ -200,7 +200,7 @@ public final class LichPtViews {
 
     /* ───────────── Lệnh ghi ───────────── */
 
-    /** {@code loaiBuoi}: goi (buổi trong gói, mặc định) | tang (buổi tặng — trừ vào số buổi tặng của gói). */
+    /** {@code loaiBuoi} is ignored: the server books gift sessions first, then paid ones (bug log #11). */
     public record DatLich(String entitlementId, String participantId, String hlvId, String batDau,
                           Integer thoiLuongPhut, String locationId, String ghiChu, String loaiBuoi) {}
 
@@ -261,6 +261,26 @@ public final class LichPtViews {
      * {@code tru} (trừ một buổi nếu lượt này chưa trừ), {@code hoan} (đảo bút toán trừ của lượt này).
      */
     public record Override(String trangThai, String buoi, String lyDo) {}
+
+    /** Staff checks a customer in by hand (sổ lỗi #8): the reason is required and kept in the booking history. */
+    public record CheckInInput(String lyDo) {}
+
+    /**
+     * PT check-in by Face ID (sổ lỗi #8): the club's member face devices (empty = camera only), whether the camera
+     * face service is on, whether the customer has a registered face, and the server time to wait from.
+     */
+    public record FaceCheckInOptions(List<FaceDevice> devices, boolean camera, boolean hasProfile, String since) {}
+
+    public record FaceDevice(String id, String name) {}
+
+    /** Webcam frames (JPEG data URLs) to match against the customer's registered face. */
+    public record FaceCameraInput(List<String> photos) {}
+
+    /** {@code since}: server time from {@link FaceCheckInOptions}; scans on a club device from then on count. */
+    public record FaceDeviceInput(String since) {}
+
+    /** {@code done}: the customer scanned on a club device and the booking is now checked in ({@code booking}). */
+    public record FaceDeviceWait(boolean done, BuoiPt booking) {}
 
     /**
      * Coach card shown while booking (S-26, GĐ-16): the Pro Skill profile without pay data. {@code coachTypes}

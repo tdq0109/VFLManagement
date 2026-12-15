@@ -11,7 +11,7 @@ import { useLenhDuyetGiam } from '../hooks/useDuyetGiam';
 
 /* Thẻ một yêu cầu duyệt giảm tay (ORD-01) — dùng chung cho khu trên chi tiết hợp đồng và hàng
    chờ /ban-hang/duyet-giam. Nút chỉ hiện theo cờ backend tính (`duocDuyet`, `duocRut`): đúng cấp
-   L1/L2 tại CLB của đơn và khác người lập. Ẩn nút không phải cơ chế bảo vệ — backend kiểm lại. */
+   L1/L2 tại CLB của đơn (người lập cũng duyệt được). Ẩn nút không phải cơ chế bảo vệ — backend kiểm lại. */
 
 const TONE = {
   'cho-duyet': 'warn',

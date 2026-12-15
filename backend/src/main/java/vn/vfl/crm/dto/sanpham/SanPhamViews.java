@@ -75,7 +75,9 @@ public final class SanPhamViews {
             /* Phí dịch vụ dùng cho: tam-khoa | chuyen-nhuong | gia-han. */
             String phiDung,
             /* 03/11 — % tối thiểu phải thu để phát hành / ký / kích hoạt (100 = thu đủ). */
-            int thuToiThieuPhanTram) {}
+            int thuToiThieuPhanTram,
+            /* S-15: minimum amount (VND) to collect; when present it replaces thuToiThieuPhanTram. */
+            Long activationMinAmount) {}
 
     /** Cấu hình một loại vé trải nghiệm (CRM-08, RV-T21/T22). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -139,10 +141,17 @@ public final class SanPhamViews {
             /* V48 — quà tặng kèm (mọi kiểu đều có thể kèm). 0 / null = không tặng. */
             int tangThang,
             int tangBuoi,
-            String quaTang) {}
+            String quaTang,
+            /* V80 — gift days. */
+            int tangNgay) {}
 
     public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
 
     /** Kết quả bổ sung hạn dùng: phiên bản đã sửa và số gói cùng phiên bản đang chờ kích hoạt. */
     public record KetQuaBoSungThoiHan(String phienBanId, String sanPham, int soThang, int soGoiCho) {}
+
+    /** S-15: result of a bulk threshold change; skipped products keep their threshold. */
+    public record ActivationThresholdResult(int updated, List<SkippedProduct> skipped) {}
+
+    public record SkippedProduct(String productId, String name, String reason) {}
 }

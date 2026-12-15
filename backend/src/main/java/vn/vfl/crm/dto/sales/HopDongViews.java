@@ -72,7 +72,13 @@ public final class HopDongViews {
             /** Buổi PT tặng của dòng ({@code order_items.bonus_sessions}); null = 0. */
             Integer tangBuoi,
             /** Vật phẩm / ghi chú quà tặng của dòng ({@code order_items.gift_description}). */
-            String quaTang) {
+            String quaTang,
+            /** Gift days of the line ({@code order_items.bonus_days}, already inside {@code soNgay}); null = 0. */
+            Integer tangNgay,
+            /** V80: hand-typed part of tangThang / tangNgay / tangBuoi; null = 0. */
+            Integer tangTayThang,
+            Integer tangTayNgay,
+            Integer tangTayBuoi) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -224,7 +230,9 @@ public final class HopDongViews {
              */
             Long nguongPhatHanh,
             /** 03/11 — lịch kỳ góp kèm tình trạng; rỗng = không chia kỳ hoặc không có quyền tiền. */
-            List<KyTraGop> lichTraGop) {
+            List<KyTraGop> lichTraGop,
+            /** 14/12 — party B details still empty (email, date of birth, ID card…), to add later; empty = complete. */
+            List<String> thongTinKhachThieu) {
     }
 
     /**

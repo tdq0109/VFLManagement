@@ -5,7 +5,6 @@ import jakarta.persistence.PersistenceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -15,9 +14,8 @@ import java.util.List;
  * <ul>
  *   <li><b>MEM-11 / PTP-07</b> {@link #huyLichTuongLai}: gói hết hạn (hoặc huỷ) → huỷ lịch tương lai
  *       dùng gói, KHÔNG trừ buổi; buổi PT không còn ai thì huỷ luôn để HLV được trả giờ.</li>
- *   <li><b>PTB-08 / AC-061</b> {@link #danhVangQuaHan}: lịch đã xác nhận, quá giờ bắt đầu + ân hạn
- *       (luật CLB, mặc định 15 phút) mà khách chưa vào → Khách không đến; gói có
- *       {@code deduct_no_show_snapshot} thì trừ buổi (cùng luật nút "Vắng" của LichPtService).</li>
+ *   <li><b>Sổ lỗi #8</b> {@link #huyQuaNgay}: lịch đã xác nhận, hết ngày của buổi mà khách chưa check-in
+ *       → tự huỷ, không trừ buổi (thay việc tự đánh Vắng sau ân hạn của PTB-08).</li>
  *   <li><b>PTP-08 / AC-066</b> {@link #capNhatHetBuoi}: gói PT còn 0 buổi và không còn lịch giữ buổi
  *       → Hết buổi ({@code exhausted}); có đảo trừ / cộng buổi và còn hạn → trở lại Đang hiệu lực.</li>
  * </ul>
@@ -31,7 +29,7 @@ import java.util.List;
 public class LichPtTuDong {
 
     static final String LY_DO_HET_HAN = "[tự động] Gói đã hết hạn (MEM-11) — huỷ lịch, không trừ buổi";
-    static final String LY_DO_VANG = "[tự động] Quá ân hạn, khách chưa vào (PTB-08)";
+    static final String LY_DO_QUA_NGAY = "[tự động] Hết ngày mà khách chưa check-in — huỷ lịch, không trừ buổi";
 
     @PersistenceContext
     private EntityManager em;
@@ -67,69 +65,39 @@ public class LichPtTuDong {
         return rows.size();
     }
 
-    /** PTB-08: đánh Vắng lịch PT quá ân hạn. Trả số lịch đã đánh. */
-    public int danhVangQuaHan(Long tenantId) {
+    /**
+     * Sổ lỗi #8 (07/12/2026, thay PTB-08 tự đánh Vắng): lịch PT đã xác nhận mà hết NGÀY của buổi (giờ CLB) khách
+     * vẫn chưa check-in → tự huỷ, KHÔNG trừ buổi. Trong ngày, lễ tân vẫn check-in muộn được (có lý do).
+     * Buổi PT không còn ai thì huỷ luôn để HLV được trả giờ. Trả số lịch đã huỷ.
+     */
+    public int huyQuaNgay(Long tenantId) {
         @SuppressWarnings("unchecked")
         List<Object[]> rows = em.createNativeQuery("""
-                        select b.id, b.session_id, b.created_by, b.entitlement_id, b.consumption_cycle,
-                               coalesce(e.units_per_use, 1), coalesce(e.is_unlimited, false),
-                               coalesce(m.deduct_no_show_snapshot, false), m.id,
-                               exists (select 1 from usage_ledger u
-                                        where u.booking_id = b.id and u.entry_type = 'consume'
-                                          and u.booking_cycle = b.consumption_cycle
-                                          and not exists (select 1 from usage_ledger x where x.reverses_entry_id = u.id))
+                        select b.id, b.session_id, b.created_by
                           from bookings b
                           join sessions s on s.tenant_id = b.tenant_id and s.id = b.session_id
-                          left join membership_entitlements e on e.tenant_id = b.tenant_id and e.id = b.entitlement_id
-                          left join memberships m on m.tenant_id = b.tenant_id and m.id = e.membership_id
-                          left join lateral (
-                              select p.grace_minutes from pt_booking_policies p
-                               where p.tenant_id = b.tenant_id and (p.branch_id = s.branch_id or p.branch_id is null)
-                               order by p.branch_id nulls last limit 1) pol on true
+                          join branches br on br.tenant_id = s.tenant_id and br.id = s.branch_id
                          where b.tenant_id = :t and s.session_kind = 'pt' and b.status = 'confirmed'
                            and not b.is_trial
-                           and s.status <> 'cancelled'
-                           and s.starts_at + make_interval(mins => coalesce(pol.grace_minutes, 15)) < now()
+                           and (s.starts_at at time zone coalesce(br.timezone, 'Asia/Ho_Chi_Minh'))::date
+                               < (now() at time zone coalesce(br.timezone, 'Asia/Ho_Chi_Minh'))::date
                          order by b.id
                            for update of b skip locked
                         """)
                 .setParameter("t", tenantId).getResultList();
-        List<Long> goiDaTru = new ArrayList<>();
         for (Object[] r : rows) {
             long booking = ((Number) r[0]).longValue();
-            long nguoi = ((Number) r[2]).longValue();
-            boolean coGoi = r[3] != null;
-            boolean tru = coGoi && !Boolean.TRUE.equals(r[6]) && Boolean.TRUE.equals(r[7]) && !Boolean.TRUE.equals(r[9]);
-            if (tru) {
-                int luot = ((Number) r[4]).intValue();
-                em.createNativeQuery("""
-                                insert into usage_ledger (tenant_id, entitlement_id, entry_type, delta_units, booking_id,
-                                                          booking_cycle, created_by, reason, idempotency_key)
-                                values (:t, :e, 'consume', :d, :b, :luot, :u, :ly, :key)
-                                on conflict do nothing
-                                """)
-                        .setParameter("t", tenantId).setParameter("e", ((Number) r[3]).longValue())
-                        .setParameter("d", -((Number) r[5]).intValue()).setParameter("b", booking)
-                        .setParameter("luot", luot).setParameter("u", nguoi).setParameter("ly", LY_DO_VANG)
-                        .setParameter("key", "pt:consume:" + booking + ":" + luot)
-                        .executeUpdate();
-                goiDaTru.add(((Number) r[8]).longValue());
-            }
             em.createNativeQuery("""
-                            update bookings set status = 'no_show', reserved_units = 0, updated_at = now()
+                            update bookings set status = 'cancelled', reserved_units = 0, cancelled_at = now(),
+                                   cancel_reason = :ly, updated_at = now()
                              where tenant_id = :t and id = :b and status = 'confirmed'
                             """)
-                    .setParameter("t", tenantId).setParameter("b", booking).executeUpdate();
-            em.createNativeQuery("""
-                            update sessions set status = 'completed', operation_outcome = 'no_show', updated_at = now()
-                             where tenant_id = :t and id = :s and status <> 'cancelled'
-                            """)
-                    .setParameter("t", tenantId).setParameter("s", ((Number) r[1]).longValue()).executeUpdate();
-            suKien(tenantId, booking, "confirmed", "no_show", nguoi,
-                    LY_DO_VANG + (tru ? " — đã trừ buổi" : " — không trừ buổi"));
+                    .setParameter("ly", LY_DO_QUA_NGAY).setParameter("t", tenantId).setParameter("b", booking)
+                    .executeUpdate();
+            suKien(tenantId, booking, "confirmed", "cancelled", ((Number) r[2]).longValue(), LY_DO_QUA_NGAY);
+            huyBuoiTrong(tenantId, ((Number) r[1]).longValue(), LY_DO_QUA_NGAY);
         }
-        for (Long m : goiDaTru) capNhatHetBuoi(tenantId, m);
-        if (!rows.isEmpty()) log.info("PTB-08 tenant {}: tự đánh Vắng {} lịch PT", tenantId, rows.size());
+        if (!rows.isEmpty()) log.info("PT no-show tenant {}: auto-cancelled {} PT bookings past their day", tenantId, rows.size());
         return rows.size();
     }
 

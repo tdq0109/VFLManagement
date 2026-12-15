@@ -53,6 +53,9 @@ public class SanPhamCommandService {
     static final String WRITE = "hasAnyRole('ADMIN','DIRECTOR','MANAGER') or hasAuthority('PRODUCT_MANAGE')";
 
     private static final String MSG_KHONG_HOP_LE = "Dữ liệu chưa hợp lệ.";
+    private static final String ACTIVATION_AMOUNT = "amount";
+    private static final String ACTIVATION_PERCENT = "percent";
+    private static final int MAX_BULK_PRODUCTS = 500;
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @PersistenceContext
@@ -100,6 +103,7 @@ public class SanPhamCommandService {
                 .quotaPolicy(chinhSachQuota(k))
                 .purchaseLimitPerCustomer(k.gioiHanMoiNguoi)
                 .activationPaymentRatio(k.tiLeKichHoat != null ? k.tiLeKichHoat : BigDecimal.ONE)
+                .activationMinAmount(activationAmountFor(k, null))
                 .cancelCutoffMinutes(0)
                 .deductLateCancel(false)
                 .deductNoShow(false)
@@ -153,6 +157,7 @@ public class SanPhamCommandService {
                     .purchaseLimitPerCustomer(k.gioiHanMoiNguoi)
                     /* Chép nguyên phần thiết lập không nằm trên màn Sản phẩm. */
                     .activationPaymentRatio(k.tiLeKichHoat != null ? k.tiLeKichHoat : v.getActivationPaymentRatio())
+                    .activationMinAmount(activationAmountFor(k, v))
                     .maxFreezeCount(v.getMaxFreezeCount())
                     .maxFreezeDays(v.getMaxFreezeDays())
                     .cancelCutoffMinutes(v.getCancelCutoffMinutes())
@@ -163,6 +168,7 @@ public class SanPhamCommandService {
                     .eligibilityNote(v.getEligibilityNote())
                     .build();
             ganCauHinhVe(moi, k);
+            requireAmountFitsPrice(moi.getActivationMinAmount(), moi);
             em.persist(moi);
             v.setValidTo(moi.getValidFrom());
             if (!nhap) v.setStatus("expired");
@@ -176,6 +182,14 @@ public class SanPhamCommandService {
             if (k.tiLeKichHoat != null) {
                 v.setActivationPaymentRatio(k.tiLeKichHoat);
                 for (ProductVersion nhap : banNhap(tenant.getId(), p.getId())) nhap.setActivationPaymentRatio(k.tiLeKichHoat);
+            }
+            /* S-15: the minimum amount does not belong to the price either; set it in place, drafts included. */
+            if (k.activationMode != null) {
+                BigDecimal amount = activationAmountFor(k, v);
+                List<ProductVersion> versions = new ArrayList<>(List.of(v));
+                versions.addAll(banNhap(tenant.getId(), p.getId()));
+                for (ProductVersion x : versions) requireAmountFitsPrice(amount, x);
+                for (ProductVersion x : versions) x.setActivationMinAmount(amount);
             }
             xoaClb(tenant.getId(), v.getId());
             ganClb(tenant, v, k.branches);
@@ -290,6 +304,120 @@ public class SanPhamCommandService {
                 pv.getProduct() == null ? null : pv.getProduct().getName(), soThang, soGoiCho.intValue());
     }
 
+    /* ════════════════════════ S-15: activation threshold in bulk ════════════════════════ */
+
+    /**
+     * Sets the activation threshold (minimum amount or percentage) of many products at once, on the version in
+     * force and on scheduled draft versions, without creating a new price version. Packages already sold keep the
+     * threshold captured at sale time. Products that cannot take it are skipped with a reason, the rest are saved.
+     */
+    @Transactional
+    @PreAuthorize(WRITE)
+    public SanPhamViews.ActivationThresholdResult setActivationThreshold(SanPhamCommands.ActivationThresholdInput in) {
+        Tenant tenant = tenant();
+        if (in == null) throw ProblemException.badRequest(MSG_KHONG_HOP_LE);
+        List<String> ids = in.productIds() == null ? List.of()
+                : in.productIds().stream().filter(Objects::nonNull).map(String::trim).distinct().toList();
+        ProblemException.Errors errors = new ProblemException.Errors();
+        if (ids.isEmpty()) errors.add("productIds", "Chọn ít nhất một sản phẩm.");
+        else if (ids.size() > MAX_BULK_PRODUCTS) errors.add("productIds", "Tối đa " + MAX_BULK_PRODUCTS + " sản phẩm một lần.");
+        String mode = trimToNull(in.mode());
+        BigDecimal amount = null;
+        BigDecimal ratio = null;
+        if (ACTIVATION_AMOUNT.equals(mode)) {
+            if (in.amount() == null) errors.add("amount", "Nhập số tiền tối thiểu phải thu.");
+            else if (in.amount() < 0) errors.add("amount", "Không được âm.");
+            else amount = BigDecimal.valueOf(in.amount());
+        } else if (ACTIVATION_PERCENT.equals(mode)) {
+            if (in.percent() == null || in.percent() < 0 || in.percent() > 100) errors.add("percent", "Nhập từ 0 đến 100%.");
+            else ratio = BigDecimal.valueOf(in.percent()).divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+        } else {
+            errors.add("mode", "Chọn giá sàn hoặc phần trăm.");
+        }
+        errors.throwIfAny(MSG_KHONG_HOP_LE);
+
+        List<Long> updated = new ArrayList<>();
+        List<SanPhamViews.SkippedProduct> skipped = new ArrayList<>();
+        for (String id : ids) {
+            Product p = productOrNull(tenant.getId(), id);
+            if (p == null) {
+                skipped.add(new SanPhamViews.SkippedProduct(id, null, "Không tìm thấy sản phẩm."));
+                continue;
+            }
+            if (khongBaoGioCanHopDong(loaiCuaProductType(p.getProductType()))) {
+                skipped.add(new SanPhamViews.SkippedProduct(id, p.getName(),
+                        "Phí dịch vụ và vé trải nghiệm không sinh gói nên không có ngưỡng kích hoạt."));
+                continue;
+            }
+            List<ProductVersion> versions = new ArrayList<>(
+                    versionHieuLucOrEmpty(tenant.getId(), p.getId()).stream().toList());
+            if (versions.isEmpty()) {
+                skipped.add(new SanPhamViews.SkippedProduct(id, p.getName(), "Sản phẩm chưa có bảng giá."));
+                continue;
+            }
+            versions.addAll(banNhap(tenant.getId(), p.getId()));
+            BigDecimal amountToSet = amount;
+            ProductVersion tooCheap = amountToSet == null ? null : versions.stream()
+                    .filter(x -> x.getListPriceGross() != null && amountToSet.compareTo(x.getListPriceGross()) > 0)
+                    .findFirst().orElse(null);
+            if (tooCheap != null) {
+                skipped.add(new SanPhamViews.SkippedProduct(id, p.getName(),
+                        "Giá sàn lớn hơn giá niêm yết (chưa VAT) " + vndText(tooCheap.getListPriceGross()) + "."));
+                continue;
+            }
+            for (ProductVersion x : versions) {
+                if (ratio != null) x.setActivationPaymentRatio(ratio);
+                x.setActivationMinAmount(amount);
+            }
+            updated.add(p.getId());
+        }
+        em.flush();
+        /* audit_logs.entity_id is NOT NULL: one row per product, never a single row without an id. */
+        if (auditService != null) {
+            for (Long productId : updated) {
+                auditService.log("Product", productId, "ACTIVATION_THRESHOLD_BULK", null, java.util.Map.of(
+                        "mode", mode, "value", amount != null ? amount : in.percent()));
+            }
+        }
+        return new SanPhamViews.ActivationThresholdResult(updated.size(), skipped);
+    }
+
+    /** S-15: the minimum amount a version gets from the form; no mode keeps what {@code current} has. */
+    private static BigDecimal activationAmountFor(Kiem k, ProductVersion current) {
+        if (ACTIVATION_AMOUNT.equals(k.activationMode)) return k.activationMinAmount;
+        if (ACTIVATION_PERCENT.equals(k.activationMode)) return null;
+        return current == null ? null : current.getActivationMinAmount();
+    }
+
+    /** ck_product_versions_activation_min: the minimum amount cannot exceed the version's list price (before VAT). */
+    private static void requireAmountFitsPrice(BigDecimal amount, ProductVersion v) {
+        if (amount != null && v.getListPriceGross() != null && amount.compareTo(v.getListPriceGross()) > 0) {
+            throw ProblemException.field(400, MSG_KHONG_HOP_LE, "activationMinAmount",
+                    "Giá sàn kích hoạt lớn hơn giá niêm yết (chưa VAT) " + vndText(v.getListPriceGross())
+                            + ". Hạ giá sàn hoặc chuyển sang phần trăm.");
+        }
+    }
+
+    private static String vndText(BigDecimal value) {
+        return String.format("%,d", value.setScale(0, RoundingMode.HALF_UP).longValue()).replace(',', '.') + "đ";
+    }
+
+    private Product productOrNull(Long tenantId, String id) {
+        try {
+            return san(tenantId, parseId(id, "sản phẩm"));
+        } catch (ProblemException e) {
+            return null;
+        }
+    }
+
+    private java.util.Optional<ProductVersion> versionHieuLucOrEmpty(Long tenantId, Long productId) {
+        try {
+            return java.util.Optional.of(versionHieuLuc(tenantId, productId));
+        } catch (ProblemException e) {
+            return java.util.Optional.empty();
+        }
+    }
+
     /* ════════════════════════ Khuyến mãi ════════════════════════ */
 
     @Transactional
@@ -306,6 +434,7 @@ public class SanPhamCommandService {
                 .discountValue(k.giaTri)
                 .giftMonths(k.tangThang)
                 .giftSessions(k.tangBuoi)
+                .giftDays(k.tangNgay)
                 .giftItem(k.quaTang)
                 .startsOn(k.tuNgay)
                 .endsOn(k.denNgay)
@@ -330,6 +459,7 @@ public class SanPhamCommandService {
         km.setDiscountValue(k.giaTri);
         km.setGiftMonths(k.tangThang);
         km.setGiftSessions(k.tangBuoi);
+        km.setGiftDays(k.tangNgay);
         km.setGiftItem(k.quaTang);
         km.setStartsOn(k.tuNgay);
         km.setEndsOn(k.denNgay);
@@ -389,6 +519,9 @@ public class SanPhamCommandService {
         String phiDung;
         /* 03/11 — tỉ lệ thu tối thiểu (0..1); null = giữ nguyên / gói mới 100%. */
         BigDecimal tiLeKichHoat;
+        /* S-15: "amount" | "percent" | null (keep). */
+        String activationMode;
+        BigDecimal activationMinAmount;
     }
 
     private Kiem kiem(SanPhamCommands.SanPhamInput in, Product dangCo) {
@@ -448,6 +581,18 @@ public class SanPhamCommandService {
                 k.tiLeKichHoat = BigDecimal.valueOf(pt).divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
             }
         }
+        k.activationMode = trimToNull(in.activationMode());
+        if (ACTIVATION_AMOUNT.equals(k.activationMode)) {
+            Long amount = in.activationMinAmount();
+            if (amount == null) errors.add("activationMinAmount", "Nhập số tiền tối thiểu phải thu.");
+            else if (amount < 0) errors.add("activationMinAmount", "Không được âm.");
+            else if (amount > k.giaNiemYet) errors.add("activationMinAmount", "Không lớn hơn giá niêm yết (chưa VAT).");
+            else k.activationMinAmount = BigDecimal.valueOf(amount);
+        } else if (ACTIVATION_PERCENT.equals(k.activationMode)) {
+            if (in.thuToiThieuPhanTram() == null) errors.add("thuToiThieuPhanTram", "Nhập từ 0 đến 100%.");
+        } else if (k.activationMode != null) {
+            errors.add("activationMode", "Chọn giá sàn hoặc phần trăm.");
+        }
 
         /* PRD-01 "có cần hợp đồng" — BR-51. */
         if (khongBaoGioCanHopDong(k.loai)) {
@@ -492,7 +637,7 @@ public class SanPhamCommandService {
         if (PHI_DICH_VU.equals(k.loai) && trimToNull(in.phiDung()) != null) {
             k.phiDung = phiDungVao(trimToNull(in.phiDung()));
             if (k.phiDung == null) {
-                errors.add("phiDung", "Chọn: phí tạm khoá, phí chuyển nhượng hoặc phí gia hạn.");
+                errors.add("phiDung", "Chọn: phí tạm khoá, phí chuyển nhượng, phí gia hạn hoặc phí nâng cấp.");
             } else {
                 var q = em.createQuery("select p.name from Product p where p.tenant.id = :t "
                                 + "and p.serviceFeeKind = :k and p.isActive = true"
@@ -626,6 +771,7 @@ public class SanPhamCommandService {
         boolean kichHoat;
         int tangThang;
         int tangBuoi;
+        int tangNgay;
         String quaTang;
         List<Long> productIds = List.of();
     }
@@ -654,13 +800,15 @@ public class SanPhamCommandService {
         /* V48 — quà tặng kèm. Kiểu nào cũng kèm được; "chỉ tặng kèm" thì bắt buộc tặng ít nhất một thứ. */
         k.tangThang = in.tangThang() == null ? 0 : in.tangThang();
         k.tangBuoi = in.tangBuoi() == null ? 0 : in.tangBuoi();
+        k.tangNgay = in.tangNgay() == null ? 0 : in.tangNgay();
         k.quaTang = trimToNull(in.quaTang());
         if (k.tangThang < 0 || k.tangThang > 60) errors.add("tangThang", "Tặng từ 0 đến 60 tháng.");
         if (k.tangBuoi < 0 || k.tangBuoi > 200) errors.add("tangBuoi", "Tặng từ 0 đến 200 buổi.");
+        if (k.tangNgay < 0 || k.tangNgay > 366) errors.add("tangNgay", "Tặng từ 0 đến 366 ngày.");
         if (k.quaTang != null && k.quaTang.length() > 200) errors.add("quaTang", "Vật phẩm tối đa 200 ký tự.");
-        boolean coQua = k.tangThang > 0 || k.tangBuoi > 0 || k.quaTang != null;
+        boolean coQua = k.tangThang > 0 || k.tangNgay > 0 || k.tangBuoi > 0 || k.quaTang != null;
         if ("gift".equals(k.kind) && !coQua) {
-            errors.add("tangThang", "Chọn ít nhất một quà: tháng, buổi hoặc vật phẩm.");
+            errors.add("tangThang", "Chọn ít nhất một quà: tháng, ngày, buổi hoặc vật phẩm.");
         }
 
         /* So sánh bằng BigDecimal, không qua double. Với `giaTri = 100.00000000000001` do một

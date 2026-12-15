@@ -26,6 +26,9 @@ export const keys = {
 
   hoiVien: {
     all: ['hoi-vien'] as const,
+    /* Transfers / upgrades / freezes on Bán hàng › Đơn phí dịch vụ — under hoi-vien so package mutations refresh it. */
+    packageServices: (params: object) => ['hoi-vien', 'package-services', params] as const,
+    packageSearch: (search: string, scope: object) => ['hoi-vien', 'package-search', scope, search] as const,
     grants: (scope: object) => ['hoi-vien', 'grants', scope] as const,
     list: (params: object, scope: object) => ['hoi-vien', 'list', scope, params] as const,
     detail: (id: string, scope: object) => ['hoi-vien', 'detail', scope, id] as const,
@@ -126,6 +129,8 @@ export const keys = {
     detail: (id: string) => ['san-pham', 'detail', id] as const,
     /* PRD-02: lịch sử phiên bản giá của một sản phẩm. */
     phienBan: (id: string) => ['san-pham', 'phien-ban', id] as const,
+    /* Free transfer / upgrade / freeze uses of one product. */
+    freeServiceUses: (id: string) => ['san-pham', 'free-service-uses', id] as const,
     bangGia: ['san-pham', 'bang-gia'] as const,
     /* Đếm trên toàn danh mục và doanh số theo sản phẩm — nằm dưới cùng tiền tố
        'san-pham' nên `all` quét hết khi giá hay trạng thái đổi. */
@@ -184,6 +189,17 @@ export const keys = {
     all: ['my-hr'] as const,
     leave: ['my-hr', 'leave'] as const,
     attendance: (date: string) => ['my-hr', 'attendance', date] as const,
+  },
+  /* Web Push of this account (V84). */
+  push: {
+    config: ['push', 'config'] as const,
+  },
+  /* Daily work log and daily plan (V83). */
+  workLog: {
+    all: ['work-log'] as const,
+    day: (date: string) => ['work-log', 'day', date] as const,
+    plan: ['work-log', 'plan'] as const,
+    team: (branchId: string, date: string) => ['work-log', 'team', branchId, date] as const,
   },
   /* Attendance (V69): shift monitor and an employee's punches of a day. */
   attendance: {
@@ -279,6 +295,8 @@ export const keys = {
     all: ['hop-dong'] as const,
     list: (params: object) => ['hop-dong', 'list', params] as const,
     detail: (id: string) => ['hop-dong', 'detail', id] as const,
+    suggestedSeller: (customerId: string, locationId?: string) =>
+      ['hop-dong', 'suggested-seller', customerId, locationId ?? ''] as const,
     /* Toàn bộ input nằm trong khoá: mỗi bộ input là một query riêng, nên đổi số lượng hay bỏ
        một dòng sẽ huỷ lượt đang bay và KHÔNG bao giờ hiện lại con số của bộ input trước.
        Giá hợp đồng không phải thứ được phép hiện sai một nhịp. */
@@ -386,6 +404,8 @@ export const AFFECTED_BY = {
   khuonMatThayDoi: [keys.thietBiKhuonMat.all, keys.checkIn.all, keys.tongQuan.all, keys.thongBao.all],
   /* A punch changes the shift monitor and the punch list. */
   attendancePunched: [keys.attendance.all, keys.my.all],
+  /* Saving / submitting the log or changing a task refreshes the log, the plan and the Mobile home. */
+  workLogChanged: [keys.workLog.all],
   /* Đặt chỉ tiêu chỉ đổi số hiệu suất (nằm dưới tiền tố 'lead'). */
   chiTieuThayDoi: [keys.lead.all],
   /* Sửa danh mục nguồn đổi cả ô chọn nguồn của form thêm lead ('lead-danh-muc')

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useChuaLuu } from '@/lib/hooks/useChuaLuu';
 import { useEnterChuyenO, useFocusODau } from '@/lib/hooks/useEnterChuyenO';
 import { useFocusLoiDau } from '@/lib/hooks/useFocusLoiDau';
-import { Button, FormField, MoneyInput, MultiSelect, NgayInput } from '@/components/ui';
+import { Button, FormField, MoneyInput, MultiSelect, NgayInput, NhomChon } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
 import type { Location } from '@/lib/api/types';
 import { money } from '@/lib/format';
@@ -89,6 +89,8 @@ export function SanPhamForm({
     soNguoi: defaultValue?.soNguoi,
     gioiHanMoiNguoi: defaultValue?.gioiHanMoiNguoi,
     thuToiThieuPhanTram: defaultValue?.thuToiThieuPhanTram ?? 100,
+    activationMode: defaultValue?.activationMinAmount != null ? 'amount' : 'percent',
+    activationMinAmount: defaultValue?.activationMinAmount ?? undefined,
     locationIds: defaultValue?.locationIds ?? [],
     canHopDong: defaultValue?.canHopDong,
     phiDung: defaultValue?.phiDung,
@@ -135,7 +137,10 @@ export function SanPhamForm({
       thoiHanNgay: khongSinhGoi ? undefined : laMbs ? 0 : laPt ? hanDungPt : v.thoiHanNgay,
       soNguoi: laMbs ? v.soNguoi : undefined,
       gioiHanMoiNguoi: v.gioiHanMoiNguoi,
-      thuToiThieuPhanTram: khongSinhGoi ? undefined : v.thuToiThieuPhanTram,
+      /* S-15: either a minimum amount or a percentage; the backend clears the other one. */
+      activationMode: khongSinhGoi ? undefined : v.activationMode,
+      thuToiThieuPhanTram: khongSinhGoi || v.activationMode === 'amount' ? undefined : v.thuToiThieuPhanTram,
+      activationMinAmount: khongSinhGoi || v.activationMode !== 'amount' ? undefined : v.activationMinAmount,
       locationIds: v.locationIds && v.locationIds.length > 0 ? v.locationIds : undefined,
       canHopDong: khongSinhGoi ? false : canHopDong,
       phiDung: v.loai === 'phi-dich-vu' ? v.phiDung : undefined,
@@ -476,26 +481,52 @@ export function SanPhamForm({
             />
           </FormField>
 
-          {/* 03/11 — đặt cọc / trả góp: khách trả tối thiểu bấy nhiêu % là phát hành, ký, kích hoạt được;
-              phần còn lại chia kỳ ở màn Hợp đồng. 100 = phải thu đủ (như trước). */}
-          <FormField
-            label={t('sanPham.thuToiThieu')}
-            htmlFor={`${uid}-ttt`}
-            error={fieldErrors.thuToiThieuPhanTram}
-            hint={t('sanPham.thuToiThieuGoiY')}
-          >
-            <input
-              id={`${uid}-ttt`}
-              type="number"
-              min={0}
-              max={100}
-              className="field"
-              value={v.thuToiThieuPhanTram ?? ''}
-              onChange={(e) =>
-                set('thuToiThieuPhanTram', e.target.value === '' ? undefined : Number(e.target.value))
-              }
+          {/* 03/11 — đặt cọc / trả góp; S-15: by minimum amount (giá sàn) or percentage. Paying this much lets the
+              contract be issued, signed and activated; the rest is scheduled on the contract. */}
+          <FormField label={t('sanPham.thuToiThieu')} error={fieldErrors.activationMode}>
+            <NhomChon
+              aria-label={t('sanPham.thuToiThieu')}
+              value={v.activationMode ?? 'percent'}
+              onChange={(mode) => set('activationMode', mode)}
+              options={[
+                { value: 'percent', label: t('sanPham.nguong.phanTram') },
+                { value: 'amount', label: t('sanPham.nguong.soTien') },
+              ]}
             />
           </FormField>
+          {v.activationMode === 'amount' ? (
+            <FormField
+              label={t('sanPham.nguong.nhanSoTien')}
+              htmlFor={`${uid}-ttt`}
+              error={fieldErrors.activationMinAmount}
+              hint={t('sanPham.nguong.goiYSoTien')}
+            >
+              <MoneyInput
+                id={`${uid}-ttt`}
+                value={v.activationMinAmount ?? null}
+                onValueChange={(n) => set('activationMinAmount', n)}
+              />
+            </FormField>
+          ) : (
+            <FormField
+              label={t('sanPham.nguong.nhanPhanTram')}
+              htmlFor={`${uid}-ttt`}
+              error={fieldErrors.thuToiThieuPhanTram}
+              hint={t('sanPham.thuToiThieuGoiY')}
+            >
+              <input
+                id={`${uid}-ttt`}
+                type="number"
+                min={0}
+                max={100}
+                className="field"
+                value={v.thuToiThieuPhanTram ?? ''}
+                onChange={(e) =>
+                  set('thuToiThieuPhanTram', e.target.value === '' ? undefined : Number(e.target.value))
+                }
+              />
+            </FormField>
+          )}
         </div>
       ) : null}
 

@@ -187,6 +187,20 @@ public class ContractPaymentConfirmationService {
     @Transactional
     public KetQua xacNhanDaThanhToan(Long contractId, String idempotencyKey,
                                      OffsetDateTime expectedVersion) {
+        return xacNhan(contractId, idempotencyKey, expectedVersion, true);
+    }
+
+    /**
+     * Contract import (sheet "DOANH SỐ", chủ repo 14/12): the money was collected before the sale was typed in,
+     * so receipts written by the import are confirmed without the PAYMENT_CONFIRM grant. Same steps otherwise.
+     */
+    @Transactional
+    public KetQua xacNhanTuLenhNhap(Long contractId, String idempotencyKey) {
+        return xacNhan(contractId, idempotencyKey, null, false);
+    }
+
+    private KetQua xacNhan(Long contractId, String idempotencyKey, OffsetDateTime expectedVersion,
+                           boolean kiemQuyen) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         Long tenantId = principal.getActiveTenantId();
 
@@ -211,7 +225,7 @@ public class ContractPaymentConfirmationService {
         Long branchId = order.getBranch().getId();
 
         // Quyền TẠI CLB bán. Có quyền ở CLB A không xác nhận được tiền của CLB B.
-        permissionEvaluator.requirePermission(principal, PERM_CONFIRM, branchId);
+        if (kiemQuyen) permissionEvaluator.requirePermission(principal, PERM_CONFIRM, branchId);
 
         /* Đã hoàn tất rồi thì trả lại kết quả cũ thay vì cấp gói lần hai. Đây là đường retry
            hay gặp nhất: mạng chập chờn sau khi server đã commit, người dùng bấm lại. */

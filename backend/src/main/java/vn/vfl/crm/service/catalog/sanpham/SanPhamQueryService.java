@@ -176,7 +176,7 @@ public class SanPhamQueryService {
         StringBuilder sql = new StringBuilder(
                 "select k.id, k.code, k.name, k.discount_kind, k.discount_value, "
                 + "to_char(k.starts_on,'YYYY-MM-DD'), to_char(k.ends_on,'YYYY-MM-DD'), k.is_active, "
-                + "k.gift_months, k.gift_sessions, k.gift_item "
+                + "k.gift_months, k.gift_sessions, k.gift_item, k.gift_days "
                 + "from promotions k where k.tenant_id = :t");
         if (chiMotId != null) sql.append(" and k.id = :id");
         sql.append(" order by k.starts_on desc, k.id desc");
@@ -201,7 +201,8 @@ public class SanPhamQueryService {
                     Boolean.TRUE.equals(r[7]),
                     r[8] == null ? 0 : ((Number) r[8]).intValue(),
                     r[9] == null ? 0 : ((Number) r[9]).intValue(),
-                    s(r[10])));
+                    s(r[10]),
+                    r[11] == null ? 0 : ((Number) r[11]).intValue()));
         }
         return ra;
     }
@@ -278,7 +279,7 @@ public class SanPhamQueryService {
                 + "v.trial_day_basis, v.trial_valid_days, "
                 + "d.id, d.version_no, d.list_price_gross, d.tax_rate, "
                 + "to_char(d.valid_from at time zone 'Asia/Ho_Chi_Minh','YYYY-MM-DD'), p.service_fee_kind, "
-                + "v.activation_payment_ratio "
+                + "v.activation_payment_ratio, v.activation_min_amount "
                 + "from products p join lateral ("
                 /* Phiên bản ĐANG ÁP DỤNG: cửa sổ chứa bây giờ trước, rồi bản chưa đóng, rồi mới
                    nhất. Bản Nháp (hiệu lực từ ngày sau, PRD-02) không bao giờ là bản đang áp dụng
@@ -344,7 +345,8 @@ public class SanPhamQueryService {
                             str(lng(r[25])), intg(r[26]), vnd(dec(r[27])), tyLe(dec(r[28])), s(r[29])),
                     phiDungRa(s(r[30])),
                     r[31] == null ? 100 : dec(r[31]).multiply(java.math.BigDecimal.valueOf(100))
-                            .setScale(0, java.math.RoundingMode.HALF_UP).intValue()));
+                            .setScale(0, java.math.RoundingMode.HALF_UP).intValue(),
+                    r[32] == null ? null : vnd(dec(r[32]))));
         }
         return ra;
     }

@@ -498,6 +498,8 @@ function LapHopDongForm({
         /* 30/10: nhân viên tư vấn (Sale hoặc PT) — người phụ trách lead đứng đầu, thêm được 1 người (chia đều). */
         saleOptions={nguoiTuVanTuDanhMuc(danhMuc)}
         saleChinh={lead.saleId ? { id: lead.saleId, hoTen: lead.saleTen ?? lead.saleId } : undefined}
+        /* 15/12/2026: the lead's owner is pre-filled, not required; the contract may have no seller. */
+        nguoiBanTuyChon
         fieldErrors={tao.error instanceof ApiError ? tao.error.fieldErrors : undefined}
         loiLuu={tao.error}
         submitting={tao.isPending}
@@ -612,6 +614,8 @@ export function ChotForm({ lead, danhMuc, onXong, lapNgay }: FormProps & { lapNg
             const doiClb = h.locationId !== lead.locationId;
             const chuaThu = h.daThu <= 0 || !h.phieuThuId;
             const khoa = chuaThu;
+            /* A quote (draft) cannot take money: the backend refuses with 409. */
+            const isQuote = h.status === 'draft';
             return (
               <li key={h.id}>
                 <label
@@ -643,10 +647,13 @@ export function ChotForm({ lead, danhMuc, onXong, lapNgay }: FormProps & { lapNg
                       <span className="block text-xs text-muted">{t('lead.hopDong.seGanClb', { clb: tenClb(h.locationId) })}</span>
                     ) : null}
                     {chuaThu ? <span className="block text-xs font-medium text-bad">{t('lead.hopDong.chuaThu')}</span> : null}
+                    {chuaThu && isQuote ? (
+                      <span className="block text-xs text-muted">{t('lead.hopDong.chotBanTruoc')}</span>
+                    ) : null}
                   </span>
                 </label>
                 <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-                  {chuaThu ? <ThuTienNhanh lead={lead} hopDong={h} /> : null}
+                  {chuaThu && !isQuote ? <ThuTienNhanh lead={lead} hopDong={h} /> : null}
                   {/* 03/11: phát hành, ký, thu nốt và xác nhận làm ở màn Hợp đồng — một bấm là tới đúng hợp đồng. */}
                   <Link
                     href={hrefHopDong(h.id)}

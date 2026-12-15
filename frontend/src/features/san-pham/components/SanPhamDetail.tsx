@@ -25,6 +25,7 @@ import {
   type SanPhamStatus,
 } from '../types';
 import { NhomCon, PhamViClb, QuyCach } from './NhanSanPham';
+import { FreeServiceUsesPanel } from './FreeServiceUsesPanel';
 import { PhienBanGiaPanel } from './PhienBanGiaPanel';
 
 /* Ngăn chi tiết một sản phẩm, đọc từ trên xuống theo đúng thứ tự người dùng
@@ -183,7 +184,9 @@ export function SanPhamDetail({
             ? t('sanPham.gioiHanMuaGiaTri', { so: sanPham.gioiHanMoiNguoi })
             : t('sanPham.khongGioiHanMua')}
         </Row>
-        {sanPham.thuToiThieuPhanTram != null && sanPham.thuToiThieuPhanTram < 100 ? (
+        {sanPham.activationMinAmount != null ? (
+          <Row label={t('sanPham.thuToiThieu')}>{money(sanPham.activationMinAmount)}</Row>
+        ) : sanPham.thuToiThieuPhanTram != null && sanPham.thuToiThieuPhanTram < 100 ? (
           <Row label={t('sanPham.thuToiThieu')}>{`${sanPham.thuToiThieuPhanTram}%`}</Row>
         ) : null}
         {sanPham.ve ? (
@@ -214,6 +217,10 @@ export function SanPhamDetail({
         <Row label={t('sanPham.ngayTao')}>{fmtDate(sanPham.ngayTao)}</Row>
         <Row label={t('chung.moTa')}>{sanPham.moTa ?? '—'}</Row>
       </div>
+
+      {sanPham.loai === 'mbs' || sanPham.loai === 'pt' ? (
+        <FreeServiceUsesPanel productId={sanPham.id} duocSua={duocSua} />
+      ) : null}
 
       <PhienBanGiaPanel sanPham={sanPham} duocSua={duocSua} />
 

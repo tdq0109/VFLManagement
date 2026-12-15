@@ -289,8 +289,6 @@ export interface DatLichInput {
   thoiLuongPhut: number;
   locationId?: string;
   ghiChu?: string;
-  /** goi (mặc định) | tang — buổi tặng trừ vào số buổi tặng của gói. */
-  loaiBuoi?: 'goi' | 'tang';
 }
 
 export interface DoiLichInput {
@@ -298,6 +296,23 @@ export interface DoiLichInput {
   thoiLuongPhut?: number;
   hlvId?: string;
   lyDo: string;
+}
+
+/** Face ID check-in options for one booking (sổ lỗi #8). */
+export interface FaceCheckInOptions {
+  /** Member face devices of the club; empty = the club has no device, camera only. */
+  devices: { id: string; name: string }[];
+  /** Camera face service is on. */
+  camera: boolean;
+  /** The customer has a registered face profile (needed for the camera). */
+  hasProfile: boolean;
+  /** Server time to wait from for a device scan. */
+  since: string;
+}
+
+export interface FaceDeviceWait {
+  done: boolean;
+  booking?: BuoiPt;
 }
 
 export interface OverrideInput {

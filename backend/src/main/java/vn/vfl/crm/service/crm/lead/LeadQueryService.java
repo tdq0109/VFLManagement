@@ -377,8 +377,30 @@ public class LeadQueryService {
         List<LeadViews.NhanVienRutGon> hlv = nhanVien(actor, loc,
                 List.of("COACH", "PT_MANAGER"), List.of("PT", "GIAO_VIEN"));
 
-        return new LeadViews.DanhMucLead(nguon, chiTiet, sale, hlv, dichVu, lyDoKhongDangKy(t),
+        return new LeadViews.DanhMucLead(nguon, chiTiet, sale, hlv, nguoiPhuTrach(sale, hlv), dichVu,
+                lyDoKhongDangKy(t),
                 danhMucHoSo.quanTam(t), danhMucHoSo.mucTieu(t));
+    }
+
+    /**
+     * People who can own a lead: Sale first, then PT coaches. Someone who is both at the same club
+     * is listed once, as Sale.
+     */
+    static List<LeadViews.NguoiPhuTrach> nguoiPhuTrach(List<LeadViews.NhanVienRutGon> sale,
+                                                       List<LeadViews.NhanVienRutGon> hlv) {
+        Set<String> seen = new java.util.HashSet<>();
+        List<LeadViews.NguoiPhuTrach> out = new java.util.ArrayList<>();
+        for (LeadViews.NhanVienRutGon nv : sale) {
+            if (seen.add(nv.id() + "@" + nv.locationId())) {
+                out.add(new LeadViews.NguoiPhuTrach(nv.id(), nv.hoTen(), nv.vaiTro(), nv.locationId(), "sale"));
+            }
+        }
+        for (LeadViews.NhanVienRutGon nv : hlv) {
+            if (seen.add(nv.id() + "@" + nv.locationId())) {
+                out.add(new LeadViews.NguoiPhuTrach(nv.id(), nv.hoTen(), nv.vaiTro(), nv.locationId(), "pt"));
+            }
+        }
+        return out;
     }
 
     /**
@@ -762,7 +784,8 @@ public class LeadQueryService {
                     vnd(daThu),
                     str(o.getBranch().getId()),
                     phieu == null ? null : str((Long) phieu[3]),
-                    phieu == null ? null : (String) phieu[4]));
+                    phieu == null ? null : (String) phieu[4],
+                    o.getStatus()));
         }
         return out;
     }

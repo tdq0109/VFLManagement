@@ -24,6 +24,7 @@ export const thongBaoApi = {
  * Màn xử lý việc; null = chỉ để biết. Việc gắn một bản ghi cụ thể thì mở thẳng bản ghi đó
  * (yêu cầu đổi gói → drawer duyệt trên màn Quản lý gói hội viên).
  */
+/* Push messages open the same screens: backend service/push/PushLinks.java mirrors this — change both. */
 export function manXuLy(tb: Pick<ThongBao, 'suKien' | 'doiTuongId'>): string | null {
   const { suKien } = tb;
   if (suKien === 'duyet.yeu_cau_goi' && tb.doiTuongId) {
@@ -34,6 +35,8 @@ export function manXuLy(tb: Pick<ThongBao, 'suKien' | 'doiTuongId'>): string | n
   if (suKien === 'hop_dong.tra_gop_qua_han' && tb.doiTuongId) {
     return `/ban-hang/hop-dong?mo=${encodeURIComponent(tb.doiTuongId)}`;
   }
+  /* V83/V84 — nhắc gửi nhật ký công việc: mở màn Kế hoạch & nhật ký. */
+  if (suKien.startsWith('work_log.')) return '/m/work-log';
   if (suKien.startsWith('lead.')) return '/lead/cua-toi/lam-viec';
   if (suKien.startsWith('lich_pt.')) return '/lich-pt';
   if (suKien === 'hoi_vien.lech' || suKien === 'duyet.yeu_cau_goi' || suKien === 'duyet.tam_khoa') return '/hoi-vien';

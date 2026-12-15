@@ -202,11 +202,11 @@ public class NangCapGoiService {
             if (mua <= 0 || ((Number) r[2]).intValue() > 0) throw loi("Gói PT không có số buổi nên không quy đổi được.");
             Integer tang = m.getOrderItem().getBonusSessions();
             int conSo = ((Number) r[1]).intValue();
-            /* Buổi đã tập trừ vào buổi MUA trước; buổi tặng còn lại không có tiền. */
-            int daDung = Math.max(0, mua + (tang == null ? 0 : tang) - conSo);
-            int con = Math.max(0, Math.min(mua - daDung, conSo));
+            /* Giá trị tính trên TỔNG buổi gồm buổi tặng: mỗi buổi cùng đơn giá = đã trả ÷ (mua + tặng). */
+            int tongBuoi = mua + (tang == null ? 0 : tang);
+            int con = Math.max(0, Math.min(conSo, tongBuoi));
             return new GiaTri(tong.multiply(BigDecimal.valueOf(con))
-                    .divide(BigDecimal.valueOf(mua), 0, RoundingMode.HALF_UP), con);
+                    .divide(BigDecimal.valueOf(tongBuoi), 0, RoundingMode.HALF_UP), con);
         }
         Object[] r = (Object[]) em.createNativeQuery("""
                         select ((m.valid_from at time zone b.timezone)
@@ -227,6 +227,21 @@ public class NangCapGoiService {
         int con = Math.min(((Number) r[1]).intValue(), tongNgay);
         return new GiaTri(tong.multiply(BigDecimal.valueOf(con))
                 .divide(BigDecimal.valueOf(tongNgay), 0, RoundingMode.HALF_UP), null);
+    }
+
+    /**
+     * Giá trị còn lại của gói PT để gợi ý khi huỷ / chuyển nhượng: đã trả × buổi còn ÷ tổng buổi (gồm buổi tặng).
+     * Null khi không phải gói PT hoặc không quy đổi được (không có số buổi, không giới hạn).
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal giaTriConLaiGoiPt(Membership m) {
+        var item = m.getOrderItem();
+        if (item == null || !HanDungGoi.laGoiPt(item.getProductVersion())) return null;
+        try {
+            return giaTri(m).tien();
+        } catch (ProblemException e) {
+            return null;
+        }
     }
 
     /** Phiên bản đang bán, cùng loại sản phẩm, bán tại CLB, đủ chỗ cho số người đang dùng. */

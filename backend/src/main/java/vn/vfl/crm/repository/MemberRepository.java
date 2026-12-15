@@ -55,7 +55,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     String DIEU_KIEN_HOI_VIEN = """
             WHERE m.tenant.id = :tenantId
               AND (CAST(:search AS String) IS NULL
-                   OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR vfl_fold(c.fullName) LIKE vfl_fold(CONCAT('%', CAST(:search AS String), '%'))
                    OR LOWER(COALESCE(c.phone, '')) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
                    OR LOWER(m.memberCode) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%')))
               AND (:status IS NULL OR m.status = :status)

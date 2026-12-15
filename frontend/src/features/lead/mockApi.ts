@@ -607,6 +607,8 @@ export const leadMockApi: LeadApi = {
       return l;
     }),
 
+  quayLai: () => tre(() => loi(409, 'Going back a step is not available with sample data.')),
+
   chuyenGiaiDoan: (leadId, input) =>
     tre(() => {
       const l = timLead(leadId);

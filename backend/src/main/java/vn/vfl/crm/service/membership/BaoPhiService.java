@@ -19,7 +19,10 @@ import vn.vfl.crm.service.thamso.ThamSoGoi;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-/** Xem trước hạn mới và phí của yêu cầu gia hạn / chuyển nhượng, trước khi gửi. */
+/**
+ * Xem trước hạn mới và phí của yêu cầu gia hạn / chuyển nhượng, trước khi gửi. 15/12/2026: also the fee of an
+ * upgrade or a freeze, and whether this use is one of the package's free uses.
+ */
 @Service
 @RequiredArgsConstructor
 public class BaoPhiService {
@@ -28,6 +31,8 @@ public class BaoPhiService {
     private final PhiYeuCauService phiYeuCau;
     private final ThamSoGoi thamSoGoi;
     private final PermissionEvaluator permissionEvaluator;
+    private final FreeServiceUses freeUses;
+    private final vn.vfl.crm.service.membership.transfer.TransferPolicyProvider transferPolicies;
 
     @Transactional(readOnly = true)
     public CaiDatGoiDtos.BaoPhi baoPhi(Long membershipId, String loai, Integer soNgay, String lyDo, BigDecimal soTien) {
@@ -41,13 +46,34 @@ public class BaoPhiService {
         permissionEvaluator.requirePermission(p, "PACKAGE_CHANGE_REQUEST", branchId);
 
         if ("transfer".equals(loai)) {
-            if (soTien == null || soTien.signum() <= 0) {
-                return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false);
+            if (freeUses.isFree(tenantId, m.getId(), FreeServiceUses.TRANSFER, null)) {
+                return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false, true);
             }
-            return phi(tenantId, PhiYeuCauService.LOAI_CHUYEN_NHUONG, branchId, soTien, 1, null, null);
+            if (soTien != null && soTien.signum() > 0) {
+                return phi(tenantId, PhiYeuCauService.LOAI_CHUYEN_NHUONG, branchId, soTien, 1, null, null);
+            }
+            /* 15/12/2026: the fee is the transfer service-fee product, charged when Cài đặt gói says so. */
+            boolean charged = transferPolicies.forTenant(tenantId)
+                    .map(vn.vfl.crm.service.membership.transfer.TransferPolicy::feeApplies).orElse(false);
+            if (!charged) return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false);
+            return phi(tenantId, PhiYeuCauService.LOAI_CHUYEN_NHUONG, branchId, null, 1, null, null);
+        }
+        if ("upgrade".equals(loai)) {
+            if (freeUses.isFree(tenantId, m.getId(), FreeServiceUses.UPGRADE, null)) {
+                return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false, true);
+            }
+            return phi(tenantId, PhiYeuCauService.LOAI_NANG_CAP, branchId, null, 1, null, null);
+        }
+        if ("freeze".equals(loai)) {
+            if (freeUses.isFree(tenantId, m.getId(), FreeServiceUses.FREEZE, null)) {
+                return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false, true);
+            }
+            if (soNgay == null || soNgay < 1 || soNgay > 3650) return new CaiDatGoiDtos.BaoPhi(null, null, null, null, false);
+            return phi(tenantId, PhiYeuCauService.LOAI_TAM_KHOA, branchId, null,
+                    PhiYeuCauService.freezeMonthsForDays(soNgay), null, null);
         }
         if (!"extension".equals(loai)) {
-            throw new FieldValidationException("type", "Chỉ xem phí gia hạn hoặc chuyển nhượng.");
+            throw new FieldValidationException("type", "Chỉ xem phí gia hạn, chuyển nhượng, nâng cấp hoặc bảo lưu.");
         }
         OffsetDateTime luc = OffsetDateTime.now();
         String chan = GiaHanLuat.lyDoKhongGiaHan(m, thamSoGoi.giaHanHetHan(tenantId), luc);

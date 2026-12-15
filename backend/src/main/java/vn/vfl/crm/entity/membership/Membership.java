@@ -72,6 +72,10 @@ public class Membership {
     @Column(name = "activation_payment_ratio_snapshot", nullable = false, precision = 7, scale = 6)
     private BigDecimal activationPaymentRatioSnapshot;
 
+    /** S-15: the product's minimum activation amount as sold; when set it replaces the ratio snapshot. */
+    @Column(name = "activation_min_amount_snapshot", precision = 18, scale = 2)
+    private BigDecimal activationMinAmountSnapshot;
+
     @Column(name = "cancel_cutoff_minutes_snapshot", nullable = false)
     private Integer cancelCutoffMinutesSnapshot;
 

@@ -36,6 +36,8 @@ export function LichTraGopPanel({ hopDong, duocSua }: { hopDong: HopDong; duocSu
   const lich = hopDong.lichTraGop ?? [];
   const tong = tinhTongHopDong(hopDong.dong).tong;
   const nguong = nguongPhatHanh(hopDong);
+  /* S-15: how much is still missing before the contract can be issued, signed and activated. */
+  const conThieu = Math.max(0, nguong - tienDaThu(hopDong));
   const [dangSua, setDangSua] = useState(false);
 
   if (tong <= 0) return null;
@@ -60,6 +62,13 @@ export function LichTraGopPanel({ hopDong, duocSua }: { hopDong: HopDong; duocSu
           ? t('hopDong.traGop.nguong', { tien: money(nguong), phanTram: Math.round((nguong / tong) * 100) })
           : t('hopDong.traGop.nguongDu')}
       </p>
+      {coDatCoc ? (
+        <p className={cn('text-sm font-semibold', conThieu > 0 ? 'text-warn' : 'text-ok')}>
+          {conThieu > 0
+            ? t('hopDong.traGop.conThieu', { tien: money(conThieu) })
+            : t('hopDong.traGop.daDatNguong')}
+        </p>
+      ) : null}
 
       {dangSua ? (
         <SuaLich hopDong={hopDong} tong={tong} nguong={nguong} onXong={() => setDangSua(false)} />

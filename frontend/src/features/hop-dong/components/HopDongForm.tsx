@@ -65,8 +65,12 @@ interface Props {
   locationMacDinh?: string;
   /** 30/10: sale chọn được cho ô "Sale bán". Bỏ trống = form không hiện ô này. */
   saleOptions?: readonly NguoiBan[];
-  /** Sale phụ trách lead — đứng đầu ô "Sale bán", không gỡ được. */
+  /** Suggested seller (lead owner, take-care Sale…) — pre-filled, still removable. */
   saleChinh?: NguoiBan;
+  /** Label next to the suggested seller; default "phụ trách lead". */
+  nhanSaleChinh?: string;
+  /** 15/12/2026: the contract may have no seller (the customer came on their own). */
+  nguoiBanTuyChon?: boolean;
   onSubmit: (input: HopDongInput) => void;
   /** Báo màn cha form đang sửa dở (để Drawer hỏi "Bỏ thay đổi?" khi đóng). */
   onChuaLuu?: (chuaLuu: boolean) => void;
@@ -98,6 +102,8 @@ export function HopDongForm({
   locationMacDinh,
   saleOptions,
   saleChinh,
+  nhanSaleChinh,
+  nguoiBanTuyChon,
   onSubmit,
   onChuaLuu,
   onCancel,
@@ -370,7 +376,7 @@ export function HopDongForm({
     ? khachMoi.hoTen.trim() === '' || khachMoi.soDienThoai.trim() === '' || khachMoi.nguonId === ''
     : khachHangId === '';
   /* 31/10: hợp đồng bắt buộc có người bán — người lập (admin, lễ tân) không tự động là người bán. */
-  const thieuNguoiBan = !!saleOptions && saleBanIds.length === 0;
+  const thieuNguoiBan = !!saleOptions && !nguoiBanTuyChon && saleBanIds.length === 0;
   const chanLuu =
     thieuNguoiBan ||
     thieuKhach ||
@@ -478,9 +484,9 @@ export function HopDongForm({
                 onChange={(e) => datKhachMoi('gioiTinh', e.target.value)}
               >
                 <option value="">—</option>
-                <option value="nam">{t('gioiTinh.nam')}</option>
-                <option value="nu">{t('gioiTinh.nu')}</option>
-                <option value="khac">{t('gioiTinh.khac')}</option>
+                <option value="nam">{t('hoiVien.gioiTinh.nam')}</option>
+                <option value="nu">{t('hoiVien.gioiTinh.nu')}</option>
+                <option value="khac">{t('hoiVien.gioiTinh.khac')}</option>
               </select>
             </FormField>
             <FormField label={t('chung.diaChi')} htmlFor={`${uid}-km-dc`}>
@@ -632,6 +638,7 @@ export function HopDongForm({
         label={t('hopDong.loaiHopDong')}
         htmlFor={`${uid}-loai`}
         error={fieldErrors.contractType}
+        hint={loaiHopDong === 'extension' ? t('hopDong.loai.chiGoiPt') : undefined}
         required
       >
         <select
@@ -679,9 +686,10 @@ export function HopDongForm({
           khachHangOptions={dsKhachChoDong}
           onChange={setDong}
           loiNgay={loiNgay}
+          chiGoiPt={loaiHopDong === 'extension'}
           quaKm={dsKmChon
-            .filter((k) => k.tangThang || k.tangBuoi)
-            .map((k) => ({ tangThang: k.tangThang, tangBuoi: k.tangBuoi, sanPhamIds: k.sanPhamIds }))}
+            .filter((k) => k.tangThang || k.tangNgay || k.tangBuoi)
+            .map((k) => ({ tangThang: k.tangThang, tangNgay: k.tangNgay, tangBuoi: k.tangBuoi, sanPhamIds: k.sanPhamIds }))}
         />
       </div>
 
@@ -717,6 +725,8 @@ export function HopDongForm({
           onChange={setSaleBanIds}
           options={saleOptions}
           saleChinhId={saleChinh?.id}
+          nhanSaleChinh={nhanSaleChinh}
+          goiYTrong={nguoiBanTuyChon ? t('hopDong.saleBan.deTrong') : undefined}
           tenDaBiet={[...(defaultValue?.saleBan ?? []), ...(saleChinh ? [saleChinh] : [])]}
           error={fieldErrors.saleBanIds ?? (thieuNguoiBan ? t('hopDong.saleBan.batBuoc') : undefined)}
           disabled={submitting}

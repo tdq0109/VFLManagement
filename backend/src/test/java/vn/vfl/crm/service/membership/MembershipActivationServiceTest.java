@@ -835,6 +835,22 @@ class MembershipActivationServiceTest {
                 .isTrue();
     }
 
+    @Test
+    @DisplayName("S-15: a minimum amount sold with the package replaces the ratio")
+    void minAmountSnapshotReplacesRatio() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        // Sold at 50%, but also with a 3,000,000 minimum amount: the amount is the bar.
+        m.setActivationMinAmountSnapshot(new BigDecimal("3000000"));
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        p02Configured(false, false, ActivationPolicy.StartDateRule.ACTIVATION_TIME);
+
+        collected("2999999");
+        assertThat(find(service.checkEligibility(MEMBERSHIP), ConditionCode.PAYMENT_RATIO).isMet()).isFalse();
+
+        collected("3000000"); // 30%, below the 50% ratio
+        assertThat(find(service.checkEligibility(MEMBERSHIP), ConditionCode.PAYMENT_RATIO).isMet()).isTrue();
+    }
+
     // ═══════════════════════════════════════════════════════════════════
     // Version, idempotency, permission
     // ═══════════════════════════════════════════════════════════════════

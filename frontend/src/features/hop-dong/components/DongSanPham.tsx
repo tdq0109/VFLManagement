@@ -25,13 +25,15 @@ interface Props {
   onChange: (dong: DongHopDong[]) => void;
   /** Lỗi ngày bắt đầu theo vị trí dòng (`items[i].requestedStartAt` của backend). */
   loiNgay?: Record<number, string>;
-  /** V48: tháng / buổi PT tặng của chương trình khuyến mãi đang chọn — cộng vào ngày kết thúc của gói
+  /** V48: tháng / ngày (V80) / buổi PT tặng của chương trình khuyến mãi đang chọn — cộng vào ngày kết thúc của gói
       trong phạm vi, khớp đúng cách backend chụp xuống `order_items.bonus_months / bonus_sessions`
       (gói PT: mỗi buổi tặng thêm 4 ngày hạn dùng). 31/10: nhiều chương trình — quà CỘNG lại theo dòng. */
   quaKm?: readonly QuaKm[];
+  /** Bug log #39: an "extension" contract only sells PT packages — the picker lists PT only. */
+  chiGoiPt?: boolean;
 }
 
-type QuaKm = { tangThang?: number; tangBuoi?: number; sanPhamIds?: string[] };
+type QuaKm = { tangThang?: number; tangNgay?: number; tangBuoi?: number; sanPhamIds?: string[] };
 
 export function DongSanPham({
   dong,
@@ -41,6 +43,7 @@ export function DongSanPham({
   onChange,
   loiNgay = {},
   quaKm,
+  chiGoiPt = false,
 }: Props) {
   const t = useT();
   const uid = useId();
@@ -86,11 +89,11 @@ export function DongSanPham({
   }
 
   function thoiHanGoc(d: DongHopDong): { soThang?: number; soNgay?: number } {
-    /* Dòng đã lưu: `soThang` đã gồm tháng tặng cũ (`tangThang`), `soNgay` của gói PT đã gồm buổi tặng cũ
-       × 4 ngày — trừ ra, vì quà được tính lại theo chương trình đang chọn mỗi lần lưu. */
+    /* Dòng đã lưu: `soThang` đã gồm tháng tặng cũ (`tangThang`), `soNgay` đã gồm ngày tặng cũ (`tangNgay`) và
+       (gói PT) buổi tặng cũ × 4 ngày — trừ ra, vì quà được tính lại (chương trình đang chọn + nhập tay) mỗi lần lưu. */
     if (d.soThang || d.soNgay) {
       const goc = (d.soThang ?? 0) - (d.tangThang ?? 0);
-      const ngay = (d.soNgay ?? 0) - (laPt(d) ? (d.tangBuoi ?? 0) * NGAY_MOI_BUOI_PT : 0);
+      const ngay = (d.soNgay ?? 0) - (d.tangNgay ?? 0) - (laPt(d) ? (d.tangBuoi ?? 0) * NGAY_MOI_BUOI_PT : 0);
       return { soThang: goc > 0 ? goc : undefined, soNgay: ngay > 0 ? ngay : undefined };
     }
     const sp = sanPham.find((x) => x.id === d.sanPhamId);
@@ -111,6 +114,14 @@ export function DongSanPham({
       (s, q) => s + (q.tangThang && q.tangThang > 0 && trongPhamVi(q, d) ? q.tangThang : 0), 0);
   }
 
+  /** Ngày tặng của các chương trình (V80) — cùng phạm vi như tháng tặng. */
+  function ngayTang(d: DongHopDong): number {
+    const loai = sanPham.find((x) => x.id === d.sanPhamId)?.loai;
+    if (loai !== 'mbs' && loai !== 'pt') return 0;
+    return (quaKm ?? []).reduce(
+      (s, q) => s + (q.tangNgay && q.tangNgay > 0 && trongPhamVi(q, d) ? q.tangNgay : 0), 0);
+  }
+
   /** Buổi PT tặng của các chương trình — chỉ gói PT; mỗi buổi thêm 4 ngày hạn dùng. */
   function buoiTang(d: DongHopDong): number {
     if (!laPt(d)) return 0;
@@ -118,20 +129,29 @@ export function DongSanPham({
       (s, q) => s + (q.tangBuoi && q.tangBuoi > 0 && trongPhamVi(q, d) ? q.tangBuoi : 0), 0);
   }
 
-  type ThoiHanDong = { soThang?: number; soNgay?: number; tang?: number; buoi?: number };
+  type ThoiHanDong = { soThang?: number; soNgay?: number; tang?: number; tangNgay?: number; buoi?: number };
 
+  /* Quà = chương trình + nhập tay trên dòng (bug log #12). */
   function thoiHan(d: DongHopDong): ThoiHanDong {
     const goc = thoiHanGoc(d);
-    const tang = thangTang(d);
-    const buoi = buoiTang(d);
-    if (tang <= 0 && buoi <= 0) return goc;
-    const ngay = (goc.soNgay ?? 0) + buoi * NGAY_MOI_BUOI_PT;
+    const tang = thangTang(d) + (d.tangTayThang ?? 0);
+    const tangNgay = ngayTang(d) + (d.tangTayNgay ?? 0);
+    const buoi = buoiTang(d) + (laPt(d) ? d.tangTayBuoi ?? 0 : 0);
+    if (tang <= 0 && tangNgay <= 0 && buoi <= 0) return goc;
+    const ngay = (goc.soNgay ?? 0) + tangNgay + buoi * NGAY_MOI_BUOI_PT;
     return {
       soThang: (goc.soThang ?? 0) + tang || undefined,
       soNgay: ngay || undefined,
       tang: tang || undefined,
+      tangNgay: tangNgay || undefined,
       buoi: buoi || undefined,
     };
+  }
+
+  /** Ô số quà nhập tay: số nguyên ≥ 0, trống = 0. */
+  function soTang(v: string, toiDa: number): number | undefined {
+    const n = Math.min(toiDa, Math.max(0, Math.floor(Number(v) || 0)));
+    return n > 0 ? n : undefined;
   }
 
   function nhanThoiHan(th: ThoiHanDong): string {
@@ -141,6 +161,7 @@ export function DongSanPham({
     ].filter(Boolean).join(' + ');
     const qua = [
       th.tang ? t('khuyenMai.qua.thang', { n: th.tang }) : null,
+      th.tangNgay ? t('khuyenMai.qua.ngay', { n: th.tangNgay }) : null,
       th.buoi
         ? `${t('khuyenMai.qua.buoi', { n: th.buoi })} = +${t('hopDong.dong.soNgay', { so: th.buoi * NGAY_MOI_BUOI_PT })}`
         : null,
@@ -162,7 +183,7 @@ export function DongSanPham({
             onChange={(e) => setChon(e.target.value)}
           >
             <option value="">{t('hopDong.chonSanPham')}</option>
-            {sanPham.map((sp) => (
+            {sanPham.filter((sp) => !chiGoiPt || sp.loai === 'pt').map((sp) => (
               <option key={sp.id} value={sp.id}>
                 {sp.ten} — {money(sp.giaNiemYet)}
               </option>
@@ -278,6 +299,53 @@ export function DongSanPham({
                           ? t('hopDong.dong.thoiHan', { thoiHan: nhanThoiHan(th) })
                           : t('hopDong.dong.thoiHanTrong')}
                       </p>
+                      {/* Bug log #12 — gifts typed by hand: PT package → sessions + days, membership → months + days. */}
+                      {loai === 'mbs' || loai === 'pt' ? (
+                        <div className="grid grid-cols-2 gap-2 sm:col-span-3 sm:max-w-md">
+                          {loai === 'pt' ? (
+                            <label className="space-y-1 text-xs" htmlFor={`${uid}-tb-${i}`}>
+                              <span className="font-medium text-ink">{t('hopDong.dong.tangTayBuoi')}</span>
+                              <input
+                                id={`${uid}-tb-${i}`}
+                                type="number"
+                                min={0}
+                                max={200}
+                                inputMode="numeric"
+                                className="field text-right tabular-nums"
+                                value={d.tangTayBuoi ?? ''}
+                                onChange={(e) => sua(d.sanPhamId, { tangTayBuoi: soTang(e.target.value, 200) })}
+                              />
+                            </label>
+                          ) : (
+                            <label className="space-y-1 text-xs" htmlFor={`${uid}-tt-${i}`}>
+                              <span className="font-medium text-ink">{t('hopDong.dong.tangTayThang')}</span>
+                              <input
+                                id={`${uid}-tt-${i}`}
+                                type="number"
+                                min={0}
+                                max={60}
+                                inputMode="numeric"
+                                className="field text-right tabular-nums"
+                                value={d.tangTayThang ?? ''}
+                                onChange={(e) => sua(d.sanPhamId, { tangTayThang: soTang(e.target.value, 60) })}
+                              />
+                            </label>
+                          )}
+                          <label className="space-y-1 text-xs" htmlFor={`${uid}-tn-${i}`}>
+                            <span className="font-medium text-ink">{t('hopDong.dong.tangTayNgay')}</span>
+                            <input
+                              id={`${uid}-tn-${i}`}
+                              type="number"
+                              min={0}
+                              max={366}
+                              inputMode="numeric"
+                              className="field text-right tabular-nums"
+                              value={d.tangTayNgay ?? ''}
+                              onChange={(e) => sua(d.sanPhamId, { tangTayNgay: soTang(e.target.value, 366) })}
+                            />
+                          </label>
+                        </div>
+                      ) : null}
                       {loiNgay[i] ? (
                         <p role="alert" className="text-xs text-bad sm:col-span-3">{loiNgay[i]}</p>
                       ) : null}
@@ -511,9 +579,9 @@ function NguoiMoiForm({
           <span>{t('chung.gioiTinh')}</span>
           <select id={`${uid}-gt`} className="field" value={gioiTinh} onChange={(e) => setGioiTinh(e.target.value)}>
             <option value="">—</option>
-            <option value="nam">{t('gioiTinh.nam')}</option>
-            <option value="nu">{t('gioiTinh.nu')}</option>
-            <option value="khac">{t('gioiTinh.khac')}</option>
+            <option value="nam">{t('hoiVien.gioiTinh.nam')}</option>
+            <option value="nu">{t('hoiVien.gioiTinh.nu')}</option>
+            <option value="khac">{t('hoiVien.gioiTinh.khac')}</option>
           </select>
         </label>
       </div>
