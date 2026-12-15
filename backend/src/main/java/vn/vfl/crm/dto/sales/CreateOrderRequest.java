@@ -139,5 +139,14 @@ public class CreateOrderRequest {
      * not apply (chủ repo 14/12). An over-limit request is approved by the import itself, with an audit line.
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
-    private boolean importFromSheet;
+    @Getter(AccessLevel.NONE)
+    private Boolean importFromSheet;
+
+    /*
+     * A wrapper, not a primitive: Jackson 3 reads HTTP bodies through the all-args constructor, and a missing
+     * primitive argument fails the whole body ("Request body is missing or malformed", 15/12/2026).
+     */
+    public boolean isImportFromSheet() {
+        return Boolean.TRUE.equals(importFromSheet);
+    }
 }
