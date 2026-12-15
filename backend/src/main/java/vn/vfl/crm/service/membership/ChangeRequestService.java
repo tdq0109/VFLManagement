@@ -807,7 +807,7 @@ public class ChangeRequestService {
         return request;
     }
 
-    private Optional<Set<Long>> grantedBranches(TenantUserPrincipal principal, String permission) {
+    Optional<Set<Long>> grantedBranches(TenantUserPrincipal principal, String permission) {
         var grants = permissionEvaluator.resolveEffectiveGrants(principal);
         boolean tenantWide = grants.stream().anyMatch(g -> g.permissionCode().equals(permission)
                 && g.scopeLevel() == vn.vfl.crm.security.authorization.ScopeLevel.TENANT);

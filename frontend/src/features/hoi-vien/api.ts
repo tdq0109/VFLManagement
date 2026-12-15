@@ -211,7 +211,7 @@ interface EligibilityWire {
   allowedActions?: Record<string, { allowed: boolean; reason?: string | null }> | null;
 }
 
-interface FreezeWire {
+export interface FreezeWire {
   id: string | number;
   membershipId: string | number;
   startsAt: string;
@@ -254,7 +254,7 @@ function mapPhi(wire: PhiWire): DonPhiYeuCau | undefined {
 
 const LY_DO_GIA_HAN = new Set<string>(['den-bu', 'cham-soc', 'mua-them', 'khac']);
 
-interface ChangeRequestWire {
+export interface ChangeRequestWire {
   id: string | number;
   membershipId: string | number;
   requestType: string;
@@ -546,7 +546,7 @@ function mapEligibility(wire: EligibilityWire): MembershipEligibility {
   };
 }
 
-function mapFreeze(wire: FreezeWire): MembershipFreeze {
+export function mapFreeze(wire: FreezeWire): MembershipFreeze {
   const status =
     wire.status === 'requested' || wire.status === 'approved' || wire.status === 'rejected' || wire.status === 'cancelled'
       ? wire.status
@@ -588,7 +588,7 @@ function mapChangeStatus(value: string): MembershipChangeStatus {
   return 'unknown';
 }
 
-function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
+export function mapChange(wire: ChangeRequestWire): MembershipChangeRequest {
   return {
     id: String(wire.id),
     membershipId: String(wire.membershipId),

@@ -43,6 +43,7 @@ class GiaHanChuyenNhuongIT {
     @Autowired private CaiDatGoiService caiDat;
     @Autowired private BaoPhiService baoPhi;
     @Autowired private vn.vfl.crm.service.contractimport.ContractImportService importer;
+    @Autowired private vn.vfl.crm.service.membership.PackageServiceQueryService packageServices;
     @Autowired private MembershipRepository memberships;
     @Autowired private MembershipChangeRequestRepository yeuCauRepo;
 
@@ -208,6 +209,18 @@ class GiaHanChuyenNhuongIT {
                 + ngay.plusDays(400) + "'")).as("new package runs to the chosen end").isEqualTo(1);
         assertThat(chen("SELECT count(*) FROM membership_change_requests WHERE membership_id = " + nc
                 + " AND request_type = 'upgrade' AND status = 'applied'")).isEqualTo(1);
+
+        // Bán hàng › Đơn phí dịch vụ lists all three, with their full detail.
+        var ds = packageServices.list(String.valueOf(b1), null, false, 1, 20);
+        assertThat(ds.items()).extracting(r -> r.kind() + ":" + r.membershipId())
+                .contains("transfer:" + cn, "freeze:" + bl, "upgrade:" + nc);
+        assertThat(ds.items()).allSatisfy(r -> assertThat(r.changeRequest() != null || r.freeze() != null).isTrue());
+        var freezesOnly = packageServices.list(String.valueOf(b1), "freeze", true, 1, 20);
+        assertThat(freezesOnly.items()).as("the imported freeze is still running")
+                .extracting(r -> r.kind() + ":" + r.membershipId()).contains("freeze:" + bl)
+                .allMatch(x -> x.startsWith("freeze:"));
+        assertThat(packageServices.packages("Khách Nhập", String.valueOf(b1))).extracting(p -> p.id())
+                .contains(String.valueOf(bl));
     }
 
     private void phiDichVu(String ma, String loai, long gia) throws Exception {

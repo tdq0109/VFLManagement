@@ -60,6 +60,7 @@ import java.util.Map;
         WorkLogController.class,
         PushController.class,
         ContractImportController.class,
+        vn.vfl.crm.controller.membership.PackageServiceController.class,
         TenantAdminController.class,
         vn.vfl.crm.controller.membership.BulkExtensionController.class,
         /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,
