@@ -215,10 +215,12 @@ class GiaHanChuyenNhuongIT {
         assertThat(ds.items()).extracting(r -> r.kind() + ":" + r.membershipId())
                 .contains("transfer:" + cn, "freeze:" + bl, "upgrade:" + nc);
         assertThat(ds.items()).allSatisfy(r -> assertThat(r.changeRequest() != null || r.freeze() != null).isTrue());
-        var freezesOnly = packageServices.list(String.valueOf(b1), "freeze", true, 1, 20);
-        assertThat(freezesOnly.items()).as("the imported freeze is still running")
+        assertThat(packageServices.list(String.valueOf(b1), "freeze", false, 1, 20).items())
                 .extracting(r -> r.kind() + ":" + r.membershipId()).contains("freeze:" + bl)
                 .allMatch(x -> x.startsWith("freeze:"));
+        assertThat(packageServices.list(String.valueOf(b1), "freeze", true, 1, 20).items())
+                .as("the imported freeze (20 days ago, 11 days) is over, so not open")
+                .extracting(r -> r.membershipId()).doesNotContain(String.valueOf(bl));
         assertThat(packageServices.packages("Khách Nhập", String.valueOf(b1))).extracting(p -> p.id())
                 .contains(String.valueOf(bl));
     }
