@@ -498,6 +498,8 @@ function LapHopDongForm({
         /* 30/10: nhân viên tư vấn (Sale hoặc PT) — người phụ trách lead đứng đầu, thêm được 1 người (chia đều). */
         saleOptions={nguoiTuVanTuDanhMuc(danhMuc)}
         saleChinh={lead.saleId ? { id: lead.saleId, hoTen: lead.saleTen ?? lead.saleId } : undefined}
+        /* 15/12/2026: the lead's owner is pre-filled, not required; the contract may have no seller. */
+        nguoiBanTuyChon
         fieldErrors={tao.error instanceof ApiError ? tao.error.fieldErrors : undefined}
         loiLuu={tao.error}
         submitting={tao.isPending}

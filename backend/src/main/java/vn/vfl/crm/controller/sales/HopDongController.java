@@ -96,6 +96,13 @@ public class HopDongController {
         return lead == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(lead);
     }
 
+    /** GET /api/v1/contracts/suggested-seller — seller pre-filled for a customer's new contract (15/12/2026). */
+    @GetMapping("/suggested-seller")
+    public vn.vfl.crm.service.sales.contract.SaleBanHopDong.SuggestedSeller suggestedSeller(
+            @RequestParam Long customerId, @RequestParam(required = false) Long locationId) {
+        return queryService.suggestedSeller(customerId, locationId);
+    }
+
     /** GET /api/v1/contracts/{id} — chi tiết kèm {@code allowedActions}. */
     @GetMapping("/{id}")
     public HopDongViews.HopDong detail(@PathVariable Long id) {

@@ -174,6 +174,7 @@ public class HopDongCommandService {
            thành công (ContractPaymentConfirmationService / PaymentService → LeadService.markWon), và
            doanh thu của lead là phiếu thu của đơn gắn nó (LeadHieuSuatService). Đặt SAU vân tay
            chống lặp để bấm lại cùng khoá vẫn khớp. */
+        boolean fromLead = req.getLeadId() != null;
         if (req.getLeadId() == null && req.getNewCustomer() == null) {
             var mo = queryService.timLeadDangMo(tenantId, req.getCustomerId(), req.getBranchId());
             if (mo != null) req.setLeadId(mo.getId());
@@ -187,7 +188,9 @@ public class HopDongCommandService {
 
         /* 30/10: sale bán (tối đa 2, chia đều). Kiểm sau khi đơn đã gắn lead — lead có thể vừa được tạo
            (khách mới) hoặc tự gắn (lead đang mở). Sai thì cả lệnh lùi. */
-        saleBan.ghi(tenantId, o.getId(), saleBan.chuanHoa(tenantId, o, req.getSaleBanIds()));
+        List<Long> nguoiBan = saleBan.chuanHoa(tenantId, o, req.getSaleBanIds(), true);
+        saleBan.ghi(tenantId, o.getId(), nguoiBan);
+        logSellerOverride(tenantId, o, fromLead, nguoiBan);
 
         Contract c = contractRepository.save(Contract.builder()
                 .tenant(o.getTenant())
@@ -268,7 +271,7 @@ public class HopDongCommandService {
         Long orderId = o.getId();
         /* 30/10: kiểm sale bán theo lead của đơn TRƯỚC khi thay dòng, rồi xoá bản cũ (khoá ngoại tới
            order_items) và ghi lại cho dòng mới. */
-        List<Long> saleBanMoi = saleBan.chuanHoa(principal.getActiveTenantId(), o, req.getSaleBanIds());
+        List<Long> saleBanMoi = saleBan.chuanHoa(principal.getActiveTenantId(), o, req.getSaleBanIds(), true);
         saleBan.xoa(principal.getActiveTenantId(), orderId);
         orderService.thayDong(orderId, req);
         saleBan.ghi(principal.getActiveTenantId(), orderId, saleBanMoi);
@@ -937,6 +940,29 @@ public class HopDongCommandService {
 
     /** Thân lệnh gán người bán: id nhân viên (Sale hoặc PT), tối đa {@value SaleBanHopDong#TOI_DA}. */
     public record GanNguoiBan(List<String> saleBanIds) {}
+
+    /*
+     * 15/12/2026: the suggested seller (the lead's owner for a contract from a lead, else the customer's take-care
+     * Sale / latest seller) is only pre-filled. Leaving them out is allowed and written to the audit log.
+     */
+    private void logSellerOverride(Long tenantId, Order o, boolean fromLead, List<Long> chosen) {
+        String defaultId;
+        String source;
+        if (fromLead) {
+            var owner = o.getLead() == null ? null : o.getLead().getAssignedSale();
+            defaultId = owner == null ? null : String.valueOf(owner.getId());
+            source = "lead";
+        } else {
+            var s = saleBan.suggest(tenantId, o.getCustomer() == null ? null : o.getCustomer().getId());
+            defaultId = s.employeeId();
+            source = s.source();
+        }
+        if (defaultId == null || chosen.contains(Long.valueOf(defaultId))) return;
+        auditService.log("Order", o.getId(), "SALE_DEFAULT_OVERRIDE",
+                java.util.Map.of("defaultEmployeeId", defaultId, "source", source),
+                java.util.Map.of("saleBanIds", chosen.stream().map(String::valueOf).toList()),
+                o.getBranch() == null ? null : o.getBranch().getId());
+    }
 
     /**
      * Gán / đổi người bán (nhân viên tư vấn) của một hợp đồng ở MỌI bước còn hiệu lực — 31/10: hợp đồng

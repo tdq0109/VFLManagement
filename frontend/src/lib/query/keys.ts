@@ -295,6 +295,8 @@ export const keys = {
     all: ['hop-dong'] as const,
     list: (params: object) => ['hop-dong', 'list', params] as const,
     detail: (id: string) => ['hop-dong', 'detail', id] as const,
+    suggestedSeller: (customerId: string, locationId?: string) =>
+      ['hop-dong', 'suggested-seller', customerId, locationId ?? ''] as const,
     /* Toàn bộ input nằm trong khoá: mỗi bộ input là một query riêng, nên đổi số lượng hay bỏ
        một dòng sẽ huỷ lượt đang bay và KHÔNG bao giờ hiện lại con số của bộ input trước.
        Giá hợp đồng không phải thứ được phép hiện sai một nhịp. */

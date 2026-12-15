@@ -174,6 +174,14 @@ public class HopDongQueryService {
                 sale == null ? null : sale.getDisplayName() != null ? sale.getDisplayName() : sale.getFullName());
     }
 
+    /** 15/12/2026: seller pre-filled on "Bán thêm gói" — the customer's take-care Sale, else latest seller. */
+    @Transactional(readOnly = true)
+    public SaleBanHopDong.SuggestedSeller suggestedSeller(Long customerId, Long branchId) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        QuyenHopDong.doiHoi(permissionEvaluator, principal, QuyenHopDong.TAO, branchId);
+        return saleBan.suggest(principal.getActiveTenantId(), customerId);
+    }
+
     /**
      * Lead chưa đóng (không phải won / lost) của khách, ưu tiên lead ở CLB bán rồi tới lead mới
      * nhất. Màn Hợp đồng gắn đơn vào lead này khi lưu mà không chỉ định lead

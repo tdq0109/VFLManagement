@@ -511,3 +511,10 @@ export interface KyTraGopNhap {
   soTien: number;
   ghiChu?: string;
 }
+
+/** Seller pre-filled on a new contract; fields are null when the customer has none. */
+export interface SuggestedSeller {
+  employeeId: string | null;
+  name: string | null;
+  source: 'take_care' | 'last_sale' | null;
+}
