@@ -230,6 +230,13 @@ export const NAV: readonly NavItem[] = [
     nhom: 'banHang',
     permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2'],
   },
+  /* Bug log row 16: contract start dates further out than allowed after signing (ContractStartController). */
+  {
+    labelKey: 'contractStart.nav',
+    href: '/ban-hang/duyet-ngay-bat-dau',
+    nhom: 'banHang',
+    permissionAny: ['CONTRACT_START_APPROVE'],
+  },
   /* Phiếu thu BN- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
      PhieuThuService.QUYEN_XEM. */
   {

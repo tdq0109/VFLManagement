@@ -21,6 +21,8 @@ public final class ConditionCode {
     public static final String FREE_APPROVAL = "FREE_APPROVAL";
     /** The requested start date is allowed by policy. */
     public static final String START_DATE = "START_DATE";
+    /** Bug log row 16: the start date is beyond the allowed days after signing and waits for a director. */
+    public static final String START_DATE_APPROVAL = "START_DATE_APPROVAL";
     /** Plan duration is usable (not null/zero), so validUntil can be computed. */
     public static final String DURATION_DEFINED = "DURATION_DEFINED";
     /**

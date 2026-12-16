@@ -116,6 +116,23 @@ public class OrderItem {
     @Column(name = "requested_start_at")
     private OffsetDateTime requestedStartAt;
 
+    /**
+     * Director approval of a start date beyond {@code membership.activation.autoStartDays}
+     * after signing (V88): {@code null} = not needed, {@code pending}, {@code approved},
+     * {@code rejected}.
+     */
+    @Column(name = "start_approval_status")
+    private String startApprovalStatus;
+
+    @Column(name = "start_approval_by")
+    private Long startApprovalBy;
+
+    @Column(name = "start_approval_at")
+    private OffsetDateTime startApprovalAt;
+
+    @Column(name = "start_approval_note")
+    private String startApprovalNote;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

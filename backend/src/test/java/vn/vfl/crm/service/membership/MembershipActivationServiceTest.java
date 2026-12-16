@@ -938,4 +938,165 @@ class MembershipActivationServiceTest {
                 .isEqualTo("POLICY_NOT_CONFIGURED");
         khongKichHoat();
     }
+
+    // ── Bug log row 16/17: contract start date rule ─────────────────────
+
+    private TenantUserPrincipal principal() {
+        return (TenantUserPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+    }
+
+    /** Rule on (30 days) and the contract signed {@code daysAgo} days ago. */
+    private void ruleOn(ActivationPolicy.StartDateRule rule, OffsetDateTime signedAt) {
+        given(activationPolicyProvider.forTenant(TENANT)).willReturn(Optional.of(
+                new ActivationPolicy(null, false, false, rule, 30)));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "contractRepository", contractRepository);
+        given(contractRepository.findByTenantIdAndOrderId(TENANT, 300L)).willReturn(List.of(
+                vn.vfl.crm.entity.sales.Contract.builder().id(70L).signedAt(signedAt).build()));
+    }
+
+    private Membership paid() {
+        Membership m = membership("pending", new BigDecimal("10000000"), 12);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        collected("10000000");
+        coQuyenLoi(2);
+        return m;
+    }
+
+    @Test
+    @DisplayName("no start date: the package starts 30 days after signing, even under ACTIVATION_TIME")
+    void emptyStartDateStartsThirtyDaysAfterSigning() {
+        Membership m = paid();
+        OffsetDateTime signed = OffsetDateTime.now().minusDays(10);
+        ruleOn(ActivationPolicy.StartDateRule.ACTIVATION_TIME, signed);
+
+        assertThat(service.kichHoatSauThanhToan(principal(), m)).isNull();
+
+        assertThat(m.getStatus()).isEqualTo("scheduled");
+        assertThat(m.getValidFrom()).isEqualTo(signed.plusDays(30));
+        assertThat(m.getScheduledActivationAt()).isEqualTo(signed.plusDays(30));
+    }
+
+    @Test
+    @DisplayName("no start date and signed more than 30 days ago: active at once")
+    void emptyStartDateSignedLongAgoIsActive() {
+        Membership m = paid();
+        ruleOn(ActivationPolicy.StartDateRule.REQUESTED_DATE, OffsetDateTime.now().minusDays(40));
+
+        assertThat(service.kichHoatSauThanhToan(principal(), m)).isNull();
+
+        assertThat(m.getStatus()).isEqualTo("active");
+    }
+
+    @Test
+    @DisplayName("start date within 30 days of signing: scheduled on that date, no approval")
+    void startDateWithinLimitIsScheduled() {
+        Membership m = paid();
+        OffsetDateTime signed = OffsetDateTime.now().minusDays(1);
+        OffsetDateTime start = signed.plusDays(20);
+        m.getOrderItem().setRequestedStartAt(start);
+        ruleOn(ActivationPolicy.StartDateRule.ACTIVATION_TIME, signed);
+
+        assertThat(service.kichHoatSauThanhToan(principal(), m)).isNull();
+
+        assertThat(m.getStatus()).isEqualTo("scheduled");
+        assertThat(m.getValidFrom()).isEqualTo(start);
+        assertThat(m.getOrderItem().getStartApprovalStatus()).isNull();
+    }
+
+    @Test
+    @DisplayName("start date beyond 30 days: waits in pending for a director, line marked pending")
+    void farStartDateWaitsForDirector() {
+        Membership m = paid();
+        OffsetDateTime signed = OffsetDateTime.now().minusDays(1);
+        m.getOrderItem().setRequestedStartAt(signed.plusDays(45));
+        ruleOn(ActivationPolicy.StartDateRule.REQUESTED_DATE, signed);
+
+        String why = service.kichHoatSauThanhToan(principal(), m);
+
+        assertThat(why).contains("chờ Giám đốc duyệt");
+        assertThat(m.getStatus()).isEqualTo("pending");
+        assertThat(m.getActivationBlockCode()).isEqualTo("START_DATE_APPROVAL");
+        assertThat(m.getOrderItem().getStartApprovalStatus()).isEqualTo(StartApproval.PENDING);
+    }
+
+    @Test
+    @DisplayName("approved far start date: scheduled on that date")
+    void approvedFarStartDateIsScheduled() {
+        Membership m = paid();
+        OffsetDateTime signed = OffsetDateTime.now().minusDays(1);
+        OffsetDateTime start = signed.plusDays(45);
+        m.getOrderItem().setRequestedStartAt(start);
+        m.getOrderItem().setStartApprovalStatus(StartApproval.APPROVED);
+        ruleOn(ActivationPolicy.StartDateRule.REQUESTED_DATE, signed);
+
+        assertThat(service.retryAfterStartDecision(principal(), m)).isNull();
+
+        assertThat(m.getStatus()).isEqualTo("scheduled");
+        assertThat(m.getValidFrom()).isEqualTo(start);
+    }
+
+    @Test
+    @DisplayName("renewal with no date: chained on the live package's end, not 30 days after signing")
+    void renewalWithoutDateChainsOnSource() {
+        Membership m = paid();
+        OffsetDateTime sourceEnd = OffsetDateTime.now().plusDays(60);
+        m.setPreviousMembership(Membership.builder().id(1L).status("active").validUntil(sourceEnd).build());
+        ruleOn(ActivationPolicy.StartDateRule.REQUESTED_DATE, OffsetDateTime.now().minusDays(1));
+
+        assertThat(service.kichHoatSauThanhToan(principal(), m)).isNull();
+
+        assertThat(m.getStatus()).isEqualTo("scheduled");
+        assertThat(m.getValidFrom()).isEqualTo(sourceEnd);
+    }
+
+    @Test
+    @DisplayName("renewal moved more than 30 days past the source end needs a director")
+    void renewalMovedFarNeedsDirector() {
+        Membership m = paid();
+        OffsetDateTime sourceEnd = OffsetDateTime.now().plusDays(60);
+        m.setPreviousMembership(Membership.builder().id(1L).status("active").validUntil(sourceEnd).build());
+        m.getOrderItem().setRequestedStartAt(sourceEnd.plusDays(31));
+        ruleOn(ActivationPolicy.StartDateRule.REQUESTED_DATE, OffsetDateTime.now().minusDays(1));
+
+        assertThat(service.kichHoatSauThanhToan(principal(), m)).contains("ngày gói trước hết hạn");
+        assertThat(m.getActivationBlockCode()).isEqualTo("START_DATE_APPROVAL");
+    }
+
+    @Test
+    @DisplayName("early activation: a scheduled package starts now and its expiry is recomputed")
+    void earlyActivationStartsNow() {
+        Membership m = membership("scheduled", new BigDecimal("10000000"), 1);
+        OffsetDateTime later = OffsetDateTime.now().plusDays(20);
+        m.setValidFrom(later);
+        m.setScheduledActivationAt(later);
+        m.setValidUntil(later.plusMonths(1));
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+        given(permissionEvaluator.hasPermission(any(), eq("MEMBERSHIP_EARLY_ACTIVATE"), any())).willReturn(true);
+
+        OffsetDateTime before = OffsetDateTime.now();
+        service.activateEarly(MEMBERSHIP);
+
+        assertThat(m.getStatus()).isEqualTo("active");
+        assertThat(m.getScheduledActivationAt()).isNull();
+        assertThat(m.getValidFrom()).isAfterOrEqualTo(before);
+        assertThat(m.getValidUntil()).isBefore(later.plusMonths(1));
+    }
+
+    @Test
+    @DisplayName("early activation refuses an active package and a caller without the permission")
+    void earlyActivationRefusals() {
+        Membership m = membership("active", new BigDecimal("10000000"), 1);
+        given(membershipRepository.findByTenantIdAndId(TENANT, MEMBERSHIP)).willReturn(Optional.of(m));
+
+        assertThatThrownBy(() -> service.activateEarly(MEMBERSHIP))
+                .isInstanceOf(vn.vfl.crm.exception.ProblemException.class)
+                .extracting(e -> ((vn.vfl.crm.exception.ProblemException) e).getStatus())
+                .isEqualTo(403);
+
+        given(permissionEvaluator.hasPermission(any(), eq("MEMBERSHIP_EARLY_ACTIVATE"), any())).willReturn(true);
+        assertThatThrownBy(() -> service.activateEarly(MEMBERSHIP))
+                .isInstanceOf(vn.vfl.crm.exception.ProblemException.class)
+                .extracting(e -> ((vn.vfl.crm.exception.ProblemException) e).getStatus())
+                .isEqualTo(409);
+    }
 }

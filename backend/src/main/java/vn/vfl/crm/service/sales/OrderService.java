@@ -235,7 +235,7 @@ public class OrderService {
                         "Giảm giá vượt quá giá trị dòng hàng");
             }
 
-            kiemNgayHen(tenantId, itemReq.getRequestedStartAt(), lineNo - 1);
+            String duyetNgay = kiemNgayHen(tenantId, itemReq.getRequestedStartAt(), lineNo - 1);
 
             /* V48 — quà của chương trình khuyến mãi, CHỤP xuống dòng đơn: sửa chương trình về sau
                không đổi hợp đồng đã lập. Cộng thêm vào phần tặng nhập tay của dòng (nếu có). */
@@ -278,6 +278,7 @@ public class OrderService {
                     /* Ngày hẹn được CHỤP xuống dòng đơn, để lúc kích hoạt (có thể nhiều ngày
                        sau) còn đọc được thứ đã hẹn với khách. */
                     .requestedStartAt(itemReq.getRequestedStartAt())
+                    .startApprovalStatus(duyetNgay)
                     .build();
 
             item = orderItemRepository.save(item);
@@ -645,17 +646,21 @@ public class OrderService {
      * hoặc đã qua luôn nhận — kích hoạt ngay là đúng lời hẹn. Chính sách chưa cấu hình thì để
      * bước kích hoạt báo {@code POLICY_NOT_CONFIGURED}, không chặn việc bán ở đây.
      */
-    private void kiemNgayHen(Long tenantId, OffsetDateTime ngayHen, int lineIndex) {
-        if (ngayHen == null || !ngayHen.isAfter(OffsetDateTime.now())) return;
-        activationPolicyProvider.forTenant(tenantId)
-                .filter(p -> p.startDateRule()
-                        != vn.vfl.crm.service.membership.eligibility.ActivationPolicy.StartDateRule.REQUESTED_DATE)
+    private String kiemNgayHen(Long tenantId, OffsetDateTime ngayHen, int lineIndex) {
+        if (ngayHen == null || !ngayHen.isAfter(OffsetDateTime.now())) return null;
+        var policy = activationPolicyProvider.forTenant(tenantId);
+        policy.filter(p -> !p.acceptsRequestedDate())
                 .ifPresent(p -> {
                     throw new FieldValidationException("items[" + lineIndex + "].requestedStartAt",
                             "Chính sách kích hoạt hiện tính hiệu lực từ lúc kích hoạt, không hẹn được ngày "
                                     + "bắt đầu trong tương lai. Để trống ngày bắt đầu (hoặc chọn hôm nay), "
                                     + "hoặc đổi chính sách sang startDateRule = REQUESTED_DATE.");
                 });
+        /* Bug log row 16: further than autoStartDays from today (the contract is signed around
+           now) needs a director. Activation re-checks against the real signing date. */
+        Integer days = policy.map(p -> p.autoStartDays()).orElse(null);
+        return days != null && ngayHen.isAfter(OffsetDateTime.now().plusDays(days))
+                ? vn.vfl.crm.service.membership.StartApproval.PENDING : null;
     }
 
     private KhoanGiamHopDong tinhGiamCapHopDong(CreateOrderRequest req, Tenant tenant, Branch branch,

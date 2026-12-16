@@ -45,6 +45,7 @@ import java.util.Map;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {
         vn.vfl.crm.controller.sales.DiscountLimitController.class,
+        vn.vfl.crm.controller.membership.ContractStartController.class,
         LeadFlowController.class,
         LeadBaoCaoController.class,
         LeadHoSoController.class,

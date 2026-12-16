@@ -84,7 +84,9 @@ public class ActivationPolicyProvider {
                     minPaymentRatio,
                     node.path("contractRequired").asBoolean(false),
                     node.path("debtBlocksActivation").asBoolean(false),
-                    startDateRule));
+                    startDateRule,
+                    node.path("autoStartDays").isInt() && node.path("autoStartDays").asInt() > 0
+                            ? node.path("autoStartDays").asInt() : null));
         } catch (Exception e) {
             // Unreadable settings must not be read as "no restrictions".
             log.warn("Tenant {} activation settings could not be parsed; treating P02 as unconfigured",

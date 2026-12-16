@@ -39,6 +39,7 @@ import { PhuLucPanel } from './PhuLucPanel';
 import { ThuTienForm } from './ThuTienForm';
 import { LichTraGopPanel } from './LichTraGopPanel';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
+import { EarlyActivateButton, StartApprovalActions } from '@/features/contract-start';
 import { TrangThaiPill } from './TrangThaiPill';
 /* ĐIỂM MÓC ĐỢT C (giám sát): khu của c_tien và c_donhang — không xoá dòng import / thẻ gắn. */
 import { BienNhanNut, CongNoHopDong } from '@/features/tien';
@@ -216,6 +217,7 @@ export function HopDongDetail({
               <Td>
                 <div>{d.ten}</div>
                 <HieuLucDong dong={d} />
+                <NgayBatDauDong dong={d} hopDong={hopDong} actor={actor} />
                 {d.nguoiThamGia && d.nguoiThamGia.length > 0 ? (
                   <div className="mt-1 text-xs text-muted">
                     {t('hopDong.nguoiThamGia')}: {d.nguoiThamGia.map((n) => n.hoTen).join(', ')}
@@ -489,6 +491,40 @@ function HieuLucDong({ dong: d }: { dong: HopDong['dong'][number] }) {
         tu: fmtDate(d.ngayBatDau),
         den: ketThuc ? fmtDate(ketThuc) : '—',
       })}
+    </div>
+  );
+}
+
+/** Bug log row 16: far start date waiting for a director, and early activation of a waiting package. */
+function NgayBatDauDong({
+  dong: d,
+  hopDong,
+  actor,
+}: {
+  dong: HopDong['dong'][number];
+  hopDong: HopDong;
+  actor: Pick<UserProfile, 'permissions' | 'branchPermissions'>;
+}) {
+  const t = useT();
+  const duyet = d.startApprovalStatus === 'pending' && d.orderItemId
+    && coQuyenTaiClb(actor, 'CONTRACT_START_APPROVE', hopDong.locationId);
+  const kichHoatSom = d.earlyActivationMembershipId
+    && coQuyenTaiClb(actor, 'MEMBERSHIP_EARLY_ACTIVATE', hopDong.locationId);
+  if (!d.startApprovalStatus && !kichHoatSom) return null;
+  return (
+    <div className="mt-2 space-y-2">
+      {d.startApprovalStatus ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Pill tone={d.startApprovalStatus === 'pending' ? 'warn' : d.startApprovalStatus === 'approved' ? 'ok' : 'bad'}>
+            {t(`contractStart.status.${d.startApprovalStatus}`)}
+          </Pill>
+          {d.startApprovalNote ? <span className="text-muted">{d.startApprovalNote}</span> : null}
+        </div>
+      ) : null}
+      {duyet && d.orderItemId ? <StartApprovalActions orderItemId={d.orderItemId} /> : null}
+      {kichHoatSom && d.earlyActivationMembershipId ? (
+        <EarlyActivateButton membershipId={d.earlyActivationMembershipId} packageName={d.ten} />
+      ) : null}
     </div>
   );
 }
