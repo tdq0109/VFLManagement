@@ -1,15 +1,6 @@
-import { PageHeader } from '@/components/ui';
-import { tTrenServer } from '@/lib/i18n/ngonNguServer';
-import { ContractImportScreen } from '@/features/contract-import';
+import { redirect } from 'next/navigation';
 
-/* Contract import from the "DOANH SỐ" sheet. Thin server component; the screen lives in features/contract-import. */
-export default async function Page() {
-  const t = await tTrenServer();
-
-  return (
-    <div className="space-y-4 p-6 max-md:p-4">
-      <PageHeader title={t('contractImport.pageTitle')} description={t('contractImport.pageHint')} />
-      <ContractImportScreen />
-    </div>
-  );
+/* 16/12/2026: the contract import moved to a button on the Contracts screen; old links land there. */
+export default function Page() {
+  redirect('/ban-hang/hop-dong');
 }

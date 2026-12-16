@@ -51,8 +51,10 @@ export interface PreviewProduct {
   versionId: string;
   code: string;
   name: string;
+  /** Before VAT; the sheet's DOANH SỐ includes VAT. */
   listPrice: number;
   type: string;
+  taxRate: number;
 }
 
 export interface PreviewSeller {
@@ -76,6 +78,13 @@ export interface Duplicate {
   fields: CompareField[];
 }
 
+/** A problem of one sheet cell; field null = the row as a whole. */
+export interface Issue {
+  field: keyof ImportRow | null;
+  level: 'error' | 'warning';
+  message: string;
+}
+
 export interface PreviewRow {
   rowNo: number;
   kind: RowKind;
@@ -85,56 +94,14 @@ export interface PreviewRow {
   contractType?: string;
   errors: string[];
   warnings: string[];
+  /** 16/12/2026: errors / warnings by sheet column, to colour the cells. */
+  issues: Issue[];
   customer?: PreviewCustomer;
   product?: PreviewProduct;
   sellers: PreviewSeller[];
   duplicate?: Duplicate;
-  /** Package change the row carries (fee rows CN / NC / BL, UPGRADE contracts). */
-  change?: PackageChange;
-  /** The customer's running packages, to pick the one the change applies to. */
-  packages?: PackageOption[];
-  /** What the import does when nothing is chosen on the screen. */
-  suggestion?: ChangeSuggestion;
-}
-
-export type PackageChange = 'transfer' | 'upgrade' | 'freeze';
-
-export interface PackageOption {
-  id: string;
-  membershipNo: string;
-  productName: string;
-  status: string;
-  validFrom?: string;
-  validUntil?: string;
-  contractNo?: string;
-}
-
-export interface ChangeSuggestion {
-  membershipId?: string;
-  freezeFrom?: string;
-  freezeTo?: string;
-  validUntil?: string;
-}
-
-export interface ProductOption {
-  versionId: string;
-  code: string;
-  name: string;
-  type: string;
-}
-
-/** The change chosen for one row on the screen; unset parts take the suggestion. */
-export interface RowAction {
-  membershipId?: string;
-  recipientCustomerId?: string;
-  recipientName?: string;
-  recipientPhone?: string;
-  targetVersionId?: string;
-  validUntil?: string;
-  freezeFrom?: string;
-  freezeTo?: string;
-  /** Record only the money of the row. */
-  skip?: boolean;
+  /** The phone belongs to customers with another name: pick one of them or a new customer. */
+  customerOptions?: PreviewCustomer[];
 }
 
 export interface Preview {
@@ -146,22 +113,25 @@ export interface Preview {
   skipped: number;
   rows: PreviewRow[];
   employees: { id: string; name: string }[];
-  /** Membership / PT packages on sale: targets of an upgrade fee row. */
-  upgradeProducts: ProductOption[];
+}
+
+/** Choices made in the import window, sent with every check and with the import. */
+export interface Choices {
+  /** Sheet seller name → employee id, for names the check could not match. */
+  sellers: Record<string, string>;
+  /** Row number → existing customer id, or "new", when the phone belongs to someone with another name. */
+  customers: Record<string, string>;
+  /** Contract number → version chosen on the compare dialog; missing = keep the system's. */
+  duplicates: Record<string, DuplicateChoice>;
 }
 
 /** Which version wins for a contract number already in the system. */
 export type DuplicateChoice = 'system' | 'file';
 
-export interface CommitRequest {
+export interface CommitRequest extends Choices {
   branchId: string;
   rows: ImportRow[];
-  /** Sheet seller name → employee id, for names the check could not match. */
-  sellers: Record<string, string>;
-  /** Contract number → version chosen on the compare dialog; missing = keep the system's. */
-  duplicates: Record<string, DuplicateChoice>;
-  /** Row number → package change chosen on the screen. */
-  actions: Record<string, RowAction>;
+  fileName: string;
 }
 
 export type GroupStatus = 'created' | 'updated' | 'kept' | 'failed' | 'blocked';
@@ -181,5 +151,28 @@ export interface CommitResult {
   updated: number;
   kept: number;
   failed: number;
+  groups: GroupResult[];
+  /** The saved import (history). */
+  batchId?: string;
+}
+
+/** One past import, as listed in the history. */
+export interface BatchSummary {
+  id: string;
+  locationId: string;
+  locationName: string;
+  fileName: string;
+  createdBy: string;
+  createdAt: string;
+  totalRows: number;
+  created: number;
+  updated: number;
+  kept: number;
+  failed: number;
+}
+
+export interface BatchDetail {
+  summary: BatchSummary;
+  rows: ImportRow[];
   groups: GroupResult[];
 }

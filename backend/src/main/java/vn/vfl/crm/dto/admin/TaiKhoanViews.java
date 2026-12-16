@@ -68,7 +68,9 @@ public final class TaiKhoanViews {
             List<VaiTro> vaiTroTenant,
             List<VaiTroClb> vaiTroClb,
             String lanDangNhapCuoi,
-            String ngayTao) {
+            String ngayTao,
+            /** V87: club of a shared desk account; null for personal accounts. */
+            String deskLocationId) {
     }
 
     /** Trang danh sách. Cùng khuôn {@code Paged<T>} frontend dùng ở các màn khác. */
@@ -107,7 +109,10 @@ public final class TaiKhoanViews {
             @Size(min = 8, max = 128, message = "Mật khẩu dài 8–128 ký tự") String matKhau,
             Long nhanVienId,
             List<Long> vaiTroTenantIds,
-            List<GanVaiTroClb> vaiTroClb) {
+            List<GanVaiTroClb> vaiTroClb,
+            /** V87: set = the shared desk account of this club. It gets the RECEPTION role there and
+                no employee; the role fields above are ignored. */
+            Long deskLocationId) {
     }
 
     /** Đặt lại toàn bộ vai trò của một tài khoản. Danh sách rỗng = gỡ hết. */

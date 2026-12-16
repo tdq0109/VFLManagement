@@ -9,6 +9,7 @@ import { useT } from './NgonNguProvider';
 import { NutDoiNgonNgu } from './NutDoiNgonNgu';
 import { TimMan } from './TimMan';
 import { ChuongThongBao } from '@/features/thong-bao';
+import { DeskOperatorBar } from '@/features/desk';
 
 /** Số ngày dùng thử còn lại (làm tròn lên); null = không giới hạn. */
 function soNgayCon(den: string | null | undefined): number | null {
@@ -47,35 +48,50 @@ export function Topbar() {
             {conNgay === null ? t('tenant.nhan.dungThu') : t('tenant.nhan.dungThuCon', { so: Math.max(conNgay, 0) })}
           </span>
         ) : null}
-        <select
-          aria-label={t('chung.cauLacBo')}
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-          className="field max-w-56"
-        >
-          {user.allLocations ? <option value={ALL_LOCATIONS}>{t('location.tatCa')}</option> : null}
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
+        {/* A desk account (V87) works at one club only: no club picker, its name says which club. */}
+        {user.deskLocationId && options.length <= 1 ? null : (
+          <select
+            aria-label={t('chung.cauLacBo')}
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            className="field max-w-56"
+          >
+            {user.allLocations ? <option value={ALL_LOCATIONS}>{t('location.tatCa')}</option> : null}
+            {options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {/* V87: the club's shared desk account shows who is on duty on this computer. */}
+        {user.deskLocationId ? <DeskOperatorBar /> : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-3 max-md:gap-1">
         <TimMan />
         <ChuongThongBao />
-        {/* Bấm tên → "Tài khoản của tôi" (xem thông tin, đổi mật khẩu). */}
-        <Link
-          href="/tai-khoan-cua-toi"
-          className="flex items-center gap-2 rounded-full pr-2 hover:bg-bg"
-          title={t('taiKhoanCuaToi.mo')}
-        >
-          <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-ink">
-            {initials(tenHienThi)}
+        {/* Bấm tên → "Tài khoản của tôi" (xem thông tin, đổi mật khẩu). Tài khoản quầy dùng chung (V87)
+            thì không: mật khẩu quầy do quản lý đặt ở màn Tài khoản. */}
+        {user.deskLocationId ? (
+          <span className="flex items-center gap-2 pr-2">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-ink">
+              {initials(tenHienThi)}
+            </span>
+            <span className="hidden text-sm text-ink sm:block">{tenHienThi}</span>
           </span>
-          <span className="hidden text-sm text-ink sm:block">{tenHienThi}</span>
-        </Link>
+        ) : (
+          <Link
+            href="/tai-khoan-cua-toi"
+            className="flex items-center gap-2 rounded-full pr-2 hover:bg-bg"
+            title={t('taiKhoanCuaToi.mo')}
+          >
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-ink">
+              {initials(tenHienThi)}
+            </span>
+            <span className="hidden text-sm text-ink sm:block">{tenHienThi}</span>
+          </Link>
+        )}
         <div className="flex items-center gap-3 max-md:hidden">
           <NutDoiNgonNgu />
           <LogoutButton />

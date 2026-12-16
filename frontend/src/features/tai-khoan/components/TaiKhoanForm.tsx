@@ -18,6 +18,18 @@ import { VaiTroPicker } from './VaiTroPicker';
 
 const DAI_TOI_THIEU = 8;
 
+/** "Rừng Cọ" → "quay.rungco": a club's desk account is named after the club. */
+function tenDangNhapQuay(tenClb: string): string {
+  const goc = tenClb
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/^(vfl|clb)\s+/, '')
+    .replace(/[^a-z0-9]/g, '');
+  return `quay.${goc}`;
+}
+
 interface Props {
   vaiTroKhaDung: VaiTroTaiKhoan[];
   clbKhaDung: Location[];
@@ -46,6 +58,9 @@ export function TaiKhoanForm({
   const [nhanVienId, setNhanVienId] = useState('');
   const [vaiTroTenantIds, setVaiTroTenantIds] = useState<string[]>([]);
   const [vaiTroClb, setVaiTroClb] = useState<GanVaiTroClb[]>([]);
+  /* V87: '' = personal account; a club id = the shared desk account of that club. */
+  const [deskLocationId, setDeskLocationId] = useState('');
+  const laQuay = deskLocationId !== '';
 
   /* Tải một lần (tối đa 200 người, như ChonNhanVien) — ô ChonMot tự lọc theo chữ gõ. */
   const nhanVien = useQuery({
@@ -55,11 +70,13 @@ export function TaiKhoanForm({
 
   const matKhauNgan = matKhau.length > 0 && matKhau.length < DAI_TOI_THIEU;
   const hopLe = dangNhap.trim().length > 0 && matKhau.length >= DAI_TOI_THIEU;
+  const [loaiQuay, setLoaiQuay] = useState(false);
+  const thieuClbQuay = loaiQuay && !laQuay;
 
   /* Cảnh báo, không chặn: tài khoản không vai trò vẫn là trạng thái hợp lệ —
      mở lối vào trước, phân quyền sau là quy trình có thật. Nhưng nó phải là một
      lựa chọn có ý thức, không phải hệ quả của việc bỏ trống một ô. */
-  const khongVaiTro = vaiTroTenantIds.length === 0 && vaiTroClb.length === 0;
+  const khongVaiTro = !loaiQuay && vaiTroTenantIds.length === 0 && vaiTroClb.length === 0;
 
   const dsNhanVien = useMemo(() => nhanVien.data?.items ?? [], [nhanVien.data]);
 
@@ -68,16 +85,61 @@ export function TaiKhoanForm({
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!hopLe || pending) return;
-        onSubmit({
-          dangNhap: dangNhap.trim(),
-          matKhau,
-          nhanVienId: nhanVienId || undefined,
-          vaiTroTenantIds: duocGanVaiTro ? vaiTroTenantIds : [],
-          vaiTroClb: duocGanVaiTro ? vaiTroClb : [],
-        });
+        if (!hopLe || thieuClbQuay || pending) return;
+        onSubmit(
+          loaiQuay
+            ? { dangNhap: dangNhap.trim(), matKhau, vaiTroTenantIds: [], vaiTroClb: [], deskLocationId }
+            : {
+                dangNhap: dangNhap.trim(),
+                matKhau,
+                nhanVienId: nhanVienId || undefined,
+                vaiTroTenantIds: duocGanVaiTro ? vaiTroTenantIds : [],
+                vaiTroClb: duocGanVaiTro ? vaiTroClb : [],
+              },
+        );
       }}
     >
+      {/* V87: a desk account needs the reception role at its club, so only someone who assigns roles makes one. */}
+      {duocGanVaiTro ? (
+        <FormField label={t('taiKhoan.quay.loai')} htmlFor="tk-loai" hint={loaiQuay ? t('taiKhoan.quay.goiY') : undefined}>
+          <select
+            id="tk-loai"
+            className="field"
+            value={loaiQuay ? 'quay' : 'ca-nhan'}
+            onChange={(e) => {
+              setLoaiQuay(e.target.value === 'quay');
+              setDeskLocationId('');
+            }}
+          >
+            <option value="ca-nhan">{t('taiKhoan.quay.caNhan')}</option>
+            <option value="quay">{t('taiKhoan.quay.nhan')}</option>
+          </select>
+        </FormField>
+      ) : null}
+
+      {loaiQuay ? (
+        <FormField label={t('chung.clb')} htmlFor="tk-quay-clb" required error={fieldErrors?.deskLocationId}>
+          <select
+            id="tk-quay-clb"
+            className="field"
+            value={deskLocationId}
+            onChange={(e) => {
+              setDeskLocationId(e.target.value);
+              /* Named after the club (15/12/2026); still editable. */
+              const clb = clbKhaDung.find((c) => c.id === e.target.value);
+              if (clb && !dangNhap.trim()) setDangNhap(tenDangNhapQuay(clb.shortName ?? clb.name));
+            }}
+          >
+            <option value="">{t('taiKhoan.quay.chonClb')}</option>
+            {clbKhaDung.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      ) : null}
+
       <FormField
         label={t('taiKhoan.dangNhap')}
         htmlFor="tk-dang-nhap"
@@ -123,27 +185,29 @@ export function TaiKhoanForm({
         </div>
       </FormField>
 
-      <FormField
-        label={t('taiKhoan.ganNhanVien')}
-        htmlFor="tk-nhan-vien"
-        error={fieldErrors?.nhanVienId}
-        hint={t('taiKhoan.ganNhanVienGoiY')}
-      >
-        <ChonMot
-          id="tk-nhan-vien"
-          placeholder={t('taiKhoan.khongGanNhanVien')}
-          coTheXoa
-          giaTri={nhanVienId}
-          onChange={(v) => setNhanVienId(v ?? '')}
-          muc={dsNhanVien.map((nv) => ({
-            giaTri: nv.id,
-            nhan: `${nv.maNhanVien} — ${nv.hoTen}`,
-            phu: nv.locationName ?? undefined,
-          }))}
-        />
-      </FormField>
+      {loaiQuay ? null : (
+        <FormField
+          label={t('taiKhoan.ganNhanVien')}
+          htmlFor="tk-nhan-vien"
+          error={fieldErrors?.nhanVienId}
+          hint={t('taiKhoan.ganNhanVienGoiY')}
+        >
+          <ChonMot
+            id="tk-nhan-vien"
+            placeholder={t('taiKhoan.khongGanNhanVien')}
+            coTheXoa
+            giaTri={nhanVienId}
+            onChange={(v) => setNhanVienId(v ?? '')}
+            muc={dsNhanVien.map((nv) => ({
+              giaTri: nv.id,
+              nhan: `${nv.maNhanVien} — ${nv.hoTen}`,
+              phu: nv.locationName ?? undefined,
+            }))}
+          />
+        </FormField>
+      )}
 
-      {duocGanVaiTro ? (
+      {loaiQuay ? null : duocGanVaiTro ? (
         <VaiTroPicker
           vaiTroKhaDung={vaiTroKhaDung}
           clbKhaDung={clbKhaDung}
@@ -173,7 +237,7 @@ export function TaiKhoanForm({
         <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
           {t('action.huy')}
         </Button>
-        <Button type="submit" disabled={!hopLe || pending}>
+        <Button type="submit" disabled={!hopLe || thieuClbQuay || pending}>
           {t('taiKhoan.capTaiKhoan')}
         </Button>
       </div>
