@@ -297,8 +297,9 @@ class ContractNewCustomerIT {
                 dong(1, "Khách Mới Một", "0901000001", "HD-NHAP-1", "MBS", "SP-NC", "PAY FULL", "KÍCH HOẠT", tenSale),
                 dong(2, "Khách Thiếu TT", "0901000002", "HD-NHAP-2", "MBS", "SP-NC", "PAY FULL", null, tenSale),
                 dong(3, "DAILY", "X", "x", "BÁN LẺ", "DAILY", "PAY FULL", "KÍCH HOẠT", null),
-                dong(4, "Khách Cọc", "0901000004", "ĐẶT CỌC", "MBS", "SP-NC", "ĐẶT CỌC", "KÍCH HOẠT", tenSale),
-                dong(5, "Khách Cọc", "0901000004", "HD-NHAP-5", "MBS", "SP-NC", "HOÀN THIỆN HỢP ĐỒNG", "KÍCH HOẠT", tenSale),
+                // Deposit + completion add up to what was sold (16/12/2026: above the list price is refused).
+                doiDoanhSo(dong(4, "Khách Cọc", "0901000004", "ĐẶT CỌC", "MBS", "SP-NC", "ĐẶT CỌC", "KÍCH HOẠT", tenSale), "300000"),
+                doiDoanhSo(dong(5, "Khách Cọc", "0901000004", "HD-NHAP-5", "MBS", "SP-NC", "HOÀN THIỆN HỢP ĐỒNG", "KÍCH HOẠT", tenSale), "600000"),
                 dong(6, "Khách Đã Có", "0977000111", daCo, "MBS", "SP-NC", "PAY FULL", "KÍCH HOẠT", tenSale),
                 dong(7, "Khách Sai Mã", "0901000007", "HD-NHAP-7", "MBS", "KHONG-CO", "PAY FULL", "KÍCH HOẠT", tenSale));
 
@@ -503,6 +504,16 @@ class ContractNewCustomerIT {
                 r.cardType(), r.productCode(), r.contractType(), r.paymentStatus(), r.paymentMethod(), r.listPrice(),
                 r.revenue(), r.sale1(), r.sale2(), r.pt1(), r.pt2(), r.bonusSessions(), r.bonusDays(), r.bonusMonths(),
                 r.startOn(), r.endOn(), r.note(), "BẢO LƯU", r.dateOfBirth(), r.address(), r.staffNote());
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow doiDoanhSo(
+            vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow r, String doanhSo) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(r.rowNo(), r.soldOn(), r.fullName(),
+                r.phone(), r.idNumber(), r.customerCode(), r.source(), r.sourceDetail(), r.receiptNo(), r.contractNo(),
+                r.cardType(), r.productCode(), r.contractType(), r.paymentStatus(), r.paymentMethod(), r.listPrice(),
+                new java.math.BigDecimal(doanhSo), r.sale1(), r.sale2(), r.pt1(), r.pt2(), r.bonusSessions(),
+                r.bonusDays(), r.bonusMonths(), r.startOn(), r.endOn(), r.note(), r.contractStatus(), r.dateOfBirth(),
+                r.address(), r.staffNote());
     }
 
     private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow doiGoi(
