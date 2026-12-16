@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { LeadDetailDrawer } from '../components/LeadDetailDrawer';
 import { StagePill } from '../components/NhanLead';
 import { ThemLeadDrawer } from '../components/ThemLeadDrawer';
-import { dangMo } from '../flow';
+import { chuanHoaSdt, dangMo, isValidPhone } from '../flow';
 import { useDanhMucLead, useTimKhach } from '../hooks/useLead';
 import { useGhiNhanDen } from '../hooks/useLeadMutations';
 import { LoaiMuc, TheDem, ThaoTacNhanh, TrangThaiMuc, VanHanhDau, gio } from './chung';
@@ -219,10 +219,10 @@ function TraSoDienThoai({
 }) {
   const t = useT();
   const [sdt, setSdt] = useState('');
-  const chuan = sdt.replace(/\D/g, '');
+  const chuan = chuanHoaSdt(sdt);
   const q = useTimKhach({ soDienThoai: chuan });
   const den = useGhiNhanDen();
-  const hopLe = /^0\d{9}$/.test(chuan);
+  const hopLe = isValidPhone(chuan);
   const kq = q.data;
   const lead = kq?.leadDangMo;
 

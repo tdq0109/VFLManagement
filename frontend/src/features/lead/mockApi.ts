@@ -281,7 +281,7 @@ export const leadMockApi: LeadApi = {
       if (!input.hoTen.trim()) errors.hoTen = ['Nhập họ tên khách.'];
       const lienHe = loiLienHe(sdt, fb, psid);
       if (lienHe) errors.soDienThoai = ['Cần SĐT hoặc Facebook để liên hệ được.'];
-      if (loiSdt(sdt)) errors.soDienThoai = ['SĐT phải gồm 10 số, bắt đầu bằng 0.'];
+      if (loiSdt(sdt)) errors.soDienThoai = ['SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.'];
       if (!input.nguonId) errors.nguonId = ['Chọn nguồn khách.'];
       if (!input.locationId) errors.locationId = ['Chọn CLB.'];
       if (Object.keys(errors).length) loi(400, 'Thông tin chưa hợp lệ.', errors);
@@ -365,7 +365,7 @@ export const leadMockApi: LeadApi = {
       const fb = input.facebookUrl?.trim() || undefined;
       const errors: Record<string, string[]> = {};
       if (!input.hoTen.trim()) errors.hoTen = ['Nhập họ tên khách.'];
-      if (loiSdt(sdt)) errors.soDienThoai = ['SĐT phải gồm 10 số, bắt đầu bằng 0.'];
+      if (loiSdt(sdt)) errors.soDienThoai = ['SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.'];
       else if (loiLienHe(sdt, fb, k.facebookPsid)) errors.soDienThoai = ['Cần SĐT hoặc Facebook để liên hệ được.'];
       if (Object.keys(errors).length) loi(400, 'Thông tin chưa hợp lệ.', errors);
       kiemTraTrungKhach(sdt, undefined, k.id);

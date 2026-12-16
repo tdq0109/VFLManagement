@@ -76,7 +76,7 @@ public class LeadCommandService {
     static final String CHUYEN_GIAI_DOAN = WRITE + " or hasAuthority('" + MaQuyenSrs.LEAD_WORK + "')";
 
     private static final Set<String> NHAN_VIEN_DANG_LAM = Set.of("active", "on_leave");
-    private static final String MSG_SDT_SAI = "SĐT phải gồm 10 số, bắt đầu bằng 0.";
+    private static final String MSG_SDT_SAI = "SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.";
     private static final String MSG_CAN_LIEN_HE = "Cần SĐT hoặc Facebook để liên hệ được.";
     private static final String MSG_KHONG_HOP_LE = "Thông tin chưa hợp lệ.";
     private static final int THOI_LUONG_TAP_THU_PHUT = 60;
