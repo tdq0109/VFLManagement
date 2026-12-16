@@ -739,7 +739,7 @@ public class LichPtService {
                     cho ? isoMs(hetNgay) : null,
                     cho ? isoMs(luat.hanDoi(batDau, cutoffGoi)) : null,
                     laTapThu ? (r[27] != null && ((Number) r[27]).intValue() == 2 ? "fa" : "f0")
-                            : "tang".equals(r[26]) ? "tang" : "goi",
+                            : "tang".equals(r[26]) || "foc".equals(r[26]) ? (String) r[26] : "goi",
                     r[28] == null ? null : String.valueOf(lng(r[28])),
                     laTapThu ? (r[29] != null ? "hoi-vien" : r[28] != null ? "lead" : null) : null,
                     (String) r[30], isoMs(r[31])));
@@ -1060,6 +1060,11 @@ public class LichPtService {
                           from membership_entitlements e where e.tenant_id = :t and e.id = :ent
                         """).setParameter("t", n.tenantId).setParameter("ent", ent).getSingleResult();
         String loaiBuoi = lng(tg[0]) - lng(tg[1]) >= moiBuoi ? "tang" : "goi";
+        // A company-gifted FOC package (V87): every session on it is a FOC session.
+        if (((Number) em.createNativeQuery("select count(*) from pt_foc_grants where tenant_id = :t and membership_id = :m")
+                .setParameter("t", n.tenantId).setParameter("m", membershipId).getSingleResult()).longValue() > 0) {
+            loaiBuoi = "foc";
+        }
         kiemGioMoCua(n.tenantId, branch, batDau, ketThuc, zone);
         kiemTrung(n.tenantId, hlv, khach, branch, batDau, ketThuc, 0L, zone);
         kiemLuatDat(n, branch, khach, ent, batDau, zone, 0L);
@@ -1743,6 +1748,7 @@ public class LichPtService {
                                completed_at = case when :tt = 'completed' then coalesce(completed_at, now()) else completed_at end,
                                cancelled_at = case when :tt = 'cancelled' then coalesce(cancelled_at, now()) else cancelled_at end,
                                cancel_reason = case when :tt = 'cancelled' then :ly else cancel_reason end,
+                               foc_teaching_fee = case when :tt = 'completed' then foc_teaching_fee end,
                                updated_at = now()
                          where tenant_id = :t and id = :b
                         """)
@@ -2216,6 +2222,16 @@ public class LichPtService {
                         """)
                 .setParameter("st", trangThai).setParameter("kq", ketQua)
                 .setParameter("t", n.tenantId).setParameter("s", b.session));
+        if ("completed".equals(trangThai) && !"no_show".equals(ketQua)) {
+            // FOC session taught: snapshot the company's fixed teaching fee for payroll (V87).
+            chay(em.createNativeQuery("""
+                            update bookings b
+                               set foc_teaching_fee = coalesce((select cast(nullif(t.settings #>> '{membership,focTeachingFee}', '') as numeric)
+                                                                  from tenants t where t.id = b.tenant_id), 0)
+                             where b.tenant_id = :t and b.id = :b and b.loai_buoi = 'foc'
+                            """)
+                    .setParameter("t", n.tenantId).setParameter("b", b.id));
+        }
     }
 
     /** Trừ buổi cho lượt hiện tại của booking (uq_usage_booking_cycle chặn trừ hai lần). */

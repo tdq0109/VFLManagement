@@ -27,6 +27,10 @@ import java.util.Arrays;
 @RequiredArgsConstructor
 public class CaiDatGoiService {
 
+    /** {@code settings.membership.focTeachingFee}: fixed fee per FOC session taught (V87). */
+    static final String FOC_TEACHING_FEE = "focTeachingFee";
+    static final long MAX_FOC_TEACHING_FEE = 100_000_000L;
+
     private final TenantRepository tenantRepository;
     private final ThamSoGoi thamSoGoi;
     private final ObjectMapper objectMapper;
@@ -47,7 +51,8 @@ public class CaiDatGoiService {
                         t.path("futureBookingHandling").asText("BLOCK_TRANSFER")),
                 new CaiDatGoiDtos.GiaHan(giaHan.cho(), giaHan.trongNgay()),
                 duocSua,
-                freeServiceUses(freeUses.company(tenantId)));
+                freeServiceUses(freeUses.company(tenantId)),
+                doc(tenant(tenantId)).path("membership").path(FOC_TEACHING_FEE).asLong(0));
     }
 
     @Transactional
@@ -74,6 +79,10 @@ public class CaiDatGoiService {
                 }
             }
         }
+        Long fee = in.focTeachingFee();
+        if (fee != null && (fee < 0 || fee > MAX_FOC_TEACHING_FEE)) {
+            throw new FieldValidationException("focTeachingFee", "Từ 0 đến 100.000.000đ.");
+        }
         Long tenantId = TenantContext.getCurrentTenantId();
         Tenant tenant = tenant(tenantId);
         ObjectNode goc = doc(tenant);
@@ -92,6 +101,7 @@ public class CaiDatGoiService {
             f.put(FreeServiceUses.UPGRADE, free.upgrade());
             f.put(FreeServiceUses.FREEZE, free.freeze());
         }
+        if (fee != null) con(goc, "membership").put(FOC_TEACHING_FEE, fee);
         tenant.setSettings(goc.toString());
         tenantRepository.save(tenant);
         auditService.log("TenantSettings", tenantId, "UPDATE_SETTINGS", truoc, goc.toString());

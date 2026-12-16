@@ -290,6 +290,7 @@ export const keys = {
     /* 31/10 — hội viên và suất F0 / FA chu kỳ 3 tháng (cảnh báo chưa dùng). */
     tapThu: (params: object) => ['lich-pt', 'tap-thu', params] as const,
     ratings: (params: object) => ['lich-pt', 'ratings', params] as const,
+    foc: (customerId: string) => ['lich-pt', 'foc', customerId] as const,
   },
   hopDong: {
     all: ['hop-dong'] as const,
