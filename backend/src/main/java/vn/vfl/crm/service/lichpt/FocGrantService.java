@@ -53,6 +53,8 @@ public class FocGrantService {
     static final int DAYS_PER_SESSION = 4;
     static final int MAX_SESSIONS = 1000;
     static final int MAX_REASON = 500;
+    /** Problem code for a caller without {@link #PERMISSION}. */
+    private static final String FORBIDDEN = "PT_FOC_FORBIDDEN";
     /** Advisory-lock key for creating the system product once per tenant. */
     private static final int LOCK_PRODUCT = 0x464F4350; // "FOCP"
 
@@ -227,7 +229,7 @@ public class FocGrantService {
     private void requireGrantPermission(TenantUserPrincipal principal, long branch) {
         if (!permissionEvaluator.hasPermission(principal, PERMISSION, branch)) {
             throw new ProblemException(403, "Chỉ Giám đốc hoặc quản lý cấp cao được tặng / sửa buổi FOC.", null,
-                    "PT_FOC_FORBIDDEN");
+                    FORBIDDEN);
         }
     }
 
