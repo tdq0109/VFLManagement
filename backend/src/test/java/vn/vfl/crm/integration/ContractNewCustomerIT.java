@@ -401,7 +401,7 @@ class ContractNewCustomerIT {
         String khachTrung = xemTheoDong.get(12).customerOptions().get(0).id();
 
         var kq = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
-                b1, rows, java.util.Map.of(), java.util.Map.of(), null, java.util.Map.of("12", khachTrung),
+                b1, rows, java.util.Map.of(), java.util.Map.of(), java.util.Map.of("12", khachTrung),
                 "doanh-so.xlsx"));
 
         assertThat(kq.groups()).extracting(g -> (g.contractNo() != null ? g.contractNo() : g.kind() + g.rowNos())

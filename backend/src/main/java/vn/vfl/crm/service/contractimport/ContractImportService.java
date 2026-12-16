@@ -53,7 +53,6 @@ public class ContractImportService {
         if (req.sellers() != null) {
             req.sellers().forEach((k, v) -> sellers.put(ContractImportPreviewService.norm(k), v));
         }
-        Map<String, ContractImportViews.RowAction> actions = req.actions() == null ? Map.of() : req.actions();
         Map<String, String> duplicates = new HashMap<>();
         if (req.duplicates() != null) {
             req.duplicates().forEach((k, v) -> duplicates.put(k.trim().toUpperCase(Locale.ROOT), v));
@@ -91,8 +90,7 @@ public class ContractImportService {
                     continue;
                 }
                 boolean sale = "retail".equals(first.kind) || "fee".equals(first.kind);
-                out.add(sale ? writer.createSale(branchId, first, sellers, actions.get(String.valueOf(first.row.rowNo())))
-                        : writer.create(branchId, g, sellers, actions));
+                out.add(sale ? writer.createSale(branchId, first, sellers) : writer.create(branchId, g, sellers));
             } catch (RuntimeException e) {
                 log.info("Contract import group {} failed: {}", first.groupKey, e.toString());
                 out.add(result(g, "failed", null, message(e)));

@@ -117,8 +117,7 @@ public class ContractImportPreviewService {
         int skip = (int) out.stream().filter(r -> "skipped".equals(r.status())).count();
         List<ContractImportViews.EmployeeOption> people = ctx.employees.stream()
                 .map(e -> new ContractImportViews.EmployeeOption(String.valueOf(e.id), e.label())).toList();
-        return new ContractImportViews.Preview(String.valueOf(branchId), out.size(), ready, dup, err, skip, out, people,
-                List.of());
+        return new ContractImportViews.Preview(String.valueOf(branchId), out.size(), ready, dup, err, skip, out, people);
     }
 
     /** The club, after checking the caller may create contracts there. */
@@ -554,10 +553,6 @@ public class ContractImportPreviewService {
         boolean skipped;
         /** The phone belongs to a customer with another name: a new customer shares it. */
         boolean sharedPhone;
-        /** transfer / upgrade / freeze: the package change this row carries (15/12/2026); null = none. */
-        String change;
-        List<ContractImportViews.PackageOption> packages;
-        ContractImportViews.Suggestion suggestion;
         Customer customer;
         Product product;
         Duplicate duplicate;
@@ -617,8 +612,7 @@ public class ContractImportPreviewService {
             String status = skipped ? "skipped" : !errors.isEmpty() ? "error" : duplicate != null ? "duplicate" : "ready";
             return new PreviewRow(row.rowNo(), kind, status, skipped || !errors.isEmpty() ? null : groupKey, contractNo,
                     skipped ? null : contractType, List.copyOf(errors), List.copyOf(warnings), customer, product,
-                    List.copyOf(sellers), duplicate, change, packages, suggestion, List.copyOf(issues),
-                    customerOptions);
+                    List.copyOf(sellers), duplicate, List.copyOf(issues), customerOptions);
         }
     }
 
