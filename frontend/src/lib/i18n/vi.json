@@ -606,7 +606,7 @@
   "contractImport.step.source": "Chọn tệp nguồn",
   "contractImport.step.mapping": "Ghép dữ liệu",
   "contractImport.step.check": "Kiểm tra dữ liệu",
-  "contractImport.step.result": "Kết quả nhập khẩu",
+  "contractImport.step.result": "Kết quả nhập",
   "contractImport.stepHint.source": "Chọn CLB, file Excel, sheet chứa dữ liệu, dòng tiêu đề và phương thức nhập.",
   "contractImport.stepHint.mapping": "Ghép từng thông tin trên phần mềm với cột tương ứng trong file. Thông tin có dấu * bắt buộc phải ghép.",
   "contractImport.stepHint.check": "Ô xanh hợp lệ, ô đỏ không hợp lệ, ô vàng cần xem lại, dòng xám bỏ qua. Bấm một ô để xem chi tiết lỗi và sửa ngay tại đây. Chỉ các dòng hợp lệ được nhập.",

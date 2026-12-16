@@ -64,7 +64,7 @@ import type {
      3. Kiểm tra dữ liệu — the rows like the sheet itself: green cells fine, red refused, amber to look at, grey
         skipped, with Tình trạng and Chi tiết lỗi per row. A cell can be fixed right here (checked again on the
         server); the check can be downloaded as Excel. "Nhập dữ liệu" imports the valid rows only;
-     4. Kết quả nhập khẩu — what each group became, downloadable; failed rows can be fixed (back to step 3) and
+     4. Kết quả nhập — what each group became, downloadable; failed rows can be fixed (back to step 3) and
         imported again — rows already imported come back as duplicates and are kept.
    Reopened from the history, the window starts at step 4 with that import's rows and result. */
 
