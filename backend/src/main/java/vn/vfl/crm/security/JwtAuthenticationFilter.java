@@ -31,11 +31,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /* ObjectProvider: lát web của test (@WebMvcTest) không nạp service / Redis — khi đó bỏ qua kiểm
        thu hồi; ứng dụng thật luôn có bean này. */
     private final org.springframework.beans.factory.ObjectProvider<vn.vfl.crm.service.auth.PhienDangNhap> phienDangNhap;
+    /* Same reason as phienDangNhap: absent in web-slice tests. */
+    private final org.springframework.beans.factory.ObjectProvider<SessionPermissions> sessionPermissions;
 
     public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
-                                   org.springframework.beans.factory.ObjectProvider<vn.vfl.crm.service.auth.PhienDangNhap> phienDangNhap) {
+                                   org.springframework.beans.factory.ObjectProvider<vn.vfl.crm.service.auth.PhienDangNhap> phienDangNhap,
+                                   org.springframework.beans.factory.ObjectProvider<SessionPermissions> sessionPermissions) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.phienDangNhap = phienDangNhap;
+        this.sessionPermissions = sessionPermissions;
     }
 
     @Override
@@ -65,6 +69,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             List<String> roles = claims.get("roles", List.class);
             @SuppressWarnings("unchecked")
             List<String> permissions = claims.get("permissions", List.class);
+            /* Tokens issued since the claim was dropped (cookie size limit) carry no permissions: load them
+               server-side. A token issued before still carries the claim and keeps using it until it expires. */
+            if (permissions == null) {
+                SessionPermissions loader = sessionPermissions.getIfAvailable();
+                if (loader != null) {
+                    long issuedAtMs = iatMs != null ? iatMs
+                            : claims.getIssuedAt() != null ? claims.getIssuedAt().getTime() : 0L;
+                    permissions = List.copyOf(loader.of(userId, tenantId, issuedAtMs,
+                            claims.getExpiration().getTime()));
+                }
+            }
 
             // Build authorities from JWT claims (no DB lookup needed)
             Set<SimpleGrantedAuthority> authorities = new LinkedHashSet<>();

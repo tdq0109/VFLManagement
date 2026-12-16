@@ -2,12 +2,17 @@ package vn.vfl.crm.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.*;
@@ -32,10 +37,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * can still reach the browser wrong. These tests run against an embedded server on a random
  * port and read the bytes back.
  *
- * <p>Tokens are minted directly from {@link JwtTokenProvider}. That is not a shortcut around
- * authorization: {@code JwtAuthenticationFilter} builds the principal purely from claims, so a
- * minted token is indistinguishable from a logged-in one — which is exactly what lets the
- * permission matrix below cover six roles across two tenants and two branches without seeding
+ * <p>Tokens are minted directly from {@link JwtTokenProvider}, plus an explicit {@code permissions}
+ * claim. Login tokens no longer carry that claim (cookie size limit) and the filter loads the
+ * permissions from the DB; a token that does carry it is still honoured as is, which is what lets
+ * the permission matrix below cover six roles across two tenants and two branches without seeding
  * six real accounts.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -54,6 +59,9 @@ class HttpContractIT {
 
     @Autowired
     private JwtTokenProvider jwt;
+
+    @Value("${app.jwt.secret}")
+    private String jwtSecret;
 
     @Autowired
     private TenantFixtures fixtures;
@@ -88,7 +96,13 @@ class HttpContractIT {
                 9000L + login.hashCode() % 1000, login, null, true,
                 List.of(new TenantUserPrincipal.TenantInfo(tenantId, "t" + tenantId, "Tenant " + tenantId)),
                 tenantId, "t" + tenantId, roles, perms, branchRoles);
-        return jwt.generateAccessToken(principal);
+        // Re-sign with the permissions claim the filter still honours (see class Javadoc).
+        Claims claims = jwt.parseToken(jwt.generateAccessToken(principal));
+        return Jwts.builder()
+                .claims(claims)
+                .claim("permissions", List.copyOf(perms))
+                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret)), Jwts.SIG.HS256)
+                .compact();
     }
 
     private ResponseEntity<String> get(String path, String token) {
