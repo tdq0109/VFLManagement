@@ -1,9 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { FileSpreadsheet, History } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Button, Drawer, Pagination, QueryState, Table, Td, Th, toast } from '@/components/ui';
+import { Button, Drawer, Pagination, QueryState, Table, Td, Th } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
@@ -13,71 +13,39 @@ import { keys } from '@/lib/query/keys';
 import { useBaoLoiGhi } from '@/lib/query/baoLoi';
 import { contractImportApi } from './api';
 import { ImportSheetWindow } from './ImportSheetWindow';
-import { SheetFormatError, readSalesSheet } from './readSheet';
 import type { GroupResult, ImportRow } from './types';
 
-/* 16/12/2026: the contract import lives on the Contracts screen as two buttons — "Nhập từ Excel" (pick the
-   workbook, then the import window opens on it) and "Lịch sử nhập" (past imports; one reopens in the window
-   with its result, to fix and import the failed rows again). Shown to whoever may create contracts. */
+/* 16/12/2026: the contract import lives on the Contracts screen as two buttons — "Nhập từ Excel" (opens the
+   import window at step 1, Chọn tệp nguồn) and "Lịch sử nhập" (past imports; one reopens in the window at
+   its result, to fix and import the failed rows again). Shown to whoever may create contracts. */
 
 interface Opened {
   key: number;
-  fileName: string;
-  rows: ImportRow[];
   branchId: string;
-  pastGroups?: GroupResult[];
+  past?: { fileName: string; rows: ImportRow[]; branchId: string; groups: GroupResult[] };
 }
 
 export function ContractImportActions() {
   const t = useT();
   const user = useSession();
   const { current, options } = useLocationScope();
-  const file = useRef<HTMLInputElement>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
   const [history, setHistory] = useState(false);
-  const [reading, setReading] = useState(false);
 
   if (!['CONTRACT_CREATE', 'ORDER_CREATE', 'SALES_WRITE'].some((c) => coQuyenBatKy(user, c))) return null;
   const branchId = current !== ALL_LOCATIONS ? current : (options[0]?.id ?? '');
 
-  async function read(f: File) {
-    setReading(true);
-    try {
-      const rows = await readSalesSheet(f);
-      if (rows.length === 0) toast.error(t('contractImport.noRows'));
-      else setOpened({ key: Date.now(), fileName: f.name, rows, branchId });
-    } catch (e) {
-      toast.error(
-        e instanceof SheetFormatError ? t('contractImport.sheetError', { detail: e.message }) : t('contractImport.readError'),
-      );
-    } finally {
-      setReading(false);
-    }
-  }
-
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="ghost" disabled={reading || !branchId} onClick={() => file.current?.click()}>
+        <Button size="sm" variant="ghost" disabled={!branchId} onClick={() => setOpened({ key: Date.now(), branchId })}>
           <FileSpreadsheet className="h-4 w-4" aria-hidden />
-          {reading ? t('contractImport.checking') : t('contractImport.button')}
+          {t('contractImport.button')}
         </Button>
         <Button size="sm" variant="ghost" disabled={!branchId} onClick={() => setHistory(true)}>
           <History className="h-4 w-4" aria-hidden />
           {t('contractImport.history.button')}
         </Button>
-        <input
-          ref={file}
-          type="file"
-          accept=".xlsx"
-          className="hidden"
-          aria-label={t('contractImport.file')}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) void read(f);
-          }}
-        />
       </div>
 
       {opened ? (
@@ -85,10 +53,8 @@ export function ContractImportActions() {
           key={opened.key}
           open
           onOpenChange={(o) => !o && setOpened(null)}
-          fileName={opened.fileName}
-          rows={opened.rows}
           branchId={opened.branchId}
-          pastGroups={opened.pastGroups}
+          past={opened.past}
         />
       ) : null}
 
@@ -132,10 +98,13 @@ function HistoryDrawer({
     onSuccess: (b) =>
       onReopen({
         key: Date.now(),
-        fileName: b.summary.fileName || t('contractImport.history.noFile'),
-        rows: b.rows,
         branchId: b.summary.locationId,
-        pastGroups: b.groups,
+        past: {
+          fileName: b.summary.fileName || t('contractImport.history.noFile'),
+          rows: b.rows,
+          branchId: b.summary.locationId,
+          groups: b.groups,
+        },
       }),
     onError: reportError,
   });

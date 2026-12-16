@@ -66,6 +66,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Lỗi sau khi lưu | `useFocusLoiDau(formRef, mutation.error)` — con trỏ tới ô lỗi đầu. `FormField` tự gắn `aria-invalid` / `aria-describedby` khi con là một ô nhập |
 | Kích thước | Prop `size` của Drawer / HopThoai. ≤8 ô: `md` (mặc định); 9–15 ô: `lg`, lưới 2 cột; >15 ô: `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2`. Cửa sổ làm việc dạng bảng tính (nhập Excel): `HopThoai size="full"` — gần kín màn, nội dung `h-full flex flex-col`, bảng `<Table dinhTieuDe khungClassName="h-full max-h-none">` tự cuộn |
 | Chọn khung | Form một thao tác giữa màn → `HopThoai`; xem chi tiết / form thêm-sửa (hộp giữa màn, rộng theo `size`) → `Drawer`; chỉ hỏi có/không → `ConfirmDialog`. Dưới 640px cả hai thành sheet đáy, cao tối đa 90dvh, chân tự chừa vùng thanh vuốt |
+| Quy trình nhiều bước | `<CacBuoc buoc={[…]} hienTai={i}>` ở đầu khung (vd. nhập Excel: Chọn tệp nguồn → Ghép dữ liệu → Kiểm tra dữ liệu → Kết quả). Chỉ hiển thị; nút Quay lại / Tiếp tục đặt ở chân khung |
 
 ## 5. Danh sách và bảng
 
