@@ -221,21 +221,16 @@ export const NAV: readonly NavItem[] = [
     nhom: 'banHang',
     permissionAny: ['ORDER_CREATE', 'SALES_WRITE', 'PAYMENT_COLLECT', 'PAYMENT_CONFIRM'],
   },
-  /* Duyệt giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam). Người duyệt
-     L1 (Quản lý CLB) / L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt. Người lập xem / rút
-     yêu cầu của mình ngay trên chi tiết hợp đồng, không cần mục menu. */
+  /* Duyệt hợp đồng — một mục cho mọi việc chờ người trên duyệt, mỗi loại một tab:
+     - Giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam): L1 (Quản lý CLB) /
+       L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt.
+     - Ngày bắt đầu xa quá 30 ngày sau ngày ký (sổ lỗi dòng 16, ContractStartController): Giám đốc.
+     Người lập xem / rút yêu cầu của mình ngay trên chi tiết hợp đồng, không cần mục menu. */
   {
-    labelKey: 'dcGiam.nav',
+    labelKey: 'contractApproval.nav',
     href: '/ban-hang/duyet-giam',
     nhom: 'banHang',
-    permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2'],
-  },
-  /* Bug log row 16: contract start dates further out than allowed after signing (ContractStartController). */
-  {
-    labelKey: 'contractStart.nav',
-    href: '/ban-hang/duyet-ngay-bat-dau',
-    nhom: 'banHang',
-    permissionAny: ['CONTRACT_START_APPROVE'],
+    permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2', 'CONTRACT_START_APPROVE'],
   },
   /* Phiếu thu BN- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
      PhieuThuService.QUYEN_XEM. */

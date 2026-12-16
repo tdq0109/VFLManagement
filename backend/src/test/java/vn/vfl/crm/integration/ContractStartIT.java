@@ -129,6 +129,26 @@ class ContractStartIT {
         assertThat(service.pending(1, 20).total()).isZero();
     }
 
+    @Test
+    @DisplayName("The bell tells the director, opens the contract, and closes once decided")
+    void bell() throws Exception {
+        long[] p = waitingPackage(OffsetDateTime.now().plusDays(60));
+        bellJob.sinh(TENANT);
+        long director = world.userId(TENANT, CustomerScopeFixtures.ROLE_DIRECTOR);
+        String open = "SELECT count(*) FROM notifications WHERE tenant_id = " + TENANT
+                + " AND event_code = 'duyet.ngay_bat_dau' AND entity_type = 'contract' AND entity_id = " + p[2]
+                + " AND resolved_at IS NULL";
+        assertThat(text(open + " AND recipient_user_id = " + director)).isEqualTo("1");
+        assertThat(text(open + " AND recipient_user_id = " + world.userId(TENANT, CustomerScopeFixtures.ROLE_LEADER)))
+                .isEqualTo("0");
+
+        actAs(CustomerScopeFixtures.ROLE_DIRECTOR);
+        service.approve(p[0], null);
+        assertThat(text(open)).isEqualTo("0");
+    }
+
+    @Autowired private vn.vfl.crm.service.thongbao.ThongBaoJobService bellJob;
+
     // ═══════════════════════════════ Helpers ═══════════════════════════════
 
     private void actAs(int role) {
@@ -141,11 +161,12 @@ class ContractStartIT {
      * A fully paid 1-month package whose line asks to start on {@code start}, after one activation attempt
      * (as the payment confirmation would make): pending, waiting for the director.
      *
-     * @return order item id, membership id
+     * @return order item id, membership id, contract id
      */
     private long[] waitingPackage(OffsetDateTime start) throws Exception {
         long item;
         long membership;
+        long contract;
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             context(st);
             String no = "IT988-" + (++seq);
@@ -157,6 +178,8 @@ class ContractStartIT {
             long order = one(st, "INSERT INTO orders (tenant_id, order_no, branch_id, customer_id, channel, status, currency,"
                     + " created_by) VALUES (" + TENANT + ", '" + no + "', " + b1 + ", " + customer
                     + ", 'contract', 'confirmed', 'VND', " + admin + ") RETURNING id");
+            contract = one(st, "INSERT INTO contracts (tenant_id, contract_no, contract_type, order_id) VALUES ("
+                    + TENANT + ", 'HD-" + no + "', 'new', " + order + ") RETURNING id");
             item = one(st, "INSERT INTO order_items (tenant_id, order_id, line_no, product_version_id,"
                     + " description_snapshot, quantity, unit_price_gross, discount_rate, discount_amount, tax_rate,"
                     + " gross_amount, tax_amount, net_amount, requested_start_at) VALUES (" + TENANT + ", " + order + ", 1, "
@@ -175,7 +198,7 @@ class ContractStartIT {
         assertThat(why).as("first activation attempt").contains("chờ Giám đốc duyệt");
         assertThat(text("SELECT start_approval_status FROM order_items WHERE id = " + item)).isEqualTo("pending");
         SecurityContextHolder.clearContext();
-        return new long[] {item, membership};
+        return new long[] {item, membership, contract};
     }
 
     @Autowired private vn.vfl.crm.repository.MembershipRepository memberships;

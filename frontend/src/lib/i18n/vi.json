@@ -3698,9 +3698,6 @@
   "dcHopDong.chan.giamTayBiTuChoi": "Giảm tay bị từ chối — sửa mức giảm trước khi chốt bán.",
   "dcHopDong.xacNhan.daKichHoat": "Đã xác nhận thanh toán. Gói đã cấp và hợp đồng Đã kích hoạt.",
   "dcHopDong.xacNhan.choKichHoat": "Đã xác nhận thanh toán. Gói đã cấp, hợp đồng Chờ kích hoạt — tới ngày bắt đầu hệ thống tự kích hoạt.",
-  "dcGiam.nav": "Duyệt giảm giá",
-  "dcGiam.tieuDeTrang": "Duyệt giảm giá",
-  "dcGiam.trangMoTa": "Báo giá có tổng giảm vượt hạn mức tự áp, chờ Quản lý CLB / Ban điều hành duyệt.",
   "dcGiam.thuTuApDung": "Khuyến mại và giảm tay được cộng dồn, áp theo thứ tự khuyến mại → voucher → giảm tay; tổng không vượt 30% giá niêm yết.",
   "dcGiam.hanMucCuaBan": "Tổng giảm tự áp tối đa {pt}% ({so} ₫); vượt mức này cần Quản lý CLB duyệt",
   "dcGiam.vuotHanMuc": "Tổng giảm {pt}% vượt hạn mức tự áp — lưu được báo giá nhưng cần {cap} duyệt trước khi chốt bán.",
@@ -5033,7 +5030,6 @@
   "doiSoatThang.tongHopTien": "Thu {thu} · chi {chi} · thuần {thuan} ({so} phiếu đã xác nhận)",
   "doiSoatThang.tongHopNgay": "{ngay} ngày đã chốt · tiền mặt két kỳ vọng {kyVong}, đếm được {dem}",
   "doiSoatThang.tongHopChuaDuyet": "{so} ngày hệ thống tự chốt chưa được duyệt",
-  "contractStart.nav": "Duyệt ngày bắt đầu",
   "contractStart.formHint": "Để trống: gói tự kích hoạt 30 ngày sau ngày ký (hoặc sớm hơn khi khách tới tập). Ngày bắt đầu quá 30 ngày kể từ ngày ký cần Giám đốc duyệt.",
   "contractStart.status.pending": "Ngày bắt đầu chờ Giám đốc duyệt",
   "contractStart.status.approved": "Giám đốc đã duyệt ngày bắt đầu",
@@ -5051,7 +5047,6 @@
   "contractStart.early.confirm": "Kích hoạt",
   "contractStart.face.title": "Lấy khuôn mặt cho khách",
   "contractStart.face.description": "{ten} chưa có khuôn mặt. Chụp để lần sau khách quẹt mặt vào cửa.",
-  "contractStart.queue.title": "Duyệt ngày bắt đầu",
   "contractStart.queue.description": "Hợp đồng hẹn ngày bắt đầu xa quá 30 ngày kể từ ngày ký. Duyệt để giữ ngày đó; từ chối thì gói tự kích hoạt 30 ngày sau ngày ký.",
   "contractStart.queue.empty": "Không có ngày bắt đầu nào chờ duyệt.",
   "contractStart.queue.customer": "Khách",
@@ -5064,5 +5059,11 @@
   "contractStart.queue.actions": "Thao tác",
   "contractStart.queue.decide": "Duyệt / từ chối",
   "contractStart.queue.decideTitle": "Duyệt ngày bắt đầu",
-  "contractStart.queue.decideDescription": "{khach} xin bắt đầu từ {ngay}."
+  "contractStart.queue.decideDescription": "{khach} xin bắt đầu từ {ngay}.",
+  "contractApproval.nav": "Duyệt hợp đồng",
+  "contractApproval.title": "Duyệt hợp đồng",
+  "contractApproval.description": "Những việc trên hợp đồng đang chờ người có thẩm quyền duyệt.",
+  "contractApproval.tabs": "Loại việc chờ duyệt",
+  "contractApproval.tab.giam": "Giảm giá",
+  "contractApproval.tab.ngay-bat-dau": "Ngày bắt đầu"
 }

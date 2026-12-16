@@ -41,6 +41,10 @@ export function manXuLy(tb: Pick<ThongBao, 'suKien' | 'doiTuongId'>): string | n
   if (suKien.startsWith('lich_pt.')) return '/lich-pt';
   if (suKien === 'hoi_vien.lech' || suKien === 'duyet.yeu_cau_goi' || suKien === 'duyet.tam_khoa') return '/hoi-vien';
   if (suKien.startsWith('duyet.giam_tay')) return '/ban-hang/duyet-giam';
+  /* Sổ lỗi dòng 16 — ngày bắt đầu chờ Giám đốc: mở thẳng hợp đồng, nút Duyệt / Từ chối nằm trong đó. */
+  if (suKien === 'duyet.ngay_bat_dau' && tb.doiTuongId) {
+    return `/ban-hang/hop-dong?mo=${encodeURIComponent(tb.doiTuongId)}`;
+  }
   if (suKien.startsWith('duyet.hoan_tien')) return '/ban-hang/hoan-tien';
   if (suKien === 'duyet.huy_phieu') return '/ban-hang/giam-sat-ca';
   if (suKien === 'duyet.doi_ten') return '/khach-hang';

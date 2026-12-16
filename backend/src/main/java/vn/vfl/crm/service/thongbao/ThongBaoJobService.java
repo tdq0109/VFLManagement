@@ -402,6 +402,13 @@ public class ThongBaoJobService {
         n += choDuyetMot(t, "duyet.giam_tay_l2", "giam_tay", "DISCOUNT_APPROVE_L2", """
                 select d.id, d.branch_id, 'Giảm giá tay vượt 15% chờ Ban điều hành'
                   from discount_approval_requests d where d.tenant_id = :t and d.status = 'pending' and d.required_level = 'L2'""");
+        // Bug log row 16: a contract line asks to start further out than allowed after signing.
+        n += choDuyetMot(t, "duyet.ngay_bat_dau", "contract", "CONTRACT_START_APPROVE", """
+                select k.id, min(o.branch_id), 'Ngày bắt đầu xa quá hạn chờ Giám đốc duyệt: hợp đồng ' || min(k.contract_no)
+                  from order_items i join orders o on o.id = i.order_id
+                  join contracts k on k.order_id = o.id and k.status not in ('terminated', 'void')
+                 where i.tenant_id = :t and i.start_approval_status = 'pending' and o.status <> 'cancelled'
+                 group by k.id""");
         n += choDuyetMot(t, "duyet.hoan_tien", "hoan_tien", "REFUND_APPROVE", """
                 select r.id, r.branch_id, 'Yêu cầu hoàn tiền chờ duyệt'
                   from refund_requests r where r.tenant_id = :t and r.status = 'requested'""");

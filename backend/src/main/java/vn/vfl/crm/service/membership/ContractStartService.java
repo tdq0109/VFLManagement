@@ -44,6 +44,10 @@ public class ContractStartService {
     @PersistenceContext
     private EntityManager em;
 
+    /** Bell items "start date waiting for the director" ({@code duyet.ngay_bat_dau}, one per contract). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.thongbao.ThongBaoGhi bell;
+
     public record PendingItem(String orderItemId, String contractId, String contractNo, String customerName,
                               String customerPhone, String productName, String branchName,
                               String requestedStart, String signedAt, String soldBy) {}
@@ -150,7 +154,26 @@ public class ContractStartService {
         if (note != null) detail.put("note", note);
         auditService.log("OrderItem", orderItemId, approve ? "START_DATE_APPROVE" : "START_DATE_REJECT",
                 StartApproval.PENDING, detail, branch);
+        closeBellIfDone(tenantId, item.getOrder().getId());
         return new DecisionResult(item.getStartApprovalStatus(), stillWaiting);
+    }
+
+    /**
+     * The bell job (SYS-05) opens one item per contract with a line waiting; once no line of the order waits any
+     * more, close it now rather than at the job's next pass.
+     */
+    private void closeBellIfDone(Long tenantId, Long orderId) {
+        if (bell == null || orderId == null) return;
+        em.flush();
+        Number waiting = (Number) em.createNativeQuery("""
+                        select count(*) from order_items
+                         where tenant_id = :t and order_id = :o and start_approval_status = 'pending'""")
+                .setParameter("t", tenantId).setParameter("o", orderId).getSingleResult();
+        if (waiting.longValue() > 0) return;
+        for (Object id : em.createNativeQuery("select id from contracts where tenant_id = :t and order_id = :o")
+                .setParameter("t", tenantId).setParameter("o", orderId).getResultList()) {
+            bell.dongViecDuyet("contract", ((Number) id).longValue());
+        }
     }
 
     /** {@code null} = every club (tenant-level grant); otherwise the clubs where the caller may approve. */

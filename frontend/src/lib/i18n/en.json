@@ -3698,9 +3698,6 @@
   "dcHopDong.chan.giamTayBiTuChoi": "The manual discount was rejected — change it before closing the sale.",
   "dcHopDong.xacNhan.daKichHoat": "Payment confirmed. Packages granted and the contract is activated.",
   "dcHopDong.xacNhan.choKichHoat": "Payment confirmed. Packages granted; the contract awaits activation and activates automatically on the start date.",
-  "dcGiam.nav": "Discount approvals",
-  "dcGiam.tieuDeTrang": "Discount approvals",
-  "dcGiam.trangMoTa": "Quotes whose total discount is above the self-apply limit, awaiting Club Manager / Executive approval.",
   "dcGiam.thuTuApDung": "Promotion and manual discount stack, applied promotion → voucher → manual; the total may not exceed 30% of list price.",
   "dcGiam.hanMucCuaBan": "Total discount applied without approval: up to {pt}% ({so} ₫); above that a Club Manager must approve",
   "dcGiam.vuotHanMuc": "Total discount {pt}% is above the self-apply limit — the quote saves, but {cap} must approve before closing the sale.",
@@ -5033,7 +5030,6 @@
   "doiSoatThang.tongHopTien": "In {thu} · out {chi} · net {thuan} ({so} confirmed payments)",
   "doiSoatThang.tongHopNgay": "{ngay} days closed · drawer cash expected {kyVong}, counted {dem}",
   "doiSoatThang.tongHopChuaDuyet": "{so} system-closed days not reviewed yet",
-  "contractStart.nav": "Start date approvals",
   "contractStart.formHint": "Empty: the package starts automatically 30 days after signing (or earlier when the member comes in). A start more than 30 days after signing needs a director's approval.",
   "contractStart.status.pending": "Start date waiting for director",
   "contractStart.status.approved": "Director approved the start date",
@@ -5051,7 +5047,6 @@
   "contractStart.early.confirm": "Activate",
   "contractStart.face.title": "Take the member's face",
   "contractStart.face.description": "{ten} has no face enrolled yet. Take it so they can check in by face next time.",
-  "contractStart.queue.title": "Start date approvals",
   "contractStart.queue.description": "Contracts whose start date is more than 30 days after signing. Approve to keep that date; reject and the package starts 30 days after signing.",
   "contractStart.queue.empty": "No start dates waiting for approval.",
   "contractStart.queue.customer": "Customer",
@@ -5064,5 +5059,11 @@
   "contractStart.queue.actions": "Actions",
   "contractStart.queue.decide": "Approve / reject",
   "contractStart.queue.decideTitle": "Approve start date",
-  "contractStart.queue.decideDescription": "{khach} asks to start on {ngay}."
+  "contractStart.queue.decideDescription": "{khach} asks to start on {ngay}.",
+  "contractApproval.nav": "Contract approvals",
+  "contractApproval.title": "Contract approvals",
+  "contractApproval.description": "Contract items waiting for someone with the authority to approve them.",
+  "contractApproval.tabs": "Approval type",
+  "contractApproval.tab.giam": "Discounts",
+  "contractApproval.tab.ngay-bat-dau": "Start dates"
 }
