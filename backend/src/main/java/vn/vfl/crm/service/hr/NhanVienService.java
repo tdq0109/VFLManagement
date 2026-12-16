@@ -791,7 +791,7 @@ public class NhanVienService {
 
         String sdt = LeadFlow.chuanHoaSdt(LeadFlow.trimToNull(in.soDienThoai()));
         if (sdt == null) err.add("soDienThoai", "Bắt buộc.");
-        else if (!LeadFlow.sdtHopLe(sdt)) err.add("soDienThoai", "SĐT phải gồm 10 số, bắt đầu bằng 0.");
+        else if (!LeadFlow.sdtHopLe(sdt)) err.add("soDienThoai", "SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.");
 
         String email = LeadFlow.trimToNull(in.email());
         if (email == null) err.add("email", "Bắt buộc.");
@@ -807,7 +807,7 @@ public class NhanVienService {
 
         String sdtKhanCap = LeadFlow.chuanHoaSdt(LeadFlow.trimToNull(in.sdtLienHeKhanCap()));
         if (sdtKhanCap != null && !LeadFlow.sdtHopLe(sdtKhanCap)) {
-            err.add("sdtLienHeKhanCap", "SĐT phải gồm 10 số, bắt đầu bằng 0.");
+            err.add("sdtLienHeKhanCap", "SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.");
         }
         String lienHe = LeadFlow.trimToNull(in.nguoiLienHeKhanCap());
         if (lienHe != null && lienHe.length() > 150) err.add("nguoiLienHeKhanCap", "Tối đa 150 ký tự.");
