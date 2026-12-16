@@ -381,7 +381,7 @@ class ContractNewCustomerIT {
                 baoLuu(dongGhi(9, "Khách Nhập Bảo Lưu", "0902000009", "HD-GHI-9", "PAY FULL", "800000", ngay, tenSale)),
                 doiGoi(dongGhi(10, "Khách Có VAT", "0902000010", "HD-GHI-10", "PAY FULL", "1080000", ngay, tenSale), "SP-VAT"),
                 doiGoi(dongGhi(11, "Khách Lẻ Đồng", "0902000011", "HD-GHI-11", "PAY FULL", "900011", ngay, tenSale), "SP-VAT"),
-                dongGhi(12, "Khach Trung So Go Sai", "0977000222", "HD-GHI-12", "PAY FULL", "900000", ngay, tenSale)));
+                dongGhi(12, "Khach Trung So Go Sai", "0977000222", "HD-GHI-12", "PAY FULL", "900000", ngay, tenSale));
         // The deposit and its completion share the start date (the sale date differs).
         rows = new java.util.ArrayList<>(rows);
         rows.set(2, doiNgayBatDau(rows.get(2), ngay));
