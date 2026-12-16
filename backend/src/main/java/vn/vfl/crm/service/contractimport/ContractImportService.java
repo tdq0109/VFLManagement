@@ -39,11 +39,12 @@ public class ContractImportService {
     private final ContractImportPreviewService checker;
     private final ContractImportWriter writer;
     private final PermissionEvaluator permissionEvaluator;
+    private final ContractImportHistoryService history;
 
     @PreAuthorize("isAuthenticated()")
     public ContractImportViews.CommitResult commit(ContractImportViews.CommitRequest req) {
         if (req == null) throw new ProblemException(400, "Thiếu dữ liệu nhập.");
-        var a = checker.analyse(req.branchId(), req.rows());
+        var a = checker.analyse(req.branchId(), req.rows(), req.sellers(), req.customers());
         Long branchId = a.branchId();
         if (!permissionEvaluator.hasPermission(TenantContext.getCurrentPrincipal(), "PAYMENT_COLLECT", branchId)) {
             throw new ProblemException(403, "Nhập hợp đồng ghi cả phiếu thu — cần quyền thu tiền tại CLB này.");
@@ -101,7 +102,15 @@ public class ContractImportService {
         int updated = (int) out.stream().filter(r -> "updated".equals(r.status())).count();
         int kept = (int) out.stream().filter(r -> "kept".equals(r.status())).count();
         int failed = out.size() - created - updated - kept;
-        return new ContractImportViews.CommitResult(created, updated, kept, failed, out);
+        var result = new ContractImportViews.CommitResult(created, updated, kept, failed, out);
+        /* 16/12/2026: every import is kept (history), so the result survives leaving the screen. */
+        String batchId = null;
+        try {
+            batchId = history.save(branchId, req.fileName(), req.rows(), result);
+        } catch (RuntimeException e) {
+            log.warn("Contract import history not saved: {}", e.toString());
+        }
+        return new ContractImportViews.CommitResult(created, updated, kept, failed, out, batchId);
     }
 
     private static GroupResult result(List<Draft> g, String status, String contractId, String message) {

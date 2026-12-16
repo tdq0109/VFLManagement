@@ -111,14 +111,18 @@ public class ContractImportWriter {
         req.setItems(items);
 
         /* Contract value = everything the sheet says was sold (deposit + completion). A deposit on its own
-           does not say the full price: the contract keeps the list price and stays partly paid. */
-        BigDecimal value = depositOnly ? listTotal : group.stream().map(d -> d.row.revenue())
-                .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(0, RoundingMode.HALF_UP);
+           does not say the full price: the contract keeps the list price and stays partly paid.
+           16/12/2026: the sheet's DOANH SỐ includes VAT while list prices are before VAT (QĐ1), so the
+           discount is worked out before VAT: list price − DOANH SỐ ÷ (1 + VAT of the row's package), in whole
+           đồng so the VAT added back gives a whole-đồng contract total. */
+        BigDecimal value = depositOnly ? listTotal
+                : ContractImportPreviewService.netRevenue(group).setScale(0, RoundingMode.HALF_UP);
         BigDecimal discount = listTotal.subtract(value);
-        if (discount.signum() < 0) {
-            throw new ProblemException(400, "DOANH SỐ (" + value.toBigInteger() + ") cao hơn giá niêm yết hiện tại ("
-                    + listTotal.toBigInteger() + ") — kiểm lại giá gói hoặc dòng sheet.");
+        if (discount.compareTo(BigDecimal.ONE.negate()) <= 0) {
+            throw new ProblemException(400, "DOANH SỐ chưa VAT (" + value.toBigInteger()
+                    + ") cao hơn giá niêm yết chưa VAT (" + listTotal.toBigInteger() + ") — kiểm lại giá gói hoặc dòng sheet.");
         }
+        discount = discount.max(BigDecimal.ZERO);
         if (discount.signum() > 0) {
             req.setDiscountSource("manual");
             req.setManualAmount(discount.toPlainString());
@@ -139,6 +143,18 @@ public class ContractImportWriter {
                     midday(d.row.soldOn()), NOTE + " — dòng " + d.row.rowNo()
                     + (d.row.receiptNo() == null ? "" : ", BN " + d.row.receiptNo()),
                     key + ":dong" + d.row.rowNo()));
+        }
+        /* VAT is rounded per line, so the contract total can differ from the sheet by a few đồng: the last
+           receipt takes the difference, so the contract ends fully paid and nothing is collected twice. */
+        long rounding = depositOnly || payments.isEmpty() ? 0 : contractTotal(contractId) - payments.stream()
+                .mapToLong(HopDongCommandService.KhoanNhap::soTien).sum();
+        if (rounding != 0) {
+            HopDongCommandService.KhoanNhap last = payments.remove(payments.size() - 1);
+            if (Math.abs(rounding) > 10L * lines.size() || last.soTien() + rounding <= 0) {
+                throw new ProblemException(400, "Tổng hợp đồng sau VAT lệch DOANH SỐ " + rounding + "đ — kiểm lại dòng sheet.");
+            }
+            payments.add(new HopDongCommandService.KhoanNhap(last.soTien() + rounding, last.phuongThuc(), last.ngayThu(),
+                    last.ghiChu() + " (làm tròn VAT " + (rounding > 0 ? "+" : "") + rounding + "đ)", last.khoa()));
         }
         contracts.hoanTatTuLenhNhap(contractId, first.contractNo, midday(first.row.soldOn()), payments, NOTE);
         if (!depositOnly) startOnSheetDate(contractId, startOfDay(lines.get(0).row.startOn()));
@@ -525,6 +541,16 @@ public class ContractImportWriter {
             }
         }
         return ((Number) all.get(0)[0]).longValue();
+    }
+
+    /** Total of the contract after VAT, whole đồng. */
+    private long contractTotal(Long contractId) {
+        Object v = em.createNativeQuery("""
+                        select coalesce(sum(i.gross_amount), 0)
+                          from contracts c join order_items i on i.order_id = c.order_id
+                         where c.id = :c
+                        """).setParameter("c", contractId).getSingleResult();
+        return new BigDecimal(v.toString()).setScale(0, RoundingMode.HALF_UP).longValueExact();
     }
 
     static List<Integer> rowNos(List<Draft> group) {

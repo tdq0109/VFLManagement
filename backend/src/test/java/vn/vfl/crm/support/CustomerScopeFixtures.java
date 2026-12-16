@@ -162,6 +162,8 @@ public class CustomerScopeFixtures {
                     // ledger is append-only) but the fixture runs as a superuser and must
                     // clear its own trail or the user delete below hits fk_v2_012.
                     "DELETE FROM audit_logs WHERE tenant_id = " + tenantId,
+                    // V88 — contract import history points at branches and users.
+                    "DELETE FROM contract_import_batches WHERE tenant_id = " + tenantId,
                     // V63 — nhật ký take care trỏ vào members / employees.
                     "DELETE FROM member_take_cares WHERE tenant_id = " + tenantId,
                     // V69 — punch log: sessions point at punches, punches point at face device events, and events

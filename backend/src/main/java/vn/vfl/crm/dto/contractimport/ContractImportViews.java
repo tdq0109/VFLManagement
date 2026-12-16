@@ -22,12 +22,27 @@ public final class ContractImportViews {
                             Integer bonusDays, Integer bonusMonths, String startOn, String endOn, String note,
                             String contractStatus, String dateOfBirth, String address, String staffNote) {}
 
-    public record PreviewRequest(String branchId, List<ImportRow> rows) {}
+    /**
+     * sellers: sheet seller name → employee id picked on the screen (16/12/2026: checked like the commit does).
+     * customers: row number → id of the existing customer to use when the phone belongs to someone with another
+     * name, or "new" to create a customer sharing the phone.
+     */
+    public record PreviewRequest(String branchId, List<ImportRow> rows, java.util.Map<String, String> sellers,
+                                 java.util.Map<String, String> customers) {
+        public PreviewRequest(String branchId, List<ImportRow> rows) {
+            this(branchId, rows, null, null);
+        }
+    }
+
+    /** A problem of one sheet cell. field = ImportRow field (null = the whole row); level = error | warning. */
+    public record Issue(String field, String level, String message) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Customer(String id, String code, String name, String phone, boolean isNew) {}
 
-    public record Product(String versionId, String code, String name, long listPrice, String type) {}
+    /** listPrice is before VAT (QĐ1); taxRate e.g. 0.08. The sheet's DOANH SỐ includes VAT. */
+    public record Product(String versionId, String code, String name, long listPrice, String type,
+                          java.math.BigDecimal taxRate) {}
 
     /** role: sale | pt. employeeId null = no employee matched the name in the sheet. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -45,7 +60,8 @@ public final class ContractImportViews {
     public record PreviewRow(int rowNo, String kind, String status, String groupKey, String contractNo,
                              String contractType, List<String> errors, List<String> warnings, Customer customer,
                              Product product, List<Seller> sellers, Duplicate duplicate,
-                             String change, List<PackageOption> packages, Suggestion suggestion) {}
+                             String change, List<PackageOption> packages, Suggestion suggestion,
+                             List<Issue> issues, List<Customer> customerOptions) {}
 
     /**
      * A package of the row's customer, to pick the one a transfer / upgrade / freeze applies to (15/12/2026).
@@ -89,10 +105,16 @@ public final class ContractImportViews {
      * else keeps the system version.
      */
     public record CommitRequest(String branchId, List<ImportRow> rows, java.util.Map<String, String> sellers,
-                                java.util.Map<String, String> duplicates, java.util.Map<String, RowAction> actions) {
+                                java.util.Map<String, String> duplicates, java.util.Map<String, RowAction> actions,
+                                java.util.Map<String, String> customers, String fileName) {
+        public CommitRequest(String branchId, List<ImportRow> rows, java.util.Map<String, String> sellers,
+                             java.util.Map<String, String> duplicates, java.util.Map<String, RowAction> actions) {
+            this(branchId, rows, sellers, duplicates, actions, null, null);
+        }
+
         public CommitRequest(String branchId, List<ImportRow> rows, java.util.Map<String, String> sellers,
                              java.util.Map<String, String> duplicates) {
-            this(branchId, rows, sellers, duplicates, null);
+            this(branchId, rows, sellers, duplicates, null, null, null);
         }
     }
 
@@ -102,5 +124,20 @@ public final class ContractImportViews {
     public record GroupResult(String groupKey, String kind, String contractNo, List<Integer> rowNos, String status,
                               String contractId, String message) {}
 
-    public record CommitResult(int created, int updated, int kept, int failed, List<GroupResult> groups) {}
+    /** batchId: the saved import (history, 16/12/2026). */
+    public record CommitResult(int created, int updated, int kept, int failed, List<GroupResult> groups,
+                               String batchId) {
+        public CommitResult(int created, int updated, int kept, int failed, List<GroupResult> groups) {
+            this(created, updated, kept, failed, groups, null);
+        }
+    }
+
+    /** One import as listed in the history. */
+    public record BatchSummary(String id, String locationId, String locationName, String fileName, String createdBy,
+                               String createdAt, int totalRows, int created, int updated, int kept, int failed) {}
+
+    /** One import with the rows sent and the result of each group, to reopen it in the import window. */
+    public record BatchDetail(BatchSummary summary, List<ImportRow> rows, List<GroupResult> groups) {}
+
+    public record Paged<T>(List<T> items, int page, int pageSize, long total, int totalPages) {}
 }
