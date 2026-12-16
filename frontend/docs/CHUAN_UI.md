@@ -64,7 +64,7 @@ Ký hiệu: **(Đợt N)** = phần đó do component / hook của đợt N cung
 | Khối nhập không phải `<form>` (mở tại chỗ, lưu bằng nút) | Bọc `<VungNhap>`, nút gửi của khối gắn `data-nut-luu` |
 | Đóng khi chưa lưu | `const chuaLuu = useChuaLuu(banDau, form, idBanGhi)` rồi truyền `chuaLuu` cho Drawer / HopThoai: Esc / bấm nền / ✕ thì hỏi "Bỏ thay đổi?", tải lại trang thì trình duyệt hỏi. Lưu xong đóng bằng `setMo(false)` |
 | Lỗi sau khi lưu | `useFocusLoiDau(formRef, mutation.error)` — con trỏ tới ô lỗi đầu. `FormField` tự gắn `aria-invalid` / `aria-describedby` khi con là một ô nhập |
-| Kích thước | Prop `size` của Drawer / HopThoai. ≤8 ô: `md` (mặc định); 9–15 ô: `lg`, lưới 2 cột; >15 ô: `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2` |
+| Kích thước | Prop `size` của Drawer / HopThoai. ≤8 ô: `md` (mặc định); 9–15 ô: `lg`, lưới 2 cột; >15 ô: `xl`, chia nhóm (`fieldset` + tiêu đề). Lưới 2 cột chỉ đặt trong khung rộng `lg`/`xl`: `grid gap-3 md:grid-cols-2`. Cửa sổ làm việc dạng bảng tính (nhập Excel): `HopThoai size="full"` — gần kín màn, nội dung `h-full flex flex-col`, bảng `<Table dinhTieuDe khungClassName="h-full max-h-none">` tự cuộn |
 | Chọn khung | Form một thao tác giữa màn → `HopThoai`; xem chi tiết / form thêm-sửa (hộp giữa màn, rộng theo `size`) → `Drawer`; chỉ hỏi có/không → `ConfirmDialog`. Dưới 640px cả hai thành sheet đáy, cao tối đa 90dvh, chân tự chừa vùng thanh vuốt |
 
 ## 5. Danh sách và bảng

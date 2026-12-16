@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.vfl.crm.config.TenantContext;
 import vn.vfl.crm.dto.contractimport.ContractImportViews;
 import vn.vfl.crm.exception.ProblemException;
-import vn.vfl.crm.security.PermissionEvaluator;
+import vn.vfl.crm.security.authorization.PermissionEvaluator;
 import vn.vfl.crm.security.TenantUserPrincipal;
 import vn.vfl.crm.service.sales.contract.QuyenHopDong;
 

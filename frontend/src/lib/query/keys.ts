@@ -291,6 +291,12 @@ export const keys = {
     tapThu: (params: object) => ['lich-pt', 'tap-thu', params] as const,
     ratings: (params: object) => ['lich-pt', 'ratings', params] as const,
   },
+  /** Contract import history (V88). */
+  contractImport: {
+    batches: (locationId: string, page: number, pageSize: number) =>
+      ['contract-import', 'batches', locationId, page, pageSize] as const,
+    batch: (id: string) => ['contract-import', 'batch', id] as const,
+  },
   /** V87: who is on duty on the club's shared desk account. */
   desk: {
     roster: ['desk', 'roster'] as const,
