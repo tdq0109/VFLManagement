@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
-/** Contract start date rule (bug log row 16/17, V89) on a real database. */
+/** Contract start date rule (bug log row 16/17, V91) on a real database. */
 @RequiresTestDatabase
 @DisplayName("Contract start date: director approval and early activation")
 class ContractStartIT {

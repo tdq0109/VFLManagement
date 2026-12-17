@@ -118,7 +118,7 @@ public class OrderItem {
 
     /**
      * Director approval of a start date beyond {@code membership.activation.autoStartDays}
-     * after signing (V89): {@code null} = not needed, {@code pending}, {@code approved},
+     * after signing (V91): {@code null} = not needed, {@code pending}, {@code approved},
      * {@code rejected}.
      */
     @Column(name = "start_approval_status")
