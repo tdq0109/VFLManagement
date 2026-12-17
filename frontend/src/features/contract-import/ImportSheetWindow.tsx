@@ -285,7 +285,7 @@ export function ImportSheetWindow({ open, onOpenChange, branchId: initialBranch,
       return [
         r.rowNo,
         p ? t(`contractImport.status.${p.status}`) : '',
-        p ? errorText(t, p.issues) : '',
+        resultFailed(g) && withResult ? (g?.message ?? '') : p ? errorText(t, p.issues) : '',
         ...(withResult ? [g ? t(`contractImport.resultStatus.${g.status}`) : '', g?.message ?? ''] : []),
         ...SHEET_COLUMNS.map((c) => r[c.field] ?? ''),
       ];
@@ -876,10 +876,13 @@ function SheetRow({
         {statusText}
       </Td>
       <Td
-        className={cn('max-w-[18rem] cursor-pointer truncate whitespace-nowrap', p?.issues.some((i) => i.level === 'error') ? 'text-bad' : 'text-muted')}
+        className={cn(
+          'max-w-[18rem] cursor-pointer truncate whitespace-nowrap',
+          resultFailed(result) || p?.issues.some((i) => i.level === 'error') ? 'text-bad' : 'text-muted',
+        )}
         {...pick(null)}
       >
-        {p ? errorText(t, p.issues).replace(/\n/g, ' · ') : ''}
+        {resultFailed(result) ? result?.message : p ? errorText(t, p.issues).replace(/\n/g, ' · ') : ''}
       </Td>
       {SHEET_COLUMNS.map((c) => {
         const v = row[c.field];
@@ -1056,6 +1059,31 @@ function CellPanel({
               ))}
             </select>
           </FormField>
+        ) : null}
+
+        {cell.field === 'idNumber' && p?.idMatch ? (
+          <div className="space-y-1">
+            <p className="font-medium text-ink">
+              {t('contractImport.window.idMatch', {
+                code: p.idMatch.customer.code ?? '',
+                name: p.idMatch.customer.name,
+                phone: p.idMatch.customer.phone ?? '',
+              })}
+            </p>
+            {p.idMatch.packages.length === 0 ? (
+              <p className="text-muted">{t('contractImport.window.idMatchNone')}</p>
+            ) : (
+              <ul className="space-y-0.5 text-xs">
+                {p.idMatch.packages.map((g) => (
+                  <li key={g.membershipNo} className="tabular-nums">
+                    {g.name} · {t(`membership.status.${g.status}`)}
+                    {g.validFrom ? ` · ${fmtDate(g.validFrom)} – ${g.validUntil ? fmtDate(g.validUntil) : '…'}` : ''}
+                    {g.contractNo ? ` · ${g.contractNo}` : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         ) : null}
 
         {p?.duplicate && (cell.field === 'contractNo' || cell.field === null) ? (

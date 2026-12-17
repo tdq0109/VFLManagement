@@ -49,6 +49,7 @@ public class ContractImportWriter {
     private final vn.vfl.crm.service.finance.PhanBoThanhToan allocation;
     private final vn.vfl.crm.service.sales.contract.SaleBanHopDong saleSellers;
     private final vn.vfl.crm.service.AuditService auditService;
+    private final vn.vfl.crm.service.customer.HoSoKhachService customerProfiles;
     /** Receipt document (biên nhận) for a confirmed payment; optional like in the other sale flows. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien moneyEvents;
@@ -68,14 +69,19 @@ public class ContractImportWriter {
         req.setContractType(lines.get(0).contractType);
         req.setImportFromSheet(true);
         req.setNotes(notes(group));
-        if (first.customer.isNew()) {
+        /* 17/12/2026: a customer new at check time may have been created by an earlier contract of the same file
+           (one person, several contracts) — use that one instead of a second profile. */
+        Long existing = first.customer.isNew() ? createdEarlier(first.row) : null;
+        if (existing != null) {
+            req.setCustomerId(existing);
+        } else if (first.customer.isNew()) {
             if (sourceId == null) {
                 throw new ProblemException(400, "Công ty chưa khai nguồn khách nào — thêm ở Cài đặt › Nguồn khách.");
             }
             req.setNewCustomer(newCustomer(first.row, sourceId));
-            if (first.sharedPhone) {
-                req.getNewCustomer().setLyDoNguoiKhac(NOTE + ": khác tên với khách đang dùng SĐT này.");
-            }
+            /* Same phone under another name (in the system or earlier in the file): the check's default is a new
+               customer sharing the phone, so the import confirms it — no separate confirmation on the screen. */
+            req.getNewCustomer().setLyDoNguoiKhac(NOTE + ": khác tên với khách đang dùng SĐT này.");
         } else {
             req.setCustomerId(Long.valueOf(first.customer.id()));
         }
@@ -294,6 +300,26 @@ public class ContractImportWriter {
             }
         }
         return ids.stream().limit(2).toList();
+    }
+
+    /** A customer with the row's ID number, else with its phone (last 9 digits) and name; null when none. */
+    private Long createdEarlier(ImportRow r) {
+        Long tenantId = vn.vfl.crm.config.TenantContext.getCurrentTenantId();
+        String id = real(r.idNumber());
+        if (id != null) {
+            var owner = customerProfiles.findByIdNumber(tenantId, id);
+            if (owner != null) return owner.getId();
+        }
+        String phone = ContractImportPreviewService.digits(r.phone());
+        if (phone.length() < 8 || r.fullName() == null) return null;
+        @SuppressWarnings("unchecked")
+        List<Object[]> byPhone = em.createNativeQuery("select id, full_name from customers where tenant_id = :t "
+                        + "and archived_at is null and right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = :p order by id")
+                .setParameter("t", tenantId).setParameter("p", phone.substring(Math.max(0, phone.length() - 9)))
+                .getResultList();
+        String name = ContractImportPreviewService.norm(r.fullName());
+        return byPhone.stream().filter(x -> ContractImportPreviewService.norm((String) x[1]).equals(name))
+                .map(x -> ((Number) x[0]).longValue()).findFirst().orElse(null);
     }
 
     private static CreateOrderRequest.KhachMoi newCustomer(ImportRow r, Long sourceId) {

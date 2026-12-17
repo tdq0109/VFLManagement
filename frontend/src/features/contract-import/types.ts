@@ -102,6 +102,22 @@ export interface PreviewRow {
   duplicate?: Duplicate;
   /** The phone belongs to customers with another name: pick one of them or a new customer. */
   customerOptions?: PreviewCustomer[];
+  /** The ID number is already on file under another name or phone: the package goes to that customer. */
+  idMatch?: IdMatch;
+}
+
+export interface IdMatch {
+  customer: PreviewCustomer;
+  packages: OwnedPackage[];
+}
+
+export interface OwnedPackage {
+  membershipNo: string;
+  name: string;
+  status: string;
+  validFrom?: string;
+  validUntil?: string;
+  contractNo?: string;
 }
 
 export interface Preview {

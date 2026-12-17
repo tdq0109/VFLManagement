@@ -48,6 +48,7 @@ class ContractNewCustomerIT {
     @Autowired private vn.vfl.crm.service.contractimport.ContractImportPreviewService importPreview;
     @Autowired private vn.vfl.crm.service.contractimport.ContractImportService importer;
     @Autowired private vn.vfl.crm.service.contractimport.ContractImportHistoryService importHistory;
+    @Autowired private vn.vfl.crm.service.hr.PiiCipher pii;
 
     private CustomerScopeFixtures world;
     private long sourceId;
@@ -366,6 +367,10 @@ class ContractNewCustomerIT {
             st.executeUpdate("INSERT INTO plan_benefits (tenant_id, product_version_id, service_type_id, usage_kind,"
                     + " total_units) VALUES (" + TENANT + ", " + vatVersion + ", " + dichVu + ", 'class', 10)");
             daCo = chuoi(st, "SELECT contract_no FROM contracts WHERE id = " + daCoHd.id());
+            // 17/12/2026: the existing customer has an ID number on file (row 16 carries it under another name).
+            st.executeUpdate("UPDATE customers SET identity_lookup_hash = '" + pii.bam("012345678901") + "'"
+                    + " WHERE id = (SELECT o.customer_id FROM contracts c JOIN orders o ON o.id = c.order_id"
+                    + " WHERE c.id = " + daCoHd.id() + ")");
             tenSale = chuoi(st, "SELECT full_name FROM employees WHERE id = "
                     + world.employeeId(TENANT, CustomerScopeFixtures.ROLE_STAFF));
         }
@@ -382,7 +387,13 @@ class ContractNewCustomerIT {
                 baoLuu(dongGhi(9, "Khách Nhập Bảo Lưu", "0902000009", "HD-GHI-9", "PAY FULL", "800000", ngay, tenSale)),
                 doiGoi(dongGhi(10, "Khách Có VAT", "0902000010", "HD-GHI-10", "PAY FULL", "1080000", ngay, tenSale), "SP-VAT"),
                 doiGoi(dongGhi(11, "Khách Lẻ Đồng", "0902000011", "HD-GHI-11", "PAY FULL", "900011", ngay, tenSale), "SP-VAT"),
-                dongGhi(12, "Khach Trung So Go Sai", "0977000222", "HD-GHI-12", "PAY FULL", "900000", ngay, tenSale));
+                dongGhi(12, "Khach Trung So Go Sai", "0977000222", "HD-GHI-12", "PAY FULL", "900000", ngay, tenSale),
+                // 17/12/2026: a passport number; the same new customer in two contracts; another name on that phone;
+                // an ID number already on file under another name and phone.
+                doiCccd(dongGhi(13, "Khách Hộ Chiếu", "0902000013", "HD-GHI-13", "PAY FULL", "800000", ngay, tenSale), "GD 472336"),
+                doiCccd(dongGhi(14, "Khách Hộ Chiếu", "0902000013", "HD-GHI-14", "PAY FULL", "800000", ngay, tenSale), "GD472336"),
+                dongGhi(15, "Người Chung Số", "0902000013", "HD-GHI-15", "PAY FULL", "800000", ngay, tenSale),
+                doiCccd(dongGhi(16, "Tên Ghi Khác", "0902000016", "HD-GHI-16", "PAY FULL", "800000", ngay, tenSale), "012 345 678 901"));
         // The deposit and its completion share the start date (the sale date differs).
         rows = new java.util.ArrayList<>(rows);
         rows.set(2, doiNgayBatDau(rows.get(2), ngay));
@@ -399,6 +410,16 @@ class ContractNewCustomerIT {
                 .singleElement().satisfies(k -> assertThat(k.name()).isEqualTo("Khách Trùng Số"));
         assertThat(xemTheoDong.get(12).issues()).anySatisfy(i -> assertThat(i.field()).isEqualTo("phone"));
         String khachTrung = xemTheoDong.get(12).customerOptions().get(0).id();
+        assertThat(java.util.List.of(13, 14, 15, 16)).as("passport, repeated customer, shared phone, known ID number: all importable")
+                .allSatisfy(n -> assertThat(xemTheoDong.get(n).status()).as("row " + n).isEqualTo("ready"));
+        assertThat(xemTheoDong.get(15).issues()).as("another name on a phone of the file is shown")
+                .anySatisfy(i -> assertThat(i.field()).isEqualTo("phone"));
+        assertThat(xemTheoDong.get(16).idMatch()).as("known ID number: that customer and their packages")
+                .satisfies(m -> {
+                    assertThat(m.customer().id()).isEqualTo(khachTrung);
+                    assertThat(m.packages()).isNotEmpty();
+                });
+        assertThat(xemTheoDong.get(16).issues()).anySatisfy(i -> assertThat(i.field()).isEqualTo("idNumber"));
 
         var kq = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
                 b1, rows, java.util.Map.of(), java.util.Map.of(), java.util.Map.of("12", khachTrung),
@@ -407,12 +428,13 @@ class ContractNewCustomerIT {
         assertThat(kq.groups()).extracting(g -> (g.contractNo() != null ? g.contractNo() : g.kind() + g.rowNos())
                         + "=" + g.status())
                 .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=created",
-                        "retail[6]=created", "HD-GHI-10=created", "HD-GHI-11=created", "HD-GHI-12=created");
+                        "retail[6]=created", "HD-GHI-10=created", "HD-GHI-11=created", "HD-GHI-12=created",
+                        "HD-GHI-13=created", "HD-GHI-14=created", "HD-GHI-15=created", "HD-GHI-16=created");
         assertThat(kq.batchId()).as("the import is kept in the history").isNotNull();
         var lichSu = importHistory.list(world.branch1(TENANT), 1, 20);
         assertThat(lichSu.items()).first().satisfies(x -> {
             assertThat(x.fileName()).isEqualTo("doanh-so.xlsx");
-            assertThat(x.created()).isEqualTo(7);
+            assertThat(x.created()).isEqualTo(11);
         });
         var chiTiet = importHistory.detail(Long.valueOf(kq.batchId()));
         assertThat(chiTiet.rows()).hasSize(rows.size());
@@ -465,6 +487,16 @@ class ContractNewCustomerIT {
             assertThat(chuoi(st, "SELECT count(*) FROM contracts c JOIN orders o ON o.id = c.order_id"
                     + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = 'HD-GHI-12' AND o.customer_id = " + khachTrung))
                     .as("the customer picked for the shared phone").isEqualTo("1");
+            String khach = "SELECT c.contract_no || '=' || o.customer_id FROM contracts c JOIN orders o ON o.id = c.order_id"
+                    + " WHERE c.tenant_id = " + TENANT + " AND c.contract_no = ";
+            String k13 = chuoi(st, khach + "'HD-GHI-13'").split("=")[1];
+            assertThat(chuoi(st, khach + "'HD-GHI-14'")).as("one customer, two contracts of the file").isEqualTo("HD-GHI-14=" + k13);
+            assertThat(chuoi(st, "SELECT identity_lookup_hash FROM customers WHERE id = " + k13))
+                    .as("passport number kept, normalised").isEqualTo(pii.bam("GD472336"));
+            assertThat(chuoi(st, khach + "'HD-GHI-15'")).as("another name on the same phone: a second customer")
+                    .isNotEqualTo("HD-GHI-15=" + k13);
+            assertThat(chuoi(st, khach + "'HD-GHI-16'")).as("known ID number: the package goes to that customer")
+                    .isEqualTo("HD-GHI-16=" + khachTrung);
         }
 
         long khachMot;
@@ -504,6 +536,15 @@ class ContractNewCustomerIT {
                 r.cardType(), r.productCode(), r.contractType(), r.paymentStatus(), r.paymentMethod(), r.listPrice(),
                 r.revenue(), r.sale1(), r.sale2(), r.pt1(), r.pt2(), r.bonusSessions(), r.bonusDays(), r.bonusMonths(),
                 r.startOn(), r.endOn(), r.note(), "BẢO LƯU", r.dateOfBirth(), r.address(), r.staffNote());
+    }
+
+    private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow doiCccd(
+            vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow r, String cccd) {
+        return new vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow(r.rowNo(), r.soldOn(), r.fullName(),
+                r.phone(), cccd, r.customerCode(), r.source(), r.sourceDetail(), r.receiptNo(), r.contractNo(),
+                r.cardType(), r.productCode(), r.contractType(), r.paymentStatus(), r.paymentMethod(), r.listPrice(),
+                r.revenue(), r.sale1(), r.sale2(), r.pt1(), r.pt2(), r.bonusSessions(), r.bonusDays(), r.bonusMonths(),
+                r.startOn(), r.endOn(), r.note(), r.contractStatus(), r.dateOfBirth(), r.address(), r.staffNote());
     }
 
     private static vn.vfl.crm.dto.contractimport.ContractImportViews.ImportRow doiDoanhSo(
