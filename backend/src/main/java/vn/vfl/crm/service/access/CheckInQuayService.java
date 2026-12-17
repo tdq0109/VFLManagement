@@ -499,7 +499,8 @@ public class CheckInQuayService {
                                          and f.membership_id = m.id and f.status = 'approved'
                                          and f.starts_at <= :now and f.ends_at > :now) as dang_khoa,
                                (select coalesce(sum(u.delta_units), 0) from usage_ledger u
-                                 where u.tenant_id = e.tenant_id and u.entitlement_id = e.id) as so_du
+                                 where u.tenant_id = e.tenant_id and u.entitlement_id = e.id) as so_du,
+                               m.activation_block_code
                           from membership_participants p
                           join memberships m on m.tenant_id = p.tenant_id and m.id = p.membership_id
                           join membership_entitlements e on e.tenant_id = m.tenant_id and e.membership_id = m.id
@@ -537,7 +538,11 @@ public class CheckInQuayService {
             u.truLuot = !khongGioiHan && !daTruHomNay;
 
             // CHK-02: đã kích hoạt, còn hạn, còn lượt.
-            if ("pending".equals(trangThai)) {
+            boolean choDuyetNgay = "pending".equals(trangThai)
+                    && vn.vfl.crm.service.membership.eligibility.ConditionCode.START_DATE_APPROVAL.equals(r[13]);
+            if (choDuyetNgay) {
+                u.khong(AccessReasonCode.PACKAGE_NOT_ACTIVATED, "Gói chờ Giám đốc duyệt ngày bắt đầu");
+            } else if ("pending".equals(trangThai)) {
                 u.khong(AccessReasonCode.PACKAGE_NOT_ACTIVATED, "Gói chưa kích hoạt");
             } else if ("scheduled".equals(trangThai) || (tu != null && now.isBefore(tu))) {
                 u.khong(AccessReasonCode.PACKAGE_NOT_ACTIVATED, "Gói chưa đến ngày hiệu lực");
@@ -721,7 +726,8 @@ public class CheckInQuayService {
                         select m.id, m.membership_no, coalesce(pr.name, oi.description_snapshot), m.status,
                                m.valid_from, m.valid_until, e.usage_kind, e.is_unlimited, e.initial_units_snapshot,
                                (select coalesce(sum(u.delta_units), 0) from usage_ledger u
-                                 where u.tenant_id = e.tenant_id and u.entitlement_id = e.id)
+                                 where u.tenant_id = e.tenant_id and u.entitlement_id = e.id),
+                               m.activation_block_code
                           from membership_participants p
                           join memberships m on m.tenant_id = p.tenant_id and m.id = p.membership_id
                           join order_items oi on oi.id = m.order_item_id
@@ -759,7 +765,8 @@ public class CheckInQuayService {
         List<CheckInQuayViews.Goi> ra = new ArrayList<>();
         goi.forEach((id, r) -> ra.add(new CheckInQuayViews.Goi("goi", String.valueOf(id), (String) r[1],
                 (String) r[2], (String) r[3], iso(odt(r[4])), iso(odt(r[5])), clb.getOrDefault(id, List.of()),
-                quyenLoi.get(id))));
+                quyenLoi.get(id), "scheduled".equals(r[3]) || ("pending".equals(r[3])
+                        && vn.vfl.crm.service.membership.eligibility.ConditionCode.START_DATE_APPROVAL.equals(r[10])))));
         for (Object row : em.createNativeQuery("""
                         select t.id, t.code, p.name, t.status, t.issued_at, t.valid_to, t.service, t.mode,
                                t.units_total, t.units_used, b.name
@@ -776,7 +783,7 @@ public class CheckInQuayService {
             ra.add(new CheckInQuayViews.Goi("ve-trai-nghiem", String.valueOf(r[0]), (String) r[1], (String) r[2],
                     (String) r[3], iso(odt(r[4])), iso(odt(r[5])), List.of((String) r[10]),
                     List.of(new CheckInQuayViews.QuyenLoi("mbs".equals(r[6]) ? "access" : (String) r[6],
-                            tong == null ? null : Math.max(0, tong - ((Number) r[9]).intValue()), tong))));
+                            tong == null ? null : Math.max(0, tong - ((Number) r[9]).intValue()), tong)), false));
         }
         return ra;
     }

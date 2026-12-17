@@ -18,6 +18,7 @@ public final class PushLinks {
         if (event.startsWith("lich_pt.")) return "/lich-pt";
         if (event.equals("hoi_vien.lech") || event.equals("duyet.tam_khoa")) return "/hoi-vien";
         if (event.startsWith("duyet.giam_tay")) return "/ban-hang/duyet-giam";
+        if (event.equals("duyet.ngay_bat_dau")) return "/ban-hang/hop-dong?mo=" + entityId;
         if (event.startsWith("duyet.hoan_tien")) return "/ban-hang/hoan-tien";
         if (event.equals("duyet.huy_phieu")) return "/ban-hang/giam-sat-ca";
         if (event.equals("duyet.doi_ten")) return "/khach-hang";

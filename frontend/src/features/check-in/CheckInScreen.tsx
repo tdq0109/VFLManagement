@@ -7,6 +7,10 @@ import { useT } from '@/components/shell/NgonNguProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
 import { fmtDate, fmtDateTime, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { useSession } from '@/components/auth/SessionProvider';
+import { coQuyenTaiClb } from '@/lib/auth/capabilities';
+import { EarlyActivateButton } from '@/features/contract-start';
+import { FormDangKyKhuonMat, useHoSo } from '@/features/thiet-bi-khuon-mat';
 import { khoaChongLap } from './api';
 import { QuetKhuonMat } from './components/QuetKhuonMat';
 import { useKhuonMatBat } from './khuonMat';
@@ -200,6 +204,11 @@ function HoSo({
   const vaoCua = useVaoCua();
   const [ketQua, setKetQua] = useState<KetQuaVaoCua | null>(null);
   const [moNgoaiLe, setMoNgoaiLe] = useState(false);
+  const user = useSession();
+  /* Bug log row 16: after activating a waiting package, take the member's face if not enrolled yet. */
+  const [moKhuonMat, setMoKhuonMat] = useState(false);
+  const khuonMat = useHoSo({ khachId, locationId });
+  const daCoKhuonMat = (khuonMat.data ?? []).some((h) => h.trangThai === 'active' && h.loaiNguoi === 'khach');
   /* Một khoá cho một lượt nhận diện: gửi lại sau lỗi mạng trả đúng lượt cũ thay vì tạo lượt thứ hai. */
   const [khoa] = useState(khoaChongLap);
   const daGui = useRef(false);
@@ -269,7 +278,11 @@ function HoSo({
               ) : (
                 <ul className="space-y-1.5">
                   {d.quyen.map((x) => (
-                    <DongQuyen key={x.khoa} q={x} chon={x.khoa === quyenDeXuat} />
+                    <DongQuyen
+                      key={x.khoa}
+                      q={x}
+                      chon={x.khoa === quyenDeXuat}
+                    />
                   ))}
                 </ul>
               )}
@@ -284,8 +297,27 @@ function HoSo({
             {vaoCua.isPending ? <p className="text-xs text-muted">{t('checkIn.tuVao.dangGhi')}</p> : null}
             {!tuVao && !ketQua ? <p className="text-xs text-muted">{t('checkIn.tuVao.chiXem')}</p> : null}
 
-            <DanhSachGoi goi={d.goi} />
+            <DanhSachGoi
+              goi={d.goi}
+              kichHoatSom={coQuyenTaiClb(user, 'MEMBERSHIP_EARLY_ACTIVATE', locationId)}
+              onKichHoat={() => {
+                if (!daCoKhuonMat) setMoKhuonMat(true);
+              }}
+            />
             <GanDay luot={d.ganDay} />
+
+            <HopThoai
+              open={moKhuonMat}
+              onOpenChange={setMoKhuonMat}
+              title={t('contractStart.face.title')}
+              description={t('contractStart.face.description', { ten: d.hoTen })}
+              size="lg"
+            >
+              <FormDangKyKhuonMat
+                nguoi={{ loai: 'khach', id: khachId, ten: d.hoTen, phu: d.maHoiVien ?? undefined }}
+                locationId={locationId}
+              />
+            </HopThoai>
 
             <NgoaiLeForm
               open={moNgoaiLe}
@@ -440,7 +472,16 @@ function VuaVao({ luot }: { luot: Luot }) {
   );
 }
 
-function DanhSachGoi({ goi }: { goi: GoiKhach[] }) {
+function DanhSachGoi({
+  goi,
+  kichHoatSom,
+  onKichHoat,
+}: {
+  goi: GoiKhach[];
+  /** Caller holds MEMBERSHIP_EARLY_ACTIVATE at this club. */
+  kichHoatSom: boolean;
+  onKichHoat: () => void;
+}) {
   const t = useT();
   if (goi.length === 0) return null;
   return (
@@ -467,6 +508,11 @@ function DanhSachGoi({ goi }: { goi: GoiKhach[] }) {
                 .filter(Boolean)
                 .join(' · ')}
             </div>
+            {kichHoatSom && g.loai === 'goi' && g.earlyActivation ? (
+              <div className="mt-2">
+                <EarlyActivateButton membershipId={g.id} packageName={g.ten} onDone={onKichHoat} />
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

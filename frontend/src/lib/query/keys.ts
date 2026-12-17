@@ -320,6 +320,10 @@ export const keys = {
   },
   /* Đợt C (c_donhang) — duyệt giảm tay vượt hạn mức (ORD-01). */
   discountLimits: ['discount-limits'] as const,
+  contractStart: {
+    all: ['contract-start'] as const,
+    pending: (page: number, pageSize: number) => ['contract-start', 'pending', page, pageSize] as const,
+  },
   duyetGiam: {
     all: ['duyet-giam'] as const,
     list: (params: object) => ['duyet-giam', 'list', params] as const,

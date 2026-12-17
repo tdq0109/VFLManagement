@@ -52,6 +52,7 @@ class PushOutboxPlanTest {
         assertThat(PushLinks.forEvent("hop_dong.tra_gop_qua_han", 9)).isEqualTo("/ban-hang/hop-dong?mo=9");
         assertThat(PushLinks.forEvent("lich_pt.cho_xac_nhan", 1)).isEqualTo("/lich-pt");
         assertThat(PushLinks.forEvent("duyet.giam_tay_l1", 1)).isEqualTo("/ban-hang/duyet-giam");
+        assertThat(PushLinks.forEvent("duyet.ngay_bat_dau", 25)).isEqualTo("/ban-hang/hop-dong?mo=25");
         assertThat(PushLinks.forEvent("work_log.reminder", 1)).isEqualTo("/m/work-log");
         assertThat(PushLinks.forEvent("hoi_vien.sinh_nhat", 1)).isEqualTo("/m");
     }

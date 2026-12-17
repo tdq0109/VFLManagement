@@ -46,6 +46,7 @@ import java.util.Map;
 @RestControllerAdvice(assignableTypes = {
         vn.vfl.crm.controller.desk.DeskController.class,
         vn.vfl.crm.controller.sales.DiscountLimitController.class,
+        vn.vfl.crm.controller.membership.ContractStartController.class,
         LeadFlowController.class,
         LeadBaoCaoController.class,
         LeadHoSoController.class,

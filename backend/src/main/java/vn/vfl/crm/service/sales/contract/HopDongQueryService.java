@@ -492,7 +492,16 @@ public class HopDongQueryService {
                 duongHoacNull(i.getBonusDays()),
                 duongHoacNull(i.getManualBonusMonths()),
                 duongHoacNull(i.getManualBonusDays()),
-                duongHoacNull(i.getManualBonusSessions()));
+                duongHoacNull(i.getManualBonusSessions()),
+                String.valueOf(i.getId()),
+                i.getStartApprovalStatus(),
+                i.getStartApprovalNote(),
+                goiCuaDong.stream()
+                        .filter(m -> "scheduled".equals(m.getStatus())
+                                || ("pending".equals(m.getStatus()) && vn.vfl.crm.service.membership.eligibility
+                                        .ConditionCode.START_DATE_APPROVAL.equals(m.getActivationBlockCode())))
+                        .map(m -> String.valueOf(m.getId()))
+                        .findFirst().orElse(null));
     }
 
     private static Integer duongHoacNull(Integer n) {

@@ -21,12 +21,30 @@ import java.math.BigDecimal;
  * @param contractRequired    a signed contract must exist for the order
  * @param debtBlocksActivation overdue debt blocks activation
  * @param startDateRule       which day the validity window opens on
+ * @param autoStartDays       bug log row 16: with no start date the package starts this many
+ *                            days after the contract is signed, and a start date further out
+ *                            needs a director's approval. {@code null} = rule off.
  */
 public record ActivationPolicy(
         BigDecimal minPaymentRatio,
         boolean contractRequired,
         boolean debtBlocksActivation,
-        StartDateRule startDateRule) {
+        StartDateRule startDateRule,
+        Integer autoStartDays) {
+
+    /** Existing callers that predate {@code autoStartDays}: rule off. */
+    public ActivationPolicy(BigDecimal minPaymentRatio, boolean contractRequired,
+                            boolean debtBlocksActivation, StartDateRule startDateRule) {
+        this(minPaymentRatio, contractRequired, debtBlocksActivation, startDateRule, null);
+    }
+
+    /**
+     * Whether a start date chosen at sale (or by the caller) is honoured. The start date rule
+     * ({@code autoStartDays}) is built on dates in the future, so it implies {@code REQUESTED_DATE}.
+     */
+    public boolean acceptsRequestedDate() {
+        return startDateRule == StartDateRule.REQUESTED_DATE || autoStartDays != null;
+    }
 
     /** Where {@code validFrom} comes from. */
     public enum StartDateRule {

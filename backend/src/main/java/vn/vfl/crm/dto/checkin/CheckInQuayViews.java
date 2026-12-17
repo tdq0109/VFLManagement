@@ -58,7 +58,9 @@ public final class CheckInQuayViews {
      * @param trangThai trạng thái gói ({@code pending, active, frozen, expired, exhausted}) hoặc vé
      */
     public record Goi(String loai, String id, String ma, String ten, String trangThai, String hieuLucTu,
-                      String hetHan, List<String> clb, List<QuyenLoi> quyenLoi) {
+                      String hetHan, List<String> clb, List<QuyenLoi> quyenLoi,
+                      /* Bug log row 16: waiting for its start date (or the director), so the desk may activate it now. */
+                      boolean earlyActivation) {
     }
 
     /**
