@@ -356,6 +356,18 @@ public class AuthService {
     }
 
     /**
+     * Permission codes of a signed-in session, resolved from the DB exactly as at login (role permissions,
+     * SRS code expansion, personal permissions, direct-manager permission). The access token no longer carries
+     * them (see {@link vn.vfl.crm.security.SessionPermissions}). Unknown, inactive or foreign-tenant user → empty.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> sessionPermissions(Long tenantId, Long userId) {
+        return principalHeThong(tenantId, userId)
+                .map(TenantUserPrincipal::getPermissions)
+                .orElse(Set.of());
+    }
+
+    /**
      * Build TenantUserPrincipal with roles, permissions, and tenant list.
      */
     /**

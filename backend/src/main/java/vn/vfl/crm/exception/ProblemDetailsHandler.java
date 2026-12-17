@@ -44,6 +44,7 @@ import java.util.Map;
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {
+        vn.vfl.crm.controller.desk.DeskController.class,
         vn.vfl.crm.controller.sales.DiscountLimitController.class,
         LeadFlowController.class,
         LeadBaoCaoController.class,
@@ -77,6 +78,7 @@ public class ProblemDetailsHandler {
     /** Tên unique index/constraint của DB → thông điệp cho người dùng. */
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.ofEntries(
             Map.entry("ux_customers_tenant_phone", "Số điện thoại đã thuộc khách khác."),
+            Map.entry("ck_users_desk_no_employee", "Tài khoản quầy dùng chung nên không gắn với nhân viên."),
             Map.entry("ck_products_free_uses", "Số lần miễn phí dịch vụ phải từ 0 đến 99."),
             Map.entry("ux_orders_upgrade_fee_request", "Yêu cầu nâng cấp này đã có đơn phí nâng cấp."),
             Map.entry("uq_pt_session_reviews_booking", "Buổi này đã được xác nhận."),

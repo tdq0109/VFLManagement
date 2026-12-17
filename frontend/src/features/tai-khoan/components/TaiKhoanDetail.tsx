@@ -81,7 +81,9 @@ export function TaiKhoanDetail({
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted">{t('taiKhoan.nguoiDung')}</dt>
           <dd className="text-ink">
-            {taiKhoan.nhanVienTen ?? t('taiKhoan.khongGanNhanVien')}
+            {taiKhoan.deskLocationId
+              ? t('taiKhoan.quay.nhan')
+              : (taiKhoan.nhanVienTen ?? t('taiKhoan.khongGanNhanVien'))}
           </dd>
           <dt className="text-muted">{t('chung.clb')}</dt>
           <dd className="text-ink">{taiKhoan.locationName ?? '—'}</dd>

@@ -54,6 +54,10 @@ public class AuditLog {
     @Column(name = "reason", columnDefinition = "text")
     private String reason;
 
+    /** V87: receptionist on duty when a desk account wrote this line. */
+    @Column(name = "operator_employee_id")
+    private Long operatorEmployeeId;
+
     @Column(name = "request_id", length = 100)
     private String requestId;
 

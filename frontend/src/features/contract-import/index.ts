@@ -1,1 +1,1 @@
-export { ContractImportScreen } from './ContractImportScreen';
+export { ContractImportActions } from './ContractImportActions';

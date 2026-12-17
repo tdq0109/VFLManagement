@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { keys } from '@/lib/query/keys';
 import { hieuSuatApi, hoSoLeadApi, leadApi, nguonApi, parqApi } from '../api';
 import type { HieuSuatParams, LeadListParams } from '../types';
+import { isValidPhone } from '../flow';
 
 /* Các truy vấn đọc của màn Khách tiềm năng. Component không gọi leadApi trực tiếp.
 
@@ -135,7 +136,7 @@ export function useHopDongChoChot(id: string, enabled: boolean) {
 }
 
 /** Dò khách cũ theo SĐT / PSID khi đang nhập form thêm lead. Chỉ gọi khi đã
-    đủ dữ liệu để khớp (SĐT đủ 10 số hoặc có PSID). */
+    đủ dữ liệu để khớp (SĐT hợp lệ hoặc có PSID). */
 /** Dò khách cũ. locationId + dichVuQuanTamId: chỉ trả lead mở trùng đúng CLB và loại nhu cầu (SRS 6.4). */
 export function useTimKhach(q: {
   soDienThoai?: string;
@@ -144,7 +145,7 @@ export function useTimKhach(q: {
   dichVuQuanTamId?: string;
 }) {
   const enabled = Boolean(
-    (q.soDienThoai && /^0\d{9}$/.test(q.soDienThoai)) || (q.facebookPsid && q.facebookPsid.length >= 5),
+    (q.soDienThoai && isValidPhone(q.soDienThoai)) || (q.facebookPsid && q.facebookPsid.length >= 5),
   );
   return useQuery({
     queryKey: keys.lead.timKhach(q),

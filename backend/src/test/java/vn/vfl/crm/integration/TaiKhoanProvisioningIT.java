@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static vn.vfl.crm.support.CustomerScopeFixtures.ROLE_ADMIN;
 import static vn.vfl.crm.support.CustomerScopeFixtures.ROLE_COACH;
+import static vn.vfl.crm.support.CustomerScopeFixtures.ROLE_DIRECTOR;
 import static vn.vfl.crm.support.CustomerScopeFixtures.ROLE_LEADER;
 import static vn.vfl.crm.support.CustomerScopeFixtures.ROLE_STAFF;
 
@@ -93,7 +94,7 @@ class TaiKhoanProvisioningIT {
 
     private TaiKhoanViews.TaoTaiKhoan taoMoi(String login, List<Long> vaiTroTenantIds) {
         return new TaiKhoanViews.TaoTaiKhoan(login, "mat-khau-manh-1", null,
-                vaiTroTenantIds, List.of());
+                vaiTroTenantIds, List.of(), null);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -268,7 +269,7 @@ class TaiKhoanProvisioningIT {
             long nhanVien = world.employeeId(TENANT_A, ROLE_STAFF);
 
             assertThatThrownBy(() -> service.tao(new TaiKhoanViews.TaoTaiKhoan(
-                    "trung-nhan-vien", "mat-khau-manh-1", nhanVien, List.of(), List.of())))
+                    "trung-nhan-vien", "mat-khau-manh-1", nhanVien, List.of(), List.of(), null)))
                     .isInstanceOfSatisfying(StateConflictException.class,
                             e -> assertThat(e.getCode()).isEqualTo("ACCOUNT_EXISTS"));
         }
@@ -282,6 +283,35 @@ class TaiKhoanProvisioningIT {
 
             assertThat(tichHop.nhanVienId()).isNull();
             assertThat(tichHop.vaiTroTenant()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("V87: a desk account gets the reception role at its club and no employee")
+        void deskAccount() throws Exception {
+            long reception = TENANT_A * 100 + 20;
+            try (java.sql.Connection c = fixtureAdmin.adminConnection(); java.sql.Statement st = c.createStatement()) {
+                st.executeUpdate("INSERT INTO app_roles (id, tenant_id, code, name) VALUES (" + reception + ", "
+                        + TENANT_A + ", 'RECEPTION', 'Lễ tân') ON CONFLICT (id) DO NOTHING");
+            }
+            actingAs(admin(TENANT_A));
+            long b1 = world.branch1(TENANT_A);
+
+            TaiKhoanViews.TaiKhoan quay = service.tao(new TaiKhoanViews.TaoTaiKhoan(
+                    "quay-b1", "mat-khau-manh-1", null, List.of(world.roleId(TENANT_A, ROLE_DIRECTOR)),
+                    List.of(), b1));
+
+            assertThat(quay.deskLocationId()).isEqualTo(String.valueOf(b1));
+            assertThat(quay.nhanVienId()).isNull();
+            assertThat(quay.vaiTroTenant()).as("role fields are ignored for a desk account").isEmpty();
+            assertThat(quay.vaiTroClb()).singleElement().satisfies(clb -> {
+                assertThat(clb.locationId()).isEqualTo(String.valueOf(b1));
+                assertThat(clb.vaiTro()).extracting(TaiKhoanViews.VaiTro::ma).containsExactly("RECEPTION");
+            });
+
+            long nhanVien = world.employeeId(TENANT_A, ROLE_COACH);
+            assertThatThrownBy(() -> service.tao(new TaiKhoanViews.TaoTaiKhoan(
+                    "quay-co-nhan-vien", "mat-khau-manh-1", nhanVien, List.of(), List.of(), b1)))
+                    .isInstanceOf(FieldValidationException.class);
         }
     }
 
@@ -307,7 +337,7 @@ class TaiKhoanProvisioningIT {
                     List.of(world.roleId(TENANT_A, ROLE_STAFF)));
 
             assertThatThrownBy(() -> service.tao(new TaiKhoanViews.TaoTaiKhoan(
-                    "muon-clb", "mat-khau-manh-1", null, List.of(), List.of(cum))))
+                    "muon-clb", "mat-khau-manh-1", null, List.of(), List.of(cum), null)))
                     .isInstanceOf(FieldValidationException.class);
         }
 
@@ -318,7 +348,7 @@ class TaiKhoanProvisioningIT {
             long nhanVienCuaB = world.employeeId(TENANT_B, ROLE_COACH);
 
             assertThatThrownBy(() -> service.tao(new TaiKhoanViews.TaoTaiKhoan(
-                    "muon-nhan-vien", "mat-khau-manh-1", nhanVienCuaB, List.of(), List.of())))
+                    "muon-nhan-vien", "mat-khau-manh-1", nhanVienCuaB, List.of(), List.of(), null)))
                     .isInstanceOf(FieldValidationException.class);
         }
 

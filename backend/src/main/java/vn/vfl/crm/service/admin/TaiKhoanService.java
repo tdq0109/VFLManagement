@@ -174,7 +174,17 @@ public class TaiKhoanService {
 
         List<TaiKhoanViews.GanVaiTroClb> cumClb =
                 body.vaiTroClb() == null ? List.of() : body.vaiTroClb();
-        boolean coVaiTro = !rong(body.vaiTroTenantIds()) || !cumClb.isEmpty();
+        List<Long> vaiTroTenantIds = body.vaiTroTenantIds();
+        if (body.deskLocationId() != null) {
+            /* V87: a desk account is shared — no employee, and exactly the reception role at its club. */
+            if (body.nhanVienId() != null) {
+                throw new FieldValidationException("nhanVienId", "Tài khoản quầy dùng chung nên không gắn nhân viên.");
+            }
+            cumClb = List.of(new TaiKhoanViews.GanVaiTroClb(body.deskLocationId(),
+                    List.of(receptionRoleId(tenantId))));
+            vaiTroTenantIds = List.of();
+        }
+        boolean coVaiTro = !rong(vaiTroTenantIds) || !cumClb.isEmpty();
         // Tạo tài khoản KÈM vai trò trong một lời gọi vẫn là gán vai trò.
         if (coVaiTro) {
             permissionEvaluator.requirePermission(principal, PERM_ROLE_ASSIGN, null);
@@ -197,6 +207,7 @@ public class TaiKhoanService {
                 .login(dangNhap)
                 .passwordHash(passwordEncoder.encode(body.matKhau()))
                 .isActive(true)
+                .deskBranchId(body.deskLocationId())
                 .build();
 
         if (body.nhanVienId() != null) {
@@ -211,9 +222,13 @@ public class TaiKhoanService {
             user.setEmployee(nv);
         }
 
+        if (body.deskLocationId() != null
+                && branchRepository.findByTenantIdAndIdIn(tenantId, List.of(body.deskLocationId())).isEmpty()) {
+            throw new FieldValidationException("deskLocationId", "CLB không thuộc đơn vị này.");
+        }
         user = userRepository.save(user);
         if (coVaiTro) {
-            ghiVaiTro(tenantId, user, body.vaiTroTenantIds(), cumClb);
+            ghiVaiTro(tenantId, user, vaiTroTenantIds, cumClb);
         }
 
         auditService.log("User", user.getId(), "CREATE", null, body);
@@ -520,7 +535,18 @@ public class TaiKhoanService {
                 tenantRoles.stream().map(t -> vaiTro(t.getRole())).toList(),
                 clb,
                 iso(user.getLastLoginAt()),
-                iso(user.getCreatedAt()));
+                iso(user.getCreatedAt()),
+                user.getDeskBranchId() == null ? null : String.valueOf(user.getDeskBranchId()));
+    }
+
+    /** V87: the role a desk account gets at its club. */
+    private Long receptionRoleId(Long tenantId) {
+        return appRoleRepository.findByTenantIdOrderByCodeAsc(tenantId).stream()
+                .filter(r -> "RECEPTION".equals(r.getCode()))
+                .map(AppRole::getId)
+                .findFirst()
+                .orElseThrow(() -> new FieldValidationException("deskLocationId",
+                        "Chưa có vai trò Lễ tân (RECEPTION) để gán cho tài khoản quầy. Tạo vai trò ở màn Vai trò & quyền trước."));
     }
 
     private static TaiKhoanViews.VaiTro vaiTro(AppRole role) {

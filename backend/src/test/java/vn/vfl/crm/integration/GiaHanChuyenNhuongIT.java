@@ -43,7 +43,7 @@ class GiaHanChuyenNhuongIT {
     @Autowired private CaiDatGoiService caiDat;
     @Autowired private BaoPhiService baoPhi;
     @Autowired private vn.vfl.crm.service.contractimport.ContractImportService importer;
-    @Autowired private vn.vfl.crm.service.membership.PackageServiceQueryService packageServices;
+    @Autowired private vn.vfl.crm.service.contractimport.ContractImportPreviewService importPreview;
     @Autowired private MembershipRepository memberships;
     @Autowired private MembershipChangeRequestRepository yeuCauRepo;
 
@@ -175,75 +175,28 @@ class GiaHanChuyenNhuongIT {
     }
 
     @Test
-    @DisplayName("contract import: fee rows apply their change — transfer to a new recipient, a past freeze, an upgrade")
-    void importFeeRowsApplyChanges() throws Exception {
+    @DisplayName("contract import: fee rows CN / BL / NC are skipped — nothing written, the change is done on the member (16/12/2026)")
+    void importSkipsFeeRows() throws Exception {
         nhu(CustomerScopeFixtures.ROLE_ADMIN);
-        caiDat.luu(new CaiDatGoiDtos.CaiDat(
-                new CaiDatGoiDtos.ChuyenNhuong(true, true, false, "BLOCK_TRANSFER"),
-                new CaiDatGoiDtos.GiaHan(true, 30), true, new CaiDatGoiDtos.FreeServiceUses(0, 0, 0)));
         chen("UPDATE customers SET full_name = 'Khách Nhập Phí', phone = '0909555001' WHERE id = " + khach
                 + " RETURNING id");
-        long cn = goi("active", -60);
-        long bl = goi("active", -60);
-        long nc = goi("active", -60);
+        goi("active", -60);
         phiDichVu("PHI-CN", "transfer", 500000);
-        phiDichVu("PHI-BL", "freeze", 185185);
-        phiDichVu("PHI-NC", "upgrade", 1000000);
-        long spMoi = chen("INSERT INTO products (tenant_id, code, name, product_type, revenue_category) VALUES (" + T
-                + ", 'GH954-MOI', 'Gói mới', 'pt_package', 'PT') RETURNING id");
-        long pvMoi = chen("INSERT INTO product_versions (tenant_id, product_id, version_no, valid_from, list_price_gross,"
-                + " tax_rate, duration_months, duration_days) VALUES (" + T + ", " + spMoi
-                + ", 1, now() - interval '400 day', 3000000, 0, 12, 0) RETURNING id");
         java.time.LocalDate ngay = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(20);
-        int truocBaoLuu = ngayConLai(bl);
+        long donTruoc = chen("SELECT count(*) FROM orders WHERE tenant_id = " + T);
 
         var rows = List.of(phi(1, "CN", 540000, ngay), phi(2, "BL", 200000, ngay), phi(3, "NC", 1080000, ngay));
-        var actions = java.util.Map.of(
-                "1", new vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction(String.valueOf(cn), null,
-                        "Người Nhận Nhập", "0909555002", null, null, null, null, null),
-                "2", new vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction(String.valueOf(bl), null, null,
-                        null, null, null, ngay.toString(), ngay.plusDays(10).toString(), null),
-                "3", new vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction(String.valueOf(nc), null, null,
-                        null, String.valueOf(pvMoi), ngay.plusDays(400).toString(), null, null, null));
+        var xem = importPreview.preview(new vn.vfl.crm.dto.contractimport.ContractImportViews.PreviewRequest(
+                String.valueOf(b1), rows));
+        assertThat(xem.rows()).extracting(r -> r.rowNo() + "=" + r.status())
+                .containsExactly("1=skipped", "2=skipped", "3=skipped");
+        assertThat(xem.rows().get(0).issues()).singleElement()
+                .satisfies(i -> assertThat(i.message()).contains("bỏ qua"));
+
         var kq = importer.commit(new vn.vfl.crm.dto.contractimport.ContractImportViews.CommitRequest(
-                String.valueOf(b1), rows, java.util.Map.of(), java.util.Map.of(), actions));
-        assertThat(kq.groups()).extracting(g -> g.rowNos() + "=" + g.status())
-                .containsExactlyInAnyOrder("[1]=created", "[2]=created", "[3]=created");
-
-        assertThat(chen("SELECT count(*) FROM membership_participants p JOIN customers k ON k.id = p.customer_id"
-                + " WHERE p.membership_id = " + cn + " AND k.full_name = 'Người Nhận Nhập' AND p.valid_until IS NULL"))
-                .as("recipient holds the seat").isEqualTo(1);
-        assertThat(chen("SELECT count(*) FROM membership_change_requests WHERE membership_id = " + cn
-                + " AND request_type = 'transfer' AND status = 'applied'")).isEqualTo(1);
-
-        assertThat(chen("SELECT count(*) FROM membership_freezes WHERE membership_id = " + bl
-                + " AND status = 'approved'")).isEqualTo(1);
-        assertThat(chen("SELECT count(*) FROM memberships WHERE id = " + bl + " AND status = 'active'"))
-                .as("a freeze already over reopens the package").isEqualTo(1);
-        assertThat(ngayConLai(bl) - truocBaoLuu).as("the frozen days are given back").isEqualTo(10);
-        assertThat(chen("SELECT count(*) FROM orders WHERE membership_freeze_id IS NOT NULL AND tenant_id = " + T))
-                .as("the sheet's fee order is the freeze's fee").isEqualTo(1);
-
-        assertThat(chen("SELECT count(*) FROM memberships WHERE id = " + nc + " AND status = 'cancelled'")).isEqualTo(1);
-        assertThat(chen("SELECT count(*) FROM memberships m WHERE m.previous_membership_id = " + nc
-                + " AND m.status = 'active' AND (m.valid_until AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = '"
-                + ngay.plusDays(400) + "'")).as("new package runs to the chosen end").isEqualTo(1);
-        assertThat(chen("SELECT count(*) FROM membership_change_requests WHERE membership_id = " + nc
-                + " AND request_type = 'upgrade' AND status = 'applied'")).isEqualTo(1);
-
-        // Bán hàng › Đơn phí dịch vụ lists all three, with their full detail.
-        var ds = packageServices.list(String.valueOf(b1), null, false, 1, 20);
-        assertThat(ds.items()).extracting(r -> r.kind() + ":" + r.membershipId())
-                .contains("transfer:" + cn, "freeze:" + bl, "upgrade:" + nc);
-        assertThat(ds.items()).allSatisfy(r -> assertThat(r.changeRequest() != null || r.freeze() != null).isTrue());
-        assertThat(packageServices.list(String.valueOf(b1), "freeze", false, 1, 20).items())
-                .extracting(r -> r.kind() + ":" + r.membershipId()).contains("freeze:" + bl)
-                .allMatch(x -> x.startsWith("freeze:"));
-        assertThat(packageServices.list(String.valueOf(b1), "freeze", true, 1, 20).items())
-                .as("the imported freeze (20 days ago, 11 days) is over, so not open")
-                .extracting(r -> r.membershipId()).doesNotContain(String.valueOf(bl));
-        assertThat(packageServices.packages("Khách Nhập", String.valueOf(b1))).extracting(p -> p.id())
-                .contains(String.valueOf(bl));
+                String.valueOf(b1), rows, java.util.Map.of(), java.util.Map.of()));
+        assertThat(kq.groups()).isEmpty();
+        assertThat(chen("SELECT count(*) FROM orders WHERE tenant_id = " + T)).isEqualTo(donTruoc);
     }
 
     private void phiDichVu(String ma, String loai, long gia) throws Exception {

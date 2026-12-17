@@ -199,14 +199,6 @@ export const NAV: readonly NavItem[] = [
   /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
      thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
      POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
-  /* Contract import from the "DOANH SỐ" sheet (sổ lỗi 14/12): whoever may create contracts —
-     ContractImportPreviewService checks QuyenHopDong.TAO at the chosen club. */
-  {
-    labelKey: 'nav.contractImport',
-    href: '/ban-hang/contract-import',
-    nhom: 'banHang',
-    permissionAny: ['CONTRACT_CREATE', 'ORDER_CREATE', 'SALES_WRITE'],
-  },
   {
     labelKey: 'nav.banHangQuay',
     href: '/ban-hang/quay',

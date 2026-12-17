@@ -215,14 +215,19 @@ export function loiLienHe(soDienThoai?: string, facebookUrl?: string, facebookPs
   return coSo || coFb ? null : 'lead.loi.canLienHe';
 }
 
-/** SĐT Việt Nam: 10 số bắt đầu bằng 0 (cho phép dấu cách/chấm khi gõ). */
+/** SĐT dạng lưu: bỏ dấu cách / chấm / gạch / ngoặc khi gõ. */
 export function chuanHoaSdt(input: string): string {
   return input.replace(/[\s.\-()]/g, '');
 }
 
 export function loiSdt(input?: string): string | null {
   if (!input?.trim()) return null;
-  return /^0\d{9}$/.test(chuanHoaSdt(input)) ? null : 'lead.loi.sdtSai';
+  return isValidPhone(chuanHoaSdt(input)) ? null : 'lead.loi.sdtSai';
+}
+
+/** Vietnamese number: 0 + 9 digits. Foreign number: optional +, then digits; no length cap beyond the 30-char column. */
+export function isValidPhone(normalized: string): boolean {
+  return /^(0\d{9}|\+?[1-9]\d{6,28})$/.test(normalized);
 }
 
 /** People a lead can be assigned to (Sale + PT). Falls back to the two separate lists when the server has no merged one. */

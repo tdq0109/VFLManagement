@@ -292,6 +292,16 @@ export const keys = {
     ratings: (params: object) => ['lich-pt', 'ratings', params] as const,
     foc: (customerId: string) => ['lich-pt', 'foc', customerId] as const,
   },
+  /** Contract import history (V88). */
+  contractImport: {
+    batches: (locationId: string, page: number, pageSize: number) =>
+      ['contract-import', 'batches', locationId, page, pageSize] as const,
+    batch: (id: string) => ['contract-import', 'batch', id] as const,
+  },
+  /** V87: who is on duty on the club's shared desk account. */
+  desk: {
+    roster: ['desk', 'roster'] as const,
+  },
   hopDong: {
     all: ['hop-dong'] as const,
     list: (params: object) => ['hop-dong', 'list', params] as const,
