@@ -15,7 +15,7 @@ import vn.vfl.crm.service.lichpt.FocGrantService;
 import java.util.List;
 
 /**
- * Company-gifted PT sessions (FOC, V87). Granting and adjusting need {@code PT_FOC_GRANT} at the club.
+ * Company-gifted PT sessions (FOC, V90). Granting and adjusting need {@code PT_FOC_GRANT} at the club.
  *
  * <ul>
  *   <li>GET  /api/v1/pt-foc?customerId= — the customer's FOC packages, newest first</li>

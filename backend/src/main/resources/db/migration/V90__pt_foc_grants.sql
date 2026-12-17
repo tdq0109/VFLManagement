@@ -1,5 +1,5 @@
 -- =============================================================================
--- V87 — Gói PT FOC (sổ lỗi, phân hệ Lịch PT): buổi PT công ty tặng.
+-- V90 — Gói PT FOC (sổ lỗi, phân hệ Lịch PT): buổi PT công ty tặng.
 --
 -- Giám đốc / quản lý cấp cao (quyền PT_FOC_GRANT) tặng N buổi PT cho hội viên đang có gói. Mỗi lần tặng
 -- sinh MỘT gói PT riêng giá 0đ (đơn order_kind = 'foc', sản phẩm "Gói PT FOC" ẩn khỏi danh mục bán),
@@ -17,7 +17,7 @@ ALTER TABLE public.orders ADD CONSTRAINT ck_orders_kind CHECK (order_kind IN ('s
 ALTER TABLE public.bookings DROP CONSTRAINT IF EXISTS ck_bookings_loai_buoi;
 ALTER TABLE public.bookings ADD CONSTRAINT ck_bookings_loai_buoi CHECK (((loai_buoi IS NULL)
     OR (((loai_buoi)::text = ANY (ARRAY['goi'::text, 'tang'::text, 'foc'::text])) AND (is_trial = false))));
-COMMENT ON COLUMN public.bookings.loai_buoi IS 'goi = buổi trong gói, tang = buổi tặng của gói, foc = buổi của gói PT FOC công ty tặng (V87). NULL = buổi thử F0/FA hoặc dữ liệu cũ (coi là goi).';
+COMMENT ON COLUMN public.bookings.loai_buoi IS 'goi = buổi trong gói, tang = buổi tặng của gói, foc = buổi của gói PT FOC công ty tặng (V90). NULL = buổi thử F0/FA hoặc dữ liệu cũ (coi là goi).';
 
 ALTER TABLE public.bookings ADD COLUMN IF NOT EXISTS foc_teaching_fee numeric(18,2);
 ALTER TABLE public.bookings DROP CONSTRAINT IF EXISTS ck_bookings_foc_teaching_fee;
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS public.pt_foc_grants (
     CONSTRAINT ck_pt_foc_grants_sessions CHECK (sessions > 0)
 );
 CREATE INDEX IF NOT EXISTS ix_pt_foc_grants_customer ON public.pt_foc_grants (tenant_id, customer_id, granted_at DESC);
-COMMENT ON TABLE public.pt_foc_grants IS 'Gói PT FOC công ty tặng (V87). sessions = tổng số buổi hiện tại; mỗi lần sửa số buổi ghi một dòng usage_ledger adjustment kèm lý do.';
+COMMENT ON TABLE public.pt_foc_grants IS 'Gói PT FOC công ty tặng (V90). sessions = tổng số buổi hiện tại; mỗi lần sửa số buổi ghi một dòng usage_ledger adjustment kèm lý do.';
 
 DO $$
 BEGIN

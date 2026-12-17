@@ -16,7 +16,7 @@ import { keys } from '@/lib/query/keys';
 import { focApi } from './api';
 import type { FocGrant } from './types';
 
-/* FOC (V87): PT sessions the company gives a member. Only PT_FOC_GRANT holders (Admin, Director, senior
+/* FOC (V90): PT sessions the company gives a member. Only PT_FOC_GRANT holders (Admin, Director, senior
    managers given the permission) see the button; the grant takes effect at once. */
 
 export const FOC_PERMISSION = 'PT_FOC_GRANT';

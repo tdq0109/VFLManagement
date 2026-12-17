@@ -535,7 +535,7 @@ export interface CaiDatGoi {
   duocSua: boolean;
   /** Free uses of each service per membership / PT package (company setting; a product may override). */
   freeServiceUses?: FreeServiceUses;
-  /** Fixed fee (VND) paid to the coach per FOC session taught (V87). Omitted when sent = keep. */
+  /** Fixed fee (VND) paid to the coach per FOC session taught (V90). Omitted when sent = keep. */
   focTeachingFee?: number;
 }
 

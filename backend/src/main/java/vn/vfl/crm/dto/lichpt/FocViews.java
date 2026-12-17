@@ -1,6 +1,6 @@
 package vn.vfl.crm.dto.lichpt;
 
-/** Company-gifted PT packages (FOC, V87). Ids are strings, times are ISO-8601 UTC. */
+/** Company-gifted PT packages (FOC, V90). Ids are strings, times are ISO-8601 UTC. */
 public final class FocViews {
 
     private FocViews() {}

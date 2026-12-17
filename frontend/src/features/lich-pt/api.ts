@@ -73,7 +73,7 @@ export const lichPtApi = {
     }),
 };
 
-/* FOC (V87): company-gifted PT sessions — backend /api/v1/pt-foc. */
+/* FOC (V90): company-gifted PT sessions — backend /api/v1/pt-foc. */
 const FOC_BASE = '/v1/pt-foc';
 
 export const focApi = {

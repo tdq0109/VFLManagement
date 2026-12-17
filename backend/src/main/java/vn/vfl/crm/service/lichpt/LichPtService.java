@@ -1060,7 +1060,7 @@ public class LichPtService {
                           from membership_entitlements e where e.tenant_id = :t and e.id = :ent
                         """).setParameter("t", n.tenantId).setParameter("ent", ent).getSingleResult();
         String loaiBuoi = lng(tg[0]) - lng(tg[1]) >= moiBuoi ? "tang" : "goi";
-        // A company-gifted FOC package (V87): every session on it is a FOC session.
+        // A company-gifted FOC package (V90): every session on it is a FOC session.
         if (((Number) em.createNativeQuery("select count(*) from pt_foc_grants where tenant_id = :t and membership_id = :m")
                 .setParameter("t", n.tenantId).setParameter("m", membershipId).getSingleResult()).longValue() > 0) {
             loaiBuoi = "foc";
@@ -2223,7 +2223,7 @@ public class LichPtService {
                 .setParameter("st", trangThai).setParameter("kq", ketQua)
                 .setParameter("t", n.tenantId).setParameter("s", b.session));
         if ("completed".equals(trangThai) && !"no_show".equals(ketQua)) {
-            // FOC session taught: snapshot the company's fixed teaching fee for payroll (V87).
+            // FOC session taught: snapshot the company's fixed teaching fee for payroll (V90).
             chay(em.createNativeQuery("""
                             update bookings b
                                set foc_teaching_fee = coalesce((select cast(nullif(t.settings #>> '{membership,focTeachingFee}', '') as numeric)

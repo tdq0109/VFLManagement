@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
-/** Company-gifted PT sessions (FOC, V87) on a real database. */
+/** Company-gifted PT sessions (FOC, V90) on a real database. */
 @RequiresTestDatabase
 @DisplayName("FOC: company-gifted PT sessions")
 class FocGrantIT {

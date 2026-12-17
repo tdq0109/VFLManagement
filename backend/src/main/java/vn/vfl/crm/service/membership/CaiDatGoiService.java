@@ -27,7 +27,7 @@ import java.util.Arrays;
 @RequiredArgsConstructor
 public class CaiDatGoiService {
 
-    /** {@code settings.membership.focTeachingFee}: fixed fee per FOC session taught (V87). */
+    /** {@code settings.membership.focTeachingFee}: fixed fee per FOC session taught (V90). */
     static final String FOC_TEACHING_FEE = "focTeachingFee";
     static final long MAX_FOC_TEACHING_FEE = 100_000_000L;
 

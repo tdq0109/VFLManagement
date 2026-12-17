@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Company-gifted PT sessions (FOC, bug log, V87).
+ * Company-gifted PT sessions (FOC, bug log, V90).
  *
  * <ul>
  *   <li>Only holders of {@code PT_FOC_GRANT} at the club (Admin, Director, or a senior manager given the

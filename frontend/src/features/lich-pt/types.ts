@@ -384,7 +384,7 @@ export interface RatingsReport {
   reviews: Paged<SessionReview>;
 }
 
-/* FOC (V87): company-gifted PT package. Granting / adjusting needs PT_FOC_GRANT at the club. */
+/* FOC (V90): company-gifted PT package. Granting / adjusting needs PT_FOC_GRANT at the club. */
 export interface FocGrant {
   id: string;
   membershipId: string;

@@ -14,7 +14,7 @@ public final class CaiDatGoiDtos {
     /**
      * {@code duocSua}: chỉ Quản trị được lưu. Bỏ qua khi gửi lên. {@code freeServiceUses} null when sent = keep
      * the stored value (older clients). {@code focTeachingFee}: fixed fee (VND) paid to the coach per FOC session
-     * taught (V87); null when sent = keep the stored value.
+     * taught (V90); null when sent = keep the stored value.
      */
     public record CaiDat(ChuyenNhuong chuyenNhuong, GiaHan giaHan, boolean duocSua, FreeServiceUses freeServiceUses,
                          Long focTeachingFee) {
