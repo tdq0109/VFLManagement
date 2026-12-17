@@ -64,6 +64,7 @@ import java.util.Map;
         vn.vfl.crm.controller.membership.PackageServiceController.class,
         TenantAdminController.class,
         vn.vfl.crm.controller.membership.BulkExtensionController.class,
+        vn.vfl.crm.controller.lichpt.FocGrantController.class,
         /* ba controller dưới ném ProblemException từ trước nhưng chưa được gắn ở đây,
            nên lỗi nghiệp vụ của chúng rơi thành 500 — sửa kèm đợt 3 */
         SanPhamController.class,
