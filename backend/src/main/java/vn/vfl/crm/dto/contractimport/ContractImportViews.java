@@ -60,7 +60,13 @@ public final class ContractImportViews {
     public record PreviewRow(int rowNo, String kind, String status, String groupKey, String contractNo,
                              String contractType, List<String> errors, List<String> warnings, Customer customer,
                              Product product, List<Seller> sellers, Duplicate duplicate,
-                             List<Issue> issues, List<Customer> customerOptions) {}
+                             List<Issue> issues, List<Customer> customerOptions, IdMatch idMatch) {}
+
+    /** The row's ID number already belongs to this customer; the packages help tell whether it is the same person. */
+    public record IdMatch(Customer customer, List<OwnedPackage> packages) {}
+
+    public record OwnedPackage(String membershipNo, String name, String status, String validFrom, String validUntil,
+                               String contractNo) {}
 
     public record EmployeeOption(String id, String name) {}
 

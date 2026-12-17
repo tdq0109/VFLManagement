@@ -62,6 +62,7 @@ public class ContractImportPreviewService {
     private final PermissionEvaluator permissionEvaluator;
     private final DonKhongHopDongService orders;
     private final vn.vfl.crm.service.sales.giamtay.DuyetGiamTayService discountLimits;
+    private final vn.vfl.crm.service.customer.HoSoKhachService customerProfiles;
 
     /** What the commit needs from the check: the club, every row's draft, and the lookups. */
     record Analysis(Long branchId, List<Draft> drafts, Context ctx) {}
@@ -100,6 +101,7 @@ public class ContractImportPreviewService {
         if (customers != null) customers.forEach((k, v) -> { if (!blank(v)) ctx.customerChoice.put(k.trim(), v.trim()); });
         List<Draft> drafts = rows.stream().map(r -> check(r, ctx)).toList();
         group(drafts);
+        markSharedPhones(drafts);
         markDuplicates(drafts);
         markImported(branchId, drafts);
         checkDiscount(drafts, discountLimits.limits(TenantContext.getCurrentTenantId()));
@@ -211,7 +213,7 @@ public class ContractImportPreviewService {
                 }
             }
         }
-        if (phone.length() >= 8 && !blank(r.fullName())) d.customer = ctx.customer(r.customerCode(), phone, r.fullName(), d);
+        if (phone.length() >= 8 && !blank(r.fullName())) d.customer = ctx.customer(r.customerCode(), phone, r.fullName(), r.idNumber(), d);
         /* 16/12/2026: a contract needs a seller (the write refuses one without), so none is an error here. */
         addSellers(d, ctx, true);
         if (date(r.dateOfBirth()) == null && !blank(r.dateOfBirth())) d.warn("dateOfBirth", "Ngày sinh không đọc được — bỏ qua.");
@@ -237,7 +239,7 @@ public class ContractImportPreviewService {
         String phone = digits(r.phone());
         boolean named = !blank(r.fullName()) && !Set.of("DAILY", "X", "KHACH LE").contains(norm(r.fullName()));
         if (phone.length() >= 8 && named) {
-            Customer k = ctx.customer(r.customerCode(), phone, r.fullName(), d);
+            Customer k = ctx.customer(r.customerCode(), phone, r.fullName(), r.idNumber(), d);
             if (!k.isNew()) d.customer = k;
         }
         addSellers(d, ctx, false);
@@ -491,7 +493,7 @@ public class ContractImportPreviewService {
             return tail.size() == 1 ? tail.get(0) : null;
         }
 
-        Customer customer(String code, String phone, String name, Draft d) {
+        Customer customer(String code, String phone, String name, String idNumber, Draft d) {
             if (!blank(code) && !norm(code).equals("X")) {
                 @SuppressWarnings("unchecked")
                 List<Object[]> byCode = em.createNativeQuery("select id, customer_code, full_name, phone from customers "
@@ -505,6 +507,33 @@ public class ContractImportPreviewService {
                     return new Customer(String.valueOf(k[0]), (String) k[1], (String) k[2], (String) k[3], false);
                 }
                 d.warn("customerCode", "MÃ KHÁCH HÀNG " + code.trim() + " chưa có — tìm theo số điện thoại.");
+            }
+            /* 17/12/2026: the ID number (CCCD or passport) is one person. Already on file → the package goes to
+               that customer (a renewal, say); the person importing sees the customer's packages to make sure. */
+            String id = blank(idNumber) || norm(idNumber).equals("X")
+                    ? null : vn.vfl.crm.service.customer.HoSoKhachService.normalizeIdNumber(idNumber);
+            if (id != null && !vn.vfl.crm.service.customer.HoSoKhachService.isValidIdNumber(id)) {
+                d.error("idNumber", vn.vfl.crm.service.customer.HoSoKhachService.MSG_ID_NUMBER);
+            } else if (id != null) {
+                vn.vfl.crm.entity.customer.Customer owner;
+                try {
+                    owner = customerProfiles.findByIdNumber(tenantId, id);
+                } catch (ProblemException e) {
+                    owner = null; // no PII key configured: the ID number is checked when written
+                }
+                if (owner != null) {
+                    Customer k = new Customer(String.valueOf(owner.getId()), owner.getCustomerCode(), owner.getFullName(),
+                            owner.getPhone(), false);
+                    boolean same = norm(owner.getFullName()).equals(norm(name))
+                            && digits(owner.getPhone()).endsWith(phone.substring(Math.max(0, phone.length() - 9)));
+                    if (!same) {
+                        d.idMatch = new ContractImportViews.IdMatch(k, packagesOf(owner.getId()));
+                        d.warn("idNumber", "CCCD / hộ chiếu này đã có ở hồ sơ " + owner.getCustomerCode() + " · "
+                                + owner.getFullName() + (owner.getPhone() == null ? "" : " · " + owner.getPhone())
+                                + " — gói sẽ thêm cho khách này. Bấm ô để xem các gói đang có; không phải cùng người thì sửa lại CCCD.");
+                    }
+                    return k;
+                }
             }
             @SuppressWarnings("unchecked")
             List<Object[]> byPhone = em.createNativeQuery("select id, customer_code, full_name, phone from customers "
@@ -527,13 +556,53 @@ public class ContractImportPreviewService {
             Customer picked = choice == null ? null
                     : options.stream().filter(c -> c.id().equals(choice)).findFirst().orElse(null);
             if (picked != null) return picked;
-            d.sharedPhone = true;
             if (!"new".equals(choice)) {
                 d.warn("phone", "SĐT " + phone + " đã có khách khác tên (" + options.get(0).name()
                         + (options.size() > 1 ? " và " + (options.size() - 1) + " người khác" : "")
                         + ") — bấm ô để chọn: dùng khách có sẵn hay tạo khách mới (mặc định tạo khách mới).");
             }
             return new Customer(null, null, name.trim(), phone, true);
+        }
+    }
+
+    /** The customer's latest packages (newest first), to compare with the row. */
+    private List<ContractImportViews.OwnedPackage> packagesOf(Long customerId) {
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = em.createNativeQuery("""
+                        select m.membership_no, p.name, m.status,
+                               to_char(m.valid_from at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'),
+                               to_char(m.valid_until at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'),
+                               (select c.contract_no from contracts c where c.order_id = o.id order by c.id limit 1)
+                          from memberships m join order_items i on i.id = m.order_item_id
+                          join orders o on o.id = i.order_id
+                          join product_versions v on v.id = i.product_version_id join products p on p.id = v.product_id
+                         where o.customer_id = :k
+                         order by m.valid_from desc nulls first, m.id desc limit 10""")
+                .setParameter("k", customerId).getResultList();
+        return rows.stream().map(x -> new ContractImportViews.OwnedPackage((String) x[0], (String) x[1], (String) x[2],
+                (String) x[3], (String) x[4], (String) x[5])).toList();
+    }
+
+    /**
+     * 17/12/2026: two rows of the file with the same phone and different names become two customers sharing the
+     * phone. Shown so a typo in one name (same person) can be fixed before importing.
+     */
+    private static void markSharedPhones(List<Draft> drafts) {
+        Map<String, List<Draft>> byPhone = new LinkedHashMap<>();
+        for (Draft d : drafts) {
+            if (!d.isLive() || d.customer == null || !d.customer.isNew()) continue;
+            String p = digits(d.row.phone());
+            byPhone.computeIfAbsent(p.substring(Math.max(0, p.length() - 9)), k -> new ArrayList<>()).add(d);
+        }
+        for (List<Draft> same : byPhone.values()) {
+            for (Draft d : same) {
+                List<String> others = same.stream().filter(o -> !norm(o.row.fullName()).equals(norm(d.row.fullName())))
+                        .map(o -> o.row.fullName().trim() + " (dòng " + o.row.rowNo() + ")").distinct().toList();
+                if (!others.isEmpty()) {
+                    d.warn("phone", "SĐT trùng với " + String.join(", ", others) + " trong file — sẽ tạo các khách riêng "
+                            + "dùng chung SĐT. Cùng một người thì sửa họ tên cho giống nhau.");
+                }
+            }
         }
     }
 
@@ -551,8 +620,6 @@ public class ContractImportPreviewService {
         String contractType;
         String groupKey;
         boolean skipped;
-        /** The phone belongs to a customer with another name: a new customer shares it. */
-        boolean sharedPhone;
         Customer customer;
         Product product;
         Duplicate duplicate;
@@ -565,6 +632,8 @@ public class ContractImportPreviewService {
         final List<ContractImportViews.Issue> issues = new ArrayList<>();
         /** Customers already using the row's phone under another name: the person importing picks one or "new". */
         List<Customer> customerOptions;
+        /** The row's ID number belongs to an existing customer with another name or phone (17/12/2026). */
+        ContractImportViews.IdMatch idMatch;
 
         void error(String m) {
             error(null, m);
@@ -612,7 +681,7 @@ public class ContractImportPreviewService {
             String status = skipped ? "skipped" : !errors.isEmpty() ? "error" : duplicate != null ? "duplicate" : "ready";
             return new PreviewRow(row.rowNo(), kind, status, skipped || !errors.isEmpty() ? null : groupKey, contractNo,
                     skipped ? null : contractType, List.copyOf(errors), List.copyOf(warnings), customer, product,
-                    List.copyOf(sellers), duplicate, List.copyOf(issues), customerOptions);
+                    List.copyOf(sellers), duplicate, List.copyOf(issues), customerOptions, idMatch);
         }
     }
 

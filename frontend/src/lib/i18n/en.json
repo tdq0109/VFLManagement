@@ -689,6 +689,8 @@
   "contractImport.window.customerPick": "Customer of this row",
   "contractImport.window.customerNew": "New customer: {name} (shares the phone)",
   "contractImport.window.customerUse": "Existing customer: {name} {code}",
+  "contractImport.window.idMatch": "Customer holding this ID / passport number: {code} · {name} · {phone}. The package goes to this customer.",
+  "contractImport.window.idMatchNone": "This customer has no package yet.",
   "contractImport.window.duplicate": "Contract {no} is already in the system.",
   "contractImport.window.openContract": "Open contract",
   "contractImport.window.pastResult": "Result of this import",

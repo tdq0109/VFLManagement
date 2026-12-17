@@ -216,9 +216,8 @@ export function KhachHangForm({
             <input
               id={`${uid}-cccd`}
               className="field tabular-nums"
-              inputMode="numeric"
               autoComplete="off"
-              maxLength={15}
+              maxLength={20}
               value={v.cccd ?? ''}
               onChange={(e) => set('cccd', e.target.value)}
             />

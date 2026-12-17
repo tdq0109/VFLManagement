@@ -355,7 +355,7 @@ export interface KhachMoiInput {
   gioiTinh?: string;
   ngaySinh?: string;
   diaChi?: string;
-  /** Số CCCD (12 số) — hợp đồng in đủ. */
+  /** Số CCCD hoặc hộ chiếu — hợp đồng in đủ. */
   cccd?: string;
   /** Ngày cấp CCCD, yyyy-MM-dd. */
   ngayCapCccd?: string;

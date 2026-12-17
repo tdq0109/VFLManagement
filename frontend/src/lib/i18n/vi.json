@@ -689,6 +689,8 @@
   "contractImport.window.customerPick": "Khách của dòng này",
   "contractImport.window.customerNew": "Tạo khách mới: {name} (dùng chung SĐT)",
   "contractImport.window.customerUse": "Dùng khách có sẵn: {name} {code}",
+  "contractImport.window.idMatch": "Hồ sơ đang có CCCD / hộ chiếu này: {code} · {name} · {phone}. Gói sẽ thêm cho khách này.",
+  "contractImport.window.idMatchNone": "Khách này chưa có gói nào.",
   "contractImport.window.duplicate": "Số HĐ {no} đã có trong hệ thống.",
   "contractImport.window.openContract": "Mở hợp đồng",
   "contractImport.window.pastResult": "Kết quả lần nhập này",
