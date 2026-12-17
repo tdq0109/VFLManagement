@@ -417,7 +417,7 @@ class ContractNewCustomerIT {
         assertThat(xemTheoDong.get(16).idMatch()).as("known ID number: that customer and their packages")
                 .satisfies(m -> {
                     assertThat(m.customer().id()).isEqualTo(khachTrung);
-                    assertThat(m.packages()).isNotEmpty();
+                    assertThat(m.packages()).as("that contract is unpaid: no package yet").isEmpty();
                 });
         assertThat(xemTheoDong.get(16).issues()).anySatisfy(i -> assertThat(i.field()).isEqualTo("idNumber"));
 
