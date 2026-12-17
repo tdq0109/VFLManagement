@@ -52,5 +52,6 @@ export function mapBackendUserInfo(raw: BackendUserInfo): UserProfile {
     platformAdmin: raw.platformAdmin,
     anManHinh: raw.anManHinh ?? [],
     manMoDau: raw.manMoDau ?? undefined,
+    deskLocationId: raw.deskLocationId ?? undefined,
   };
 }

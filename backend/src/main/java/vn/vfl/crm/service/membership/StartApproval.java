@@ -4,7 +4,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-/** Values of {@code order_items.start_approval_status} (V88). */
+/** Values of {@code order_items.start_approval_status} (V89). */
 public final class StartApproval {
 
     public static final String PENDING = "pending";

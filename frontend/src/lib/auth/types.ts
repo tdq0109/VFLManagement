@@ -38,6 +38,8 @@ export interface UserProfile {
   anManHinh?: string[];
   /** V54 — màn mở ra khi đăng nhập; không có = màn đầu tiên trên menu. */
   manMoDau?: string;
+  /** V87: club id when this is the club's shared desk account. */
+  deskLocationId?: string;
 }
 
 export interface TenantSummary {
@@ -74,6 +76,7 @@ export interface BackendUserInfo {
   /** V54 — màn tắt theo vai trò và màn mở đầu. */
   anManHinh?: string[];
   manMoDau?: string | null;
+  deskLocationId?: string | null;
   locations?: Location[];
   fullName?: string;
   email?: string;

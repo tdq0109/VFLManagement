@@ -13,7 +13,7 @@ import vn.vfl.crm.service.membership.ContractStartService;
 import vn.vfl.crm.service.membership.MembershipActivationService;
 
 /**
- * Contract start date rule (bug log row 16/17, V88).
+ * Contract start date rule (bug log row 16/17, V89).
  *
  * <ul>
  *   <li>GET  /api/v1/contract-start/approvals — lines whose start date waits for a director

@@ -198,7 +198,7 @@ public class LeadHoSoMoRong {
             }
             case "sdtKhanCap" -> {
                 String sdt = v == null ? null : LeadFlow.chuanHoaSdt(v.toString());
-                if (sdt != null && !LeadFlow.sdtHopLe(sdt)) throw new IllegalArgumentException("SĐT phải gồm 10 số, bắt đầu bằng 0.");
+                if (sdt != null && !LeadFlow.sdtHopLe(sdt)) throw new IllegalArgumentException("SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.");
                 k.setEmergencyContactPhone(sdt);
             }
             default -> {

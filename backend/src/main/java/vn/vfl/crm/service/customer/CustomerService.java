@@ -252,7 +252,7 @@ public class CustomerService {
         String sdtKhanCap = req.getEmergencyContactPhone() == null ? null
                 : HoSoKhachService.chuanHoaSdt(req.getEmergencyContactPhone());
         if (sdtKhanCap != null && !vn.vfl.crm.service.crm.lead.LeadFlow.sdtHopLe(sdtKhanCap)) {
-            throw new FieldValidationException("emergencyContactPhone", "SĐT phải gồm 10 số, bắt đầu bằng 0.");
+            throw new FieldValidationException("emergencyContactPhone", "SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.");
         }
         hoSoKhach.ganCccd(customer, req.getCccd(), req.getLyDo(), "cccd", "lyDo");
         hoSoKhach.ganNgayCapCccd(customer, req.getNgayCapCccd(), "ngayCapCccd");

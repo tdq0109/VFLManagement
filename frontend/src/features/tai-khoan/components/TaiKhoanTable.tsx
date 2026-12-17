@@ -39,7 +39,9 @@ export function TaiKhoanTable({ rows, onRowClick }: Props) {
               </span>
             </Td>
             <Td>
-              {tk.nhanVienTen ? (
+              {tk.deskLocationId ? (
+                <Pill>{t('taiKhoan.quay.nhan')}</Pill>
+              ) : tk.nhanVienTen ? (
                 <span>
                   {tk.nhanVienTen}
                   {tk.nhanVienMa ? <span className="text-muted"> · {tk.nhanVienMa}</span> : null}

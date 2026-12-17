@@ -1,4 +1,5 @@
 import { ApiError } from './errors';
+import { DESK_OPERATOR_HEADER, getDeskOperatorToken } from './deskOperator';
 
 /* Máy khách HTTP duy nhất phía trình duyệt — mọi lời gọi API của client đi qua
    đây. Server component và route handler dùng lib/server/dotnet.ts.
@@ -62,11 +63,16 @@ async function send(
   const url = buildUrl(path, options.query);
   const isAuthCall = path.startsWith('/auth/');
 
+  const deskOperator = getDeskOperatorToken();
   const init: RequestInit = {
     method,
     credentials: 'same-origin',
     signal: options.signal,
-    headers: { 'X-Request-Id': requestId(), ...options.headers },
+    headers: {
+      'X-Request-Id': requestId(),
+      ...(deskOperator ? { [DESK_OPERATOR_HEADER]: deskOperator } : {}),
+      ...options.headers,
+    },
   };
 
   if (body !== undefined) {

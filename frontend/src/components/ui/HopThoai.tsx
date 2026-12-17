@@ -18,6 +18,9 @@ const RONG = {
   md: 'sm:max-w-lg',
   lg: 'sm:max-w-2xl',
   xl: 'sm:max-w-3xl',
+  /* Gần kín màn, cao cố định: cửa sổ làm việc dạng bảng tính (nhập Excel). Nội dung tự chia chỗ
+     bằng `h-full flex flex-col` và tự cuộn trong bảng. */
+  full: 'max-h-[100dvh] h-[100dvh] sm:h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)]',
 } as const;
 
 interface HopThoaiProps {
@@ -73,7 +76,14 @@ export function HopThoai({
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</div>
+          <div
+            className={cn(
+              'min-h-0 flex-1 px-5 py-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]',
+              size === 'full' ? 'overflow-hidden' : 'overflow-y-auto',
+            )}
+          >
+            {children}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
       {khung.hoiBoThayDoi}

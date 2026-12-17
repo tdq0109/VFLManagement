@@ -82,9 +82,11 @@ interface TableProps extends HTMLAttributes<HTMLTableElement> {
   dinhCotDau?: boolean;
   /** Điện thoại (<768px): mỗi dòng thành một thẻ. Mặc định bật; `false` cho bảng lưới / ma trận. */
   theTrenDienThoai?: boolean;
+  /** Lớp thêm cho khung cuộn bọc bảng — vd. bảng lấp đầy một cửa sổ: `h-full max-h-none`. */
+  khungClassName?: string;
 }
 
-export function Table({ className, dinhTieuDe, dinhCotDau, theTrenDienThoai = true, ...props }: TableProps) {
+export function Table({ className, dinhTieuDe, dinhCotDau, theTrenDienThoai = true, khungClassName, ...props }: TableProps) {
   const ref = useRef<HTMLTableElement>(null);
   useEffect(() => {
     const bang = ref.current;
@@ -103,6 +105,7 @@ export function Table({ className, dinhTieuDe, dinhCotDau, theTrenDienThoai = tr
         'w-full overflow-x-auto',
         /* Điện thoại: cả trang cuộn, không lồng thêm khung cuộn dọc trong bảng. */
         dinhTieuDe && 'max-h-[calc(100dvh-12rem)] overflow-y-auto max-md:max-h-none',
+        khungClassName,
       )}
     >
       <table

@@ -50,6 +50,10 @@ public class User {
     @Column(name = "is_platform_admin", nullable = false)
     private Boolean isPlatformAdmin;
 
+    /** V87: set = shared desk account of this club, never linked to an employee. */
+    @Column(name = "desk_branch_id")
+    private Long deskBranchId;
+
     @Column(name = "last_login_at")
     private OffsetDateTime lastLoginAt;
 
