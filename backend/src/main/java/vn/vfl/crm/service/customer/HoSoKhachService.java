@@ -205,9 +205,9 @@ public class HoSoKhachService {
      * @return [old, new] masked for change history, or null when nothing changed
      */
     public String[] ganCccd(Customer k, String nhap, String lyDo, String truong, String truongLyDo) {
-        String so = nhap == null ? "" : nhap.replaceAll("[\\s.\\-]", "");
-        if (so.isEmpty()) return null;
-        if (!so.matches("\\d{12}")) throw ProblemException.field(400, "CCCD chưa hợp lệ.", truong, "CCCD gồm 12 chữ số.");
+        String so = normalizeIdNumber(nhap);
+        if (so == null) return null;
+        if (!isValidIdNumber(so)) throw ProblemException.field(400, "CCCD / hộ chiếu chưa hợp lệ.", truong, MSG_ID_NUMBER);
         String cu = cccd(k);
         if (so.equals(cu)) return null;
         if (cu != null && trimToNull(lyDo) == null) {
@@ -225,7 +225,31 @@ public class HoSoKhachService {
         }
         k.setIdentityNumberEncrypted(pii.maHoa(so));
         k.setIdentityLookupHash(bam);
-        return new String[]{cu == null ? null : "••••" + cu.substring(cu.length() - 4), "••••" + so.substring(8)};
+        return new String[]{cu == null ? null : "••••" + cu.substring(cu.length() - 4), "••••" + so.substring(so.length() - 4)};
+    }
+
+    public static final String MSG_ID_NUMBER = "Số CCCD / hộ chiếu chỉ gồm chữ và số, 6–20 ký tự.";
+
+    /** ID number as stored: no spaces, dots or dashes, upper case (passports carry letters). Blank → null. */
+    public static String normalizeIdNumber(String input) {
+        if (input == null) return null;
+        String s = input.replaceAll("[\\s.\\-]", "").toUpperCase(java.util.Locale.ROOT);
+        return s.isEmpty() ? null : s;
+    }
+
+    /** A CCCD (12 digits), an old ID card (9 digits) or a passport number: letters and digits, 6–20 characters. */
+    public static boolean isValidIdNumber(String normalized) {
+        return normalized != null && normalized.matches("[A-Z0-9]{6,20}");
+    }
+
+    /** Active customer of the tenant holding this ID number, or null. */
+    public Customer findByIdNumber(Long tenantId, String input) {
+        String so = normalizeIdNumber(input);
+        if (!isValidIdNumber(so)) return null;
+        return em.createQuery("select c from Customer c where c.tenant.id = :t and c.identityLookupHash = :h "
+                        + "and c.archivedAt is null order by c.id", Customer.class)
+                .setParameter("t", tenantId).setParameter("h", pii.bam(so))
+                .setMaxResults(1).getResultStream().findFirst().orElse(null);
     }
 
     /* ════════════════════════ SYS-01 — trùng SĐT ════════════════════════ */

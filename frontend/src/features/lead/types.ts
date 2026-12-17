@@ -649,7 +649,7 @@ export interface HoSoInput {
   lyDoSua?: string;
   /** customers.address. Không gửi = giữ nguyên; chuỗi rỗng = xoá. */
   diaChi?: string;
-  /** Số CCCD 12 số; bỏ trống = giữ nguyên. Lưu mã hoá. */
+  /** Số CCCD hoặc hộ chiếu; bỏ trống = giữ nguyên. Lưu mã hoá. */
   cccd?: string;
   /** Ngày cấp CCCD, yyyy-MM-dd. Chuỗi rỗng = xoá; không gửi = giữ nguyên. */
   ngayCapCccd?: string;

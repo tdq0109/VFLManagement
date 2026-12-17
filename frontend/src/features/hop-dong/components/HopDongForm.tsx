@@ -505,7 +505,6 @@ export function HopDongForm({
               <input
                 id={`${uid}-km-cccd`}
                 className="field"
-                inputMode="numeric"
                 maxLength={20}
                 value={khachMoi.cccd ?? ''}
                 onChange={(e) => datKhachMoi('cccd', e.target.value)}

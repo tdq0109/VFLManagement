@@ -322,9 +322,8 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
           <input
             id="hs-cccd"
             className="field tabular-nums"
-            inputMode="numeric"
             autoComplete="off"
-            maxLength={15}
+            maxLength={20}
             value={cccd}
             onChange={(e) => setCccd(e.target.value)}
           />
