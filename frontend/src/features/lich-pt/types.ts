@@ -189,7 +189,7 @@ export interface HoiVienTapThuParams {
   chuaDung?: boolean;
 }
 
-export type LoaiBuoi = 'goi' | 'tang' | 'f0' | 'fa';
+export type LoaiBuoi = 'goi' | 'tang' | 'foc' | 'f0' | 'fa';
 
 export interface Khoang {
   hlvId: string;
@@ -382,4 +382,37 @@ export interface RatingsReport {
   canReadReviews: boolean;
   coaches: CoachRatingSummary[];
   reviews: Paged<SessionReview>;
+}
+
+/* FOC (V90): company-gifted PT package. Granting / adjusting needs PT_FOC_GRANT at the club. */
+export interface FocGrant {
+  id: string;
+  membershipId: string;
+  membershipNo: string;
+  customerId: string;
+  branchId: string;
+  branchName: string;
+  /** Current total sessions. */
+  sessions: number;
+  used: number;
+  reserved: number;
+  available: number;
+  status: string;
+  validUntil: string | null;
+  reason: string;
+  grantedByName: string | null;
+  grantedAt: string;
+  canManage: boolean;
+}
+
+export interface FocGrantInput {
+  customerId: string;
+  branchId: string;
+  sessions: number;
+  reason: string;
+}
+
+export interface FocAdjustInput {
+  sessions: number;
+  reason: string;
 }
