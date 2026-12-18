@@ -376,6 +376,8 @@ export const keys = {
        Các khoá con nằm dưới cùng tiền tố nên `all` quét hết. */
     all: ['tong-quan'] as const,
     xem: (params: object) => ['tong-quan', 'xem', params] as const,
+    /** Operations / Sales tabs (bug log rows 42/43). */
+    roleReport: (kind: string, params: object) => ['tong-quan', 'role-report', kind, params] as const,
   },
 } as const;
 
