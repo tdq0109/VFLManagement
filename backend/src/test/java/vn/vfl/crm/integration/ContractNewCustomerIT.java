@@ -165,6 +165,49 @@ class ContractNewCustomerIT {
     }
 
     @Test
+    @DisplayName("under 18: the contract is made, the guardian is listed as missing and the lead's Sale gets a task")
+    void underAgeIsNotRefused() throws Exception {
+        var req = yeuCau("Bé Mười Lăm", "0914000015");
+        req.getNewCustomer().setDateOfBirth(
+                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusYears(15));
+        var hd = commandService.tao(req, null);
+        long khach = Long.parseLong(hd.customerId());
+        assertThat(hd.thongTinKhachThieu()).contains("người giám hộ");
+
+        String task = "SELECT count(*) FROM lead_tasks t JOIN leads l ON l.id = t.lead_id WHERE l.customer_id = " + khach
+                + " AND t.status = 'open' AND t.title = '"
+                + vn.vfl.crm.service.customer.HoSoKhachService.GUARDIAN_TASK_TITLE + "'";
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, task)).as("reminder in the Sale's tasks").isEqualTo("1");
+            st.executeUpdate("UPDATE customers SET guardian_name = 'Nguyễn Thị Mẹ' WHERE id = " + khach);
+        }
+        assertThat(queryService.detail(Long.parseLong(hd.id())).thongTinKhachThieu())
+                .as("guardian added: no longer missing").doesNotContain("người giám hộ");
+    }
+
+    @Test
+    @DisplayName("new customer under 18 with the guardian typed in the contract form: stored on the profile, no task")
+    void underAgeWithGuardian() throws Exception {
+        var req = yeuCau("Bé Có Giám Hộ", "0914000017");
+        req.getNewCustomer().setDateOfBirth(
+                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusYears(12));
+        req.getNewCustomer().setGuardianName("Trần Văn Bố");
+        req.getNewCustomer().setGuardianPhone("+84 912 000 018");
+        req.getNewCustomer().setGuardianIdNumber("gd 777888");
+        req.getNewCustomer().setGuardianRelation("Bố");
+        var hd = commandService.tao(req, null);
+        long khach = Long.parseLong(hd.customerId());
+        assertThat(hd.thongTinKhachThieu()).doesNotContain("người giám hộ");
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            assertThat(chuoi(st, "SELECT guardian_name || '|' || guardian_phone || '|' || guardian_relation"
+                    + " || '|' || (guardian_id_number_encrypted IS NOT NULL) FROM customers WHERE id = " + khach))
+                    .isEqualTo("Trần Văn Bố|+84912000018|Bố|true");
+            assertThat(chuoi(st, "SELECT count(*) FROM lead_tasks t JOIN leads l ON l.id = t.lead_id"
+                    + " WHERE l.customer_id = " + khach)).as("no reminder").isEqualTo("0");
+        }
+    }
+
+    @Test
     @DisplayName("Family: khách mới + người đi kèm CHƯA có hồ sơ → tạo hồ sơ cho cả hai, đủ chỗ ngồi")
     void familyNguoiMoi() throws Exception {
         var req = yeuCau("Bố Mới", "0914000001");
@@ -393,7 +436,9 @@ class ContractNewCustomerIT {
                 doiCccd(dongGhi(13, "Khách Hộ Chiếu", "0902000013", "HD-GHI-13", "PAY FULL", "800000", ngay, tenSale), "GD 472336"),
                 doiCccd(dongGhi(14, "Khách Hộ Chiếu", "0902000013", "HD-GHI-14", "PAY FULL", "800000", ngay, tenSale), "GD472336"),
                 dongGhi(15, "Người Chung Số", "0902000013", "HD-GHI-15", "PAY FULL", "800000", ngay, tenSale),
-                doiCccd(dongGhi(16, "Tên Ghi Khác", "0902000016", "HD-GHI-16", "PAY FULL", "800000", ngay, tenSale), "012 345 678 901"));
+                doiCccd(dongGhi(16, "Tên Ghi Khác", "0902000016", "HD-GHI-16", "PAY FULL", "800000", ngay, tenSale), "012 345 678 901"),
+                // 18/12/2026: a deposit with no completion row still activates the package.
+                dongGhi(17, "Khách Chỉ Cọc", "0902000017", "ĐẶT CỌC", "ĐẶT CỌC", "300000", ngay, tenSale));
         // The deposit and its completion share the start date (the sale date differs).
         rows = new java.util.ArrayList<>(rows);
         rows.set(2, doiNgayBatDau(rows.get(2), ngay));
@@ -429,12 +474,13 @@ class ContractNewCustomerIT {
                         + "=" + g.status())
                 .containsExactlyInAnyOrder("HD-GHI-1=created", "HD-GHI-3=created", daCo + "=kept", "HD-GHI-5=created",
                         "retail[6]=created", "HD-GHI-10=created", "HD-GHI-11=created", "HD-GHI-12=created",
-                        "HD-GHI-13=created", "HD-GHI-14=created", "HD-GHI-15=created", "HD-GHI-16=created");
+                        "HD-GHI-13=created", "HD-GHI-14=created", "HD-GHI-15=created", "HD-GHI-16=created",
+                        "deposit[17]=created");
         assertThat(kq.batchId()).as("the import is kept in the history").isNotNull();
         var lichSu = importHistory.list(world.branch1(TENANT), 1, 20);
         assertThat(lichSu.items()).first().satisfies(x -> {
             assertThat(x.fileName()).isEqualTo("doanh-so.xlsx");
-            assertThat(x.created()).isEqualTo(11);
+            assertThat(x.created()).isEqualTo(12);
         });
         var chiTiet = importHistory.detail(Long.valueOf(kq.batchId()));
         assertThat(chiTiet.rows()).hasSize(rows.size());
@@ -497,6 +543,11 @@ class ContractNewCustomerIT {
                     .isNotEqualTo("HD-GHI-15=" + k13);
             assertThat(chuoi(st, khach + "'HD-GHI-16'")).as("known ID number: the package goes to that customer")
                     .isEqualTo("HD-GHI-16=" + khachTrung);
+            assertThat(chuoi(st, "SELECT c.workflow_status || '|' || (SELECT string_agg(m.status, ',') FROM memberships m"
+                    + " JOIN order_items i ON i.id = m.order_item_id WHERE i.order_id = o.id)"
+                    + " FROM contracts c JOIN orders o ON o.id = c.order_id JOIN customers k ON k.id = o.customer_id"
+                    + " WHERE k.phone = '0902000017'"))
+                    .as("deposit only: package active, balance left to collect").isEqualTo("completed|active");
         }
 
         long khachMot;

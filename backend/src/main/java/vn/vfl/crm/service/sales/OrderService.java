@@ -407,11 +407,6 @@ public class OrderService {
                     .orElseThrow(() -> new FieldValidationException(
                             "items[" + lineIndex + "].participants[" + participantIndex + "].customerId",
                             "Khách hàng không tồn tại hoặc đã lưu trữ"));
-            /* SYS-08: người dùng gói dưới 18 tuổi phải có người giám hộ (hợp đồng). */
-            if (item.getOrder() != null && "contract".equals(item.getOrder().getChannel())) {
-                hoSoKhach.kiemTraNguoiDung(customer,
-                        "items[" + lineIndex + "].participants[" + participantIndex + "].customerId");
-            }
             orderItemParticipantRepository.save(OrderItemParticipant.builder()
                     .tenant(tenant)
                     .orderItem(item)
@@ -454,8 +449,8 @@ public class OrderService {
     }
 
     /**
-     * SYS-08 / SYS-11: người trả tiền của hợp đồng phải là hồ sơ đang dùng và đủ 18 tuổi
-     * (GUARDIAN_REQUIRED). Bán lẻ ở quầy (pos) chỉ chặn hồ sơ đã ngừng dùng.
+     * SYS-11: người trả tiền của hợp đồng phải là hồ sơ đang dùng. Dưới 18 tuổi không còn bị chặn (18/12/2026).
+     * Bán lẻ ở quầy (pos) chỉ chặn hồ sơ đã ngừng dùng.
      */
     private void kiemTraNguoiTraTien(Long tenantId, CreateOrderRequest req) {
         if ("contract".equals(kenhHopLe(req.getChannel()))) {

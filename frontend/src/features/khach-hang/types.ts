@@ -141,11 +141,14 @@ export interface DongDongY {
 }
 
 export interface GiamHo {
-  id: string;
-  maKhach: string;
+  /** Set when the guardian is a linked customer profile; absent for details typed on this profile (V93). */
+  id?: string;
+  maKhach?: string;
   hoTen: string;
   soDienThoai?: string;
   quanHe?: string;
+  /** Last 4 characters of the typed guardian ID / passport number. */
+  cccdCuoi4?: string;
 }
 
 export interface NgungDung {
@@ -178,9 +181,13 @@ export interface GhiDongYInput {
 }
 
 export interface GanGiamHoInput {
-  /** Trống = bỏ liên kết. */
+  /** Link a customer profile as guardian. Empty with no hoTen = remove the guardian. */
   nguoiGiamHoId?: string;
   quanHe?: string;
+  /** Guardian typed on this profile (18/12/2026). cccd blank keeps the stored number. */
+  hoTen?: string;
+  soDienThoai?: string;
+  cccd?: string;
 }
 
 export interface NgungDungInput {

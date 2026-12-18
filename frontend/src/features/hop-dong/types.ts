@@ -359,6 +359,11 @@ export interface KhachMoiInput {
   cccd?: string;
   /** Ngày cấp CCCD, yyyy-MM-dd. */
   ngayCapCccd?: string;
+  /** Guardian of a customer under 18 (18/12/2026), all optional. */
+  giamHoHoTen?: string;
+  giamHoQuanHe?: string;
+  giamHoSdt?: string;
+  giamHoCccd?: string;
   /** Nguồn khách (lead) — bắt buộc, lead luôn có nguồn. */
   nguonId: string;
   nguonChiTietId?: string;

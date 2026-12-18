@@ -215,6 +215,11 @@ public class HopDongCommandService {
         }
 
         auditService.log("Contract", c.getId(), "CREATE", null, c.getContractNo());
+        /* 18/12/2026: under 18 is no longer refused — the Sale of the lead gets a task to add the guardian. */
+        var benB = customerRepository.findByTenantIdAndId(tenantId, req.getCustomerId()).orElse(null);
+        if (vn.vfl.crm.service.customer.HoSoKhachService.needsGuardian(benB)) {
+            hoSoKhach.remindGuardian(o.getLead(), principal.getUserId());
+        }
         // ĐIỂM MÓC ĐỢT C — ORD-01: giảm tay vượt hạn mức thì lập yêu cầu duyệt (c_donhang).
         duyetGiamTay.sauKhiLuuBaoGia(o, c.getId(), principal.getUserId());
         return queryService.detail(c.getId());
@@ -657,6 +662,26 @@ public class HopDongCommandService {
     }
 
     /**
+     * 18/12/2026: an imported contract left "awaiting payment" by an earlier import (deposit only, below the
+     * activation threshold) gets its packages granted and activated now; the balance stays to collect.
+     * Returns false when the contract is not such a contract.
+     */
+    @Transactional
+    public boolean kichHoatHopDongNhap(Long contractId) {
+        TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
+        Contract c = nap(contractId, principal);
+        if (!ContractWorkflow.AWAITING_PAYMENT.equals(c.getWorkflowStatus()) || c.getSignedAt() == null) return false;
+        boolean imported = ((Number) em.createNativeQuery("""
+                        select count(*) from audit_logs where tenant_id = :t and entity_type = 'Contract'
+                           and entity_id = :id and action = 'IMPORT_FROM_SHEET'""")
+                .setParameter("t", principal.getActiveTenantId()).setParameter("id", contractId)
+                .getSingleResult()).longValue() > 0;
+        if (!imported) return false;
+        confirmationService.xacNhanTuLenhNhap(contractId, "nhap:" + contractId);
+        return true;
+    }
+
+    /**
      * Người thu có {@code PAYMENT_CONFIRM} tại CLB bán → xác nhận ngay trong cùng giao dịch (SRS v2.2:
      * "sale / thu ngân xác nhận, cuối tháng kế toán đối soát — không chờ kế toán").
      */
@@ -862,6 +887,12 @@ public class HopDongCommandService {
         customerService.completeNewCustomer(customerId, req.getBranchId(), moi.getEmail(),
                 moi.getDateOfBirth(), moi.getGender(), moi.getAddress(), moi.getCccd(),
                 moi.getNgayCapCccd(), moi.getNotes());
+        if (moi.getGuardianName() != null && !moi.getGuardianName().isBlank()) {
+            var kh = em.find(vn.vfl.crm.entity.customer.Customer.class, customerId);
+            hoSoKhach.setGuardianDetails(kh, moi.getGuardianName(), moi.getGuardianPhone(), moi.getGuardianIdNumber(),
+                    moi.getGuardianRelation(), "newCustomer.guardianName", "newCustomer.guardianPhone",
+                    "newCustomer.guardianIdNumber", "newCustomer.guardianRelation");
+        }
 
         req.setCustomerId(customerId);
         req.setLeadId(Long.valueOf(lead.id()));

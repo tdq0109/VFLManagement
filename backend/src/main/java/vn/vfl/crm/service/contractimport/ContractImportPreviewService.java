@@ -217,6 +217,10 @@ public class ContractImportPreviewService {
         /* 16/12/2026: a contract needs a seller (the write refuses one without), so none is an error here. */
         addSellers(d, ctx, true);
         if (date(r.dateOfBirth()) == null && !blank(r.dateOfBirth())) d.warn("dateOfBirth", "Ngày sinh không đọc được — bỏ qua.");
+        /* 18/12/2026: under 18 still imports; the guardian is added afterwards (reminder task, contract detail). */
+        if (d.customer != null && underAgeWithoutGuardian(d.customer, date(r.dateOfBirth()))) {
+            d.warn("dateOfBirth", "Khách dưới 18 tuổi — vẫn nhập được; nhập xong bổ sung người giám hộ ở hồ sơ khách.");
+        }
         return d;
     }
 
@@ -304,7 +308,7 @@ public class ContractImportPreviewService {
                     d.contractNo = c.contractNo;
                 } else {
                     d.groupKey = "COC:" + d.row.rowNo();
-                    d.warn("paymentStatus", "Chỉ có tiền cọc, không thấy dòng HOÀN THIỆN HỢP ĐỒNG: hợp đồng thu một phần, chưa kích hoạt.");
+                    d.warn("paymentStatus", "Chỉ có tiền cọc, không thấy dòng HOÀN THIỆN HỢP ĐỒNG: gói vẫn kích hoạt, phần còn lại thu tiếp trên màn Hợp đồng.");
                 }
             } else {
                 d.groupKey = "HD:" + d.contractNo.toUpperCase(Locale.ROOT);
@@ -420,7 +424,12 @@ public class ContractImportPreviewService {
                     field("Ngày bắt đầu", sysStart, iso(first.row.startOn())),
                     field("Người bán", (String) f[8], fileSellers));
             Duplicate dup = new Duplicate(String.valueOf(f[0]), (String) f[1], (String) f[2], fields);
-            for (Draft d : group) d.duplicate = dup;
+            for (Draft d : group) {
+                d.duplicate = dup;
+                if ("awaiting_payment".equals(dup.status())) {
+                    d.warn("contractNo", "Hợp đồng này đã nhập trước, còn chờ thu tiền — nhập lần này sẽ kích hoạt gói.");
+                }
+            }
         }
     }
 
@@ -701,6 +710,16 @@ public class ContractImportPreviewService {
 
     static boolean blank(String s) {
         return s == null || s.isBlank();
+    }
+
+    /** New customer: the sheet's date of birth. Existing customer: their profile (date of birth, guardian). */
+    private boolean underAgeWithoutGuardian(Customer k, LocalDate sheetDob) {
+        if (k.isNew() || k.id() == null) {
+            Integer age = vn.vfl.crm.service.customer.HoSoKhachService.tuoi(sheetDob);
+            return age != null && age < vn.vfl.crm.service.customer.HoSoKhachService.TUOI_TRUONG_THANH;
+        }
+        var c = em.find(vn.vfl.crm.entity.customer.Customer.class, Long.valueOf(k.id()));
+        return vn.vfl.crm.service.customer.HoSoKhachService.needsGuardian(c);
     }
 
     static LocalDate date(String iso) {

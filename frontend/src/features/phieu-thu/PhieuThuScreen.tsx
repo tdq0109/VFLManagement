@@ -3,7 +3,7 @@
 import { useDebouncedValue } from '@/lib/hooks/useDebouncedValue';
 import { useOTimUrl, useTrangThaiUrl } from '@/lib/hooks/useTrangThaiUrl';
 import { useId, useMemo, useRef, useState } from 'react';
-import { Pencil, Plus, Printer, X, XCircle } from 'lucide-react';
+import { Eye, Pencil, Plus, Printer, X, XCircle } from 'lucide-react';
 import { Button, Card, Drawer, FormField, GioInput, HopThoai, MoneyInput, NgayInput, Pagination, Pill, QueryState, Table, Td, Th, ThanhLoc, toast, VungNhap } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -787,6 +787,14 @@ function ChiTietPhieu({ id, onDong }: { id: string | null; onDong: () => void })
             </dl>
 
             <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+              {/* 18/12/2026: view the receipt PDF without counting a print (anyone who can open the receipt). */}
+              <Button
+                variant={inDuoc && p.trangThai !== 'da-huy' ? 'ghost' : 'primary'}
+                onClick={() => void moPdf(() => phieuThuApi.pdf(p.id)).catch(() => toast.error(t('phieuThu.khongMoPdf')))}
+              >
+                <Eye className="h-4 w-4" aria-hidden />
+                {t('phieuThu.xemPhieu')}
+              </Button>
               {inDuoc && p.trangThai !== 'da-huy' ? (
                 <Button onClick={bamIn} disabled={inPhieu.isPending}>
                   <Printer className="h-4 w-4" aria-hidden />

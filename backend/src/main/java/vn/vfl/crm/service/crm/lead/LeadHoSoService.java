@@ -29,9 +29,12 @@ public class LeadHoSoService {
     private final LeadHoSoMoRong hoSo;
     private final LeadLichSu lichSu;
     private final LeadEventLog events;
+    private final vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach;
 
     public LeadHoSoService(LeadActorResolver actors, LeadQueryService query, LeadHoSoMoRong hoSo,
-                           LeadLichSu lichSu, LeadEventLog events) {
+                           LeadLichSu lichSu, LeadEventLog events,
+                           vn.vfl.crm.service.customer.HoSoKhachService hoSoKhach) {
+        this.hoSoKhach = hoSoKhach;
         this.actors = actors;
         this.query = query;
         this.hoSo = hoSo;
@@ -54,6 +57,7 @@ public class LeadHoSoService {
         em.lock(khach, LockModeType.PESSIMISTIC_WRITE);
 
         Map<String, String[]> doi = hoSo.ap(khach, in.giaTri(), in.khongApDung());
+        hoSoKhach.closeGuardianReminders(khach);
         if (!doi.isEmpty()) {
             lichSu.ghi(actor, lead, "lead.hoSoMoRong", doi);
             events.write(actor, lead, "ho-so", "lead.sk.hoSoMoRong", Map.of("soO", doi.size()), null);

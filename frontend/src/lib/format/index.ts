@@ -9,6 +9,9 @@ export {
   mondayOf,
   monthBounds,
   addDays,
+  ageOn,
+  isUnderAge,
+  ADULT_AGE,
   type DateInput,
 } from './date';
 export { normalize, initials, maskPhone } from './text';
