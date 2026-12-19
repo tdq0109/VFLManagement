@@ -85,3 +85,19 @@ export function addDays(date: Date, days: number): Date {
   d.setDate(d.getDate() + days);
   return d;
 }
+
+/** Full years at today for a date of birth; null when empty / unreadable. */
+export function ageOn(birth: DateInput | null | undefined, today: Date = new Date()): number | null {
+  const d = birth == null ? null : asDate(birth);
+  if (!d) return null;
+  let age = today.getFullYear() - d.getFullYear();
+  if (today.getMonth() < d.getMonth() || (today.getMonth() === d.getMonth() && today.getDate() < d.getDate())) age -= 1;
+  return age;
+}
+
+/** Under 18 at today, by date of birth (null / unreadable → false). */
+export const ADULT_AGE = 18;
+export function isUnderAge(birth: DateInput | null | undefined): boolean {
+  const age = ageOn(birth);
+  return age !== null && age < ADULT_AGE;
+}

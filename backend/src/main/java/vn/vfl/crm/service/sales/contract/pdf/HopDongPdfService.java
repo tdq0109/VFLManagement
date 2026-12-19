@@ -345,7 +345,7 @@ public class HopDongPdfService {
     /** Party B from the live customer record. */
     private NoiDungHopDong.BenB dungBenB(Customer kh) {
         if (kh == null) {
-            return new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null, null, null, null, null);
+            return new NoiDungHopDong.BenB("—", null, null, null, null, null, null, null, null, null, null, null, null);
         }
         return new NoiDungHopDong.BenB(
                 kh.getFullName(),
@@ -360,7 +360,20 @@ public class HopDongPdfService {
                 trim(kh.getEmergencyContactName()),
                 trim(kh.getEmergencyContactPhone()),
                 pii.giaiMa(kh.getIdentityNumberEncrypted()),
-                hoSoKhach.ngayCapCccd(kh) == null ? null : hoSoKhach.ngayCapCccd(kh).format(NGAY));
+                hoSoKhach.ngayCapCccd(kh) == null ? null : hoSoKhach.ngayCapCccd(kh).format(NGAY),
+                nguoiGiamHo(kh));
+    }
+
+    /** "Name (relation) · phone · CCCD/Hộ chiếu: number" of the guardian; null when none. */
+    private String nguoiGiamHo(Customer kh) {
+        var gh = hoSoKhach.guardianView(kh);
+        if (gh == null) return null;
+        StringBuilder sb = new StringBuilder(gh.hoTen());
+        if (gh.quanHe() != null && !gh.quanHe().isBlank()) sb.append(" (").append(gh.quanHe().trim()).append(')');
+        if (gh.soDienThoai() != null && !gh.soDienThoai().isBlank()) sb.append(" · ").append(gh.soDienThoai().trim());
+        String so = hoSoKhach.guardianIdNumber(kh);
+        if (so != null) sb.append(" · CCCD/Hộ chiếu: ").append(so);
+        return sb.toString();
     }
 
     NoiDungHopDong dungNoiDung(Contract c) {

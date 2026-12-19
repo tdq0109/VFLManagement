@@ -85,7 +85,10 @@ public class ContractImportService {
             }
             try {
                 if (first.duplicate != null) {
-                    out.add("file".equals(duplicates.get(no)) ? writer.applySellers(g, sellers)
+                    GroupResult activated = "awaiting_payment".equals(first.duplicate.status())
+                            ? writer.activateEarlier(g) : null;
+                    if ("file".equals(duplicates.get(no))) out.add(writer.applySellers(g, sellers));
+                    else out.add(activated != null ? activated
                             : result(g, "kept", first.duplicate.contractId(), "Giữ bản trong hệ thống."));
                     continue;
                 }

@@ -98,6 +98,20 @@ jobs:
       # Test cần DB bị bỏ qua (gắn @RequiresTestDatabase) — không bao giờ nối vào Supabase.
       - name: Build & unit test
         run: ./mvnw -B -ntp verify
+      # deploy.sh chạy migration production bằng đúng lệnh này trong ảnh backend. Thiếu MIGRATE_* thì lớp
+      # trả mã 2 — ra mã khác nghĩa là jar không khởi chạy được SchemaMigrationRunner.
+      - name: Jar khởi chạy được SchemaMigrationRunner
+        run: |
+          jar=
+          for f in target/crm-*.jar; do case $f in *-plain.jar) ;; *) jar=$f ;; esac; done
+          test -n "$jar"
+          set +e
+          java -cp "$jar" -Dloader.main=vn.vfl.crm.migration.SchemaMigrationRunner \
+            org.springframework.boot.loader.launch.PropertiesLauncher pending
+          code=$?
+          set -e
+          echo "exit code $code"
+          test "$code" -eq 2
       - name: Lưu báo cáo test khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
@@ -377,8 +391,10 @@ jobs:
     # Environment "production": đặt secrets ở đây và (tuỳ chọn) bắt người duyệt trước khi deploy.
     environment:
       name: production
+    # Production và bản test chạy trên CÙNG VPS: chung một hàng đợi. Chạy song song thì bản test
+    # dọn mất ảnh production cần để quay lui và ghi đè phiên đăng nhập ghcr.io (sự cố 19/12/2026).
     concurrency:
-      group: deploy-production
+      group: deploy-vps
       cancel-in-progress: false
     permissions:
       contents: read
@@ -480,8 +496,10 @@ jobs:
     environment:
       name: test
       url: https://test.vfl.vn
+    # Production và bản test chạy trên CÙNG VPS: chung một hàng đợi. Chạy song song thì bản test
+    # dọn mất ảnh production cần để quay lui và ghi đè phiên đăng nhập ghcr.io (sự cố 19/12/2026).
     concurrency:
-      group: deploy-test
+      group: deploy-vps
       cancel-in-progress: false
     permissions:
       contents: read

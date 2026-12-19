@@ -43,8 +43,8 @@ import java.util.Set;
  *       dùng): đổi tên tạo yêu cầu, Quản lý CLB duyệt. SĐT, ngày sinh, email, địa chỉ đang có giá
  *       trị mà bị đổi thì bắt buộc lý do ({@value #MA_LY_DO}); điền ô đang trống thì không cần.</li>
  *   <li><b>SYS-07</b> Đồng ý dữ liệu / tiếp thị: mỗi lần đổi một dòng, không sửa.</li>
- *   <li><b>SYS-08</b> Dưới 18 tuổi gắn người giám hộ; không lập hợp đồng với người trả tiền dưới
- *       18 tuổi ({@value #MA_GIAM_HO}).</li>
+ *   <li><b>SYS-08</b> Dưới 18 tuổi cần người giám hộ. Since 18/12/2026 nothing is refused: the contract is
+ *       made, and a missing guardian is listed among the details still to add (contract, profile, tasks).</li>
  *   <li><b>SYS-10</b> Khách ngoài phạm vi chỉ hiện họ tên và SĐT che một phần.</li>
  *   <li><b>SYS-11</b> Ngừng dùng hồ sơ trùng (dùng {@code archived_at}); còn gói đang hiệu lực /
  *       tạm khoá / chờ kích hoạt thì không ngừng được ({@value #MA_CON_GOI}).</li>
@@ -62,7 +62,6 @@ public class HoSoKhachService {
     public static final String MA_TRUNG = "DUPLICATE_PHONE_WARNING";
     public static final String MA_KHOA_TEN = "NAME_LOCKED_NEEDS_APPROVAL";
     public static final String MA_LY_DO = "REASON_REQUIRED";
-    public static final String MA_GIAM_HO = "GUARDIAN_REQUIRED";
     public static final String MA_CON_GOI = "CUSTOMER_HAS_ACTIVE_PACKAGE";
     public static final String MA_NGUNG_DUNG = "CUSTOMER_DEACTIVATED";
 
@@ -112,6 +111,7 @@ public class HoSoKhachService {
         if (trimToNull(k.getAddress()) == null) thieu.add("địa chỉ");
         if (cccd(k) == null) thieu.add("số CCCD");
         if (ngayCapCccd(k) == null) thieu.add("ngày cấp CCCD");
+        if (needsGuardian(k)) thieu.add("người giám hộ");
         return thieu;
     }
 
@@ -582,9 +582,10 @@ public class HoSoKhachService {
         Long tenantId = khach.getTenant().getId();
         Long giamHoId = parseId(in.nguoiGiamHoId());
         Long cu = khach.getGuardianCustomerId();
+        String tenCu = khach.getGuardianName();
         if (giamHoId == null) {
             khach.setGuardianCustomerId(null);
-            khach.setGuardianRelation(null);
+            setGuardianDetails(khach, in.hoTen(), in.soDienThoai(), in.cccd(), in.quanHe());
         } else {
             if (giamHoId.equals(khachId)) {
                 throw loiTruong("nguoiGiamHoId", "Người giám hộ phải là người khác.");
@@ -599,17 +600,23 @@ public class HoSoKhachService {
             if (quanHe != null && quanHe.length() > 30) throw loiTruong("quanHe", "Quan hệ tối đa 30 ký tự.");
             khach.setGuardianCustomerId(giamHoId);
             khach.setGuardianRelation(quanHe);
+            setGuardianDetails(khach, null, null, null, quanHe);
         }
-        audit.log("Customer", khachId, "GUARDIAN_SET",
-                cu == null ? null : Map.of("guardianCustomerId", cu),
-                giamHoId == null ? null : Map.of("guardianCustomerId", giamHoId));
+        java.util.Map<String, Object> truoc = new java.util.LinkedHashMap<>();
+        if (cu != null) truoc.put("guardianCustomerId", cu);
+        if (tenCu != null) truoc.put("guardianName", tenCu);
+        java.util.Map<String, Object> sau = new java.util.LinkedHashMap<>();
+        if (giamHoId != null) sau.put("guardianCustomerId", giamHoId);
+        if (khach.getGuardianName() != null) sau.put("guardianName", khach.getGuardianName());
+        audit.log("Customer", khachId, "GUARDIAN_SET", truoc.isEmpty() ? null : truoc, sau.isEmpty() ? null : sau);
+        closeGuardianReminders(khach);
         em.flush();
         return hoSoSrs(khach);
     }
 
     /**
-     * Người trả tiền của HỢP ĐỒNG: không ngừng dùng, đủ 18 tuổi (khi biết ngày sinh). AC-007.
-     * Người dùng gói dưới 18 tuổi phải có người giám hộ.
+     * Người trả tiền của HỢP ĐỒNG: không ngừng dùng. 18/12/2026: dưới 18 tuổi không còn bị chặn — thiếu người giám
+     * hộ được nhắc ở {@link #thieuThongTinHopDong} và hồ sơ khách.
      */
     public void kiemTraNguoiTraTien(Long tenantId, Long khachId, String truong) {
         Customer c = em.find(Customer.class, khachId);
@@ -620,17 +627,12 @@ public class HoSoKhachService {
             throw new ProblemException(409, "Hồ sơ khách đã ngừng dùng.",
                     Map.of(truong, List.of("Hồ sơ " + c.getCustomerCode() + " đã ngừng dùng, chọn hồ sơ đang dùng.")), MA_NGUNG_DUNG);
         }
-        if (duoi18(c)) {
-            throw new ProblemException(422, "Người dưới 18 tuổi không ký hợp đồng.",
-                    Map.of(truong, List.of(c.getFullName() + " chưa đủ 18 tuổi: người giám hộ là người trả tiền và ký hợp đồng.")),
-                    MA_GIAM_HO);
-        }
     }
 
     /**
      * Người đi kèm MỚI dưới 18 tuổi, tạo ngay lúc lập hợp đồng Family: chưa có hồ sơ nên không gắn giám hộ
-     * trước được — lấy người mua hợp đồng làm người giám hộ. Người mua chưa đủ 18 tuổi thì bỏ qua, để
-     * {@link #kiemTraNguoiDung} báo như cũ.
+     * trước được — lấy người mua hợp đồng làm người giám hộ. Người mua chưa đủ 18 tuổi thì bỏ qua: hồ sơ
+     * người đi kèm báo thiếu người giám hộ.
      */
     public void ganNguoiMuaLamGiamHo(Long khachId, Long nguoiMuaId) {
         if (nguoiMuaId == null || nguoiMuaId.equals(khachId)) return;
@@ -644,12 +646,118 @@ public class HoSoKhachService {
         em.flush();
     }
 
-    public void kiemTraNguoiDung(Customer c, String truong) {
-        if (duoi18(c) && c.getGuardianCustomerId() == null) {
-            throw new ProblemException(422, "Người dưới 18 tuổi cần người giám hộ.",
-                    Map.of(truong, List.of(c.getFullName() + " chưa đủ 18 tuổi: gắn người giám hộ ở hồ sơ khách trước.")),
-                    MA_GIAM_HO);
+    /** Has a guardian: a linked profile or typed details. */
+    public static boolean hasGuardian(Customer c) {
+        return c.getGuardianCustomerId() != null || c.getGuardianName() != null;
+    }
+
+    /** Under 18 (date of birth known) and no guardian yet: shown as a reminder, never refused. */
+    public static boolean needsGuardian(Customer c) {
+        return c != null && duoi18(c) && !hasGuardian(c);
+    }
+
+    /**
+     * Stores the guardian typed on the child's profile. Name blank → all typed details cleared. ID number blank
+     * keeps the stored one (the screen only shows its last 4 characters).
+     */
+    public void setGuardianDetails(Customer c, String hoTen, String soDienThoai, String cccd, String quanHe) {
+        setGuardianDetails(c, hoTen, soDienThoai, cccd, quanHe, "hoTen", "soDienThoai", "cccd", "quanHe");
+    }
+
+    /** Same, with the request's own field names for the errors (name, phone, ID number, relation). */
+    public void setGuardianDetails(Customer c, String hoTen, String soDienThoai, String cccd, String quanHe,
+                                   String fName, String fPhone, String fId, String fRelation) {
+        String ten = trimToNull(hoTen);
+        if (ten == null) {
+            c.setGuardianName(null);
+            c.setGuardianPhone(null);
+            c.setGuardianIdNumberEncrypted(null);
+            if (c.getGuardianCustomerId() == null) c.setGuardianRelation(null);
+            return;
         }
+        ProblemException.Errors errors = new ProblemException.Errors();
+        if (ten.length() > 150) errors.add(fName, "Họ tên tối đa 150 ký tự.");
+        String sdt = trimToNull(soDienThoai) == null ? null : vn.vfl.crm.service.crm.lead.LeadFlow.chuanHoaSdt(soDienThoai);
+        if (sdt != null && !vn.vfl.crm.service.crm.lead.LeadFlow.sdtHopLe(sdt)) {
+            errors.add(fPhone, "SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.");
+        }
+        String so = normalizeIdNumber(cccd);
+        if (so != null && !isValidIdNumber(so)) errors.add(fId, MSG_ID_NUMBER);
+        String qh = trimToNull(quanHe);
+        if (qh != null && qh.length() > 30) errors.add(fRelation, "Quan hệ tối đa 30 ký tự.");
+        errors.throwIfAny("Thông tin người giám hộ chưa hợp lệ.");
+        c.setGuardianName(ten);
+        c.setGuardianPhone(sdt);
+        if (so != null) c.setGuardianIdNumberEncrypted(pii.maHoa(so));
+        c.setGuardianRelation(qh);
+    }
+
+    /** Title of the lead task that reminds the seller to add the guardian (18/12/2026). */
+    public static final String GUARDIAN_TASK_TITLE = "Bổ sung thông tin người giám hộ (khách dưới 18 tuổi)";
+
+    /**
+     * After a contract for a customer under 18 with no guardian: a task on the lead for its Sale (else the
+     * contract's first seller), shown in their "Việc của tôi", due in 3 days. One open task per lead; closed by {@link #closeGuardianReminders}.
+     */
+    public void remindGuardian(vn.vfl.crm.entity.customer.Lead lead, Long sellerEmployeeId, Long userId) {
+        if (lead == null) return;
+        // The lead's Sale; a lead made from the contract form may have none, then the contract's seller.
+        vn.vfl.crm.entity.platform.Employee assignee = lead.getAssignedSale() != null ? lead.getAssignedSale()
+                : sellerEmployeeId == null ? null : em.getReference(vn.vfl.crm.entity.platform.Employee.class, sellerEmployeeId);
+        if (assignee == null) return;
+        Number open = (Number) em.createNativeQuery("select count(*) from lead_tasks where lead_id = :l "
+                        + "and status = 'open' and title = :t")
+                .setParameter("l", lead.getId()).setParameter("t", GUARDIAN_TASK_TITLE).getSingleResult();
+        if (open.longValue() > 0) return;
+        vn.vfl.crm.entity.platform.User by = userId == null ? null
+                : em.getReference(vn.vfl.crm.entity.platform.User.class, userId);
+        em.persist(vn.vfl.crm.entity.customer.LeadTask.builder()
+                .tenant(lead.getTenant())
+                .lead(lead)
+                .title(GUARDIAN_TASK_TITLE)
+                .note("Khách chưa đủ 18 tuổi, hợp đồng đã lập. Ghi họ tên, SĐT, CCCD và quan hệ của người giám hộ "
+                        + "ở hồ sơ khách (hoặc hồ sơ mở rộng của lead).")
+                .dueAt(OffsetDateTime.now().plusDays(3))
+                .assignedEmployee(assignee)
+                .status("open")
+                .createdBy(by)
+                .build());
+    }
+
+    /** The customer now has a guardian: their open reminder tasks are marked done. */
+    public void closeGuardianReminders(Customer c) {
+        if (c == null || !hasGuardian(c)) return;
+        em.createNativeQuery("""
+                        update lead_tasks set status = 'done', done_at = now(), updated_at = now()
+                         where status = 'open' and title = :t
+                           and lead_id in (select id from leads where customer_id = :k)""")
+                .setParameter("t", GUARDIAN_TASK_TITLE).setParameter("k", c.getId()).executeUpdate();
+    }
+
+    /** The guardian as shown on screens and printed on the contract; null when none. */
+    public HoSoKhachViews.GiamHo guardianView(Customer khach) {
+        if (khach == null) return null;
+        if (khach.getGuardianCustomerId() != null) {
+            Customer gh = em.find(Customer.class, khach.getGuardianCustomerId());
+            if (gh != null) {
+                return new HoSoKhachViews.GiamHo(String.valueOf(gh.getId()), gh.getCustomerCode(), gh.getFullName(),
+                        gh.getPhone(), khach.getGuardianRelation(), cccdCuoi4(gh));
+            }
+        }
+        if (khach.getGuardianName() == null) return null;
+        String so = pii.giaiMa(khach.getGuardianIdNumberEncrypted());
+        return new HoSoKhachViews.GiamHo(null, null, khach.getGuardianName(), khach.getGuardianPhone(),
+                khach.getGuardianRelation(), so == null || so.length() < 4 ? null : so.substring(so.length() - 4));
+    }
+
+    /** Full guardian ID number, decrypted — only for printing the contract. */
+    public String guardianIdNumber(Customer khach) {
+        if (khach == null) return null;
+        if (khach.getGuardianCustomerId() != null) {
+            Customer gh = em.find(Customer.class, khach.getGuardianCustomerId());
+            return gh == null ? null : cccd(gh);
+        }
+        return pii.giaiMa(khach.getGuardianIdNumberEncrypted());
     }
 
     /* ════════════════════════ SYS-11 — ngừng dùng ════════════════════════ */
@@ -739,14 +847,7 @@ public class HoSoKhachService {
             tiepThi = new HoSoKhachViews.TrangThaiDongY(true, iso(khach.getMarketingConsentAt()), null);
         }
 
-        HoSoKhachViews.GiamHo giamHo = null;
-        if (khach.getGuardianCustomerId() != null) {
-            Customer gh = em.find(Customer.class, khach.getGuardianCustomerId());
-            if (gh != null) {
-                giamHo = new HoSoKhachViews.GiamHo(String.valueOf(gh.getId()), gh.getCustomerCode(), gh.getFullName(),
-                        gh.getPhone(), khach.getGuardianRelation());
-            }
-        }
+        HoSoKhachViews.GiamHo giamHo = guardianView(khach);
         List<HoSoKhachViews.KhachRutGon> duocGiamHo = em.createQuery("select c from Customer c where c.tenant.id = :t "
                         + "and c.guardianCustomerId = :g order by c.id", Customer.class)
                 .setParameter("t", tenantId).setParameter("g", id).setMaxResults(20).getResultList()

@@ -412,6 +412,7 @@ public class LeadCommandService {
      */
     private Map<String, String[]> apHoSoMoRong(Customer khach, LeadCommands.HoSoMoRong hs) {
         Map<String, String[]> doi = hoSoMoRong.ap(khach, hs.giaTri(), hs.khongApDung());
+        hoSoKhach.closeGuardianReminders(khach);
         /* SYS-07: ô "Đồng ý xử lý dữ liệu" của hồ sơ mở rộng cũng là một lần ghi nhận đồng ý. */
         Map<String, Object> giaTri = hs.giaTri();
         if (giaTri != null && giaTri.containsKey("dongYDuLieu")) {

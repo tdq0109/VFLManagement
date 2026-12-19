@@ -47,6 +47,15 @@ public class CreateOrderRequest {
         @jakarta.validation.constraints.Size(max = 10)
         private String ngayCapCccd;
         private String notes;
+        /** 18/12/2026: guardian of a customer under 18, typed with the new customer (all optional). */
+        @jakarta.validation.constraints.Size(max = 150)
+        private String guardianName;
+        @jakarta.validation.constraints.Size(max = 30)
+        private String guardianPhone;
+        @jakarta.validation.constraints.Size(max = 20)
+        private String guardianIdNumber;
+        @jakarta.validation.constraints.Size(max = 30)
+        private String guardianRelation;
         /** Nguồn khách (lead_sources.id). Bắt buộc — lead luôn có nguồn. */
         private String sourceId;
         private String sourceDetailId;

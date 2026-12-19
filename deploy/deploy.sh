@@ -6,8 +6,9 @@
 #   ./deploy.sh status       xem phiên bản đang chạy và trạng thái container
 #
 # Chạy trong thư mục chứa docker-compose.yml và .env (VPS: /opt/vfl production, /opt/vfl-test bản test).
-# Script KHÔNG đụng tới database: migration production chạy tay bằng
-# tools/prod_migrate.ps1 TRƯỚC khi deploy bản code cần schema mới.
+# Migration: .env có MIGRATE_DB_USERNAME (production) thì trước khi khởi động bản mới, script kiểm
+# migration còn thiếu → sao lưu DB → chạy migration lấy từ CHÍNH ảnh backend sắp lên. Lỗi thì dừng,
+# bản đang chạy giữ nguyên. Không đặt (bản test: Flyway tự chạy khi backend khởi động) thì bỏ qua.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -64,6 +65,59 @@ wait_healthy() {
     sleep 5; waited=$((waited + 5))
   done
   return 1
+}
+
+# Migration trước khi khởi động (production). Chạy SchemaMigrationRunner trong ảnh backend sắp lên, nên
+# migration và code luôn cùng một commit. Tài khoản MIGRATE_* sở hữu schema; backend vẫn dùng CRM_DB_*.
+run_migrations() {
+  local url out pending backup_dir file uri
+  url=$(env_get MIGRATE_DB_URL); url=${url:-$(env_get CRM_DB_URL)}
+  MIGRATE_DB_URL=$url
+  MIGRATE_DB_PASSWORD=$(env_get MIGRATE_DB_PASSWORD)
+  PGPASSWORD=$MIGRATE_DB_PASSWORD
+  export MIGRATE_DB_URL MIGRATE_DB_USERNAME MIGRATE_DB_PASSWORD PGPASSWORD
+
+  log "Kiểm tra migration của $TARGET…"
+  if ! out=$(migration_runner pending); then
+    printf '%s\n' "$out" | tail -n 30
+    log "Không kiểm được migration (ảnh cũ chưa có SchemaMigrationRunner? sai MIGRATE_* trong .env?)."
+    return 1
+  fi
+  printf '%s\n' "$out" | grep '^pending:' || true
+  pending=$(printf '%s\n' "$out" | tail -n 1)
+  [[ $pending =~ ^[0-9]+$ ]] || { printf '%s\n' "$out" | tail -n 30; return 1; }
+  if [ "$pending" -eq 0 ]; then
+    log "Không có migration mới."
+    return 0
+  fi
+
+  backup_dir=$(env_get BACKUP_DIR); backup_dir=${backup_dir:-$PWD/backup}
+  mkdir -p "$backup_dir"
+  file="pre-migrate-$(date '+%Y%m%d-%H%M%S')-${TARGET:0:7}.dump"
+  uri=${url#jdbc:}; uri=${uri%%\?*}
+  log "Có $pending migration mới — sao lưu DB vào $backup_dir/$file…"
+  docker compose run --rm --no-deps -T -e PGUSER="$MIGRATE_DB_USERNAME" -e PGPASSWORD \
+    db-tools pg_dump -Fc -d "$uri" -f "/backups/$file" || return 1
+  [ -s "$backup_dir/$file" ] || { log "File sao lưu rỗng."; return 1; }
+  # Giữ 10 bản sao lưu trước migration gần nhất.
+  # shellcheck disable=SC2012  # tên file do script tự đặt, không có ký tự lạ
+  ls -1t "$backup_dir"/pre-migrate-*.dump 2>/dev/null | tail -n +11 | xargs -r rm -f
+
+  log "Chạy migration…"
+  if ! out=$(migration_runner migrate); then
+    printf '%s\n' "$out" | tail -n 40
+    log "Migration lỗi. Sao lưu ngay trước đó: $backup_dir/$file"
+    return 1
+  fi
+  printf '%s\n' "$out" | tail -n 1
+}
+
+migration_runner() {
+  docker compose run --rm --no-deps -T \
+    -e MIGRATE_DB_URL -e MIGRATE_DB_USERNAME -e MIGRATE_DB_PASSWORD \
+    --entrypoint java "${SERVICES[0]}" \
+    -cp /app/app.jar -Dloader.main=vn.vfl.crm.migration.SchemaMigrationRunner \
+    org.springframework.boot.loader.launch.PropertiesLauncher "$1" 2>&1
 }
 
 # Không dùng --remove-orphans: container của bộ cài cũ ngoài file này (môi trường thử, db…)
@@ -145,6 +199,14 @@ if ! docker compose pull "${SERVICES[@]}"; then
   else
     if [ -n "$CURRENT_TAG" ]; then set_tag "$CURRENT_TAG"; fi
     die "Không kéo được ảnh $TARGET (đã đăng nhập ghcr.io chưa?)."
+  fi
+fi
+
+MIGRATE_DB_USERNAME=$(env_get MIGRATE_DB_USERNAME)
+if [ "$cmd" != rollback ] && [ -n "$MIGRATE_DB_USERNAME" ]; then
+  if ! run_migrations; then
+    if [ -n "$CURRENT_TAG" ]; then set_tag "$CURRENT_TAG"; fi
+    die "Dừng trước khi khởi động $TARGET — bản ${CURRENT_TAG:-cũ} vẫn chạy, chưa đổi gì."
   fi
 fi
 

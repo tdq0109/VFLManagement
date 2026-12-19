@@ -196,11 +196,21 @@ public class ContractPaymentConfirmationService {
      */
     @Transactional
     public KetQua xacNhanTuLenhNhap(Long contractId, String idempotencyKey) {
-        return xacNhan(contractId, idempotencyKey, null, false);
+        return xacNhan(contractId, idempotencyKey, null, false, true);
     }
 
     private KetQua xacNhan(Long contractId, String idempotencyKey, OffsetDateTime expectedVersion,
                            boolean kiemQuyen) {
+        return xacNhan(contractId, idempotencyKey, expectedVersion, kiemQuyen, false);
+    }
+
+    /**
+     * @param tuLenhNhap 18/12/2026: a contract imported from the sales sheet was already sold and handed over
+     *                   at the club, so its packages are granted and activated even when the sheet shows only a
+     *                   deposit (below the activation threshold). What is left stays as the contract's balance.
+     */
+    private KetQua xacNhan(Long contractId, String idempotencyKey, OffsetDateTime expectedVersion,
+                           boolean kiemQuyen, boolean tuLenhNhap) {
         TenantUserPrincipal principal = TenantContext.getCurrentPrincipal();
         Long tenantId = principal.getActiveTenantId();
 
@@ -296,7 +306,7 @@ public class ContractPaymentConfirmationService {
         BigDecimal daThu = tongDaThu(order.getId());
         BigDecimal nguong = traGop == null ? tong : traGop.nguongPhatHanh(tenantId, order.getId()).min(tong);
 
-        if (daThu.compareTo(nguong) < 0) {
+        if (!tuLenhNhap && daThu.compareTo(nguong) < 0) {
             /* Thu một phần: tiền đã vào sổ, lead đã Won, nhưng gói CHƯA cấp. Cấp quyền lợi khi
                mới thu một phần là trao hàng trước khi có tiền.
 
@@ -349,6 +359,18 @@ public class ContractPaymentConfirmationService {
 
         // ── 4b. Cấp gói (idempotent — gói cấp lúc phát hành thì lượt này chỉ đọc lại) ──
         List<Long> daCap = capGoi(tenantId, order, idempotencyKey);
+        if (tuLenhNhap && daThu.compareTo(nguong) < 0 && !daCap.isEmpty()) {
+            /* The activation check (P02 payment ratio) reads the threshold the package was sold with: an
+               imported package carries none, so it activates with the balance still to collect. */
+            for (var m : membershipRepository.findAllById(daCap)) {
+                m.setActivationPaymentRatioSnapshot(BigDecimal.ZERO);
+                m.setActivationMinAmountSnapshot(null);
+                membershipRepository.save(m);
+            }
+            membershipRepository.flush();
+            auditService.log("Contract", contract.getId(), "IMPORT_ACTIVATE_UNPAID", null,
+                    "daThu=" + daThu.toPlainString() + "/" + tong.toPlainString());
+        }
 
         /* ── 4c. Kích hoạt ngay ───────────────────────────────────────────────────
 

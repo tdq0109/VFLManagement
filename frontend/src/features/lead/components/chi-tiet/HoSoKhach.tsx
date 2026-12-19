@@ -6,7 +6,7 @@ import { Button, ChonNhieuThe, FormField, MoneyInput, NgayInput, toast } from '@
 import { useLocationScope } from '@/components/shell/LocationProvider';
 import { useT } from '@/components/shell/NgonNguProvider';
 import { ApiError } from '@/lib/api';
-import { fmtDate } from '@/lib/format';
+import { ADULT_AGE, fmtDate, isUnderAge } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { chuanHoaSdt, loiLienHe, loiSdt } from '../../flow';
 import {
@@ -67,6 +67,10 @@ const ID_CO_BAN: Record<string, string> = {
 const laDongY = (o: OHoSo) => o.kieu === 'consent';
 
 /** Cuộn tới và focus một ô — chờ một khung hình để nhóm vừa mở kịp dựng. */
+/* 18/12/2026: guardian of a customer under 18 — opens once the date (or year) of birth is under 18. Saved with the
+   extended profile; not counted in the completeness bars. */
+const GUARDIAN_KEYS = ['giamHoHoTen', 'giamHoQuanHe', 'giamHoSdt', 'giamHoCccd'] as const;
+
 function cuonToi(khoa: string, coBan: boolean) {
   const id = coBan ? ID_CO_BAN[khoa] : `hsmr-${khoa}`;
   requestAnimationFrame(() => {
@@ -117,6 +121,9 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
   const [gt, setGt] = useState<Record<string, string>>(() =>
     Object.fromEntries(O_HO_SO.filter((o) => !laDongY(o)).map((o) => [o.khoa, sangChuoi(hs.giaTri[o.khoa])])),
   );
+  const [gh, setGh] = useState<Record<string, string>>(() =>
+    Object.fromEntries(GUARDIAN_KEYS.map((k) => [k, sangChuoi(hs.giaTri[k])])),
+  );
   const [dy, setDy] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(O_HO_SO.filter(laDongY).map((o) => [o.khoa, coGiaTri(hs.giaTri[o.khoa])])),
   );
@@ -153,8 +160,19 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
       const moi = (gt[o.khoa] ?? '').trim();
       if (cu !== moi) giaTri[o.khoa] = moi === '' ? null : moi;
     }
+    for (const k of GUARDIAN_KEYS) {
+      const cu = sangChuoi(hs.giaTri[k]).trim();
+      const moi = (gh[k] ?? '').trim();
+      if (cu !== moi) giaTri[k] = moi === '' ? null : moi;
+    }
     return Object.keys(giaTri).length ? { giaTri } : undefined;
-  }, [gt, dy, hs]);
+  }, [gt, dy, gh, hs]);
+
+  const namSinh = Number(gt.namSinh);
+  const duoi18 = (gt.ngaySinh ?? '').trim()
+    ? isUnderAge(gt.ngaySinh)
+    : Number.isInteger(namSinh) && namSinh > 1900 && new Date().getFullYear() - namSinh < ADULT_AGE;
+  const moGiamHo = duoi18 || GUARDIAN_KEYS.some((k) => (gh[k] ?? '').trim() !== '');
 
   const soDoi =
     [
@@ -465,6 +483,31 @@ export function HoSoKhach({ lead, danhMuc, onXong, oDau }: Props) {
           </FormField>
         </div>
       </Nhom>
+
+      {moGiamHo ? (
+        <Nhom tieuDe={t('lead.hoSo.nhom.giamHo')}>
+          <p className={cn('text-xs sm:col-span-2', duoi18 && !(gh.giamHoHoTen ?? '').trim() ? 'text-warn' : 'text-muted')}>
+            {t('lead.hoSo.giamHoGoiY')}
+          </p>
+          {GUARDIAN_KEYS.map((k) => (
+            <FormField key={k} label={t(`lead.hsmr.o.${k}`)} htmlFor={`hsmr-${k}`} error={loiMay?.fieldError(k)}>
+              <input
+                id={`hsmr-${k}`}
+                className={cn('field', (k === 'giamHoSdt' || k === 'giamHoCccd') && 'tabular-nums')}
+                inputMode={k === 'giamHoSdt' ? 'tel' : undefined}
+                maxLength={k === 'giamHoHoTen' ? 150 : k === 'giamHoCccd' ? 20 : 30}
+                placeholder={k === 'giamHoQuanHe' ? t('lead.hoSo.giamHoQuanHeGoiY') : undefined}
+                value={gh[k] ?? ''}
+                onFocus={(e) => {
+                  /* The stored ID number shows as ••••1234: typing replaces it. */
+                  if (k === 'giamHoCccd' && e.target.value.startsWith('••••')) e.target.select();
+                }}
+                onChange={(e) => setGh((cu) => ({ ...cu, [k]: e.target.value }))}
+              />
+            </FormField>
+          ))}
+        </Nhom>
+      ) : null}
 
       {NHOM_THU_GON.map((n) => {
         const ds = O_HO_SO.filter((o) => o.nhom === n);

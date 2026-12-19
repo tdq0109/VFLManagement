@@ -182,6 +182,10 @@
           th:text="${hd.benB().lienHeTen() != null ? hd.benB().lienHeTen() : (hd.benB().lienHeSdt() == null ? hd.benB().lienHeKhanCap() : '')}"></span></td>
       <td><span class="nhan">Số điện thoại: </span><span th:text="${hd.benB().lienHeSdt()}"></span></td>
     </tr>
+    <tr th:if="${hd.benB().nguoiGiamHo() != null}">
+      <td colspan="2"><span class="nhan">Người giám hộ (hội viên dưới 18 tuổi): </span><span
+          th:text="${hd.benB().nguoiGiamHo()}"></span></td>
+    </tr>
   </table>
   <table class="o-mau" th:if="${hd.laMauPt()}">
     <tr>
@@ -202,6 +206,10 @@
       <td colspan="2"><span class="nhan">Liên lạc trong trường hợp khẩn cấp với: </span><span
           th:text="${hd.benB().lienHeTen() != null ? hd.benB().lienHeTen() : (hd.benB().lienHeSdt() == null ? hd.benB().lienHeKhanCap() : '')}"></span></td>
       <td><span class="nhan">Số điện thoại: </span><span th:text="${hd.benB().lienHeSdt()}"></span></td>
+    </tr>
+    <tr th:if="${hd.benB().nguoiGiamHo() != null}">
+      <td colspan="3"><span class="nhan">Người giám hộ (hội viên dưới 18 tuổi): </span><span
+          th:text="${hd.benB().nguoiGiamHo()}"></span></td>
     </tr>
   </table>
 

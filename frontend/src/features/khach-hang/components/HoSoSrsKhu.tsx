@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Card, FormField, Pill, QueryState, VungNhap } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
+import { ApiError } from '@/lib/api';
 import { useHoSoSrs, useTraCuuKhach } from '../hooks/useKhachHang';
 import { useDuyetDoiTen, useGanGiamHo, useGhiDongY, useNgungDung } from '../hooks/useKhachHangMutations';
 import type { HoSoSrs, KhachHang, KhachTimThay, LoaiDongY, TrangThaiDongY } from '../types';
@@ -216,9 +217,18 @@ function GiamHoThe({
   const t = useT();
   const gan = useGanGiamHo();
   const [mo, setMo] = useState(false);
-  const [chon, setChon] = useState<KhachTimThay | null>(null);
-  const [quanHe, setQuanHe] = useState('');
+  /* 18/12/2026: the guardian is typed on the child's profile (name, relation, phone, ID / passport). The ID
+     number never comes back to the screen: blank keeps the stored one. */
+  const [o, setO] = useState({ hoTen: '', quanHe: '', soDienThoai: '', cccd: '' });
+  const loi = gan.error instanceof ApiError ? gan.error : null;
   if (!hs.canGiamHo && !hs.giamHo && hs.duocGiamHo.length === 0 && !canEdit) return null;
+
+  function moForm() {
+    const g = hs.giamHo;
+    setO({ hoTen: g?.hoTen ?? '', quanHe: g?.quanHe ?? '', soDienThoai: g?.soDienThoai ?? '', cccd: '' });
+    gan.reset();
+    setMo(true);
+  }
 
   return (
     <Card className="space-y-2 p-4 text-sm">
@@ -228,14 +238,23 @@ function GiamHoThe({
           <span className="text-xs text-muted">{t('khachHang.srs.tuoi', { so: hs.tuoi })}</span>
         ) : null}
       </div>
-      {hs.canGiamHo && !hs.giamHo ? <p className="text-bad">{t('khachHang.srs.canGiamHo')}</p> : null}
-      {hs.giamHo ? (
+      {hs.canGiamHo && !hs.giamHo ? <p className="text-warn">{t('khachHang.srs.canGiamHo')}</p> : null}
+      {hs.giamHo && !mo ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="link" className="justify-start px-0 text-left" onClick={() => onMoHoSo(hs.giamHo!.id)}>
-            {hs.giamHo.hoTen} · {hs.giamHo.maKhach}
-            {hs.giamHo.quanHe ? ` (${hs.giamHo.quanHe})` : ''}
-            {hs.giamHo.soDienThoai ? ` · ${hs.giamHo.soDienThoai}` : ''}
-          </Button>
+          {hs.giamHo.id ? (
+            <Button variant="link" className="justify-start px-0 text-left" onClick={() => onMoHoSo(hs.giamHo!.id!)}>
+              {hs.giamHo.hoTen} · {hs.giamHo.maKhach}
+              {hs.giamHo.quanHe ? ` (${hs.giamHo.quanHe})` : ''}
+              {hs.giamHo.soDienThoai ? ` · ${hs.giamHo.soDienThoai}` : ''}
+            </Button>
+          ) : (
+            <span className="text-ink">
+              {hs.giamHo.hoTen}
+              {hs.giamHo.quanHe ? ` (${hs.giamHo.quanHe})` : ''}
+              {hs.giamHo.soDienThoai ? ` · ${hs.giamHo.soDienThoai}` : ''}
+              {hs.giamHo.cccdCuoi4 ? ` · ${t('khachHang.srs.giamHoCccd', { so: hs.giamHo.cccdCuoi4 })}` : ''}
+            </span>
+          )}
           {canEdit ? (
             <Button size="sm" variant="ghost" disabled={gan.isPending} onClick={() => gan.mutate({ id: khachId, input: {} })}>
               {t('khachHang.srs.boGiamHo')}
@@ -257,7 +276,7 @@ function GiamHoThe({
         </p>
       ) : null}
       {canEdit && !mo ? (
-        <Button size="sm" variant="ghost" onClick={() => setMo(true)}>
+        <Button size="sm" variant="ghost" onClick={moForm}>
           {hs.giamHo ? t('khachHang.srs.doiGiamHo') : t('khachHang.srs.ganGiamHo')}
         </Button>
       ) : null}
@@ -266,29 +285,49 @@ function GiamHoThe({
           className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!chon?.id) return;
+            if (!o.hoTen.trim()) return;
             gan.mutate(
-              { id: khachId, input: { nguoiGiamHoId: chon.id, quanHe: quanHe.trim() || undefined } },
-              { onSuccess: () => { setMo(false); setChon(null); setQuanHe(''); } },
+              {
+                id: khachId,
+                input: {
+                  hoTen: o.hoTen.trim(),
+                  quanHe: o.quanHe.trim() || undefined,
+                  soDienThoai: o.soDienThoai.trim() || undefined,
+                  cccd: o.cccd.trim() || undefined,
+                },
+              },
+              { onSuccess: () => setMo(false) },
             );
           }}
         >
-          <ChonKhach boQuaId={khachId} chon={chon} onChon={setChon} />
-          <FormField label={t('khachHang.srs.quanHe')} htmlFor={`gh-qh-${khachId}`}>
-            <input
-              id={`gh-qh-${khachId}`}
-              className="field text-sm"
-              maxLength={30}
-              placeholder={t('khachHang.srs.quanHeGoiY')}
-              value={quanHe}
-              onChange={(e) => setQuanHe(e.target.value)}
-            />
-          </FormField>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <FormField label={t('lead.hsmr.o.giamHoHoTen')} htmlFor={`gh-ten-${khachId}`} required error={loi?.fieldError('hoTen')}>
+              <input id={`gh-ten-${khachId}`} className="field text-sm" maxLength={150} value={o.hoTen}
+                onChange={(e) => setO((c) => ({ ...c, hoTen: e.target.value }))} />
+            </FormField>
+            <FormField label={t('khachHang.srs.quanHe')} htmlFor={`gh-qh-${khachId}`} error={loi?.fieldError('quanHe')}>
+              <input id={`gh-qh-${khachId}`} className="field text-sm" maxLength={30} placeholder={t('khachHang.srs.quanHeGoiY')}
+                value={o.quanHe} onChange={(e) => setO((c) => ({ ...c, quanHe: e.target.value }))} />
+            </FormField>
+            <FormField label={t('lead.hsmr.o.giamHoSdt')} htmlFor={`gh-sdt-${khachId}`} error={loi?.fieldError('soDienThoai')}>
+              <input id={`gh-sdt-${khachId}`} className="field text-sm tabular-nums" inputMode="tel" maxLength={30}
+                value={o.soDienThoai} onChange={(e) => setO((c) => ({ ...c, soDienThoai: e.target.value }))} />
+            </FormField>
+            <FormField
+              label={t('lead.hsmr.o.giamHoCccd')}
+              htmlFor={`gh-cccd-${khachId}`}
+              error={loi?.fieldError('cccd')}
+              hint={hs.giamHo?.cccdCuoi4 ? t('khachHang.srs.giamHoCccdGiu', { so: hs.giamHo.cccdCuoi4 }) : undefined}
+            >
+              <input id={`gh-cccd-${khachId}`} className="field text-sm tabular-nums" maxLength={20}
+                value={o.cccd} onChange={(e) => setO((c) => ({ ...c, cccd: e.target.value }))} />
+            </FormField>
+          </div>
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => setMo(false)}>
               {t('action.huy')}
             </Button>
-            <Button size="sm" type="submit" disabled={!chon?.id || gan.isPending}>
+            <Button size="sm" type="submit" disabled={!o.hoTen.trim() || gan.isPending}>
               {t('action.luu')}
             </Button>
           </div>

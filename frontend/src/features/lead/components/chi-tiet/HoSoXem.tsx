@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronDown, Pencil } from 'lucide-react';
 import { Button, Chip } from '@/components/ui';
 import { useT } from '@/components/shell/NgonNguProvider';
-import { fmtDate, fmtDateTime, money } from '@/lib/format';
+import { fmtDate, fmtDateTime, isUnderAge, money } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   NGUONG_DAT,
@@ -154,6 +154,13 @@ export function HoSoXem({ lead, danhMuc, onSua }: Props) {
     return { n, tong: ds.length, dong };
   });
   const moRongTrong = nhomMoRong.every((g) => g.dong.length === 0);
+  /* 18/12/2026: guardian of a customer under 18 (stored with the extended profile). */
+  const giamHo = gom(
+    ['giamHoHoTen', 'giamHoQuanHe', 'giamHoSdt', 'giamHoCccd'].map((key) =>
+      hs.giaTri[key] ? { nhan: t(`lead.hsmr.o.${key}`), gia: String(hs.giaTri[key]) } : null,
+    ),
+  );
+  const thieuGiamHo = isUnderAge(hs.giaTri.ngaySinh ? String(hs.giaTri.ngaySinh) : null) && !hs.giaTri.giamHoHoTen;
 
   return (
     <div className="space-y-4">
@@ -168,6 +175,16 @@ export function HoSoXem({ lead, danhMuc, onSua }: Props) {
       <Khoi tieuDe={t('lead.hoSo.nhom.lienHe')} dong={lienHe} />
       <Khoi tieuDe={t('lead.hoSo.nhom.nhuCau')} dong={nhuCau} />
       <Khoi tieuDe={t('lead.hoSo.nhom.nguon')} dong={nguon} />
+      {thieuGiamHo ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-warn-bg px-3 py-2.5 text-sm text-warn-fg">
+          <span>{t('lead.hoSo.xem.thieuGiamHo')}</span>
+          <Button variant="link" className="min-h-0 gap-1 px-0 text-xs" onClick={() => onSua('ngaySinh')}>
+            <Pencil className="h-3 w-3" aria-hidden />
+            {t('lead.hoSo.xem.boSung')}
+          </Button>
+        </div>
+      ) : null}
+      <Khoi tieuDe={t('lead.hoSo.nhom.giamHo')} dong={giamHo} />
 
       {moRongTrong ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line px-3 py-2.5 text-sm text-muted">
