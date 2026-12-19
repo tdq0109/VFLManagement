@@ -315,6 +315,31 @@ class ThietBiKhuonMatIT {
     }
 
     @Test
+    @DisplayName("Similarity is not checked: device accepted → processed even below the device threshold or with no similarity (Hikvision)")
+    void similarityNotChecked() throws Exception {
+        try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
+            st.execute("UPDATE face_devices SET min_similarity = 99 WHERE id = " + deviceId);
+        }
+        long a = khach("Hội viên S", "0909976051");
+        long b = khach("Hội viên H", "0909976052");
+        goi(a, b1, "now() + interval '100 day'");
+        goi(b, b1, "now() + interval '100 day'");
+
+        // Similarity 91 < threshold 99.
+        var r = gui(SN, "961", "p-s", chuoi("SELECT customer_code FROM customers WHERE id = " + a),
+                OffsetDateTime.now().minusSeconds(5));
+        assertThat(r.getBody().status()).isEqualTo("processed");
+
+        // No similarity at all (Hikvision over ISUP).
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(than(SN, "962", "p-h",
+                chuoi("SELECT customer_code FROM customers WHERE id = " + b), OffsetDateTime.now().minusSeconds(5),
+                false, "0", "1"));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) body.get("event")).remove("similarity");
+        var r2 = nhan.nhan("attendance.recognized", json.writeValueAsBytes(body));
+        assertThat(r2.getBody().status()).isEqualTo("processed");
+    }
+
+    @Test
     @DisplayName("V61+V62: hồ sơ (ảnh + đồng ý) → bridge lấy EditPerson ảnh chính → ghép crm_register; máy mới đẩy lại; rút đồng ý → xoá ảnh + DelPerson")
     void hoSoKhuonMat() throws Exception {
         long a = khach("Đỗ Hội Viên", "0909976010");
