@@ -47,6 +47,7 @@ import java.util.Map;
         vn.vfl.crm.controller.desk.DeskController.class,
         vn.vfl.crm.controller.sales.DiscountLimitController.class,
         vn.vfl.crm.controller.membership.ContractStartController.class,
+        vn.vfl.crm.controller.report.RoleReportController.class,
         LeadFlowController.class,
         LeadBaoCaoController.class,
         LeadHoSoController.class,

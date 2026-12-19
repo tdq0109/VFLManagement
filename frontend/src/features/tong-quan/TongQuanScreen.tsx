@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Card, QueryState } from '@/components/ui';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Card, QueryState, ThanhTab } from '@/components/ui';
 import { useSession } from '@/components/auth/SessionProvider';
 import { HREF_SAP_HET_HAN_CUA_TOI } from '@/features/tai-tuc/duongDan';
 import { ALL_LOCATIONS, useLocationScope } from '@/components/shell/LocationProvider';
@@ -13,7 +14,10 @@ import { BangSapHetHan } from './components/BangSapHetHan';
 import { BieuDoCot } from './components/BieuDoCot';
 import { ChiSoCard } from './components/ChiSoCard';
 import { ChonKy } from './components/ChonKy';
+import { OperationsTab } from './components/OperationsTab';
 import { PheuLeadBieuDo } from './components/PheuLeadBieuDo';
+import { SalesTab } from './components/SalesTab';
+import { useRoleReportAccess } from './roleReport';
 import { useTongQuan } from './hooks/useTongQuan';
 import { diemTuTien, dienDayChuoiNgay, khoangKy, soNgay } from './tong-quan';
 import type { Ky, MaKy, TongQuan } from './types';
@@ -21,16 +25,44 @@ import type { Ky, MaKy, TongQuan } from './types';
 /* Container của Tổng quan. Một lần gọi /v1/tong-quan trả mọi khối; khối nào
    null là người xem không có quyền báo cáo tương ứng (REPORT_FINANCE /
    REPORT_OPERATION / REPORT_SALES) ở CLB đang xem — ẩn hẳn, không vẽ số 0.
-   Quyền do backend quyết theo từng CLB; màn không tự đoán theo vai trò. */
+   Quyền do backend quyết theo từng CLB; màn không tự đoán theo vai trò.
+
+   Tab Vận hành / Doanh số (sổ lỗi dòng 42/43) dùng chung kỳ và CLB đang chọn; tab nằm trên URL
+   (?tab=operations | sales). Tab nào hiện do backend trả (/v1/role-reports/access): Sale chỉ có
+   Doanh số, PT có Vận hành và Doanh số, quản lý / giám đốc có cả hai. */
+
+type Tab = 'overview' | 'operations' | 'sales';
 
 export function TongQuanScreen() {
   const t = useT();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
   const { current: locationScope, options: locationOptions } = useLocationScope();
   const locationId = locationScope === ALL_LOCATIONS ? undefined : locationScope;
 
   const [maKy, setMaKy] = useState<MaKy>('hom-nay');
   const [ky, setKy] = useState<Ky>(() => khoangKy('hom-nay'));
   const q = useTongQuan(ky, locationId);
+
+  const access = useRoleReportAccess(locationId).data;
+  const salesAllowed = access?.sales ?? false;
+  const operationsAllowed = access?.operations ?? false;
+  const tabs: Tab[] = [
+    'overview',
+    ...(operationsAllowed ? (['operations'] as const) : []),
+    ...(salesAllowed ? (['sales'] as const) : []),
+  ];
+  const tabUrl = params.get('tab') as Tab | null;
+  const tab: Tab = tabUrl && tabs.includes(tabUrl) ? tabUrl : 'overview';
+
+  function chonTab(x: Tab) {
+    const moi = new URLSearchParams(params.toString());
+    if (x === 'overview') moi.delete('tab');
+    else moi.set('tab', x);
+    const qs = moi.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
 
   function chonNhanh(ma: MaKy) {
     setMaKy(ma);
@@ -58,7 +90,24 @@ export function TongQuanScreen() {
         </p>
       </div>
 
-      {khongCoQuyen ? (
+      {tabs.length > 1 ? (
+        <ThanhTab
+          aria-label={t('roleReport.tabs')}
+          value={tab}
+          onChange={chonTab}
+          items={tabs.map((x) => ({ id: x, label: t(`roleReport.tab.${x}`) }))}
+        />
+      ) : null}
+
+      {tab === 'operations' ? (
+        <div role="tabpanel">
+          <OperationsTab ky={ky} locationId={locationId} onOpenSales={() => chonTab('sales')} />
+        </div>
+      ) : tab === 'sales' ? (
+        <div role="tabpanel">
+          <SalesTab ky={ky} locationId={locationId} />
+        </div>
+      ) : khongCoQuyen ? (
         <Card className="text-center text-sm text-muted">{t('tongQuan.canQuyenBaoCao')}</Card>
       ) : (
         <QueryState
