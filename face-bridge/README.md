@@ -184,7 +184,7 @@ gọi `GET /events?since_id=<last_id>&limit=500` và cập nhật `last_id` từ
 Khi đặt `WEBHOOK_URL`, service **POST JSON** cho từng sự kiện. Sự kiện được ghi vào bảng `outbox`
 **trong cùng transaction** với bản ghi chấm công, nên không mất dù service khởi động lại hay hệ
 thống nội bộ đang tắt. Service gửi **lần lượt theo thứ tự**; nếu lỗi (không phải HTTP 2xx hoặc
-timeout) thì thử lại sau 5s, 10s, 20s… tối đa 1 giờ, và tạm dừng các sự kiện phía sau cho đến khi
+timeout) thì thử lại sau 5s, 10s, 20s… tối đa 60s, và tạm dừng các sự kiện phía sau cho đến khi
 gửi được. Phía nhận nên **idempotent theo `event.id`**, vì có thể nhận trùng nếu mạng lỗi đúng
 lúc đã gửi xong.
 
