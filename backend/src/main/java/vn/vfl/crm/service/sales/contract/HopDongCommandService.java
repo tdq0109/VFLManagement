@@ -218,7 +218,7 @@ public class HopDongCommandService {
         /* 18/12/2026: under 18 is no longer refused — the Sale of the lead gets a task to add the guardian. */
         var benB = customerRepository.findByTenantIdAndId(tenantId, req.getCustomerId()).orElse(null);
         if (vn.vfl.crm.service.customer.HoSoKhachService.needsGuardian(benB)) {
-            hoSoKhach.remindGuardian(o.getLead(), principal.getUserId());
+            hoSoKhach.remindGuardian(o.getLead(), nguoiBan.isEmpty() ? null : nguoiBan.get(0), principal.getUserId());
         }
         // ĐIỂM MÓC ĐỢT C — ORD-01: giảm tay vượt hạn mức thì lập yêu cầu duyệt (c_donhang).
         duyetGiamTay.sauKhiLuuBaoGia(o, c.getId(), principal.getUserId());

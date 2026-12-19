@@ -696,11 +696,15 @@ public class HoSoKhachService {
     public static final String GUARDIAN_TASK_TITLE = "Bổ sung thông tin người giám hộ (khách dưới 18 tuổi)";
 
     /**
-     * After a contract for a customer under 18 with no guardian: a task on the lead for its Sale, shown in their
-     * "Việc của tôi", due in 3 days. One open task per lead; closed by {@link #closeGuardianReminders}.
+     * After a contract for a customer under 18 with no guardian: a task on the lead for its Sale (else the
+     * contract's first seller), shown in their "Việc của tôi", due in 3 days. One open task per lead; closed by {@link #closeGuardianReminders}.
      */
-    public void remindGuardian(vn.vfl.crm.entity.customer.Lead lead, Long userId) {
-        if (lead == null || lead.getAssignedSale() == null) return;
+    public void remindGuardian(vn.vfl.crm.entity.customer.Lead lead, Long sellerEmployeeId, Long userId) {
+        if (lead == null) return;
+        // The lead's Sale; a lead made from the contract form may have none, then the contract's seller.
+        vn.vfl.crm.entity.platform.Employee assignee = lead.getAssignedSale() != null ? lead.getAssignedSale()
+                : sellerEmployeeId == null ? null : em.getReference(vn.vfl.crm.entity.platform.Employee.class, sellerEmployeeId);
+        if (assignee == null) return;
         Number open = (Number) em.createNativeQuery("select count(*) from lead_tasks where lead_id = :l "
                         + "and status = 'open' and title = :t")
                 .setParameter("l", lead.getId()).setParameter("t", GUARDIAN_TASK_TITLE).getSingleResult();
@@ -714,7 +718,7 @@ public class HoSoKhachService {
                 .note("Khách chưa đủ 18 tuổi, hợp đồng đã lập. Ghi họ tên, SĐT, CCCD và quan hệ của người giám hộ "
                         + "ở hồ sơ khách (hoặc hồ sơ mở rộng của lead).")
                 .dueAt(OffsetDateTime.now().plusDays(3))
-                .assignedEmployee(lead.getAssignedSale())
+                .assignedEmployee(assignee)
                 .status("open")
                 .createdBy(by)
                 .build());
