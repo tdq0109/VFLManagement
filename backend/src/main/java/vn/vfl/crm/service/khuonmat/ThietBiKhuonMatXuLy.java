@@ -33,7 +33,8 @@ import java.util.Set;
  * <h2>Thứ tự</h2>
  * <ol>
  *   <li>Bỏ qua ({@code ignored}): không phải {@code RecPush}, máy không xác thực ({@code VerifyStatus != 1}),
- *       người lạ ({@code PersonType != 0}), độ tương đồng dưới ngưỡng của máy.</li>
+ *       người lạ ({@code PersonType != 0}). Không xét độ tương đồng: máy đã chấp nhận là tin máy (Hikvision qua
+ *       ISUP không gửi độ tương đồng).</li>
  *   <li>Ghép người: bảng {@code face_device_persons}; chưa có thì tự khớp {@code customId} trên máy với mã khách /
  *       mã hội viên / mã nhân viên (đúng một kết quả). Không ra ai → {@code unmapped}, chờ ghép tay.</li>
  *   <li>Hội viên → {@link CheckInQuayService#vaoCua} (luật CHK-02…05 giữ nguyên). Sự kiện vào cửa cũ hơn
@@ -265,9 +266,6 @@ public class ThietBiKhuonMatXuLy {
             return "Người lạ / không có trong danh sách trắng (PersonType=" + d.personType() + ")";
         }
         if (d.personId() == null) return "Sự kiện không có personId";
-        if (d.nguong() != null && (d.similarity() == null || d.similarity().compareTo(d.nguong()) < 0)) {
-            return "Độ tương đồng " + d.similarity() + " dưới ngưỡng " + d.nguong() + " của máy";
-        }
         return null;
     }
 

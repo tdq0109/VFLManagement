@@ -867,7 +867,7 @@ function HopMay({ may, locationId, onDong }: { may: ThietBi | null; locationId?:
   const [model, setModel] = useState(may?.model ?? 'DAH1017');
   const [clb, setClb] = useState(may?.clbId ?? locationId ?? '');
   const [mucDich, setMucDich] = useState<MucDichMay>(may?.mucDich ?? 'both');
-  const [nguong, setNguong] = useState(may?.nguongTuongDong != null ? String(may.nguongTuongDong) : '');
+  const [nguong] = useState(may?.nguongTuongDong != null ? String(may.nguongTuongDong) : '');
   const [phutCu, setPhutCu] = useState(String(Math.round((may?.giayCu ?? 600) / 60)));
   const [hoatDong, setHoatDong] = useState(may?.hoatDong ?? true);
   const loiNguong = useMemo(() => {
@@ -957,9 +957,6 @@ function HopMay({ may, locationId, onDong }: { may: ThietBi | null; locationId?:
           </select>
         </FormField>
         <div className="grid grid-cols-2 gap-3">
-          <FormField label={t('khuonMat.nguong')} htmlFor="km-ng" error={loiNguong} hint={t('khuonMat.nguongGoiY')}>
-            <input id="km-ng" className="field w-full" inputMode="decimal" value={nguong} onChange={(e) => setNguong(e.target.value)} />
-          </FormField>
           <FormField label={t('khuonMat.phutCu')} htmlFor="km-cu" hint={t('khuonMat.phutCuGoiY')}>
             <input id="km-cu" className="field w-full" inputMode="numeric" value={phutCu} onChange={(e) => setPhutCu(e.target.value)} />
           </FormField>
