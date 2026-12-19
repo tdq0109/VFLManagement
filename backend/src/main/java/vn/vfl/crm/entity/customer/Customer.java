@@ -126,6 +126,16 @@ public class Customer {
     @Column(name = "guardian_relation", length = 30)
     private String guardianRelation;
 
+    /** V93: guardian typed on the child's profile (name, phone, ID / passport number encrypted). */
+    @Column(name = "guardian_name", length = 150)
+    private String guardianName;
+
+    @Column(name = "guardian_phone", length = 30)
+    private String guardianPhone;
+
+    @Column(name = "guardian_id_number_encrypted", columnDefinition = "text")
+    private String guardianIdNumberEncrypted;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

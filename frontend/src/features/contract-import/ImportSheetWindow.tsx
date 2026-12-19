@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Download, Upload } from 'lucide-react';
+import { Download, Maximize2, Minimize2, Upload, X } from 'lucide-react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
@@ -109,6 +109,7 @@ export function ImportSheetWindow({ open, onOpenChange, branchId: initialBranch,
   const [version, setVersion] = useState(0);
   const [edited, setEdited] = useState(false);
   const [selected, setSelected] = useState<Cell | null>(null);
+  const [wide, setWide] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(100);
@@ -314,7 +315,7 @@ export function ImportSheetWindow({ open, onOpenChange, branchId: initialBranch,
       description={t(`contractImport.stepHint.${['source', 'mapping', 'check', 'result'][step]}`)}
     >
       <div className="flex h-full min-h-0 flex-col gap-3">
-        <CacBuoc buoc={steps} hienTai={step} />
+        {step === 2 && wide ? null : <CacBuoc buoc={steps} hienTai={step} />}
 
         {step === 0 ? (
           <SourceStep
@@ -337,7 +338,9 @@ export function ImportSheetWindow({ open, onOpenChange, branchId: initialBranch,
         {step === 1 ? <MappingStep data={data} headers={headers} headerAt={headerAt} mapping={mapping} onMapping={setMapping} /> : null}
 
         {step === 2 ? (
-          <>
+          /* 18/12/2026: on a short screen the whole step scrolls instead of squeezing the grid; "Mở rộng bảng"
+             hides the steps, the result bar and the empty cell panel to give the grid the height. */
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
             <div className="flex flex-wrap items-center gap-2">
               <Pill tone="ok">{t('contractImport.window.countReady', { n: counts.ready })}</Pill>
               <Pill tone="bad">{t('contractImport.window.countError', { n: counts.error })}</Pill>
@@ -359,15 +362,19 @@ export function ImportSheetWindow({ open, onOpenChange, branchId: initialBranch,
                   { value: 'skipped', label: t('contractImport.status.skipped') },
                 ]}
               />
+              <Button size="sm" variant="ghost" aria-pressed={wide} onClick={() => setWide((w) => !w)}>
+                {wide ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
+                {wide ? t('contractImport.window.collapse') : t('contractImport.window.expand')}
+              </Button>
             </div>
-            {groups ? <ResultSummary groups={groups} past={false} /> : null}
+            {groups && !wide ? <ResultSummary groups={groups} past={false} /> : null}
             {checkError || commitError ? (
               <p role="alert" className="rounded-control bg-pill-bad-bg px-3 py-2 text-sm text-pill-bad-fg">
                 {checkError ?? commitError}
               </p>
             ) : null}
 
-            <div ref={grid} className="min-h-0 flex-1 rounded-control border border-line">
+            <div ref={grid} className={cn('flex-1 rounded-control border border-line', wide ? 'min-h-[24rem]' : 'min-h-[18rem]')}>
               <Table dinhTieuDe theTrenDienThoai={false} khungClassName="h-full max-h-none" className="w-max text-xs">
                 <thead>
                   <tr>
@@ -407,7 +414,8 @@ export function ImportSheetWindow({ open, onOpenChange, branchId: initialBranch,
               }}
               cuonToi={grid}
             />
-            <CellPanel
+            {wide && !selected ? null : <CellPanel
+              onClose={() => setSelected(null)}
               cell={selected}
               row={selectedRow}
               preview={selected ? byRow.get(selected.rowNo) : undefined}
@@ -418,8 +426,8 @@ export function ImportSheetWindow({ open, onOpenChange, branchId: initialBranch,
               onEdit={edit}
               onChoose={choose}
               onCompare={setCompare}
-            />
-          </>
+            />}
+          </div>
         ) : null}
 
         {step === 3 ? <ResultStep groups={groups ?? []} /> : null}
@@ -932,6 +940,7 @@ function CellPanel({
   onEdit,
   onChoose,
   onCompare,
+  onClose,
 }: {
   cell: Cell | null;
   row?: ImportRow;
@@ -943,6 +952,7 @@ function CellPanel({
   onEdit: (rowNo: number, field: SheetColumn['field'], value: string | number | null) => void;
   onChoose: (next: Partial<Choices>) => void;
   onCompare: (d: Duplicate) => void;
+  onClose: () => void;
 }) {
   const t = useT();
   useEffect(() => {
@@ -964,7 +974,10 @@ function CellPanel({
   const unmatchedSeller = sellerName && p?.sellers.some((s) => s.name === sellerName && !s.employeeId) ? sellerName : '';
 
   return (
-    <div className="grid gap-3 rounded-control border border-line p-3 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+    <div className="relative grid shrink-0 gap-3 rounded-control border border-line p-3 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+      <Button size="sm" variant="ghost" className="absolute right-1 top-1" aria-label={t('contractImport.window.closeCell')} onClick={onClose}>
+        <X className="h-4 w-4" aria-hidden />
+      </Button>
       <div className="space-y-2">
         <p className="text-xs font-semibold text-muted">
           {t('contractImport.window.cellTitle', {

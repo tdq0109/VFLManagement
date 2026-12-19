@@ -66,7 +66,16 @@ public class LeadHoSoMoRong {
         TRUONG.put("benhLy", Kieu.TEXT);
         TRUONG.put("dongYDieuKhoan", Kieu.CONSENT);
         TRUONG.put("dongYDuLieu", Kieu.CONSENT);
+        /* 18/12/2026: guardian of a customer under 18, shown on the screen once the date of birth is under 18.
+           Stored in the customers.guardian_* columns (V93), not counted in the completeness percentages. */
+        TRUONG.put("giamHoHoTen", Kieu.TEXT);
+        TRUONG.put("giamHoQuanHe", Kieu.TEXT);
+        TRUONG.put("giamHoSdt", Kieu.TEXT);
+        TRUONG.put("giamHoCccd", Kieu.TEXT);
     }
+
+    /** Masked guardian ID number as read back: sending it unchanged keeps the stored number. */
+    private static final String MASK = "••••";
 
     /** Ô bắt buộc — không đánh dấu "Không áp dụng" được. */
     static final Set<String> KHONG_NA = Set.of("dongYDieuKhoan", "dongYDuLieu");
@@ -77,9 +86,11 @@ public class LeadHoSoMoRong {
     private static final ZoneId VN = ZoneId.of(LeadFlow.MUI_GIO_MAC_DINH);
 
     private final ObjectMapper objectMapper;
+    private final vn.vfl.crm.service.hr.PiiCipher pii;
 
-    public LeadHoSoMoRong(ObjectMapper objectMapper) {
+    public LeadHoSoMoRong(ObjectMapper objectMapper, vn.vfl.crm.service.hr.PiiCipher pii) {
         this.objectMapper = objectMapper;
+        this.pii = pii;
     }
 
     /** Hồ sơ mở rộng đang có của khách: giá trị từng ô (cả các ô nằm ở cột riêng) + ô N/A. */
@@ -92,6 +103,13 @@ public class LeadHoSoMoRong {
                 case "ngaySinh" -> k.getDateOfBirth() == null ? null : k.getDateOfBirth().toString();
                 case "nguoiLienHeKhanCap" -> k.getEmergencyContactName();
                 case "sdtKhanCap" -> k.getEmergencyContactPhone();
+                case "giamHoHoTen" -> k.getGuardianName();
+                case "giamHoQuanHe" -> k.getGuardianCustomerId() == null ? k.getGuardianRelation() : null;
+                case "giamHoSdt" -> k.getGuardianPhone();
+                case "giamHoCccd" -> {
+                    String so = k.getGuardianIdNumberEncrypted() == null ? null : pii.giaiMa(k.getGuardianIdNumberEncrypted());
+                    yield so == null || so.length() < 4 ? null : MASK + so.substring(so.length() - 4);
+                }
                 default -> json.get(key);
             };
             if (v != null && !(v instanceof String s && s.isBlank())) giaTri.put(key, v);
@@ -169,6 +187,10 @@ public class LeadHoSoMoRong {
                 }
             }
         }
+        // A relation needs a guardian: a typed name or a linked profile (ck_customers_guardian).
+        if (k.getGuardianRelation() != null && k.getGuardianName() == null && k.getGuardianCustomerId() == null) {
+            errors.add("giamHoHoTen", "Nhập họ tên người giám hộ.");
+        }
         errors.throwIfAny("Hồ sơ chưa hợp lệ.");
 
         if (naMoi.isEmpty()) json.remove(NA);
@@ -200,6 +222,27 @@ public class LeadHoSoMoRong {
                 String sdt = v == null ? null : LeadFlow.chuanHoaSdt(v.toString());
                 if (sdt != null && !LeadFlow.sdtHopLe(sdt)) throw new IllegalArgumentException("SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.");
                 k.setEmergencyContactPhone(sdt);
+            }
+            case "giamHoHoTen" -> {
+                if (v != null && v.toString().length() > 150) throw new IllegalArgumentException("Tối đa 150 ký tự.");
+                k.setGuardianName((String) v);
+            }
+            case "giamHoQuanHe" -> {
+                if (v != null && v.toString().length() > 30) throw new IllegalArgumentException("Tối đa 30 ký tự.");
+                if (k.getGuardianCustomerId() == null) k.setGuardianRelation((String) v);
+            }
+            case "giamHoSdt" -> {
+                String sdt = v == null ? null : LeadFlow.chuanHoaSdt(v.toString());
+                if (sdt != null && !LeadFlow.sdtHopLe(sdt)) throw new IllegalArgumentException("SĐT Việt Nam gồm 10 số, bắt đầu bằng 0; số nước ngoài chỉ gồm chữ số, có thể có dấu + ở đầu.");
+                k.setGuardianPhone(sdt);
+            }
+            case "giamHoCccd" -> {
+                if (v != null && v.toString().startsWith(MASK)) return; // unchanged
+                String so = v == null ? null : vn.vfl.crm.service.customer.HoSoKhachService.normalizeIdNumber(v.toString());
+                if (so != null && !vn.vfl.crm.service.customer.HoSoKhachService.isValidIdNumber(so)) {
+                    throw new IllegalArgumentException(vn.vfl.crm.service.customer.HoSoKhachService.MSG_ID_NUMBER);
+                }
+                k.setGuardianIdNumberEncrypted(so == null ? null : pii.maHoa(so));
             }
             default -> {
                 if (v == null) json.remove(key);

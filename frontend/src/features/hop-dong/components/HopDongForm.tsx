@@ -11,6 +11,7 @@ import type { KhachHang } from '@/features/khach-hang/types';
 import type { KhuyenMai } from '@/features/san-pham';
 import { leadApi } from '@/features/lead/api';
 import { ApiError } from '@/lib/api';
+import { isUnderAge } from '@/lib/format';
 import { keys } from '@/lib/query/keys';
 import type { Location } from '@/lib/api/types';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
@@ -87,6 +88,14 @@ function apDung(km: KhuyenMai): KhuyenMaiApDung {
   return { id: km.id, ma: km.ma, ten: km.ten, loaiGiam: km.loaiGiam, giaTri: km.giaTri };
 }
 
+/* 18/12/2026: guardian of a new customer under 18 — opens once the date of birth is under 18. */
+const GUARDIAN_FIELDS = [
+  { khoa: 'giamHoHoTen', nhan: 'giamHoHoTen', loi: 'newCustomer.guardianName', toiDa: 150 },
+  { khoa: 'giamHoQuanHe', nhan: 'giamHoQuanHe', loi: 'newCustomer.guardianRelation', toiDa: 30 },
+  { khoa: 'giamHoSdt', nhan: 'giamHoSdt', loi: 'newCustomer.guardianPhone', toiDa: 30 },
+  { khoa: 'giamHoCccd', nhan: 'giamHoCccd', loi: 'newCustomer.guardianIdNumber', toiDa: 20 },
+] as const;
+
 export function HopDongForm({
   defaultValue,
   hoiVienSearch,
@@ -118,6 +127,7 @@ export function HopDongForm({
     'hoiVienId', 'locationId', 'ngayBatDau', 'ghiChu', 'saleBanIds',
     'newCustomer.fullName', 'newCustomer.phone', 'newCustomer.email', 'newCustomer.dateOfBirth',
     'newCustomer.sourceId', 'newCustomer.cccd', 'newCustomer.ngayCapCccd', 'hoTen', 'soDienThoai', 'nguonId',
+    ...GUARDIAN_FIELDS.map((g) => g.loi),
   ];
 
   /* Bóc một lỗi backend thành các dòng đọc được.
@@ -158,6 +168,7 @@ export function HopDongForm({
     diaChi: '',
     nguonId: '',
   });
+  const duoi18 = isUnderAge(khachMoi.ngaySinh);
   function datKhachMoi<K extends keyof KhachMoiInput>(k: K, v: KhachMoiInput[K]) {
     setKhachMoi((prev) => ({ ...prev, [k]: v }));
   }
@@ -352,6 +363,14 @@ export function HopDongForm({
             diaChi: khachMoi.diaChi?.trim() || undefined,
             cccd: khachMoi.cccd?.trim() || undefined,
             ngayCapCccd: khachMoi.ngayCapCccd || undefined,
+            ...(duoi18
+              ? {
+                  giamHoHoTen: khachMoi.giamHoHoTen?.trim() || undefined,
+                  giamHoQuanHe: khachMoi.giamHoQuanHe?.trim() || undefined,
+                  giamHoSdt: khachMoi.giamHoSdt?.trim() || undefined,
+                  giamHoCccd: khachMoi.giamHoCccd?.trim() || undefined,
+                }
+              : {}),
             nguonId: khachMoi.nguonId,
             nguonChiTietId: khachMoi.nguonChiTietId || undefined,
           }
@@ -522,6 +541,27 @@ export function HopDongForm({
                 onChange={(e) => datKhachMoi('ngayCapCccd', e.target.value)}
               />
             </FormField>
+            {duoi18 ? (
+              <fieldset className="space-y-3 rounded-card border border-line bg-warn-bg/50 p-3 sm:col-span-2">
+                <legend className="px-1 text-sm font-semibold text-ink">{t('hopDong.khachMoi.giamHo')}</legend>
+                <p className="text-xs text-warn-fg">{t('hopDong.khachMoi.giamHoGoiY')}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {GUARDIAN_FIELDS.map((g) => (
+                    <FormField key={g.khoa} label={t(`lead.hsmr.o.${g.nhan}`)} htmlFor={`${uid}-km-${g.khoa}`} error={fieldErrors[g.loi]}>
+                      <input
+                        id={`${uid}-km-${g.khoa}`}
+                        className="field"
+                        maxLength={g.toiDa}
+                        inputMode={g.khoa === 'giamHoSdt' ? 'tel' : undefined}
+                        placeholder={g.khoa === 'giamHoQuanHe' ? t('lead.hoSo.giamHoQuanHeGoiY') : undefined}
+                        value={khachMoi[g.khoa] ?? ''}
+                        onChange={(e) => datKhachMoi(g.khoa, e.target.value)}
+                      />
+                    </FormField>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
             <FormField
               label={t('hopDong.khachMoi.nguonKhach')}
               htmlFor={`${uid}-km-nguon`}

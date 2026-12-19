@@ -58,7 +58,11 @@ public final class HoSoKhachViews {
             String luc) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record GiamHo(String id, String maKhach, String hoTen, String soDienThoai, String quanHe) {}
+    /**
+     * The guardian: a linked customer profile (id, maKhach set), or details typed on the child's profile
+     * (V93, id null). cccdCuoi4 = last 4 characters of the typed ID / passport number.
+     */
+    public record GiamHo(String id, String maKhach, String hoTen, String soDienThoai, String quanHe, String cccdCuoi4) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record NgungDung(String luc, String lyDo, String nguoi, KhachRutGon giuLai) {}
@@ -88,9 +92,16 @@ public final class HoSoKhachViews {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GhiDongY(String loai, Boolean dongY, String mucDich, String ghiChu) {}
 
-    /** nguoiGiamHoId trống = bỏ liên kết giám hộ. */
+    /**
+     * nguoiGiamHoId set → link that customer profile. Otherwise hoTen set → store the typed details (V93); cccd
+     * blank keeps the stored number. Both blank → remove the guardian.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record GanGiamHo(String nguoiGiamHoId, String quanHe) {}
+    public record GanGiamHo(String nguoiGiamHoId, String quanHe, String hoTen, String soDienThoai, String cccd) {
+        public GanGiamHo(String nguoiGiamHoId, String quanHe) {
+            this(nguoiGiamHoId, quanHe, null, null, null);
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record LenhNgungDung(String giuLaiId, String lyDo) {}

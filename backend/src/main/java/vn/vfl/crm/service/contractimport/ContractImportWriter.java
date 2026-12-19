@@ -134,6 +134,18 @@ public class ContractImportWriter {
         }
 
         String key = "import:" + branchId + ":" + first.groupKeyStable();
+        /* 18/12/2026: the same group imported before and left awaiting payment (deposit only) — activate that
+           contract instead of creating it again. */
+        Long earlier = earlierImport(key);
+        if (earlier != null) {
+            if (!contracts.kichHoatHopDongNhap(earlier)) {
+                return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "kept",
+                        String.valueOf(earlier), "Đã nhập ở lần trước — giữ nguyên.");
+            }
+            startOnSheetDate(earlier, startOfDay(lines.get(0).row.startOn()));
+            return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "updated",
+                    String.valueOf(earlier), "Đã nhập trước, còn chờ thu tiền — nay đã kích hoạt gói; thu tiếp phần còn lại trên màn Hợp đồng.");
+        }
         var hd = contracts.tao(req, key);
         Long contractId = Long.valueOf(hd.id());
 
@@ -159,10 +171,17 @@ public class ContractImportWriter {
                     last.ghiChu() + " (làm tròn VAT " + (rounding > 0 ? "+" : "") + rounding + "đ)", last.khoa()));
         }
         contracts.hoanTatTuLenhNhap(contractId, first.contractNo, midday(first.row.soldOn()), payments, NOTE);
-        if (!depositOnly) startOnSheetDate(contractId, startOfDay(lines.get(0).row.startOn()));
+        /* 18/12/2026: imported packages are activated even when only a deposit was collected. */
+        startOnSheetDate(contractId, startOfDay(lines.get(0).row.startOn()));
 
         List<String> notes = new ArrayList<>(endDateNotes(contractId, lines));
-        if (depositOnly) notes.add("Mới thu tiền cọc — thu tiếp phần còn lại trên màn Hợp đồng.");
+        if (depositOnly) notes.add("Mới thu tiền cọc, gói vẫn kích hoạt — thu tiếp phần còn lại trên màn Hợp đồng.");
+        Long khach = ((Number) em.createNativeQuery("select o.customer_id from contracts c join orders o on o.id = c.order_id "
+                + "where c.id = :c").setParameter("c", contractId).getSingleResult()).longValue();
+        if (vn.vfl.crm.service.customer.HoSoKhachService.needsGuardian(
+                em.find(vn.vfl.crm.entity.customer.Customer.class, khach))) {
+            notes.add("Khách dưới 18 tuổi: bổ sung người giám hộ ở hồ sơ khách (đã tạo việc nhắc cho Sale).");
+        }
         return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "created", String.valueOf(contractId),
                 notes.isEmpty() ? null : String.join(" ", notes));
     }
@@ -300,6 +319,32 @@ public class ContractImportWriter {
             }
         }
         return ids.stream().limit(2).toList();
+    }
+
+    /** Contract created earlier under the same import key, or null. */
+    private Long earlierImport(String key) {
+        String k = key.length() > 150 ? key.substring(0, 150) : key;
+        @SuppressWarnings("unchecked")
+        List<Object> ids = em.createNativeQuery("select resource_id from operation_requests where tenant_id = :t "
+                        + "and idempotency_key = :k and resource_id is not null")
+                .setParameter("t", vn.vfl.crm.config.TenantContext.getCurrentTenantId()).setParameter("k", k)
+                .getResultList();
+        return ids.isEmpty() ? null : ((Number) ids.get(0)).longValue();
+    }
+
+    /**
+     * Existing contract of the file (same contract number) that an earlier import left awaiting payment: its
+     * packages are activated now (18/12/2026). Null when there was nothing to activate.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public GroupResult activateEarlier(List<Draft> group) {
+        Draft first = group.get(0);
+        Long id = Long.valueOf(first.duplicate.contractId());
+        if (!contracts.kichHoatHopDongNhap(id)) return null;
+        List<Draft> lines = group.stream().filter(d -> d.product != null).toList();
+        if (!lines.isEmpty()) startOnSheetDate(id, startOfDay(lines.get(0).row.startOn()));
+        return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "updated",
+                first.duplicate.contractId(), "Đã nhập trước, còn chờ thu tiền — nay đã kích hoạt gói.");
     }
 
     /** A customer with the row's ID number, else with its phone (last 9 digits) and name; null when none. */

@@ -96,7 +96,9 @@ public record NoiDungHopDong(
             String lienHeSdt,
             String cccd,
             /* ngày cấp CCCD, dd/MM/yyyy; null = để trống điền tay */
-            String ngayCapCccd) {
+            String ngayCapCccd,
+            /* 18/12/2026: guardian of a customer under 18, one line (name, relation, phone, ID); null = none */
+            String nguoiGiamHo) {
     }
 
     public record Dong(
