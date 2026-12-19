@@ -72,7 +72,10 @@ class DeviceMonitor(_Loop):
 
 
 class WebhookDispatcher(_Loop):
-    """Day outbox sang WEBHOOK_URL, thu lai voi backoff tang dan (toi da 1 gio). Giu dung thu tu."""
+    """Day outbox sang WEBHOOK_URL, thu lai voi backoff tang dan (toi da 60 giay). Giu dung thu tu.
+
+    Tran ngan vi hang doi giu thu tu: ban ghi dau hang loi (vd backend khoi dong lai khi deploy) chan ca hang.
+    """
     interval = 2.0
 
     def __init__(self, engine: Engine):
@@ -104,7 +107,7 @@ class WebhookDispatcher(_Loop):
                     c.execute(update(outbox).where(outbox.c.id == r.id).values(
                         status="done", attempts=r.attempts + 1, delivered_at=utcnow(), last_error=None))
                 else:
-                    delay = min(3600, 5 * 2 ** min(r.attempts, 10))
+                    delay = min(60, 5 * 2 ** min(r.attempts, 4))
                     c.execute(update(outbox).where(outbox.c.id == r.id).values(
                         attempts=r.attempts + 1, last_error=err,
                         next_attempt_at=utcnow() + timedelta(seconds=delay)))
