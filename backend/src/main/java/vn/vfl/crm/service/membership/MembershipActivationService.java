@@ -61,6 +61,15 @@ public class MembershipActivationService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.thamso.ThamSoGoi thamSoGoi;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.repository.ContractRepository contractRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private vn.vfl.crm.service.tien.SuKienTien suKienTien;
+
+    /** Bug log row 16: front desk / CS start a waiting package early when the member shows up. */
+    static final String PERM_EARLY = "MEMBERSHIP_EARLY_ACTIVATE";
+
     private final MembershipRepository membershipRepository;
     private final MembershipEligibilityService eligibilityService;
     private final ActivationPolicyProvider activationPolicyProvider;
@@ -278,6 +287,76 @@ public class MembershipActivationService {
     }
 
     /**
+     * Re-run activation after a director decided on the start date (bug log row 16). No
+     * permission check here: the caller checked {@code CONTRACT_START_APPROVE}.
+     *
+     * @return {@code null} when the package is now decided; otherwise why it still waits
+     */
+    @Transactional
+    public String retryAfterStartDecision(TenantUserPrincipal principal, Membership membership) {
+        if (daChot(membership)) return null;
+        String vuong = kichHoat(principal, membership, new ActivateRequest());
+        if (vuong == null) dongHopDong(principal, membership);
+        return vuong;
+    }
+
+    /**
+     * Start a waiting package today because the member came in (bug log row 16).
+     *
+     * <p>Two waiting states qualify: {@code scheduled} (start date in the future) and
+     * {@code pending} only because the far start date waits for a director — starting today is
+     * inside the limit, so that approval is no longer needed. A renewal chained onto a package
+     * that is still running is refused: starting it now would overlap the two.
+     */
+    @Transactional
+    public MembershipResponse activateEarly(Long membershipId) {
+        TenantUserPrincipal principal = requirePrincipal();
+        Membership membership = load(principal, membershipId);
+        if (!permissionEvaluator.hasPermission(principal, PERM_EARLY, sellingBranchId(membership))) {
+            throw new ProblemException(403, "Bạn không có quyền kích hoạt sớm gói của hội viên.");
+        }
+        OffsetDateTime luc = OffsetDateTime.now();
+        String status = membership.getStatus();
+        boolean waitsForDirector = "pending".equals(status)
+                && ConditionCode.START_DATE_APPROVAL.equals(membership.getActivationBlockCode());
+        if (!"scheduled".equals(status) && !waitsForDirector) {
+            throw ProblemException.conflict("Chỉ kích hoạt sớm được gói đang chờ tới ngày bắt đầu.");
+        }
+        OffsetDateTime chainEnd = liveSourceEnd(membership, luc);
+        if (chainEnd != null) {
+            throw ProblemException.conflict("Gói trước của khách còn hiệu lực tới "
+                    + StartApproval.ngay(chainEnd) + "; gói này tự nối tiếp từ ngày đó.");
+        }
+        OrderItem oi = membership.getOrderItem();
+
+        if (waitsForDirector) {
+            oi.setRequestedStartAt(luc);
+            oi.setStartApprovalStatus(null);
+            ActivateRequest today = new ActivateRequest();
+            today.setRequestedStartAt(luc);
+            String vuong = kichHoat(principal, membership, today);
+            if (vuong != null) throw ProblemException.conflict(vuong);
+            dongHopDong(principal, membership);
+        } else {
+            membership.setStatus("active");
+            membership.setScheduledActivationAt(null);
+            membership.setValidFrom(luc);
+            membership.setValidUntil(computeValidUntil(membership, luc));
+            if (oi != null) oi.setRequestedStartAt(luc);
+            membershipRepository.save(membership);
+            // Same hook as the scheduled job: contract "awaiting activation" -> "activated".
+            vn.vfl.crm.service.tien.SuKienTien.phat(suKienTien, new vn.vfl.crm.service.tien.GoiDaKichHoat(
+                    principal.getActiveTenantId(), membership.getId(), oi == null ? null : oi.getId()));
+        }
+        auditService.log("Membership", membership.getId(), "ACTIVATE_EARLY", status,
+                Map.of("status", membership.getStatus(),
+                        "validFrom", String.valueOf(membership.getValidFrom()),
+                        "validUntil", String.valueOf(membership.getValidUntil())),
+                sellingBranchId(membership));
+        return mapper.toResponse(membership);
+    }
+
+    /**
      * Việc kích hoạt đã xong với gói này chưa.
      *
      * <p>{@code scheduled} tính là XONG, không phải "đang chờ": quyết định đã đầy đủ, thứ duy
@@ -347,6 +426,35 @@ public class MembershipActivationService {
                 ? command.getRequestedStartAt()
                 : ngayHenTrenDon;
 
+        /* Bug log row 16/17: start date rule counted from the signing date (or, for a renewal
+           chained onto a live package, from the day that package ends). */
+        boolean autoStart = false;
+        if (policy.autoStartDays() != null && command.getRequestedStartAt() == null) {
+            OffsetDateTime chainEnd = liveSourceEnd(membership, luc);
+            OffsetDateTime base = chainEnd != null ? chainEnd : signedAt(principal, membership, luc);
+            OffsetDateTime limit = base.plusDays(policy.autoStartDays());
+            if (ngayHenTrenDon == null) {
+                // A renewal with no date already starts when the source ends (below).
+                if (chainEnd == null) {
+                    ngayHen = limit;
+                    autoStart = true;
+                }
+            } else if (ngayHenTrenDon.isAfter(limit)) {
+                OrderItem oi = membership.getOrderItem();
+                if (!StartApproval.APPROVED.equals(oi.getStartApprovalStatus())) {
+                    if (oi.getStartApprovalStatus() == null) oi.setStartApprovalStatus(StartApproval.PENDING);
+                    return ghiVuongMac(membership, ConditionCode.START_DATE_APPROVAL,
+                            "Ngày bắt đầu " + StartApproval.ngay(ngayHenTrenDon) + " xa quá "
+                                    + policy.autoStartDays() + " ngày kể từ "
+                                    + (chainEnd != null ? "ngày gói trước hết hạn" : "ngày ký hợp đồng")
+                                    + ": đang chờ Giám đốc duyệt.");
+                }
+            } else if (StartApproval.PENDING.equals(membership.getOrderItem().getStartApprovalStatus())) {
+                // Marked at sale against today; counted from the real base it is within the limit.
+                membership.getOrderItem().setStartApprovalStatus(null);
+            }
+        }
+
         /* Bán một hợp đồng hẹn ngày dưới chính sách không cho hẹn ngày là một sự lệch giữa lúc
            bán và lúc kích hoạt. KHÔNG ném ngoại lệ ở đây: đường tự động phải giữ tiền đã ghi
            nhận. Trả lý do để gói dừng ở `pending` với mã đọc được, và người vận hành hoặc sửa
@@ -354,7 +462,8 @@ public class MembershipActivationService {
         /* Chỉ ngày hẹn Ở TƯƠNG LAI mới là sự lệch. Hẹn "từ hôm nay" (FE gửi 00:00 giờ địa phương,
            tức đã qua) hay một ngày đã qua thì kích hoạt ngay chính là giữ lời hẹn — chặn nó chỉ
            làm gói của khách vừa trả đủ tiền kẹt ở `pending` vì một ô ngày điền đúng. */
-        if (policy.startDateRule() != ActivationPolicy.StartDateRule.REQUESTED_DATE
+        if (!autoStart
+                && !policy.acceptsRequestedDate()
                 && command.getRequestedStartAt() == null
                 && ngayHenTrenDon != null
                 && ngayHenTrenDon.isAfter(luc)) {
@@ -364,7 +473,10 @@ public class MembershipActivationService {
                             + "(startDateRule = REQUESTED_DATE) hoặc kích hoạt tay.");
         }
 
-        OffsetDateTime validFrom = resolveStart(policy, command, ngayHen, luc);
+        /* The automatic date is the rule itself, so it does not need startDateRule = REQUESTED_DATE. */
+        OffsetDateTime validFrom = autoStart
+                ? (ngayHen.isAfter(luc) ? ngayHen : luc)
+                : resolveStart(policy, command, ngayHen, luc);
         /* REN-07 / AC-069 (QĐ11): gói của đơn TÁI TỤC nối tiếp gói nguồn — gói nguồn còn hạn thì gói
            mới bắt đầu đúng lúc gói nguồn hết (mốc loại trừ), ở Chờ kích hoạt tới ngày đó; job kích hoạt
            gói hẹn (JOB-01) tự chuyển Đang hiệu lực. Không cộng ngày vào gói cũ, không lùi về quá khứ. */
@@ -441,7 +553,7 @@ public class MembershipActivationService {
            không phải một bài test đỏ hẳn, vì đôi khi hai lời gọi rơi vào cùng một khoảnh khắc.
         
            Một phép đọc đồng hồ cho cả quyết định. */
-        if (policy.startDateRule() == ActivationPolicy.StartDateRule.REQUESTED_DATE) {
+        if (policy.acceptsRequestedDate()) {
             return ngayHen != null ? ngayHen : luc;
         }
         /* Người bấm gửi kèm ngày trong khi chính sách không nhận: đây là lỗi của LỆNH, nên ném
@@ -452,6 +564,32 @@ public class MembershipActivationService {
                     "Chính sách hiện tại tính hiệu lực từ thời điểm kích hoạt, không nhận ngày chỉ định");
         }
         return luc;
+    }
+
+    /**
+     * End of the live package this one renews, when it is still running at {@code luc};
+     * {@code null} otherwise. Same test as the chaining step in {@link #kichHoat}.
+     */
+    static OffsetDateTime liveSourceEnd(Membership membership, OffsetDateTime luc) {
+        Membership nguon = membership.getPreviousMembership();
+        if (nguon != null && nguon.getValidUntil() != null
+                && java.util.Set.of("active", "frozen", "pending").contains(nguon.getStatus())
+                && nguon.getValidUntil().isAfter(luc)) {
+            return nguon.getValidUntil();
+        }
+        return null;
+    }
+
+    /** Earliest signing time of the package's contract; {@code luc} when unsigned or unknown. */
+    private OffsetDateTime signedAt(TenantUserPrincipal principal, Membership membership, OffsetDateTime luc) {
+        OrderItem oi = membership.getOrderItem();
+        if (contractRepository == null || oi == null || oi.getOrder() == null) return luc;
+        return contractRepository.findByTenantIdAndOrderId(principal.getActiveTenantId(), oi.getOrder().getId())
+                .stream()
+                .map(vn.vfl.crm.entity.sales.Contract::getSignedAt)
+                .filter(java.util.Objects::nonNull)
+                .min(OffsetDateTime::compareTo)
+                .orElse(luc);
     }
 
     /** Ngày hẹn đã chụp trên dòng đơn lúc bán; {@code null} = không hẹn. */

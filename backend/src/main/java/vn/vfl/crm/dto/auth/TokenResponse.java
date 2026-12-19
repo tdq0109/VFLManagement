@@ -73,6 +73,8 @@ public class TokenResponse {
         private List<String> anManHinh;
         /** V54 — màn mở ra khi đăng nhập / vào '/'; null = màn đầu tiên trên menu. */
         private String manMoDau;
+        /** V87: club id when this is the club's shared desk account; null for personal accounts. */
+        private String deskLocationId;
 
         /* ----- Doanh nghiệp đang đăng nhập ----- */
         private String tenantName;

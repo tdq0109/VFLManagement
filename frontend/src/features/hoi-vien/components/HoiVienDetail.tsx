@@ -6,6 +6,7 @@ import { useSession } from '@/components/auth/SessionProvider';
 import { coQuyenTaiClb } from '@/lib/auth/capabilities';
 import { fmtDate } from '@/lib/format';
 import { BanThemGoi } from '@/features/hop-dong/components/BanThemGoi';
+import { FocGrantButton, FocGrantsPanel } from '@/features/lich-pt';
 import {
   GIOI_TINH_KHOA,
   HOI_VIEN_STATUS_KHOA,
@@ -124,6 +125,10 @@ export function HoiVienDetail({
               locationId={hoiVien.locationId}
             />
           ) : null}
+          {hoiVien.customerId && hoiVien.locationId ? (
+            <FocGrantButton customerId={hoiVien.customerId} locationId={hoiVien.locationId}
+              locationName={hoiVien.locationName} />
+          ) : null}
           {canEdit ? (
             <Button size="sm" variant="ghost" onClick={onEdit}>
               {t('action.sua')}
@@ -207,12 +212,15 @@ export function HoiVienDetail({
       ) : tab === 'takeCare' ? (
         <TakeCarePanel hoiVien={hoiVien} queryScope={queryScope} />
       ) : (
-        <MembershipPackagePanel
+        <div className="space-y-5">
+          {hoiVien.customerId ? <FocGrantsPanel customerId={hoiVien.customerId} /> : null}
+          <MembershipPackagePanel
           memberId={hoiVien.id}
           memberLocationId={hoiVien.locationId}
           queryScope={queryScope}
           permissions={permissions}
-        />
+          />
+        </div>
       )}
 
       <ConfirmDialog

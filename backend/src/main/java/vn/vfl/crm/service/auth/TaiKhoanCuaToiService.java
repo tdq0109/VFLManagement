@@ -107,6 +107,11 @@ public class TaiKhoanCuaToiService {
     public void doiMatKhau(TaiKhoanCuaToiViews.DoiMatKhau in, String sid) {
         TenantUserPrincipal p = batBuocDangNhap();
         User u = taiKhoanCuaToi(p);
+        if (u.getDeskBranchId() != null) {
+            /* V87: the desk account is shared — one receptionist changing it would lock out the others. */
+            throw new ProblemException(409, "Tài khoản quầy dùng chung nên không tự đổi mật khẩu. "
+                    + "Nhờ quản lý đặt lại ở màn Tài khoản.", null, "DESK_ACCOUNT");
+        }
         String khoa = KHOA_REDIS_SAI + u.getId();
 
         String daSai = redis.opsForValue().get(khoa);

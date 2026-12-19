@@ -54,7 +54,9 @@ public class JwtTokenProvider {
         claims.put("tcode", principal.getActiveTenantCode());
         claims.put("login", principal.getLogin());
         claims.put("roles", List.copyOf(principal.getRoles()));
-        claims.put("permissions", List.copyOf(principal.getPermissions()));
+        /* No "permissions" claim: an ADMIN holding every permission made the token larger than the 4096-byte
+           browser cookie limit, the frontend lost its access cookie and looped on /api/auth/lam-moi.
+           JwtAuthenticationFilter loads the permissions server-side instead (SessionPermissions). */
         claims.put("branchRoles", principal.getBranchRoles());
         if (principal.getTenantRoles() != null) claims.put("tenantRoles", List.copyOf(principal.getTenantRoles()));
         if (principal.isMoiClb()) claims.put("moiClb", true);

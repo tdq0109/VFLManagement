@@ -28,6 +28,7 @@ import {
 import { useKhachHangChon, useKhuyenMaiDangChay } from './hooks/useNguonChon';
 import { useDanhMucLead } from '@/features/lead/hooks/useLead';
 import { nguoiTuVanTuDanhMuc } from './components/SaleBanChon';
+import { ContractImportActions } from '@/features/contract-import';
 import { viSaoKhongChuyenDuoc } from './hop-dong';
 import { lyDoThanhChu } from './lyDo';
 import {
@@ -237,14 +238,18 @@ export function HopDongScreen() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HopDongFilters value={filters} onChange={changeFilters} nguoiBan={saleOptions} />
-        {/* 30/10: lập hợp đồng mới đi từ màn Lead để hợp đồng luôn gắn lead (doanh số của sale). */}
-        <Link
-          href="/lead"
-          className="inline-flex items-center gap-1 text-sm font-medium text-brand-ink hover:underline"
-        >
-          {t('hopDong.lapTuLead')}
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* 16/12/2026: nhập hợp đồng từ Excel + lịch sử nhập. */}
+          <ContractImportActions />
+          {/* 30/10: lập hợp đồng mới đi từ màn Lead để hợp đồng luôn gắn lead (doanh số của sale). */}
+          <Link
+            href="/lead"
+            className="inline-flex items-center gap-1 text-sm font-medium text-brand-ink hover:underline"
+          >
+            {t('hopDong.lapTuLead')}
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        </div>
       </div>
 
       <QueryState

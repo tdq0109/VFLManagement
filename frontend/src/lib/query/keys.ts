@@ -290,6 +290,17 @@ export const keys = {
     /* 31/10 — hội viên và suất F0 / FA chu kỳ 3 tháng (cảnh báo chưa dùng). */
     tapThu: (params: object) => ['lich-pt', 'tap-thu', params] as const,
     ratings: (params: object) => ['lich-pt', 'ratings', params] as const,
+    foc: (customerId: string) => ['lich-pt', 'foc', customerId] as const,
+  },
+  /** Contract import history (V88). */
+  contractImport: {
+    batches: (locationId: string, page: number, pageSize: number) =>
+      ['contract-import', 'batches', locationId, page, pageSize] as const,
+    batch: (id: string) => ['contract-import', 'batch', id] as const,
+  },
+  /** V87: who is on duty on the club's shared desk account. */
+  desk: {
+    roster: ['desk', 'roster'] as const,
   },
   hopDong: {
     all: ['hop-dong'] as const,
@@ -309,6 +320,10 @@ export const keys = {
   },
   /* Đợt C (c_donhang) — duyệt giảm tay vượt hạn mức (ORD-01). */
   discountLimits: ['discount-limits'] as const,
+  contractStart: {
+    all: ['contract-start'] as const,
+    pending: (page: number, pageSize: number) => ['contract-start', 'pending', page, pageSize] as const,
+  },
   duyetGiam: {
     all: ['duyet-giam'] as const,
     list: (params: object) => ['duyet-giam', 'list', params] as const,
@@ -361,6 +376,8 @@ export const keys = {
        Các khoá con nằm dưới cùng tiền tố nên `all` quét hết. */
     all: ['tong-quan'] as const,
     xem: (params: object) => ['tong-quan', 'xem', params] as const,
+    /** Operations / Sales tabs (bug log rows 42/43). */
+    roleReport: (kind: string, params: object) => ['tong-quan', 'role-report', kind, params] as const,
   },
 } as const;
 

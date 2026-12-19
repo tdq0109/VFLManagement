@@ -50,6 +50,8 @@ export interface GoiKhach {
   hetHan: string | null;
   clb: string[];
   quyenLoi: QuyenLoi[];
+  /** Bug log row 16 — waiting for its start date (or the director): the desk may activate it now. */
+  earlyActivation?: boolean;
 }
 
 export type LoaiQuyen = 'goi-thoi-han' | 'goi-luot' | 've-trai-nghiem' | 'lich-pt';

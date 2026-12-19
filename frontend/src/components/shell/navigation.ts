@@ -199,14 +199,6 @@ export const NAV: readonly NavItem[] = [
   /* Bán vé ngày tại quầy + ca thu ngân (PosController, /api/v1/pos — PAY-15). Gác bằng quyền
      thật, khớp CaThuNganService: SHIFT_OPEN_CLOSE làm ca, SHIFT_RECONCILE đối soát / chốt ngày.
      POS_OPERATE là mã cũ, backend tính là giữ SHIFT_OPEN_CLOSE (MaQuyenSrs). */
-  /* Contract import from the "DOANH SỐ" sheet (sổ lỗi 14/12): whoever may create contracts —
-     ContractImportPreviewService checks QuyenHopDong.TAO at the chosen club. */
-  {
-    labelKey: 'nav.contractImport',
-    href: '/ban-hang/contract-import',
-    nhom: 'banHang',
-    permissionAny: ['CONTRACT_CREATE', 'ORDER_CREATE', 'SALES_WRITE'],
-  },
   {
     labelKey: 'nav.banHangQuay',
     href: '/ban-hang/quay',
@@ -221,14 +213,16 @@ export const NAV: readonly NavItem[] = [
     nhom: 'banHang',
     permissionAny: ['ORDER_CREATE', 'SALES_WRITE', 'PAYMENT_COLLECT', 'PAYMENT_CONFIRM'],
   },
-  /* Duyệt giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam). Người duyệt
-     L1 (Quản lý CLB) / L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt. Người lập xem / rút
-     yêu cầu của mình ngay trên chi tiết hợp đồng, không cần mục menu. */
+  /* Duyệt hợp đồng — một mục cho mọi việc chờ người trên duyệt, mỗi loại một tab:
+     - Giảm tay vượt hạn mức (ORD-01, DuyetGiamTayController /api/v1/duyet-giam): L1 (Quản lý CLB) /
+       L2 (Ban điều hành); backend kiểm lại cấp + CLB + bốn mắt.
+     - Ngày bắt đầu xa quá 30 ngày sau ngày ký (sổ lỗi dòng 16, ContractStartController): Giám đốc.
+     Người lập xem / rút yêu cầu của mình ngay trên chi tiết hợp đồng, không cần mục menu. */
   {
-    labelKey: 'dcGiam.nav',
+    labelKey: 'contractApproval.nav',
     href: '/ban-hang/duyet-giam',
     nhom: 'banHang',
-    permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2'],
+    permissionAny: ['DISCOUNT_APPROVE_L1', 'DISCOUNT_APPROVE_L2', 'CONTRACT_START_APPROVE'],
   },
   /* Phiếu thu BN- (PAY-22, SRS v2.2): lập (một / nhiều hợp đồng), xem, sửa, huỷ, in. Khớp
      PhieuThuService.QUYEN_XEM. */

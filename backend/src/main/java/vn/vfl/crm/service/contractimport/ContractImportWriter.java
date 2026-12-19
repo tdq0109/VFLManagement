@@ -49,17 +49,14 @@ public class ContractImportWriter {
     private final vn.vfl.crm.service.finance.PhanBoThanhToan allocation;
     private final vn.vfl.crm.service.sales.contract.SaleBanHopDong saleSellers;
     private final vn.vfl.crm.service.AuditService auditService;
-    private final vn.vfl.crm.service.membership.ImportedMembershipChanges packageChanges;
-    private final vn.vfl.crm.service.membership.MembershipFreezeService freezes;
-    private final vn.vfl.crm.repository.MembershipRepository memberships;
+    private final vn.vfl.crm.service.customer.HoSoKhachService customerProfiles;
     /** Receipt document (biên nhận) for a confirmed payment; optional like in the other sale flows. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private vn.vfl.crm.service.tien.SuKienTien moneyEvents;
 
     /** A new contract for the group (deposit + completion, or the lines of one contract number). */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public GroupResult create(Long branchId, List<Draft> group, Map<String, String> sellerChoice,
-                              Map<String, vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction> actions) {
+    public GroupResult create(Long branchId, List<Draft> group, Map<String, String> sellerChoice) {
         Draft first = group.get(0);
         Long sourceId = first.customer.isNew() ? sourceId(first.row.source()) : null;
         List<Draft> lines = group.stream().filter(d -> !"deposit".equals(d.kind)).toList();
@@ -72,14 +69,19 @@ public class ContractImportWriter {
         req.setContractType(lines.get(0).contractType);
         req.setImportFromSheet(true);
         req.setNotes(notes(group));
-        if (first.customer.isNew()) {
+        /* 17/12/2026: a customer new at check time may have been created by an earlier contract of the same file
+           (one person, several contracts) — use that one instead of a second profile. */
+        Long existing = first.customer.isNew() ? createdEarlier(first.row) : null;
+        if (existing != null) {
+            req.setCustomerId(existing);
+        } else if (first.customer.isNew()) {
             if (sourceId == null) {
                 throw new ProblemException(400, "Công ty chưa khai nguồn khách nào — thêm ở Cài đặt › Nguồn khách.");
             }
             req.setNewCustomer(newCustomer(first.row, sourceId));
-            if (first.sharedPhone) {
-                req.getNewCustomer().setLyDoNguoiKhac(NOTE + ": khác tên với khách đang dùng SĐT này.");
-            }
+            /* Same phone under another name (in the system or earlier in the file): the check's default is a new
+               customer sharing the phone, so the import confirms it — no separate confirmation on the screen. */
+            req.getNewCustomer().setLyDoNguoiKhac(NOTE + ": khác tên với khách đang dùng SĐT này.");
         } else {
             req.setCustomerId(Long.valueOf(first.customer.id()));
         }
@@ -111,14 +113,18 @@ public class ContractImportWriter {
         req.setItems(items);
 
         /* Contract value = everything the sheet says was sold (deposit + completion). A deposit on its own
-           does not say the full price: the contract keeps the list price and stays partly paid. */
-        BigDecimal value = depositOnly ? listTotal : group.stream().map(d -> d.row.revenue())
-                .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(0, RoundingMode.HALF_UP);
+           does not say the full price: the contract keeps the list price and stays partly paid.
+           16/12/2026: the sheet's DOANH SỐ includes VAT while list prices are before VAT (QĐ1), so the
+           discount is worked out before VAT: list price − DOANH SỐ ÷ (1 + VAT of the row's package), in whole
+           đồng so the VAT added back gives a whole-đồng contract total. */
+        BigDecimal value = depositOnly ? listTotal
+                : ContractImportPreviewService.netRevenue(group).setScale(0, RoundingMode.HALF_UP);
         BigDecimal discount = listTotal.subtract(value);
-        if (discount.signum() < 0) {
-            throw new ProblemException(400, "DOANH SỐ (" + value.toBigInteger() + ") cao hơn giá niêm yết hiện tại ("
-                    + listTotal.toBigInteger() + ") — kiểm lại giá gói hoặc dòng sheet.");
+        if (discount.compareTo(BigDecimal.ONE.negate()) <= 0) {
+            throw new ProblemException(400, "DOANH SỐ chưa VAT (" + value.toBigInteger()
+                    + ") cao hơn giá niêm yết chưa VAT (" + listTotal.toBigInteger() + ") — kiểm lại giá gói hoặc dòng sheet.");
         }
+        discount = discount.max(BigDecimal.ZERO);
         if (discount.signum() > 0) {
             req.setDiscountSource("manual");
             req.setManualAmount(discount.toPlainString());
@@ -140,69 +146,25 @@ public class ContractImportWriter {
                     + (d.row.receiptNo() == null ? "" : ", BN " + d.row.receiptNo()),
                     key + ":dong" + d.row.rowNo()));
         }
+        /* VAT is rounded per line, so the contract total can differ from the sheet by a few đồng: the last
+           receipt takes the difference, so the contract ends fully paid and nothing is collected twice. */
+        long rounding = depositOnly || payments.isEmpty() ? 0 : contractTotal(contractId) - payments.stream()
+                .mapToLong(HopDongCommandService.KhoanNhap::soTien).sum();
+        if (rounding != 0) {
+            HopDongCommandService.KhoanNhap last = payments.remove(payments.size() - 1);
+            if (Math.abs(rounding) > 10L * lines.size() || last.soTien() + rounding <= 0) {
+                throw new ProblemException(400, "Tổng hợp đồng sau VAT lệch DOANH SỐ " + rounding + "đ — kiểm lại dòng sheet.");
+            }
+            payments.add(new HopDongCommandService.KhoanNhap(last.soTien() + rounding, last.phuongThuc(), last.ngayThu(),
+                    last.ghiChu() + " (làm tròn VAT " + (rounding > 0 ? "+" : "") + rounding + "đ)", last.khoa()));
+        }
         contracts.hoanTatTuLenhNhap(contractId, first.contractNo, midday(first.row.soldOn()), payments, NOTE);
         if (!depositOnly) startOnSheetDate(contractId, startOfDay(lines.get(0).row.startOn()));
 
         List<String> notes = new ArrayList<>(endDateNotes(contractId, lines));
         if (depositOnly) notes.add("Mới thu tiền cọc — thu tiếp phần còn lại trên màn Hợp đồng.");
-        /* 15/12/2026: a contract the sheet marks BẢO LƯU freezes its new package. */
-        Draft fr = lines.stream().filter(d -> "freeze".equals(d.change)).findFirst().orElse(null);
-        if (fr != null) {
-            notes.add(freezeNew(contractId, fr, actions == null ? null : actions.get(String.valueOf(fr.row.rowNo())),
-                    depositOnly, first.contractNo));
-        }
-        /* 15/12/2026: an UPGRADE contract closes the old package the person importing picked. */
-        Draft up = lines.stream().filter(d -> "upgrade".equals(d.change)).findFirst().orElse(null);
-        if (up != null && !depositOnly) {
-            String old = chosenPackage(up, actions == null ? null : actions.get(String.valueOf(up.row.rowNo())));
-            if (old == null) {
-                notes.add("Chưa chọn gói cũ — gói cũ giữ nguyên.");
-            } else {
-                var line = firstLine(contractId);
-                var fresh = memberships.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(
-                        vn.vfl.crm.config.TenantContext.getCurrentTenantId(), line.getId()).getFirst();
-                notes.add("Đã " + packageChanges.closeForUpgrade(Long.valueOf(old), fresh, line,
-                        startOfDay(up.row.startOn()), NOTE + " — HĐ nâng cấp " + first.contractNo, key) + ".");
-            }
-        }
         return new GroupResult(first.groupKey, first.kind, first.contractNo, rowNos(group), "created", String.valueOf(contractId),
                 notes.isEmpty() ? null : String.join(" ", notes));
-    }
-
-    private vn.vfl.crm.entity.sales.OrderItem firstLine(Long contractId) {
-        @SuppressWarnings("unchecked")
-        List<Number> itemIds = em.createNativeQuery("select i.id from order_items i join contracts c"
-                        + " on c.order_id = i.order_id where c.id = :c order by i.line_no")
-                .setParameter("c", contractId).getResultList();
-        return em.find(vn.vfl.crm.entity.sales.OrderItem.class, itemIds.get(0).longValue());
-    }
-
-    /**
-     * Freezes the package a BẢO LƯU contract just created, over the dates chosen on the screen (else the
-     * suggestion: from the import day, 30 days). Anything that stops it becomes a note, never a failed group:
-     * the contract and its money are already right.
-     */
-    private String freezeNew(Long contractId, Draft d,
-                             vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction a, boolean depositOnly,
-                             String contractNo) {
-        if (a != null && Boolean.TRUE.equals(a.skip())) return "Sheet ghi BẢO LƯU — đã chọn không bảo lưu.";
-        if (depositOnly) return "Sheet ghi BẢO LƯU — mới thu cọc, chưa bảo lưu gói.";
-        var sug = d.suggestion;
-        String from = pick(a == null ? null : a.freezeFrom(), sug == null ? null : sug.freezeFrom());
-        String to = pick(a == null ? null : a.freezeTo(), sug == null ? null : sug.freezeTo());
-        if (from == null || to == null) return "Sheet ghi BẢO LƯU — chưa có ngày, bảo lưu ở màn Đơn phí dịch vụ.";
-        OffsetDateTime start = startOfDay(from), end = startOfDay(to);
-        if (start == null || end == null || !end.isAfter(start)) {
-            return "Sheet ghi BẢO LƯU — ngày bảo lưu không hợp lệ (" + from + " → " + to + "), chưa bảo lưu.";
-        }
-        var fresh = memberships.findByTenantIdAndOrderItemIdOrderByInstanceNoAsc(
-                vn.vfl.crm.config.TenantContext.getCurrentTenantId(), firstLine(contractId).getId()).getFirst();
-        if (!"active".equals(fresh.getStatus())) {
-            return "Sheet ghi BẢO LƯU — gói " + fresh.getMembershipNo() + " đang " + fresh.getStatus()
-                    + ", chưa bảo lưu được; bảo lưu ở màn Đơn phí dịch vụ.";
-        }
-        var f = freezes.recordFromImport(fresh.getId(), start, end, null, NOTE + " — HĐ " + contractNo + " ghi BẢO LƯU");
-        return "Đã bảo lưu gói " + fresh.getMembershipNo() + " " + from + " → " + to + " (#" + f.getId() + ").";
     }
 
     /** "Use the file version" for an existing contract: the file's sellers replace the contract's. */
@@ -224,28 +186,19 @@ public class ContractImportWriter {
 
     /** Up to two sellers in sheet order (SALE1, SALE2, PT1, PT2), matched or chosen on the preview. */
     /**
-     * Wave 2: a retail or fee row as one paid sale order (channel pos), dated on the sheet's sale date. The price
-     * is the sheet's DOANH SỐ (VAT included), so the line's pre-tax unit price is worked back from it. The
-     * receipt stays out of today's cash session (the money was counted that day). Nothing else happens: no
-     * package, no transfer / upgrade / freeze — those are done on the member.
+     * Wave 2: a retail row as one paid sale order (channel pos), dated on the sheet's sale date. The price is the
+     * sheet's DOANH SỐ (VAT included), so the line's pre-tax unit price is worked back from it. The receipt stays
+     * out of today's cash session (the money was counted that day). Fee rows (CN / NC / BL) are skipped since
+     * 16/12/2026: transfers, upgrades and freezes are done on the member.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public GroupResult createSale(Long branchId, Draft d, Map<String, String> sellerChoice,
-                                  vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction action) {
+    public GroupResult createSale(Long branchId, Draft d, Map<String, String> sellerChoice) {
         Long tenantId = vn.vfl.crm.config.TenantContext.getCurrentTenantId();
         Long userId = vn.vfl.crm.config.TenantContext.getCurrentUserId();
-        boolean fee = "fee".equals(d.kind);
         ImportRow r = d.row;
         var tenant = em.getReference(vn.vfl.crm.entity.tenant.Tenant.class, tenantId);
         var actor = em.getReference(vn.vfl.crm.entity.platform.User.class, userId);
-        /* 15/12/2026: a fee row may carry its package change. An upgrade with old + new package chosen sells the
-           new package at the row's price (the money paid for the upgrade) instead of the fee product. */
-        String oldPackage = chosenPackage(d, action);
-        var target = "upgrade".equals(d.change) && oldPackage != null && action != null
-                && !ContractImportPreviewService.blank(action.targetVersionId())
-                ? targetVersion(action.targetVersionId()) : null;
-        var pv = target != null ? target
-                : em.find(vn.vfl.crm.entity.product.ProductVersion.class, Long.valueOf(d.product.versionId()));
+        var pv = em.find(vn.vfl.crm.entity.product.ProductVersion.class, Long.valueOf(d.product.versionId()));
         OffsetDateTime at = midday(r.soldOn());
 
         StringBuilder note = new StringBuilder();
@@ -269,8 +222,7 @@ public class ContractImportWriter {
                         : em.getReference(vn.vfl.crm.entity.customer.Customer.class, Long.valueOf(d.customer.id())))
                 .createdBy(actor)
                 .channel("pos")
-                .orderKind(fee && target == null ? vn.vfl.crm.service.sales.DonKhongHopDongService.KIND_SERVICE_FEE
-                        : vn.vfl.crm.service.sales.DonKhongHopDongService.KIND_SALE)
+                .orderKind(vn.vfl.crm.service.sales.DonKhongHopDongService.KIND_SALE)
                 .status("confirmed")
                 .soldAt(at)
                 .notes(note.toString())
@@ -283,7 +235,7 @@ public class ContractImportWriter {
         var line = vn.vfl.crm.entity.sales.OrderItem.builder()
                 .tenant(tenant).order(order).lineNo(1)
                 .productVersion(pv)
-                .saleType(target != null ? "upgrade" : "new")
+                .saleType("new")
                 .descriptionSnapshot(pv.getProduct().getName() + " v" + pv.getVersionNo())
                 .quantity(1)
                 .unitPriceGross(unit)
@@ -330,99 +282,12 @@ public class ContractImportWriter {
                 Map.of("row", r.rowNo(), "kind", d.kind, "amount", money.gross().toPlainString()), branchId);
 
         String msg = order.getOrderNo() + " · " + payment.getReceiptNo() + " · "
-                + (target != null ? target.getProduct().getCode() : d.product.code())
+                + d.product.code()
                 + (d.customer == null ? "" : " · " + d.customer.name());
         if (money.gross().compareTo(r.revenue()) != 0) {
             msg += " (thu " + money.gross().toBigInteger() + "đ: làm tròn VAT)";
         }
-        if (d.change != null && d.customer != null) {
-            msg += " · " + applyChange(d, action, oldPackage, target != null ? line : null, order.getId(),
-                    money.gross(), ContractImportPreviewService.saleKey(branchId, d));
-        }
         return new GroupResult(d.groupKey, d.kind, null, List.of(r.rowNo()), "created", null, msg);
-    }
-
-    /**
-     * The package change of a fee row, in the same transaction as its money (both or neither). Returns what
-     * was done; with no package chosen (or "money only" ticked) the row stays a fee and says so.
-     */
-    private String applyChange(Draft d, vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction a, String oldPackage,
-                               vn.vfl.crm.entity.sales.OrderItem upgradeLine, Long orderId, BigDecimal paid,
-                               String key) {
-        var sug = d.suggestion;
-        if (oldPackage == null) return "chỉ ghi doanh thu (chưa chọn gói)";
-        Long membershipId = Long.valueOf(oldPackage);
-        String note = NOTE + " — dòng " + d.row.rowNo();
-        switch (d.change) {
-            case "freeze" -> {
-                String from = pick(a == null ? null : a.freezeFrom(), sug == null ? null : sug.freezeFrom());
-                String to = pick(a == null ? null : a.freezeTo(), sug == null ? null : sug.freezeTo());
-                if (from == null || to == null) return "chỉ ghi doanh thu (chưa có ngày bảo lưu)";
-                var f = freezes.recordFromImport(membershipId, startOfDay(from), startOfDay(to), orderId, note);
-                return "bảo lưu " + from + " → " + to + " (#" + f.getId() + ")";
-            }
-            case "transfer" -> {
-                String rid = a == null ? null : blankToNull(a.recipientCustomerId());
-                String rname = a == null ? null : blankToNull(a.recipientName());
-                if (rid == null && rname == null) return "chỉ ghi doanh thu (chưa chọn người nhận)";
-                if (rid == null) rid = existingCustomer(rname, a.recipientPhone());
-                return packageChanges.transfer(membershipId, Long.valueOf(d.customer.id()),
-                        rid == null ? null : Long.valueOf(rid),
-                        rid != null ? null : new vn.vfl.crm.service.membership.ImportedMembershipChanges.NewRecipient(
-                                rname, a.recipientPhone()),
-                        midday(d.row.soldOn()), paid, note, key);
-            }
-            default -> {
-                if (upgradeLine == null) return "chỉ ghi doanh thu (chưa chọn gói mới)";
-                String until = pick(a == null ? null : a.validUntil(), sug == null ? null : sug.validUntil());
-                var fresh = packageChanges.grantUpgrade(membershipId, upgradeLine, startOfDay(d.row.soldOn()),
-                        until == null ? null : startOfDay(until).plusDays(1).minusSeconds(1), note, key);
-                return "nâng cấp lên " + fresh.getMembershipNo();
-            }
-        }
-    }
-
-    /** A customer with the same phone (last 9 digits) and the same name, to reuse instead of a new profile. */
-    private String existingCustomer(String name, String phone) {
-        String digits = phone == null ? "" : phone.replaceAll("\\D", "");
-        if (digits.length() < 8) return null;
-        String tail = digits.substring(Math.max(0, digits.length() - 9));
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = em.createNativeQuery("select id, full_name from customers where tenant_id = :t"
-                        + " and right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = :p order by id")
-                .setParameter("t", vn.vfl.crm.config.TenantContext.getCurrentTenantId()).setParameter("p", tail)
-                .getResultList();
-        String n = ContractImportPreviewService.norm(name);
-        return rows.stream().filter(r -> n.equals(ContractImportPreviewService.norm((String) r[1])))
-                .map(r -> String.valueOf(r[0])).findFirst().orElse(null);
-    }
-
-    /** The old / affected package: the one chosen on the screen, else the suggestion; none when skipped. */
-    static String chosenPackage(Draft d, vn.vfl.crm.dto.contractimport.ContractImportViews.RowAction a) {
-        if (a != null && Boolean.TRUE.equals(a.skip())) return null;
-        return pick(a == null ? null : a.membershipId(), d.suggestion == null ? null : d.suggestion.membershipId());
-    }
-
-    /** The new package of an upgrade: a membership / PT version of this company. */
-    private vn.vfl.crm.entity.product.ProductVersion targetVersion(String id) {
-        vn.vfl.crm.entity.product.ProductVersion v;
-        try {
-            v = em.find(vn.vfl.crm.entity.product.ProductVersion.class, Long.valueOf(id.trim()));
-        } catch (NumberFormatException e) {
-            v = null;
-        }
-        if (v == null || !java.util.Set.of("membership", "pt_package").contains(v.getProduct().getProductType())) {
-            throw new ProblemException(400, "Gói mới của nâng cấp không hợp lệ — chọn lại gói hội viên / PT.");
-        }
-        return v;
-    }
-
-    private static String pick(String chosen, String suggested) {
-        return blankToNull(chosen) != null ? chosen.trim() : blankToNull(suggested);
-    }
-
-    private static String blankToNull(String s) {
-        return s == null || s.isBlank() ? null : s.trim();
     }
 
     static List<String> sellers(List<Draft> group, Map<String, String> choice) {
@@ -435,6 +300,26 @@ public class ContractImportWriter {
             }
         }
         return ids.stream().limit(2).toList();
+    }
+
+    /** A customer with the row's ID number, else with its phone (last 9 digits) and name; null when none. */
+    private Long createdEarlier(ImportRow r) {
+        Long tenantId = vn.vfl.crm.config.TenantContext.getCurrentTenantId();
+        String id = real(r.idNumber());
+        if (id != null) {
+            var owner = customerProfiles.findByIdNumber(tenantId, id);
+            if (owner != null) return owner.getId();
+        }
+        String phone = ContractImportPreviewService.digits(r.phone());
+        if (phone.length() < 8 || r.fullName() == null) return null;
+        @SuppressWarnings("unchecked")
+        List<Object[]> byPhone = em.createNativeQuery("select id, full_name from customers where tenant_id = :t "
+                        + "and archived_at is null and right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = :p order by id")
+                .setParameter("t", tenantId).setParameter("p", phone.substring(Math.max(0, phone.length() - 9)))
+                .getResultList();
+        String name = ContractImportPreviewService.norm(r.fullName());
+        return byPhone.stream().filter(x -> ContractImportPreviewService.norm((String) x[1]).equals(name))
+                .map(x -> ((Number) x[0]).longValue()).findFirst().orElse(null);
     }
 
     private static CreateOrderRequest.KhachMoi newCustomer(ImportRow r, Long sourceId) {
@@ -525,6 +410,16 @@ public class ContractImportWriter {
             }
         }
         return ((Number) all.get(0)[0]).longValue();
+    }
+
+    /** Total of the contract after VAT, whole đồng. */
+    private long contractTotal(Long contractId) {
+        Object v = em.createNativeQuery("""
+                        select coalesce(sum(i.gross_amount), 0)
+                          from contracts c join order_items i on i.order_id = c.order_id
+                         where c.id = :c
+                        """).setParameter("c", contractId).getSingleResult();
+        return new BigDecimal(v.toString()).setScale(0, RoundingMode.HALF_UP).longValueExact();
     }
 
     static List<Integer> rowNos(List<Draft> group) {

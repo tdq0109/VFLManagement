@@ -39,6 +39,8 @@ export interface TaiKhoan {
   vaiTroClb: VaiTroTaiKhoanClb[];
   lanDangNhapCuoi?: string;
   ngayTao?: string;
+  /** V87: club of a shared desk account. */
+  deskLocationId?: string;
 }
 
 export interface TaiKhoanListParams {
@@ -61,6 +63,8 @@ export interface TaoTaiKhoanInput {
   nhanVienId?: string;
   vaiTroTenantIds: string[];
   vaiTroClb: GanVaiTroClb[];
+  /** V87: set = the shared desk account of this club (gets the reception role there, no employee). */
+  deskLocationId?: string;
 }
 
 /** Đặt lại TOÀN BỘ vai trò: danh sách gửi lên là trạng thái sau lệnh. */

@@ -85,8 +85,6 @@ public class MembershipFreezeService {
     private final MembershipDtoMapper mapper;
     private final BaoLuuSql sql;
 
-    @jakarta.persistence.PersistenceContext
-    private jakarta.persistence.EntityManager em;
     /** ORD-06 / AC-043: đơn phí tạm khoá; chưa thu đủ thì chưa khoá. */
     private final vn.vfl.crm.service.sales.PhiYeuCauService phi;
 
@@ -461,69 +459,6 @@ public class MembershipFreezeService {
         if (m == null || !"active".equals(m.getStatus())) return;
         if (demLichKhoa(ev.tenantId(), m.getId(), f, bayGio, f.getEndsAt()) > 0) return;
         batDau(ev.tenantId(), f, m, bayGio);
-    }
-
-    /**
-     * Contract import (sheet "DOANH SỐ", 15/12/2026): a freeze that was agreed on paper, recorded as approved on
-     * its own dates. A freeze already over is started and reopened at once (the package gets its days back); one
-     * running now freezes the package; one in the future waits for the job. The live rules (no backdating, the
-     * limits of P04, future bookings) are for new requests and do not apply to what already happened; an overlap
-     * with another freeze of the package is still refused. The sheet's fee order, if given, becomes this
-     * freeze's fee so the job sees it paid.
-     */
-    @Transactional
-    public MembershipFreeze recordFromImport(Long membershipId, OffsetDateTime from, OffsetDateTime to,
-                                             Long feeOrderId, String note) {
-        TenantUserPrincipal principal = requirePrincipal();
-        Long tenantId = principal.getActiveTenantId();
-        if (!to.isAfter(from)) {
-            throw new ProblemException(400, "Ngày kết thúc bảo lưu phải sau ngày bắt đầu.", null, "IMPORT_FREEZE_DATES");
-        }
-        Membership membership = membershipRepository.lockByTenantIdAndId(tenantId, membershipId)
-                .orElseThrow(() -> new ResourceNotFoundException("Membership", membershipId));
-        if (!"active".equals(membership.getStatus())) {
-            throw new ProblemException(409, "Gói " + membership.getMembershipNo() + " đang " + membership.getStatus()
-                    + " — chỉ bảo lưu được gói Đang hiệu lực.", null, "FREEZE_NOT_ALLOWED");
-        }
-        freezeRepository.lockMembershipFreezes(0x46525A45, membershipId);
-        boolean overlap = freezeRepository.findByTenantIdAndMembershipId(tenantId, membershipId).stream()
-                .filter(f -> LIVE_STATUSES.contains(f.getStatus()))
-                .anyMatch(f -> f.getStartsAt().isBefore(to) && f.getEndsAt().isAfter(from));
-        if (overlap) {
-            throw new StateConflictException("FREEZE_OVERLAP", "Gói đã có bảo lưu trùng khoảng thời gian này");
-        }
-        Tenant tenant = new Tenant();
-        tenant.setId(tenantId);
-        User actor = userRepository.getReferenceById(principal.getUserId());
-        MembershipFreeze freeze = freezeRepository.save(MembershipFreeze.builder()
-                .tenant(tenant)
-                .membership(membership)
-                .startsAt(from)
-                .endsAt(to)
-                .requestedBy(actor)
-                .approvedBy(actor)
-                .approvedAt(from.isAfter(OffsetDateTime.now()) ? OffsetDateTime.now() : from)
-                .status("approved")
-                .reason(note)
-                .build());
-        if (feeOrderId != null) {
-            em.createNativeQuery("update orders set membership_freeze_id = :f where tenant_id = :t and id = :o"
-                            + " and order_kind = 'service_fee'")
-                    .setParameter("f", freeze.getId()).setParameter("t", tenantId).setParameter("o", feeOrderId)
-                    .executeUpdate();
-        }
-        auditService.log("MembershipFreeze", freeze.getId(), "IMPORT_FREEZE", null,
-                Map.of("membershipId", String.valueOf(membershipId), "startsAt", String.valueOf(from),
-                        "endsAt", String.valueOf(to), "source", "contract_import"),
-                sellingBranchId(membership));
-        OffsetDateTime now = OffsetDateTime.now();
-        if (!from.isAfter(now)) {
-            batDau(tenantId, freeze, membership, from);
-            if (!to.isAfter(now)) {
-                moLai(tenantId, freeze, membership, to, principal.getUserId(), "nhap-tu-sheet");
-            }
-        }
-        return freeze;
     }
 
     // ═══════════════════════════════════════════════════════════════

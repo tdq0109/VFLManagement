@@ -98,4 +98,17 @@ class LeadFlowTest {
         assertThat(LeadFlow.buocTruoc("lost")).isNull();
         assertThat(LeadFlow.buocTruoc(null)).isNull();
     }
+
+    @Test
+    @DisplayName("phone: Vietnamese numbers stay 10 digits; foreign numbers are not length-limited")
+    void phoneRule() {
+        assertThat(LeadFlow.sdtHopLe(LeadFlow.chuanHoaSdt("0912 345 678"))).isTrue();
+        assertThat(LeadFlow.sdtHopLe("091234567")).isFalse();
+        assertThat(LeadFlow.sdtHopLe("09123456789")).isFalse();
+        assertThat(LeadFlow.sdtHopLe(LeadFlow.chuanHoaSdt("+55 47 98886-9714"))).isTrue();
+        assertThat(LeadFlow.sdtHopLe("8613095765736")).isTrue();
+        assertThat(LeadFlow.sdtHopLe("+" + "1".repeat(29))).isTrue();
+        assertThat(LeadFlow.sdtHopLe("+55a4798886")).isFalse();
+        assertThat(LeadFlow.sdtHopLe("12345")).isFalse();
+    }
 }

@@ -78,7 +78,14 @@ public final class HopDongViews {
             /** V80: hand-typed part of tangThang / tangNgay / tangBuoi; null = 0. */
             Integer tangTayThang,
             Integer tangTayNgay,
-            Integer tangTayBuoi) {
+            Integer tangTayBuoi,
+            /** Order line id, for the start date approval actions. */
+            String orderItemId,
+            /** V91: director approval of a far start date — pending | approved | rejected; null = not needed. */
+            String startApprovalStatus,
+            String startApprovalNote,
+            /** A package of this line that can be activated early (scheduled, or waiting for the director). */
+            String earlyActivationMembershipId) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -148,6 +148,13 @@ export interface DongHopDong {
   tangTayThang?: number;
   tangTayNgay?: number;
   tangTayBuoi?: number;
+  /** Order line id (saved lines only). */
+  orderItemId?: string;
+  /** V88 — director approval of a start date further out than allowed after signing. */
+  startApprovalStatus?: 'pending' | 'approved' | 'rejected' | null;
+  startApprovalNote?: string | null;
+  /** A package of this line that waits for its start date and may be activated early. */
+  earlyActivationMembershipId?: string | null;
 }
 
 export interface NguoiThamGiaHopDong {
@@ -348,7 +355,7 @@ export interface KhachMoiInput {
   gioiTinh?: string;
   ngaySinh?: string;
   diaChi?: string;
-  /** Số CCCD (12 số) — hợp đồng in đủ. */
+  /** Số CCCD hoặc hộ chiếu — hợp đồng in đủ. */
   cccd?: string;
   /** Ngày cấp CCCD, yyyy-MM-dd. */
   ngayCapCccd?: string;

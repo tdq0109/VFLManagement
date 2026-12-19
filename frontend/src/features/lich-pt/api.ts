@@ -9,6 +9,9 @@ import type {
   DatTapThuInput,
   DoiLichInput,
   FaceCheckInOptions,
+  FocAdjustInput,
+  FocGrant,
+  FocGrantInput,
   FaceDeviceWait,
   GoiParams,
   GoiPt,
@@ -68,4 +71,13 @@ export const lichPtApi = {
     api.get(`${BASE}/ratings`, {
       query: { locationId: p.locationId, coachId: p.coachId, from: p.from, to: p.to, page: p.page, pageSize: p.pageSize },
     }),
+};
+
+/* FOC (V90): company-gifted PT sessions — backend /api/v1/pt-foc. */
+const FOC_BASE = '/v1/pt-foc';
+
+export const focApi = {
+  list: (customerId: string): Promise<FocGrant[]> => api.get(FOC_BASE, { query: { customerId } }),
+  grant: (input: FocGrantInput): Promise<FocGrant> => api.post(FOC_BASE, input),
+  adjust: (id: string, input: FocAdjustInput): Promise<FocGrant> => api.put(`${FOC_BASE}/${id}/sessions`, input),
 };

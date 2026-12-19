@@ -299,6 +299,10 @@ export function DongSanPham({
                           ? t('hopDong.dong.thoiHan', { thoiHan: nhanThoiHan(th) })
                           : t('hopDong.dong.thoiHanTrong')}
                       </p>
+                      {/* Bug log row 16: empty = automatic start after signing; far dates need a director. */}
+                      {coThoiHan ? (
+                        <p className="text-xs text-muted sm:col-span-3">{t('contractStart.formHint')}</p>
+                      ) : null}
                       {/* Bug log #12 — gifts typed by hand: PT package → sessions + days, membership → months + days. */}
                       {loai === 'mbs' || loai === 'pt' ? (
                         <div className="grid grid-cols-2 gap-2 sm:col-span-3 sm:max-w-md">

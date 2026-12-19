@@ -169,7 +169,8 @@ public final class LeadFlow {
 
     /* ---------------- Số điện thoại ---------------- */
 
-    private static final Pattern SDT = Pattern.compile("^0\\d{9}$");
+    /** Vietnamese number: 0 + 9 digits. Foreign number: optional +, then digits; no length cap beyond the 30-char column. */
+    private static final Pattern SDT = Pattern.compile("^(0\\d{9}|\\+?[1-9]\\d{6,28})$");
 
     public static String chuanHoaSdt(String input) {
         if (input == null) return null;

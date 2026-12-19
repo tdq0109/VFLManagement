@@ -37,11 +37,14 @@ function Hop({ banDau, onClose }: { banDau: CaiDatGoi; onClose: () => void }) {
     upgrade: String(mien.upgrade),
     freeze: String(mien.freeze),
   });
+  const [phiFoc, setPhiFoc] = useState(String(banDau.focTeachingFee ?? 0));
   const luu = useSavePackageSettings();
   const so = ngay.trim() === '' ? NaN : Number(ngay);
   const soLan = (v: string) => (v.trim() === '' ? NaN : Number(v));
   const lanHopLe = (v: string) => Number.isInteger(soLan(v)) && soLan(v) >= 0 && soLan(v) <= 99;
-  const hopLe = Number.isInteger(so) && so >= 0 && so <= 3650
+  const phiFocSo = soLan(phiFoc);
+  const phiFocHopLe = Number.isInteger(phiFocSo) && phiFocSo >= 0 && phiFocSo <= 100_000_000;
+  const hopLe = Number.isInteger(so) && so >= 0 && so <= 3650 && phiFocHopLe
     && lanHopLe(mienPhi.transfer) && lanHopLe(mienPhi.upgrade) && lanHopLe(mienPhi.freeze);
   const loiO = luu.error instanceof ApiError ? luu.error.fieldErrors : {};
   const o = (id: keyof Pick<typeof cn, 'bat' | 'coPhi' | 'nguoiNhanCungClb'>, nhan: string) => (
@@ -69,6 +72,7 @@ function Hop({ banDau, onClose }: { banDau: CaiDatGoi; onClose: () => void }) {
                   upgrade: soLan(mienPhi.upgrade),
                   freeze: soLan(mienPhi.freeze),
                 },
+                focTeachingFee: phiFocSo,
               },
               { onSuccess: onClose },
             );
@@ -127,6 +131,14 @@ function Hop({ banDau, onClose }: { banDau: CaiDatGoi; onClose: () => void }) {
                 </FormField>
               ))}
             </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-ink">{t('membership.caiDat.foc')}</legend>
+            <FormField label={t('membership.caiDat.phiFoc')} htmlFor="cd-phi-foc" hint={t('membership.caiDat.phiFocGoiY')}
+              error={loiO.focTeachingFee ?? (phiFoc !== '' && !phiFocHopLe ? t('membership.caiDat.phiFocLoi') : undefined)} required>
+              <input id="cd-phi-foc" type="number" inputMode="numeric" min={0} max={100000000} step={1000} className="field"
+                value={phiFoc} onChange={(e) => setPhiFoc(e.target.value)} />
+            </FormField>
           </fieldset>
           {luu.error ? <p className="text-sm text-bad">{luu.error instanceof ApiError ? luu.error.message : String(luu.error)}</p> : null}
           <div className="flex justify-end gap-2">
