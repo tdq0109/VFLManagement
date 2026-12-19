@@ -23,7 +23,16 @@ Push / merge vào main (thêm)
 - Chỉ chạy phần thay đổi: PR chỉ sửa `frontend/` thì không chạy Maven.
 - Test cần DB chạy trên Postgres dựng mới trong CI (Flyway V0 → mới nhất), **không bao giờ** nối vào Supabase.
 - Integration test **chưa chặn deploy** (mới đưa vào CI lần đầu). Khi đã xanh ổn định, đặt biến repo `IT_BAT_BUOC = true` để bắt buộc.
-- **Pipeline không chạy migration database.** Đổi schema → chạy `backend/tools/prod_migrate.ps1` (có preflight + backup) **trước** khi merge code cần schema mới. Backend production chạy `ddl-auto: validate` nên thiếu cột sẽ không khởi động được → deploy.sh tự quay lui, hệ thống cũ vẫn chạy.
+- **Migration production chạy trong `deploy.sh`** (từ 19/12/2026), khi `/opt/vfl/.env` có `MIGRATE_DB_USERNAME`:
+  kiểm migration còn thiếu → `pg_dump` vào `BACKUP_DIR/pre-migrate-*.dump` (giữ 10 bản) → chạy migration lấy từ
+  chính ảnh backend sắp lên (`vn.vfl.crm.migration.SchemaMigrationRunner`, cùng cấu hình `spring.flyway`) → rồi
+  mới khởi động bản mới. Lỗi ở bước nào thì dừng, bản đang chạy giữ nguyên. Backend vẫn chạy với Flyway tắt và
+  `ddl-auto: validate`.
+  - Tài khoản `MIGRATE_*` phải sở hữu schema `public` (thường `postgres`); backend vẫn dùng `CRM_DB_*`.
+  - Migration chỉ nên **thêm** (bảng, cột, ràng buộc nới): bản cũ vẫn chạy được trên schema mới nên quay lui ảnh an toàn.
+    Xoá / đổi tên cột thì tách hai đợt (đợt 1 code thôi dùng cột, đợt 2 mới xoá).
+  - Chưa đặt `MIGRATE_DB_USERNAME` thì như trước: chạy tay migration **trước** khi merge vào `main`.
+- Deploy production và bản test dùng chung hàng đợi `deploy-vps` (không chạy song song trên cùng VPS).
 
 ## 2. VPS đang chạy
 
@@ -125,12 +134,12 @@ Chạy song song production trên cùng VPS, **tách hẳn dữ liệu**:
 | Nhánh deploy | `main` | `develop` (CI job "Deploy bản test") |
 | Thư mục VPS | `/opt/vfl` (project compose `vfl`) | `/opt/vfl-test` (project compose `vfl-test`) |
 | Database | Supabase `qiqmbijuyrsxcxotfvmi` | Postgres 17 trong compose (`vfl-test-db`, volume `vfl-test_db-data`) |
-| Migration | chạy tay `tools/prod_migrate.ps1` | **tự chạy** khi backend test khởi động (Flyway) |
+| Migration | `deploy.sh` sao lưu rồi chạy trước khi khởi động (cần `MIGRATE_*` trong `.env`) | **tự chạy** khi backend test khởi động (Flyway) |
 | Khoá JWT | khoá production | khoá riêng — đăng nhập hai bên không dùng chéo |
 | Khoá CCCD (`APP_PII_KEY`) | khoá production | **cùng** khoá production (dữ liệu nhân viên chép từ production) |
 
 Luồng: PR vào `develop` → merge → CI build ảnh + deploy test → thử trên test.vfl.vn → PR `develop` → `main`
-(chạy migration lên Supabase trước) → production.
+→ production (`deploy.sh` tự sao lưu và chạy migration).
 
 Caddy của production phục vụ luôn test.vfl.vn: frontend test nối vào mạng `vfl_default` với tên
 `vfl-test-frontend`. Mọi dịch vụ test có tiền tố `vfl-test-` để không trùng tên DNS `frontend` / `backend`

@@ -46,7 +46,8 @@ services:
       CRM_DB_URL: ${CRM_DB_URL:?Thiếu CRM_DB_URL}
       CRM_DB_USERNAME: ${CRM_DB_USERNAME:?Thiếu CRM_DB_USERNAME}
       CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?Thiếu CRM_DB_PASSWORD}
-      # Production KHÔNG migrate khi khởi động — chạy tay tools/prod_migrate.ps1 trước khi deploy.
+      # Production KHÔNG migrate khi khởi động: deploy.sh chạy migration (sao lưu trước) rồi mới khởi động
+      # bản mới, bằng tài khoản MIGRATE_* riêng — xem .env.example.
       CRM_FLYWAY_ENABLED: "false"
       CRM_REDIS_HOST: redis
       CRM_REDIS_PORT: "6379"
@@ -236,6 +237,14 @@ services:
       - face-isup-data:/app/data
       - ${FACE_ISUP_SDK_DIR:-./isup-sdk}:/opt/isup-sdk:ro
     mem_limit: 384m
+    logging: *logging
+
+  # Chỉ để deploy.sh sao lưu DB (pg_dump) ngay trước khi chạy migration — không bao giờ tự khởi động.
+  db-tools:
+    image: postgres:17-alpine
+    profiles: ["tools"]
+    volumes:
+      - ${BACKUP_DIR:-./backup}:/backups
     logging: *logging
 
 volumes:
