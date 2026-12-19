@@ -747,6 +747,7 @@ class ContractNewCustomerIT {
                     "DELETE FROM order_items WHERE tenant_id = " + TENANT,
                     "DELETE FROM orders WHERE tenant_id = " + TENANT,
                     "DELETE FROM lead_activities WHERE tenant_id = " + TENANT,
+                    "DELETE FROM lead_tasks WHERE tenant_id = " + TENANT,
                     "DELETE FROM lead_owner_history WHERE tenant_id = " + TENANT,
                     "DELETE FROM lead_stage_history WHERE tenant_id = " + TENANT,
                     "DELETE FROM club_visits WHERE tenant_id = " + TENANT,
