@@ -187,6 +187,10 @@ public class LeadHoSoMoRong {
                 }
             }
         }
+        // A relation needs a guardian: a typed name or a linked profile (ck_customers_guardian).
+        if (k.getGuardianRelation() != null && k.getGuardianName() == null && k.getGuardianCustomerId() == null) {
+            errors.add("giamHoHoTen", "Nhập họ tên người giám hộ.");
+        }
         errors.throwIfAny("Hồ sơ chưa hợp lệ.");
 
         if (naMoi.isEmpty()) json.remove(NA);

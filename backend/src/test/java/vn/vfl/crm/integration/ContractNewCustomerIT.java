@@ -172,7 +172,7 @@ class ContractNewCustomerIT {
                 java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusYears(15));
         var hd = commandService.tao(req, null);
         long khach = Long.parseLong(hd.customerId());
-        assertThat(hd.thongTinKhachThieu()).contains("người giám hộ");
+        assertThat(queryService.detail(Long.parseLong(hd.id())).thongTinKhachThieu()).contains("người giám hộ");
 
         String task = "SELECT count(*) FROM lead_tasks t JOIN leads l ON l.id = t.lead_id WHERE l.customer_id = " + khach
                 + " AND t.status = 'open' AND t.title = '"
@@ -197,7 +197,8 @@ class ContractNewCustomerIT {
         req.getNewCustomer().setGuardianRelation("Bố");
         var hd = commandService.tao(req, null);
         long khach = Long.parseLong(hd.customerId());
-        assertThat(hd.thongTinKhachThieu()).doesNotContain("người giám hộ");
+        assertThat(queryService.detail(Long.parseLong(hd.id())).thongTinKhachThieu())
+                .doesNotContain("người giám hộ", "họ tên");
         try (Connection c = tenants.adminConnection(); Statement st = c.createStatement()) {
             assertThat(chuoi(st, "SELECT guardian_name || '|' || guardian_phone || '|' || guardian_relation"
                     + " || '|' || (guardian_id_number_encrypted IS NOT NULL) FROM customers WHERE id = " + khach))

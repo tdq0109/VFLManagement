@@ -12,3 +12,10 @@ COMMENT ON COLUMN public.customers.guardian_name IS
 COMMENT ON COLUMN public.customers.guardian_phone IS 'SĐT người giám hộ (V93).';
 COMMENT ON COLUMN public.customers.guardian_id_number_encrypted IS
     'CCCD / hộ chiếu người giám hộ, mã hoá AES-GCM như identity_number_encrypted (V93).';
+
+-- V32's ck_customers_guardian allowed guardian_relation only with a linked guardian profile. A typed guardian
+-- (guardian_name) carries a relation too.
+ALTER TABLE public.customers DROP CONSTRAINT IF EXISTS ck_customers_guardian;
+ALTER TABLE public.customers ADD CONSTRAINT ck_customers_guardian CHECK (
+    (guardian_customer_id IS NULL OR guardian_customer_id <> id)
+    AND (guardian_relation IS NULL OR guardian_customer_id IS NOT NULL OR guardian_name IS NOT NULL));
